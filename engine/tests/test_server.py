@@ -166,6 +166,15 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(data["pid"], os.getpid())
         self.assertIn("running", data["jobs"])
 
+    def test_cad_inventory_job(self):
+        fixture = os.path.join(os.path.dirname(__file__), "..", "..", "tests", "fixtures", "sample_plan.dxf")
+        _, data = self.call("/v1/jobs", {"kind": "cad.inventory", "params": {"path": os.path.abspath(fixture)}})
+        job = self.wait_job(data["job"]["id"])
+        self.assertEqual(job["status"], "done", job["error"])
+        self.assertEqual(job["result"]["entity_count"], 4)
+        _, bad = self.call("/v1/jobs", {"kind": "cad.inventory", "params": {"path": "nope.dwg"}})
+        self.assertIn(".dxf", self.wait_job(bad["job"]["id"])["error"])
+
     def test_second_engine_cannot_share_the_port(self):
         with self.assertRaises(OSError):
             make_server(port=self.server.server_address[1])

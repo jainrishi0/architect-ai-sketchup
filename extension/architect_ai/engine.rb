@@ -1,4 +1,5 @@
 require 'json'
+require 'securerandom'
 
 module ArchitectAI
   # Engine supervisor: checks health every few seconds, starts the engine if it is not running,
@@ -14,7 +15,7 @@ module ArchitectAI
     @state = 'starting'
     @info = {}
     @starts = 0
-    @spawned_pid = nil
+    OWNER = SecureRandom.hex(8) # private to this SketchUp session
     @spawned_at = nil
     @checking = false
     @listeners = []
@@ -25,7 +26,7 @@ module ArchitectAI
 
     def self.status
       { state: @state, online: @state == 'online', version: @info['version'], pid: @info['pid'],
-        error: @info['error'], starts: @starts }
+        error: @info['error'], starts: @starts, ours: ours? }
     end
 
     def self.on_change(&block)
@@ -82,20 +83,25 @@ module ArchitectAI
       Dir.mkdir(DIR) unless Dir.exist?(DIR)
       @starts += 1
       @spawned_at = Time.now
-      @spawned_pid = Process.spawn(cfg['pythonw'], '-m', 'architect_engine.server',
-                                   chdir: cfg['engine_dir'], out: [LOG, 'a'], err: [:child, :out])
-      Process.detach(@spawned_pid)
+      # A venv's pythonw.exe is a stub that runs the real interpreter as a child, so the spawned pid is not the
+      # engine's pid. The engine echoes OWNER back in /health instead, which identifies it reliably.
+      pid = Process.spawn({ 'ARCHITECT_ENGINE_OWNER' => OWNER }, cfg['pythonw'], '-m', 'architect_engine.server',
+                          chdir: cfg['engine_dir'], out: [LOG, 'a'], err: [:child, :out])
+      Process.detach(pid)
       true
     rescue StandardError => e
       @info = { 'error' => "Could not start the AI engine: #{e.message}" }
       false
     end
 
+    # True when the running engine is the one this SketchUp session started.
+    def self.ours?
+      @state == 'online' && @info['owner'] == OWNER
+    end
+
     # Called when SketchUp quits: leave an engine the user started themselves running.
     def self.stop_if_ours
-      return unless @spawned_pid && @info['pid'] == @spawned_pid
-
-      Process.kill('KILL', @spawned_pid)
+      Process.kill('KILL', @info['pid']) if ours?
     rescue StandardError
       nil
     end

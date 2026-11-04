@@ -121,8 +121,7 @@ module ArchitectAI
         # --- Phase 2 ---
         sync('engine_started_by_supervisor') do
           s = Engine.status
-          spawned = Engine.instance_variable_get(:@spawned_pid)
-          [s[:online] && s[:pid] == spawned, "state=#{s[:state]}, engine pid=#{s[:pid]}, started by extension=#{spawned}"]
+          [s[:online] && s[:ours], "state=#{s[:state]}, engine pid=#{s[:pid]}, started by this SketchUp=#{s[:ours]}"]
         end,
         ->(nxt) do
           ticks = 0

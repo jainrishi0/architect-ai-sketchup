@@ -57,9 +57,11 @@ def install(rbz):
 
 def write_engine_config():
     """Tells the extension's engine supervisor where the engine and a console-less Python live."""
-    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    # The project venv holds the CAD libraries (engine/requirements.txt); the system Python does not.
+    pythonw = ROOT / "engine" / ".venv" / "Scripts" / "pythonw.exe"
     if not pythonw.exists():
-        sys.exit(f"pythonw.exe not found next to {sys.executable}")
+        sys.exit(f"Project Python not found: {pythonw}\n"
+                 "Create it: py -3.12 -m venv engine\\.venv ; engine\\.venv\\Scripts\\pip install -r engine\\requirements.txt")
     cfg_dir = Path(os.environ["LOCALAPPDATA"]) / "ArchitectAI"
     cfg_dir.mkdir(exist_ok=True)
     cfg = {"engine_dir": str(ROOT / "engine"), "pythonw": str(pythonw)}

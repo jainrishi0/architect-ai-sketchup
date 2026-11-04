@@ -41,7 +41,14 @@ def _slow(params, job):
     return {"steps": steps}
 
 
+def _cad_inventory(params, job):
+    from . import cad_inventory  # imported on first use: keeps engine start-up fast
+
+    return cad_inventory.inventory(params.get("path", ""), job.report)
+
+
 KINDS = {
+    "cad.inventory": _cad_inventory,
     "architecture.room": _direct(architecture.room_operations),
     "interior.layout": _direct(interior.layout),
     "furniture.item": _direct(interior.item),
@@ -54,7 +61,9 @@ JOBS = JobManager(KINDS)
 
 
 def _health():
+    # owner: token set by whoever started this engine (the SketchUp supervisor), so it can recognise its own
     return {"status": "ok", "engine": "architect-ai", "version": VERSION, "pid": os.getpid(),
+            "owner": os.environ.get("ARCHITECT_ENGINE_OWNER"),
             "uptime_s": round(time.time() - STARTED, 1), "jobs": JOBS.counts()}
 
 
