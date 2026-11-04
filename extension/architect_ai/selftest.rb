@@ -1,4 +1,5 @@
 require 'json'
+require 'cgi'
 
 module ArchitectAI
   # End-to-end test of the INSTALLED extension. Loaded only when ARCHITECT_AI_SELFTEST=<result.json path>.
@@ -234,6 +235,8 @@ module ArchitectAI
           end.call(nxt)
         end,
         *audit_steps,
+        *furniture_steps,
+        *studio_steps,
         ->(nxt) do
           Panel.show
           UI.start_timer(4, false) do
@@ -430,6 +433,180 @@ module ArchitectAI
               check('reopen_keeps_units', ok, "save=#{saved.inspect} new=#{!!new_ok} open=#{opened.inspect} path=#{path.inspect}; " \
                                               "reopened #{File.basename(m.path)}: state=#{Units.state(m)}, unit=#{Units.current(m)}, " \
                                               "parts #{parts} -> #{Actions.collect_parts(m.entities).size}, first room same=#{room && [room.bounds.min.to_a, room.bounds.max.to_a] == box}")
+              nxt.call
+            end
+          end
+        end
+      ]
+    end
+
+    # Furniture prototypes: build in SketchUp, check solids and component reuse, render a contact sheet.
+    FURNITURE_SET = [
+      ['sofa_straight', {}], ['armchair', { 'arm_style' => 'rounded' }], ['sofa_l', {}],
+      ['bed', {}], ['bed', { 'bed_type' => 'upholstered', 'headboard' => 'curved' }],
+      ['bed', { 'bed_type' => 'storage', 'headboard' => 'panel', 'size' => 'king' }], ['wardrobe', {}],
+      ['bedside', {}], ['dresser', {}], ['dining_table', {}], ['dining_table', { 'shape' => 'round', 'seats' => 4 }],
+      ['dining_chair', {}], ['dining_chair', { 'back' => 'slats', 'seat' => 'wood', 'leg_style' => 'turned' }],
+      ['tv_unit', {}], ['kitchen_base', { 'drawers' => 3 }], ['kitchen_wall', {}]
+    ].freeze
+    VIEWS = { 'front' => [0, -1, 0.0], 'side' => [1, 0, 0.0], 'perspective' => [1.0, -1.4, 0.55] }.freeze
+    SHOT = [1000, 750].freeze
+
+    def self.leaf_instances(ent, out = [])
+      ent.definition.entities.grep(Sketchup::ComponentInstance).each do |c|
+        c.definition.entities.grep(Sketchup::ComponentInstance).empty? ? out << c : leaf_instances(c, out)
+      end
+      out
+    end
+
+    def self.capture(item, label)
+      dir = File.join(OUT_DIR, 'visual')
+      Dir.mkdir(dir) unless Dir.exist?(dir)
+      others = model.entities.to_a.reject { |e| e == item || !e.respond_to?(:hidden=) || e.hidden? }
+      others.each { |e| e.hidden = true }
+      cut = model.entities.active_section_plane # the drawings test leaves a plan cut active: it would slice tall items
+      model.entities.active_section_plane = nil
+      c = item.bounds.center
+      r = item.bounds.diagonal
+      fov = 35.0
+      files = VIEWS.map do |view, (dx, dy, dz)|
+        way = Geom::Vector3d.new(dx, dy, dz)
+        way.normalize!
+        # bounding sphere: the camera distance / height that fits ANY proportions (zoom-to-fit crops wide items)
+        dist = (r / 2) / Math.sin((fov / 2).degrees) * 1.08
+        eye = c.offset(way, dist)
+        cam = Sketchup::Camera.new(eye, c, Z_AXIS, view == 'perspective', fov)
+        cam.aspect_ratio = SHOT[0].to_f / SHOT[1]
+        cam.height = r * 1.08 unless cam.perspective?
+        model.active_view.camera = cam
+        f = File.join(dir, "#{label}_#{view}.png")
+        model.active_view.write_image(filename: f, width: SHOT[0], height: SHOT[1], antialias: true, transparent: false)
+        File.basename(f)
+      end
+      others.each { |e| e.hidden = false if e.valid? }
+      model.entities.active_section_plane = cut if cut&.valid?
+      files
+    end
+
+    def self.furniture_steps
+      sheet = []
+      steps = FURNITURE_SET.each_with_index.map do |(template, params), i|
+        ->(nxt) do
+          Actions::PUBLIC['design_furniture'].call('template' => template, 'params' => params, 'lod' => 2) do |ok, text, d|
+            item = ok && model.entities.to_a.find { |e| e.respond_to?(:entityID) && e.entityID == d['entity'] }
+            unless item
+              check("furniture_#{template}_#{i}", false, text)
+              next nxt.call
+            end
+            leaves = leaf_instances(item.entities.first)
+            not_solid = leaves.reject(&:manifold?).map(&:name).uniq
+            defs = leaves.map(&:definition).uniq.size
+            label = "#{i + 1}_#{template}"
+            files = capture(item, label)
+            sheet << [label, text, files]
+            check("furniture_#{label}", not_solid.empty? && d['faces'].positive? && leaves.size == d['parts'],
+                  "#{text}; #{leaves.size} of #{d['parts']} designed parts built from #{defs} definitions; " \
+                  "non-solid parts: #{not_solid.empty? ? 'none' : not_solid.join(', ')}")
+            nxt.call
+          end
+        end
+      end
+      steps + [sync('furniture_contact_sheet') do
+        html = +"<!doctype html><meta charset='utf-8'><title>Furniture contact sheet</title>" \
+                "<style>body{font:14px Segoe UI,sans-serif;margin:24px}img{width:32%;border:1px solid #ccc;margin:2px}" \
+                "h3{margin:22px 0 6px}</style><h1>ARCHITECT AI — furniture prototypes (LOD 2)</h1>" \
+                '<p>Prototype status: awaiting your visual approval per category.</p>'
+        sheet.each { |label, text, files| html << "<h3>#{label}</h3><p>#{CGI.escapeHTML(text)}</p>" << files.map { |f| "<img src='#{f}'>" }.join }
+        path = File.join(OUT_DIR, 'visual', 'index.html')
+        File.write(path, html)
+        [sheet.size == FURNITURE_SET.size, "#{sheet.size} items, #{sheet.size * 3} views: #{path}"]
+      end]
+    end
+
+    def self.furniture_count
+      Actions.furniture_items.size
+    end
+
+    # Runs a callback body; any error becomes a failed check and the test moves on (instead of hanging,
+    # because exceptions inside SketchUp timers and HTTP callbacks are otherwise silent).
+    def self.safely(name, nxt)
+      yield
+    rescue StandardError => e
+      check(name, false, "#{e.class}: #{e.message} at #{e.backtrace&.first}")
+      nxt.call
+    end
+
+    # F3 Studio through the real panel actions: units in inputs, style, finishes, edit-in-place + undo,
+    # variations, project schedule.
+    def self.studio_steps
+      [
+        sync('studio_panel') do
+          info = Panel.ui_info || {}
+          [info['studio_templates'].to_i == 12 && info['studio_fields'].to_i.positive?,
+           "Furniture Studio lists #{info['studio_templates']} furniture types; form fields #{info['studio_fields']}"]
+        end,
+        ->(nxt) do
+          args = { 'template' => 'sofa_straight', 'params' => { 'width' => '2.4 m', 'seats' => '3' }, 'style' => 'modern',
+                   'finishes' => { 'fabric' => 'fabric_green' }, 'lod' => 2 }
+          Actions::PUBLIC['design_furniture'].call(args) do |ok, text, d|
+            rows = ok ? d['spec_view']['rows'].to_h { |r| [r['key'], r] } : {}
+            good = ok && rows['width']['source'] == 'user' && rows['leg_style']['source'] == 'style' &&
+                   rows['material_fabric']['value'] == 'fabric_green' && (d['size_mm'][0] - 2400).abs < 1
+            @studio_entity = ok && d['entity']
+            check('studio_design_units_style_finish', good,
+                  ok ? "#{text}; width #{rows['width']['value']} (user), legs #{rows['leg_style']['value']} (style), fabric #{rows['material_fabric']['value']}" : text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['furniture_selected'].call('entity' => @studio_entity) do |ok, text, d|
+            check('studio_edit_selected', ok && d['template'] == 'sofa_straight' && d['user']['width'] == Units.length(2400),
+                  ok ? "loaded #{d['template']}: your values #{d['user'].keys.sort.join(', ')}" : text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          before = furniture_count
+          old = Actions.selected_furniture('entity' => @studio_entity)
+          Actions::PUBLIC['update_furniture'].call('params' => { 'width' => '2600 mm' }, 'entity' => @studio_entity) do |ok, text, d|
+            safely('studio_update_in_place_and_undo', nxt) do
+              fresh = Actions.selected_furniture('entity' => ok && d['entity'])
+              spec = fresh && JSON.parse(fresh.get_attribute(DICT, 'spec'))
+              replaced = ok && old && !old.valid? && furniture_count == before && spec &&
+                         spec['params']['width']['value'] == 2600.0 && spec['params']['seats']['value'] == 3.0
+              undo_then(2) do
+                safely('studio_update_in_place_and_undo', nxt) do
+                  widths = Actions.furniture_items.map { |g| JSON.parse(g.get_attribute(DICT, 'spec'))['params']['width'] }
+                  back = widths.compact.map { |w| w['value'] }
+                  check('studio_update_in_place_and_undo', replaced && furniture_count == before && back.include?(2400.0) && !back.include?(2600.0),
+                        "#{text}; replaced in place=#{replaced}; widths after one undo: #{back.uniq.sort.map { |w| Units.length(w) }.join(', ')}")
+                  nxt.call
+                end
+              end
+            end
+          end
+        end,
+        ->(nxt) do
+          before = furniture_count
+          Actions::PUBLIC['furniture_variations'].call('template' => 'wardrobe', 'params' => { 'width' => '1800 mm' },
+                                                       'style' => 'contemporary', 'count' => 3) do |ok, text, _d|
+            safely('studio_variations', nxt) do
+              check('studio_variations', ok && furniture_count == before + 3, "#{text}; furniture items #{before} -> #{furniture_count}")
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['furniture_schedule'].call({}) do |ok, text, d|
+            next safely('studio_furniture_schedule', nxt) { raise text } unless ok
+
+            sections = ok ? d['rows'].map(&:first).uniq : []
+            bases = ok ? d['rows'].map(&:last).uniq : []
+            path = File.join(OUT_DIR, 'selftest_furniture_schedule.csv')
+            Actions::PUBLIC['furniture_schedule_export'].call('path' => path) do |ok2, _t|
+              check('studio_furniture_schedule', ok && ok2 && (%w[Board Material Hardware Upholstery] - sections).empty? &&
+                                                 bases.sort == %w[estimate fabrication] && File.size?(path),
+                    "#{text}; sections #{sections.join(', ')}; bases #{bases.join(', ')}; CSV #{File.size?(path)} bytes")
               nxt.call
             end
           end

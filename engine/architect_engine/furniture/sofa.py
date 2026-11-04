@@ -1,0 +1,88 @@
+"""Sofas: straight (1-4 seats, i.e. armchair to 4-seater) and L-shaped, built as real upholstery components:
+legs, upholstered base frame, arms, back frame, seat cushions, back cushions. Front faces -y."""
+
+from . import parts as P
+from .finishes import resolve
+
+ARMS = ("track", "rounded", "none")
+
+
+def _section(spec, name, width, depth, arms, std, lod, mats, at=(0, 0, 0), rot=0.0, seats=None):
+    s = std["sofa"]
+    seat_h = spec.number("seat_height", "sofa.seat_height_mm")
+    back_h = spec.number("back_height", "sofa.back_height_mm")
+    arm_h = spec.number("arm_height", "sofa.arm_height_mm", lo=0)
+    leg_h = spec.number("leg_height", "sofa.leg_height_mm", lo=0, hi=400)
+    cush_h = spec.number("seat_cushion", "sofa.seat_cushion_mm", lo=60, hi=300)
+    arm = spec.choice("arm_style", ARMS, design="track")
+    arm_w = spec.number("arm_width", design=160 if arm == "track" else 220, lo=60, hi=400) if arm != "none" else 0
+    leg_style = spec.choice("leg_style", P.LEG_STYLES, design="tapered_round")
+    back_t = spec.number("back_thickness", design=180, lo=100, hi=350)
+    r = spec.number("corner_radius", design=25 if arm == "track" else 60, lo=0, hi=150)
+    n_arms = {"both": 2, "left": 1, "right": 1, "none": 0}[arms] if arm != "none" else 0
+    inner = width - n_arms * arm_w
+    if inner < 400:
+        raise ValueError(f"{name}: width too small for its arms (inner seat width {inner:.0f} mm)")
+    n = seats or max(1, round(inner / s["seat_width_per_person_mm"]))
+    x0 = arm_w if arms in ("both", "left") and arm != "none" else 0
+    base_top = seat_h - cush_h
+    kids = []
+
+    # legs (one shared definition); 6 for long sofas, else 4
+    if leg_style != "none" and leg_h > 0:
+        xs = [60, width - 60] + ([width / 2] if width > 1800 else [])
+        for x in xs:
+            for y in (60, depth - 60):
+                kids.append(P.leg(leg_style, leg_h, 55, (x, y, 0), lod, mats["legs"]))
+        spec.assume("Leg fixing: threaded insert into frame rail (typical; confirm)")
+    base_z = leg_h if leg_style != "none" else 0
+    kids.append(P.upholstered("Seat base", inner, depth - back_t, base_top - base_z, min(r, 30), lod, mats["fabric"],
+                              (x0, 0, base_z)))
+    kids.append(P.upholstered("Back frame", inner, back_t, back_h - base_z, min(r, 40), lod, mats["fabric"],
+                              (x0, depth - back_t, base_z)))
+    for side, ax in (("left", 0), ("right", width - arm_w)):
+        if arm != "none" and arms in ("both", side):
+            kids.append(P.upholstered(f"Arm - {side}", arm_w, depth, arm_h - base_z, r if arm == "track" else arm_w * 0.45,
+                                      lod, mats["fabric"], (ax, 0, base_z),
+                                      rz=None if arm == "track" else arm_w * 0.4, role="arm"))
+    cw = inner / n
+    seat_d = depth - back_t - 30
+    back_cush_h = back_h - seat_h - 30
+    for i in range(n):
+        kids.append(P.cushion(f"Seat cushion {i + 1}", cw - 8, seat_d, cush_h, 35, lod, mats["fabric"],
+                              (x0 + i * cw + 4, 15, base_top), rz=45, role="seat cushion"))
+        kids.append(P.cushion(f"Back cushion {i + 1}", cw - 8, 190, back_cush_h, 60, lod, mats["fabric"],
+                              (x0 + i * cw + 4, depth - back_t - 175, seat_h + 5), rz=60, tilt=-8, role="back cushion"))
+    spec.assume("Frame: kiln-dried hardwood and plywood with sinuous springs or webbing (not specified; confirm)")
+    spec.assume("Foam densities: seat 32-40, back 23-28 (typical; confirm)")
+    return P.node(name, children=kids, at=at, rot=rot, role="sofa section")
+
+
+def straight(spec, std, lod):
+    s = std["sofa"]
+    seats = int(spec.number("seats", design=3, lo=1, hi=6))
+    arm = spec.get("arm_style", design="track")
+    arm_w_default = 0 if arm == "none" else (160 if arm == "track" else 220)
+    width = spec.number("width", design=seats * s["seat_width_per_person_mm"] + 2 * arm_w_default, lo=500, hi=6000)
+    depth = spec.number("depth", "sofa.depth_mm", lo=500, hi=1500)
+    mats = {"fabric": resolve(spec, "fabric", "fabric_beige"), "legs": resolve(spec, "legs", "walnut")}
+    name = "Armchair" if seats == 1 else f"{seats}-seat sofa"
+    sec = _section(spec, name, width, depth, "both", std, lod, mats, seats=seats)
+    return P.node(name, children=[sec], role="sofa"), (width, depth)
+
+
+def l_shape(spec, std, lod):
+    width = spec.number("width", design=2700, lo=1500, hi=6000, note="overall width along the back")
+    ret = spec.number("return_length", design=1700, lo=1200, hi=4000, note="overall length of the return (front to back)")
+    depth = spec.number("depth", "sofa.depth_mm", lo=600, hi=1300)
+    mats = {"fabric": resolve(spec, "fabric", "fabric_beige"), "legs": resolve(spec, "legs", "walnut")}
+    main = _section(spec, "Main section", width - depth, depth, "left", std, lod, mats, at=(0, ret - depth, 0))
+    # the return is a section rotated -90 degrees: its back on the right (x = width), its arm at the front (y = 0)
+    side = _section(spec, "Return section", ret, depth, "right", std, lod, mats, at=(width - depth, ret, 0), rot=-90.0)
+    # inside corner: the two backs meet here, so the backrest continues without a gap
+    v = lambda k: spec.params[k]["value"]  # noqa: E731
+    base_z = v("leg_height") if v("leg_style") != "none" else 0
+    corner = P.upholstered("Corner back", depth - v("back_thickness"), v("back_thickness"), v("back_height") - base_z,
+                           min(v("corner_radius"), 40), lod, mats["fabric"], (width - depth, ret - v("back_thickness"), base_z),
+                           role="back frame")
+    return P.node("L-shaped sofa", children=[main, side, corner], role="sofa"), (width, ret)

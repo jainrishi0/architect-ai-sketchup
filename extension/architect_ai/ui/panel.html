@@ -51,10 +51,38 @@
       </section>
 
       <section id="tab-furniture" class="tab">
-        <h2>Furniture</h2>
-        <p class="hint">Inserts a piece at the centre of the selected ARCHITECT AI room, or beside your model if no room is selected.</p>
-        <label>Item<select id="item"></select></label>
-        <button class="primary" data-action="insert_furniture" data-needs-engine>Insert furniture</button>
+        <h2>Furniture Studio</h2>
+        <p class="hint">Component-built furniture with construction, finishes and schedules. Status: <strong>prototype</strong> —
+          each category is labelled professional only after your visual approval. Empty fields use the style,
+          your standards preset or the design rule; the spec below shows which.</p>
+        <div class="row">
+          <select id="fs-category" aria-label="Category"></select>
+          <input id="fs-search" type="search" placeholder="Search furniture" aria-label="Search furniture">
+        </div>
+        <select id="fs-template" size="6" aria-label="Furniture type"></select>
+        <div id="fs-fields" class="grid"></div>
+        <div class="grid">
+          <label>Style<select id="fs-style"></select></label>
+          <label>Detail level<select id="fs-lod">
+            <option value="1">LOD 1 — space planning</option>
+            <option value="2" selected>LOD 2 — interior design</option>
+            <option value="3">LOD 3 — presentation</option>
+          </select></label>
+        </div>
+        <div id="fs-finishes" class="grid"></div>
+        <div class="row wrap">
+          <button class="primary" id="fs-design" data-needs-engine>Design &amp; insert</button>
+          <button id="fs-variations" data-needs-engine>3 variations</button>
+          <button id="fs-load">Edit selected</button>
+          <button id="fs-update" data-needs-engine>Update selected</button>
+        </div>
+        <div id="fs-spec"></div>
+        <details>
+          <summary>Placeholder blocks (space planning only — not furniture)</summary>
+          <p class="hint">Plain boxes at the size of each item, for quick layouts.</p>
+          <label>Item<select id="item"></select></label>
+          <button data-action="insert_furniture" data-needs-engine>Insert placeholder block</button>
+        </details>
       </section>
 
       <section id="tab-cad" class="tab">
@@ -93,6 +121,14 @@
           <button data-action="boq_export" id="boq-export" disabled>Export CSV…</button>
         </div>
         <div id="boq-table"></div>
+        <h2 class="sub">Furniture schedule</h2>
+        <p class="hint">Boards, edge banding and hardware from the modelled parts are <strong>fabrication</strong> quantities;
+          sheet counts, fabric and foam are <strong>estimates</strong>.</p>
+        <div class="row">
+          <button id="fs-schedule" data-needs-engine>Furniture schedule</button>
+          <button id="fs-schedule-export" disabled>Export CSV…</button>
+        </div>
+        <div id="fs-schedule-table"></div>
       </section>
 
       <section id="tab-render" class="tab">

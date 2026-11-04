@@ -1,0 +1,202 @@
+require 'csv'
+require 'json'
+
+module ArchitectAI
+  # Furniture Studio actions (F3). Furniture is designed by the engine and built as nested components;
+  # each item keeps its spec and schedule as attributes so it can be inspected, edited and scheduled later.
+  module Actions
+    STUDIO_LENGTHS = %w[width depth height length diameter return_length seat_height back_height arm_height leg_height
+                        mattress_width mattress_length mattress_thickness headboard_height mount_height seat_width
+                        seat_depth].freeze
+
+    def self.furniture_catalog(_args, &done)
+      Bridge.get('/v1/furniture2/catalog') { |ok, d| done.call(ok, ok ? "#{d['templates'].size} furniture types" : d, d) }
+    end
+
+    def self.furniture?(e)
+      e.is_a?(Sketchup::Group) && e.valid? && e.get_attribute(DICT, 'type') == 'furniture'
+    end
+
+    # The selected item; if nothing furniture-like is selected, the item the Studio made last (args['entity']).
+    def self.selected_furniture(args = {})
+      e = model.selection.find { |s| furniture?(s) }
+      return e if e
+
+      id = args['entity'] && args['entity'].to_i
+      found = id && model.entities.grep(Sketchup::Group).find { |g| g.entityID == id }
+      found if found && furniture?(found)
+    end
+
+    # Text fields may carry units ("2.1 m", "7'"); numbers and choices pass through. Empty = use style/standard.
+    def self.studio_params(args)
+      params = {}
+      (args['params'] || {}).each do |k, v|
+        next if v.nil? || (v.is_a?(String) && v.strip.empty?)
+
+        params[k] = if STUDIO_LENGTHS.include?(k) && v.is_a?(String)
+                      Units.parse(v, k.tr('_', ' ').capitalize).to_mm
+                    elsif v.is_a?(String) && v =~ /\A\d+\z/
+                      v.to_i
+                    else
+                      v
+                    end
+      end
+      (args['finishes'] || {}).each { |role, fid| params["material_#{role}"] = fid unless fid.to_s.empty? }
+      params
+    end
+
+    # Spec for the panel: lengths shown in the project unit, every value with its source.
+    def self.spec_view(spec)
+      rows = spec['params'].map do |k, p|
+        v = p['value']
+        shown = STUDIO_LENGTHS.include?(k) && v.is_a?(Numeric) ? Units.length(v) : v.to_s
+        { 'key' => k, 'value' => shown, 'source' => p['source'], 'note' => p['note'] }
+      end
+      { 'rows' => rows, 'assumptions' => spec['assumptions'], 'style' => spec['style'], 'lod' => spec['lod'],
+        'standards' => spec['standards'] }
+    end
+
+    def self.place_furniture(d, at, replacing = nil)
+      item = Builder.apply(model, [{ 'op' => 'furniture', 'tree' => d['tree'] }], name: d['name'], at: at,
+                           attributes: { 'type' => 'furniture', 'template' => d['template'], 'status' => d['status'],
+                                         'spec' => JSON.generate(d['spec']), 'schedule' => JSON.generate(d['schedule']) })
+      if replacing&.valid?
+        model.start_operation('ARCHITECT AI: Replace furniture', true, false, true) # merged: one undo step
+        replacing.erase!
+        model.commit_operation
+      end
+      item
+    end
+
+    def self.furniture_job(args, kind, &block)
+      params = begin
+        studio_params(args)
+      rescue ArgumentError => e
+        return block.call(false, e.message)
+      end
+      job = { 'template' => args['template'], 'params' => params, 'lod' => (args['lod'] || 2).to_i,
+              'style' => args['style'].to_s.empty? ? nil : args['style'], 'count' => (args['count'] || 3).to_i }
+      Jobs.run(kind, job, label: kind == 'furniture.variations' ? 'Design variations' : 'Design furniture', &block)
+    end
+
+    def self.design_furniture(args, &done)
+      furniture_job(args, 'furniture.generate') do |ok, d|
+        next done.call(false, d) unless ok
+
+        guard(done) do
+          at = args['at'] ? Geom::Point3d.new(*args['at'].map(&:mm)) : free_origin
+          item = place_furniture(d, at)
+          model.selection.clear
+          model.selection.add(item)
+          size = d['size_mm'].map { |v| Units.length(v) }.join(' × ')
+          done.call(true, "#{d['name']} (#{size}, LOD #{d['spec']['lod']}, #{d['faces']} faces) — #{d['status']}",
+                    d.merge('tree' => nil, 'entity' => item.entityID, 'spec_view' => spec_view(d['spec'])))
+        end
+      end
+    end
+
+    def self.furniture_variations(args, &done)
+      furniture_job(args, 'furniture.variations') do |ok, d|
+        next done.call(false, d) unless ok
+
+        guard(done) do
+          d['variations'].each { |v| place_furniture(v, free_origin) } # side by side, never overlapping
+          names = d['variations'].map do |v|
+            styled = v['spec']['params'].select { |_, p| p['source'] == 'style' }.map { |k, p| "#{k.sub('material_', '')} #{p['value']}" }
+            "#{v['variant']}: #{v['name']} (#{styled.first(4).join(', ')})"
+          end
+          done.call(true, "#{names.size} variations built side by side — #{names.join('; ')}", 'count' => names.size)
+        end
+      end
+    end
+
+    # Load the selected item back into the Studio (only values YOU set come back as inputs).
+    def self.furniture_selected(args, &done)
+      item = selected_furniture(args) or return done.call(false, 'Select an ARCHITECT AI furniture item first')
+      spec = JSON.parse(item.get_attribute(DICT, 'spec'))
+      user = spec['params'].select { |_, p| p['source'] == 'user' }.to_h do |k, p|
+        [k, STUDIO_LENGTHS.include?(k) && p['value'].is_a?(Numeric) ? Units.length(p['value']) : p['value']]
+      end
+      done.call(true, "Loaded #{item.name}", 'template' => spec['template'], 'user' => user, 'style' => spec['style'],
+                                             'lod' => spec['lod'], 'spec_view' => spec_view(spec))
+    end
+
+    def self.update_furniture(args, &done)
+      item = selected_furniture(args) or return done.call(false, 'Select the furniture item to update')
+      old = JSON.parse(item.get_attribute(DICT, 'spec'))
+      keep = old['params'].select { |_, p| p['source'] == 'user' }.transform_values { |p| p['value'] }
+      args = args.merge('template' => old['template'], 'params' => keep.merge(args['params'] || {}))
+      origin = item.transformation.origin
+      furniture_job(args, 'furniture.generate') do |ok, d|
+        next done.call(false, d) unless ok
+        next done.call(false, 'The item was deleted meanwhile; nothing changed') unless item.valid?
+
+        guard(done) do
+          fresh = place_furniture(d, origin, item)
+          model.selection.clear
+          model.selection.add(fresh)
+          done.call(true, "Updated #{d['name']} in place (one Ctrl+Z restores the previous version)",
+                    'spec_view' => spec_view(d['spec']), 'entity' => fresh.entityID)
+        end
+      end
+    end
+
+    def self.furniture_items
+      model.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'type') == 'furniture' }
+    end
+
+    # Project furniture schedule: per item lines, combined board materials, hardware, upholstery.
+    def self.furniture_schedule(_args, &done)
+      items = furniture_items
+      return done.call(false, 'No ARCHITECT AI furniture in this model yet') if items.empty?
+
+      rows, hardware, mats = [], Hash.new(0), Hash.new { |h, k| h[k] = { area: 0.0, edge: 0.0 } }
+      foam = fabric = 0.0
+      items.each do |g|
+        s = JSON.parse(g.get_attribute(DICT, 'schedule'))
+        s['cutting_list'].each do |b|
+          rows << ['Board', g.name, b['part'], b['material'], Units.length(b['thickness_mm']), Units.length(b['length_mm']),
+                   Units.length(b['width_mm']), b['qty'], 'fabrication']
+          m = mats[[b['material'], b['thickness_mm']]]
+          m[:area] += b['length_mm'] * b['width_mm'] * b['qty'] / 1e6
+          m[:edge] += (b['edge_band_visible_m'] + b['edge_band_hidden_m']) * b['qty']
+        end
+        s['hardware'].each { |h| hardware[[h['item'], h['basis']]] += h['qty'] }
+        if (u = s['upholstery'])
+          foam += u['foam_m3']
+          fabric += u['fabric_m2']
+        end
+      end
+      mats.each do |(mat, t), v|
+        a, au = Units.area(model, v[:area])
+        rows << ['Material', 'All items', "#{mat}, #{Units.length(t)}", "#{a.round(2)} #{au} board", '', '', '', '', 'fabrication']
+        rows << ['Edge band', 'All items', mat, "#{v[:edge].round(2)} m", '', '', '', '', 'fabrication']
+      end
+      hardware.each { |(item, basis), q| rows << ['Hardware', 'All items', item, '', '', '', '', q, basis] }
+      if fabric.positive?
+        fa, fu = Units.area(model, fabric)
+        fv, vu = Units.volume(model, foam)
+        rows << ['Upholstery', 'All items', 'Fabric (surface + cutting allowance)', "#{fa.round(2)} #{fu}", '', '', '', '', 'estimate']
+        rows << ['Upholstery', 'All items', 'Foam', "#{fv.round(3)} #{vu}", '', '', '', '', 'estimate']
+      end
+      @last_furniture_schedule = rows
+      done.call(true, "Furniture schedule: #{items.size} items, #{rows.size} lines (fabrication-ready and estimated marked)",
+                'rows' => rows, 'items' => items.size)
+    end
+
+    def self.furniture_schedule_export(args, &done)
+      return done.call(false, 'Calculate the furniture schedule first') unless @last_furniture_schedule
+
+      path = args['path'] || UI.savepanel('Save furniture schedule', '', 'ARCHITECT_AI_furniture_schedule.csv')
+      return done.call(false, 'Export cancelled') unless path
+
+      guard(done) do
+        CSV.open(path, 'w') do |csv|
+          csv << %w[Section Item Part/Material Material/Quantity Thickness Length Width Qty Basis]
+          @last_furniture_schedule.each { |r| csv << r }
+        end
+        done.call(true, "Furniture schedule saved to #{path}", 'path' => path)
+      end
+    end
+  end
+end

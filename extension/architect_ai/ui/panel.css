@@ -34,6 +34,16 @@ button.pill { background: var(--panel); color: var(--text); font: inherit; font-
                  border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; }
 .options label:has(input:checked) { border-color: var(--accent); background: var(--bg); }
 .row.end { justify-content: flex-end; margin: 0; }
+.row.wrap { flex-wrap: wrap; }
+#fs-template { width: 100%; margin-bottom: 12px; font: inherit; }
+#fs-search { flex: 1; }
+details { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 10px; }
+summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+h2.sub { font-size: 15px; margin-top: 24px; }
+.src { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+.src.user { border-color: var(--accent); color: var(--accent); }
+.src.assumed, .basis-estimate { color: #b46a00; }
+.assume { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
 .job { display: grid; grid-template-columns: minmax(90px, auto) 1fr auto auto; gap: 8px; align-items: center;
        font-size: 12px; margin-bottom: 4px; }
 .job progress { width: 100%; height: 8px; accent-color: var(--accent); }

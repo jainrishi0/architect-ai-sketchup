@@ -1,0 +1,28 @@
+"""Furniture finishes (flat colours today; CC0 textures arrive in F6 with approval). Same shape as the
+room materials library so the SketchUp Builder creates them the same way."""
+
+def _f(fid, name, cat, rgb):
+    return fid, {"id": fid, "name": f"AI {name}", "category": cat, "color": rgb}
+
+
+FINISHES = dict([
+    _f("fabric_beige", "Beige Linen", "Fabric", [214, 200, 178]), _f("fabric_boucle", "Cream Boucle", "Fabric", [236, 230, 218]),
+    _f("fabric_grey", "Grey Weave", "Fabric", [128, 130, 134]), _f("fabric_green", "Olive Velvet", "Fabric", [96, 104, 66]),
+    _f("leather_tan", "Tan Leather", "Leather", [150, 96, 58]), _f("fabric_charcoal", "Charcoal Fabric", "Fabric", [70, 72, 78]),
+    _f("oak", "Natural Oak", "Wood", [194, 158, 112]), _f("walnut", "Walnut", "Wood", [104, 70, 46]),
+    _f("teak", "Teak", "Wood", [150, 100, 55]), _f("laminate_white", "White Laminate", "Laminate", [238, 238, 234]),
+    _f("laminate_grey", "Grey Laminate", "Laminate", [150, 150, 148]), _f("laminate_oak", "Oak Laminate", "Laminate", [200, 168, 124]),
+    _f("ply_raw", "Plywood (unfinished)", "Board", [214, 186, 140]), _f("brass", "Brushed Brass", "Metal", [181, 148, 82]),
+    _f("black_metal", "Matt Black Metal", "Metal", [38, 38, 40]), _f("chrome", "Chrome", "Metal", [196, 198, 202]),
+    _f("granite_black", "Black Granite", "Stone", [44, 44, 46]), _f("quartz_white", "White Quartz", "Stone", [236, 234, 230]),
+    _f("marble_white", "White Marble", "Stone", [232, 230, 226]), _f("mattress", "Mattress Ticking", "Fabric", [244, 244, 240]),
+    _f("bedding_white", "White Bedding", "Fabric", [250, 250, 248]), _f("bedding_sand", "Sand Bedding", "Fabric", [222, 208, 186]),
+])
+
+
+def resolve(spec, role, default):
+    """Material for a role: user choice (by id) or the style/template default. Recorded in the spec."""
+    fid = spec.get(f"material_{role}", design=default)
+    if fid not in FINISHES:
+        raise ValueError(f"unknown finish {fid!r} for {role}; choose one of: {', '.join(sorted(FINISHES))}")
+    return FINISHES[fid]

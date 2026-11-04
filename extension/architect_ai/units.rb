@@ -102,6 +102,13 @@ module ArchitectAI
       Sketchup.format_length(len_or_mm.is_a?(Length) ? len_or_mm : len_or_mm.to_f.mm)
     end
 
+    AREA = { 4 => ['m²', 0.0254**2], 1 => ['ft²', (1 / 12.0)**2] }.freeze # square inches -> unit
+
+    def self.area(model, m2)
+      name, per_in2 = AREA.fetch(model.options['UnitsOptions']['AreaUnit'], AREA[4])
+      [(m2 / AREA[4][1]) * per_in2, name]
+    end
+
     def self.volume(model, m3)
       name, per_in3 = VOLUME.fetch(model.options['UnitsOptions']['VolumeUnit'], VOLUME[4])
       [(m3 / VOLUME[4][1]) * per_in3, name] # m3 -> in3 -> project unit

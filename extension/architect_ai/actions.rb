@@ -1,4 +1,5 @@
 require 'csv'
+require_relative 'furniture_studio'
 
 module ArchitectAI
   # Every user-facing function. Each takes (args, &done) and calls done.(ok, message, data = nil) exactly once.
@@ -150,7 +151,7 @@ module ArchitectAI
         guard(done) do
           name = d['operations'].first['name']
           Builder.apply(model, d['operations'], name: name, into: room, at: room ? nil : free_origin)
-          done.call(true, "#{name} inserted#{room ? ' in the selected room' : ''}")
+          done.call(true, "#{name} placeholder block inserted#{room ? ' in the selected room' : ''} (space planning only)")
         end
       end
     end
@@ -388,7 +389,8 @@ module ArchitectAI
     end
 
     # These create geometry, drawings or quantities: refused until the project's units are chosen.
-    NEEDS_UNITS = %w[build_room furnish_room insert_furniture import_cad drawings boq boq_export].freeze
+    NEEDS_UNITS = %w[build_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
+                     import_cad drawings boq boq_export furniture_schedule furniture_schedule_export].freeze
 
     def self.gated(name)
       m = method(name)
@@ -401,7 +403,8 @@ module ArchitectAI
     end
 
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room furnish_room
-                insert_furniture import_cad apply_material drawings boq boq_export render cancel_job restart_engine]
+                insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
+                furniture_schedule furniture_schedule_export import_cad apply_material drawings boq boq_export render cancel_job restart_engine]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

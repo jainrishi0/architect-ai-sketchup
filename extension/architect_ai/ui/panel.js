@@ -60,6 +60,7 @@ const App = {
       box.appendChild(b);
     }
     report();
+    Studio.load();
   },
 
   // Background job progress from Ruby (Jobs module).
@@ -164,6 +165,9 @@ const App = {
     $("#progress").hidden = Object.keys(this.pending).length === 0;
     log(res.ok, res.text);
     if (action === "boq" && res.ok) showBoq(res.data);
+    if (res.ok && res.data && res.data.spec_view) Studio.showSpec(res.data.spec_view);
+    if (res.ok && res.data && res.data.entity) Studio.last = res.data.entity; // used when nothing is selected
+    if (action === "furniture_schedule" && res.ok) Studio.showSchedule(res.data.rows);
   },
 };
 
@@ -208,6 +212,103 @@ $("#units-dialog form").addEventListener("submit", async (e) => {
 $$("[data-action]").forEach((b) => b.addEventListener("click", () => App.run(b, b.dataset.action)));
 $$("[data-needs-engine]").forEach((b) => (b.disabled = true));
 window.App = App;
+// ---------- Furniture Studio ----------
+const Studio = {
+  data: null,
+
+  async load() {
+    const res = await App.call("furniture_catalog");
+    if (!res.ok) return;
+    this.data = res.data;
+    const cats = ["All", ...new Set(res.data.templates.map((t) => t.category))];
+    fill($("#fs-category"), cats.map((c) => [c, c]));
+    fill($("#fs-style"), [["", "No style (standards only)"], ...res.data.styles.map((s) => [s, s.replace("_", " ")])]);
+    this.list();
+    report();
+  },
+
+  list() {
+    if (!this.data) return;
+    const cat = $("#fs-category").value, q = $("#fs-search").value.trim().toLowerCase();
+    const items = this.data.templates.filter((t) => (cat === "All" || t.category === cat) &&
+      (!q || (t.name + " " + t.category).toLowerCase().includes(q)));
+    const keep = $("#fs-template").value;
+    fill($("#fs-template"), items.map((t) => [t.id, `${t.category} — ${t.name}`]));
+    if (items.some((t) => t.id === keep)) $("#fs-template").value = keep;
+    else if (items.length) $("#fs-template").selectedIndex = 0;
+    this.form();
+  },
+
+  template() {
+    return this.data && this.data.templates.find((t) => t.id === $("#fs-template").value);
+  },
+
+  form(values = {}) {
+    const t = this.template();
+    if (!t) { $("#fs-fields").innerHTML = $("#fs-finishes").innerHTML = ""; return; }
+    $("#fs-fields").innerHTML = t.fields.map((f) => {
+      const id = "fs-f-" + f.key, v = values[f.key] ?? "";
+      if (f.kind === "choice") {
+        const opts = [`<option value="">default</option>`, ...f.choices.map((c) => `<option value="${esc(c)}" ${c === v ? "selected" : ""}>${esc(c.replace("_", " "))}</option>`)];
+        return `<label>${esc(f.label)}<select id="${id}" data-key="${esc(f.key)}">${opts.join("")}</select></label>`;
+      }
+      const hint = f.kind === "length" ? "e.g. 2100 mm, 7 ft" : "number";
+      return `<label>${esc(f.label)}<input id="${id}" data-key="${esc(f.key)}" value="${esc(v)}" placeholder="${hint} (empty = standard)" autocomplete="off"></label>`;
+    }).join("");
+    const fin = this.data.finishes;
+    $("#fs-finishes").innerHTML = t.roles.map((r) => `<label>Finish: ${esc(r)}<select data-role="${esc(r)}">` +
+      `<option value="">default</option>${fin.map((m) => `<option value="${esc(m.id)}" ${values["material_" + r] === m.id ? "selected" : ""}>${esc(m.name.replace(/^AI /, ""))}</option>`).join("")}</select></label>`).join("");
+  },
+
+  args(extra = {}) {
+    const params = {}, finishes = {};
+    $$("#fs-fields [data-key]").forEach((el) => { if (el.value.trim() !== "") params[el.dataset.key] = el.value.trim(); });
+    $$("#fs-finishes [data-role]").forEach((el) => { if (el.value) finishes[el.dataset.role] = el.value; });
+    return { template: $("#fs-template").value, params, finishes, style: $("#fs-style").value, lod: Number($("#fs-lod").value), ...extra };
+  },
+
+  showSpec(v) {
+    if (!v) return;
+    const rows = v.rows.map((r) => `<tr><td>${esc(r.key.replace(/_/g, " "))}</td><td>${esc(r.value)}</td>` +
+      `<td><span class="src ${esc(r.source)}">${esc(r.source)}</span></td></tr>`).join("");
+    const as = v.assumptions.length ? `<div class="assume"><strong>Assumptions to confirm:</strong><ul>${v.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : "";
+    $("#fs-spec").innerHTML = `<h2 class="sub">Specification (${esc(v.standards)}, LOD ${v.lod}${v.style ? ", " + esc(v.style) : ""})</h2>` +
+      `${as}<table><thead><tr><th>Parameter</th><th>Value</th><th>Source</th></tr></thead><tbody>${rows}</tbody></table>`;
+  },
+
+  showSchedule(rows) {
+    const body = rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i === 8 ? "basis-" + esc(c) : ""}">${esc(c)}</td>`).join("")}</tr>`).join("");
+    $("#fs-schedule-table").innerHTML = `<table><thead><tr><th>Section</th><th>Item</th><th>Part / material</th><th>Material / qty</th>` +
+      `<th>Thk</th><th>Length</th><th>Width</th><th>Qty</th><th>Basis</th></tr></thead><tbody>${body}</tbody></table>`;
+    $("#fs-schedule-export").disabled = false;
+  },
+
+  async run(button, action, args) {
+    await App.run(button, action, args);
+  },
+};
+
+$("#fs-category").addEventListener("change", () => Studio.list());
+$("#fs-search").addEventListener("input", () => Studio.list());
+$("#fs-template").addEventListener("change", () => Studio.form());
+$("#fs-design").addEventListener("click", (e) => App.run(e.target, "design_furniture", Studio.args()));
+$("#fs-variations").addEventListener("click", (e) => App.run(e.target, "furniture_variations", Studio.args({ count: 3 })));
+$("#fs-update").addEventListener("click", (e) => App.run(e.target, "update_furniture", Studio.args({ entity: Studio.last })));
+$("#fs-load").addEventListener("click", async () => {
+  const res = await App.call("furniture_selected", { entity: Studio.last });
+  log(res.ok, res.text);
+  if (!res.ok) return;
+  $("#fs-category").value = "All";
+  Studio.list();
+  $("#fs-template").value = res.data.template;
+  $("#fs-style").value = res.data.style || "";
+  $("#fs-lod").value = String(res.data.lod);
+  Studio.form(res.data.user);
+  Studio.showSpec(res.data.spec_view);
+});
+$("#fs-schedule").addEventListener("click", (e) => App.run(e.target, "furniture_schedule"));
+$("#fs-schedule-export").addEventListener("click", (e) => App.run(e.target, "furniture_schedule_export"));
+
 // Tells Ruby what the page actually rendered (used by the in-SketchUp self-test).
 function report() {
   sketchup.report(JSON.stringify({
@@ -220,6 +321,8 @@ function report() {
     units_dialog: !$("#units-dialog").hidden,
     units_badge: $("#units-badge").textContent,
     width_field: $("#width").value,
+    studio_templates: $("#fs-template").options.length,
+    studio_fields: $$("#fs-fields [data-key]").length,
   }));
 }
 App.report = report;

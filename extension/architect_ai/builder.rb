@@ -58,6 +58,53 @@ module ArchitectAI
       part.material = material(model, op['material']) if part
     end
 
-    OPS = { 'box' => method(:box), 'paint' => method(:paint) }.freeze
+    # Furniture: a component tree from the engine. Each node becomes a component instance; nodes with the
+    # same key share ONE definition (four legs = one leg definition), so models stay light and editable.
+    def self.furniture(model, root, _into, op)
+      tag = model.layers.add(op['tag'] || 'AI Furniture')
+      build_node(model, root.entities, op['tree'], {}, tag)
+    end
+
+    def self.build_node(model, entities, n, cache, tag)
+      return nil if n['meshes'].empty? && n['children'].empty? # hardware-only node: in the schedule, no geometry
+
+      defn = n['key'] && (cache[n['key']] || model.definitions.find { |d| d.get_attribute(DICT, 'key') == n['key'] })
+      unless defn
+        defn = model.definitions.add(n['name'])
+        defn.set_attribute(DICT, 'key', n['key']) if n['key']
+        n['meshes'].each { |m| add_mesh(defn.entities, m) }
+        n['children'].each { |c| build_node(model, defn.entities, c, cache, tag) }
+        cache[n['key']] = defn if n['key']
+      end
+      t = Geom::Transformation.translation(Geom::Vector3d.new(*n['at'].map(&:mm))) *
+          Geom::Transformation.rotation(ORIGIN, Z_AXIS, n['rot'].to_f.degrees) *
+          Geom::Transformation.rotation(ORIGIN, X_AXIS, n['tilt'].to_f.degrees)
+      inst = entities.add_instance(defn, t)
+      inst.name = n['name']
+      inst.material = material(model, n['material']) if n['material']
+      inst.layer = tag
+      inst.set_attribute(DICT, 'role', n['role'].to_s)
+      inst
+    end
+
+    SMOOTH = Geom::PolygonMesh::AUTO_SOFTEN | Geom::PolygonMesh::SMOOTH_SOFT_EDGES
+
+    def self.add_mesh(entities, m)
+      pm = Geom::PolygonMesh.new(m['v'].size, m['f'].size)
+      idx = m['v'].map { |v| pm.add_point(Geom::Point3d.new(v[0].mm, v[1].mm, v[2].mm)) }
+      m['f'].each { |f| pm.add_polygon(*f.map { |i| idx[i] }) }
+      entities.add_faces_from_mesh(pm, m['smooth'] ? SMOOTH : Geom::PolygonMesh::NO_SMOOTH_OR_HIDE)
+      return unless m['smooth']
+
+      # soften edges between gently-angled faces so curved upholstery renders as one smooth surface
+      entities.grep(Sketchup::Edge).each do |e|
+        next unless e.faces.size == 2 && e.faces[0].normal.angle_between(e.faces[1].normal) < 50.degrees
+
+        e.soft = true
+        e.smooth = true
+      end
+    end
+
+    OPS = { 'box' => method(:box), 'paint' => method(:paint), 'furniture' => method(:furniture) }.freeze
   end
 end

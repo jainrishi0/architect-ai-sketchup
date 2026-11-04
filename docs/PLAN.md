@@ -89,6 +89,9 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
 | 2 Reliable bridge | Done 2026-11-04 — jobs, progress, cancel, engine supervisor; 24/24 checks × 2 fresh launches (see PHASE2.md) |
 | Units | Done 2026-11-04 — per-project measurement system (mm, cm, ft + in, m); see UNITS.md |
 | 3 CAD interpretation | In progress — inventory report done; recognition waits for real sample DXF files |
+| Furniture F0–F3 | Built; awaiting your visual approval per category (FURNITURE.md, FURNITURE_F0-F3.md) |
+| Furniture F5 core | Image + dimensions → complete furniture (FURNITURE_REFERENCE.md); permanent core feature, after F4 |
+| Library (permanent) | Architected (LIBRARY.md): self-expanding furniture / material / board / hardware / architecture library with a daily safe-update system; phases L1–L7 after furniture review |
 
 ## 5. Build, install, test
 

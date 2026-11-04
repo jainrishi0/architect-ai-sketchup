@@ -47,7 +47,31 @@ def _cad_inventory(params, job):
     return cad_inventory.inventory(params.get("path", ""), job.report)
 
 
+def _furniture(params, job):
+    from .furniture.catalog import generate  # imported on first use
+
+    job.report(0.1, "designing")
+    return generate(params.get("template"), params.get("params"), params.get("lod", 2), params.get("style"),
+                    params.get("standards", "india"), params.get("overrides"))
+
+
+def _furniture_catalog():
+    from .furniture.catalog import catalog
+
+    return catalog()
+
+
+def _furniture_variations(params, job):
+    from .furniture.catalog import variations
+
+    job.report(0.1, "designing variations")
+    return {"variations": variations(params.get("template"), params.get("params"), params.get("lod", 2), params.get("style"),
+                                     int(params.get("count", 3)))}
+
+
 KINDS = {
+    "furniture.generate": _furniture,
+    "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
     "architecture.room": _direct(architecture.room_operations),
     "interior.layout": _direct(interior.layout),
@@ -71,6 +95,7 @@ GET_ROUTES = {
     "/health": _health,
     "/v1/materials": materials.list_materials,
     "/v1/furniture/catalog": interior.catalog,
+    "/v1/furniture2/catalog": _furniture_catalog,
 }
 
 
@@ -130,14 +155,15 @@ class Handler(BaseHTTPRequestHandler):
         is_cancel = len(parts) == 4 and parts[:2] == ["v1", "jobs"] and parts[3] == "cancel"
         if self.path not in DIRECT and self.path != "/v1/jobs" and not is_cancel:
             return self._send(404, {"error": "not found"})
-        # Requiring JSON forces a CORS preflight, which we never grant, so browsers cannot post here.
-        if self.headers.get_content_type() != "application/json":
-            return self._send(415, {"error": "Content-Type must be application/json"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 <= length <= MAX_BODY:
                 raise ValueError("request body too large")
-            data = json.loads(self.rfile.read(length) or b"{}")
+            body = self.rfile.read(length)  # read before any reply: Windows resets the socket on unread data
+            # Requiring JSON forces a CORS preflight, which we never grant, so browsers cannot post here.
+            if self.headers.get_content_type() != "application/json":
+                return self._send(415, {"error": "Content-Type must be application/json"})
+            data = json.loads(body or b"{}")
             if not isinstance(data, dict):
                 raise ValueError("request body must be a JSON object")
             if is_cancel:

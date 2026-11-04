@@ -34,7 +34,7 @@ foreach ($run in 1..$Runs) {
   # SketchUp may use more than one process while starting, so watch every SketchUp started by this run.
   $ours = { Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object StartTime -ge $started }
   $titles = @{}
-  $deadline = (Get-Date).AddSeconds(300)
+  $deadline = (Get-Date).AddSeconds(900) # 37 base checks + 16 furniture builds with 48 renders + Studio flow
   do {
     Start-Sleep -Seconds 1
     & $ours | ForEach-Object { if ($_.MainWindowTitle) { $titles[$_.MainWindowTitle] = $true } }
