@@ -4,7 +4,7 @@ module ArchitectAI
   # Async JSON calls to the local engine. Never blocks the SketchUp UI.
   module Bridge
     BASE_URL = 'http://127.0.0.1:8765'.freeze
-    PROTOCOL = 1 # must match engine/architect_engine/__init__.py
+    PROTOCOL = 2 # must match engine/architect_engine/__init__.py
     TIMEOUT_S = 20
     @pending = [] # Sketchup::Http::Request is garbage-collected mid-flight unless referenced
 
@@ -42,7 +42,7 @@ module ArchitectAI
 
     def self.parse(res)
       data = JSON.parse(res.body)
-      return [false, data['error'] || "HTTP #{res.status_code}"] if res.status_code != 200
+      return [false, data['error'] || "HTTP #{res.status_code}"] unless (200..299).cover?(res.status_code) # 202 = job accepted
       return [false, "protocol mismatch: engine #{data['protocol']}, extension #{PROTOCOL}"] if data['protocol'] != PROTOCOL
 
       [true, data]

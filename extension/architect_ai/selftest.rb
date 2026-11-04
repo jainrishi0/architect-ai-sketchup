@@ -54,7 +54,9 @@ module ArchitectAI
         end,
         sync('startup_model') do
           units = %w[inches feet mm cm m yards][model.options['UnitsOptions']['LengthUnit']]
-          [model.path.empty?, "new Untitled model=#{model.path.empty?}, template=#{File.basename(Sketchup.template)}, units=#{units}"]
+          names = model.entities.map { |e| e.respond_to?(:definition) ? e.definition.name : e.typename }
+          [model.path.empty?, "new Untitled model=#{model.path.empty?}, template=#{File.basename(Sketchup.template)}, " \
+                              "units=#{units}, starts with: #{names.join(', ')}"]
         end,
         sync('installed_and_loaded') do
           ext = Sketchup.extensions['ARCHITECT AI']
@@ -66,9 +68,17 @@ module ArchitectAI
           r = room
           size = [r.bounds.width, r.bounds.height, r.bounds.depth].map { |v| v.to_mm.round }
           parts = r.entities.grep(Sketchup::Group).size
-          size == [4000, 5000, 3100] && parts == 5 ? true : "size #{size}, parts #{parts}"
+          rooms = model.entities.grep(Sketchup::Group).count { |g| g.get_attribute(DICT, 'type') == 'room' }
+          size == [4000, 5000, 3100] && parts == 5 && rooms == 1 ? true : "size #{size}, parts #{parts}, rooms in model #{rooms}"
         end,
-        sync('select_room') { model.selection.clear; model.selection.add(room); [true, 'room selected'] },
+        sync('select_room') do
+          r = room
+          next [false, 'no room to select'] unless r
+
+          model.selection.clear
+          model.selection.add(r)
+          [true, 'room selected']
+        end,
         act('furnish_room', 'room_type' => 'bedroom') do |_|
           interior = room.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
           floor = room.entities.grep(Sketchup::Group).find { |g| g.name == 'Floor' }
@@ -108,11 +118,84 @@ module ArchitectAI
         act('boq_export', 'path' => File.join(OUT_DIR, 'selftest_boq.csv')) { |d| File.size?(d['path']) ? true : 'csv empty' },
         act('render', 'path' => File.join(OUT_DIR, 'selftest_render.png')) { |d| File.size?(d['path']) ? true : 'image empty' },
         ->(nxt) { DXF ? act('import_cad', 'path' => DXF).call(nxt) : (check('import_cad', false, 'no fixture'); nxt.call) },
+        # --- Phase 2 ---
+        sync('engine_started_by_supervisor') do
+          s = Engine.status
+          spawned = Engine.instance_variable_get(:@spawned_pid)
+          [s[:online] && s[:pid] == spawned, "state=#{s[:state]}, engine pid=#{s[:pid]}, started by extension=#{spawned}"]
+        end,
+        ->(nxt) do
+          ticks = 0
+          seen = []
+          ticker = UI.start_timer(0.1, true) { ticks += 1 }
+          t0 = Time.now
+          Jobs.run('test.slow', { 'steps' => 12, 'step_s' => 0.25 }, label: 'Self-test job',
+                                                                  on_progress: ->(p, _m) { seen << p }) do |ok, d|
+            UI.stop_timer(ticker)
+            secs = Time.now - t0
+            rising = seen.each_cons(2).all? { |a, b| b >= a } && seen.uniq.size >= 3
+            # UI timers firing throughout the job prove SketchUp's main thread was never blocked
+            check('job_progress_ui_responsive', ok && rising && ticks >= secs * 5,
+                  "ok=#{ok} #{d.is_a?(String) ? d : ''}, progress samples=#{seen.uniq.size} " \
+                  "(#{seen.uniq.map { |p| (p * 100).round }.join(',')}%), UI ticks=#{ticks} in #{secs.round(1)} s")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          before = model.entities.size
+          id = nil
+          Jobs.run('test.slow', { 'steps' => 40, 'step_s' => 0.25 }, label: 'Cancel test') do |ok, msg|
+            UI.start_timer(1, false) do
+              ArchitectAI::Bridge.get("/v1/jobs/#{id}") do |_ok2, d|
+                engine = d.is_a?(Hash) ? d['job']['status'] : d
+                check('job_cancel', !ok && msg == 'Cancelled' && engine == 'cancelled' && model.entities.size == before,
+                      "client=#{msg}, engine job=#{engine}, entities #{before} -> #{model.entities.size}")
+                nxt.call
+              end
+            end
+          end
+          UI.start_timer(1, false) do
+            id = Jobs.active.last[:id]
+            Jobs.cancel(id)
+          end
+        end,
+        ->(nxt) do
+          Actions.build_room({ 'width_mm' => 3000, 'depth_mm' => 3000 }) do |ok, _t, _d|
+            target = model.selection.first
+            before = model.entities.size
+            Actions.furnish_room({ 'room_type' => 'office' }) do |ok2, text, _d2|
+              check('deleted_room_refused', ok && !ok2 && text.include?('deleted') && model.entities.size == before - 1,
+                    "#{text}; entities #{before} -> #{model.entities.size}")
+              nxt.call
+            end
+            model.start_operation('Self-test: delete room mid-job', true)
+            target.erase! # the user deletes the room while the engine is still working
+            model.commit_operation
+          end
+        end,
+        ->(nxt) do
+          old = Engine.status[:pid]
+          Process.kill('KILL', old)
+          t0 = Time.now
+          wait = lambda do
+            s = Engine.status
+            if s[:online] && s[:pid] != old
+              check('engine_crash_recovery', true, "engine #{old} killed; supervisor restarted it as #{s[:pid]} " \
+                                                   "in #{(Time.now - t0).round(1)} s")
+              nxt.call
+            elsif Time.now - t0 > 60
+              check('engine_crash_recovery', false, "not back after 60 s: state=#{s[:state]} #{s[:error]}")
+              nxt.call
+            else
+              UI.start_timer(1, false) { wait.call }
+            end
+          end
+          UI.start_timer(1, false) { wait.call }
+        end,
         ->(nxt) do
           Panel.show
           UI.start_timer(4, false) do
-            ready = Panel.instance_variable_get(:@timer)
-            check('panel_opens', Panel.visible? && ready, "visible=#{Panel.visible?}, javascript ready=#{!ready.nil?}")
+            check('panel_opens', Panel.visible? && Panel.ready?, "visible=#{Panel.visible?}, javascript ready=#{Panel.ready?}")
             nxt.call
           end
         end

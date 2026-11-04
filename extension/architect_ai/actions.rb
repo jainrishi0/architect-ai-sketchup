@@ -52,7 +52,7 @@ module ArchitectAI
 
     def self.build_room(args, &done)
       params = args.slice(*ROOM_KEYS).transform_values(&:to_f)
-      Bridge.post('/v1/architecture/room', params) do |ok, d|
+      Jobs.run('architecture.room', params, label: 'Build room') do |ok, d|
         next done.call(false, d) unless ok
 
         guard(done) do
@@ -70,8 +70,10 @@ module ArchitectAI
 
     def self.furnish_room(args, &done)
       room = selected_room or return done.call(false, 'Select an ARCHITECT AI room first')
-      Bridge.post('/v1/interior/layout', 'room_type' => args['room_type'], 'room' => room_params(room)) do |ok, d|
+      Jobs.run('interior.layout', { 'room_type' => args['room_type'], 'room' => room_params(room) },
+               label: 'Furnish room') do |ok, d|
         next done.call(false, d) unless ok
+        next done.call(false, 'The room was deleted while the layout was prepared; nothing changed') unless room.valid?
 
         guard(done) do
           Builder.apply(model, d['operations'], name: "Interior - #{d['room_type'].capitalize}",
@@ -88,8 +90,9 @@ module ArchitectAI
       room = selected_room
       payload = { 'item' => args['item'] }
       payload['room'] = room_params(room) if room
-      Bridge.post('/v1/furniture/item', payload) do |ok, d|
+      Jobs.run('furniture.item', payload, label: 'Insert furniture') do |ok, d|
         next done.call(false, d) unless ok
+        next done.call(false, 'The room was deleted meanwhile; nothing changed') if room && !room.valid?
 
         guard(done) do
           name = d['operations'].first['name']
@@ -196,7 +199,7 @@ module ArchitectAI
       parts = collect_parts(model.entities)
       return done.call(false, 'No ARCHITECT AI parts in this model yet') if parts.empty?
 
-      Bridge.post('/v1/boq', 'parts' => parts) do |ok, d|
+      Jobs.run('boq', { 'parts' => parts }, label: 'Calculate BOQ') do |ok, d|
         next done.call(false, d) unless ok
 
         @last_boq = d
@@ -232,7 +235,17 @@ module ArchitectAI
       end
     end
 
+    def self.cancel_job(args, &done)
+      Jobs.cancel(args['id']) ? done.call(true, 'Cancel requested') : done.call(false, 'That job already finished')
+    end
+
+    def self.restart_engine(_args, &done)
+      Engine.retry_now
+      done.call(true, 'Checking the AI engine…')
+    end
+
     PUBLIC = %w[status materials catalog build_room furnish_room insert_furniture import_cad
-                apply_material drawings boq boq_export render].to_h { |n| [n, method(n)] }.freeze
+                apply_material drawings boq boq_export render cancel_job restart_engine]
+             .to_h { |n| [n, method(n)] }.freeze
   end
 end

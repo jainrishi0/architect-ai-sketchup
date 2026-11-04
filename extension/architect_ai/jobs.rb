@@ -1,0 +1,81 @@
+module ArchitectAI
+  # Runs engine work as background jobs. Never blocks SketchUp: submit + timer-driven polling.
+  # The done block runs on SketchUp's main thread, so it may change the model (inside Builder's undo step).
+  module Jobs
+    POLL_S = 0.25
+    MAX_POLL_FAILURES = 3 # tolerates a brief engine restart
+    MAX_WAIT_S = 600
+    @active = {}
+
+    def self.active
+      @active.values
+    end
+
+    # Yields (true, result) or (false, message) exactly once.
+    # on_progress: optional ->(progress, message) called on every progress poll.
+    def self.run(kind, params, label:, on_progress: nil, &done)
+      model = Sketchup.active_model
+      Bridge.post('/v1/jobs', 'kind' => kind, 'params' => params) do |ok, d|
+        next done.call(false, d) unless ok
+
+        job = { id: d['job']['id'], label: label, model: model, done: done, started: Time.now, fails: 0,
+                finished: false, on_progress: on_progress }
+        @active[job[:id]] = job
+        Panel.job_update(job, d['job'])
+        poll(job)
+      end
+    end
+
+    def self.poll(job)
+      UI.start_timer(POLL_S, false) do
+        next if job[:finished]
+
+        Bridge.get("/v1/jobs/#{job[:id]}") { |ok, d| on_poll(job, ok, d) }
+      end
+    end
+
+    def self.on_poll(job, ok, d)
+      return if job[:finished]
+
+      unless ok
+        job[:fails] += 1
+        return job[:fails] >= MAX_POLL_FAILURES ? finish(job, false, "Lost contact with the AI engine: #{d}") : poll(job)
+      end
+      job[:fails] = 0
+      s = d['job']
+      case s['status']
+      when 'done' then finish(job, true, s['result'])
+      when 'failed' then finish(job, false, s['error'])
+      when 'cancelled' then finish(job, false, 'Cancelled')
+      else
+        Panel.job_update(job, s)
+        job[:on_progress]&.call(s['progress'], s['message'])
+        return poll(job) if Time.now - job[:started] < MAX_WAIT_S
+
+        cancel(job[:id])
+        finish(job, false, "#{job[:label]} timed out after #{MAX_WAIT_S / 60} minutes")
+      end
+    end
+
+    # Stops waiting at once and discards any result; also asks the engine to stop the work.
+    def self.cancel(id)
+      job = @active[id] or return false
+      Bridge.post("/v1/jobs/#{id}/cancel", {}) { |_ok, _d| }
+      finish(job, false, 'Cancelled')
+      true
+    end
+
+    def self.finish(job, ok, payload)
+      return if job[:finished]
+
+      job[:finished] = true
+      @active.delete(job[:id])
+      Panel.job_done(job)
+      if ok && job[:model] != Sketchup.active_model
+        ok = false
+        payload = 'The active model changed while the job ran; result discarded'
+      end
+      job[:done].call(ok, payload)
+    end
+  end
+end

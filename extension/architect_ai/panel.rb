@@ -3,9 +3,12 @@ require 'json'
 module ArchitectAI
   # The HtmlDialog panel. JS calls sketchup.action({id, action, args}); Ruby answers App.reply({id, ok, text, data}).
   module Panel
-    POLL_S = 5
     @dialog = nil
-    @timer = nil
+    @ready = false
+
+    def self.ready?
+      @ready
+    end
 
     def self.dialog
       @dialog ||= create
@@ -28,18 +31,29 @@ module ArchitectAI
       d.add_action_callback('ready') { |_ctx, _| on_ready }
       d.add_action_callback('report') { |_ctx, info| @ui_info = (JSON.parse(info) rescue nil) }
       d.add_action_callback('action') { |_ctx, json| dispatch(json) }
-      d.set_on_closed do
-        UI.stop_timer(@timer) if @timer
-        @timer = nil
-      end
+      d.set_on_closed { @ready = false }
       d
     end
 
+    # Page loaded (also after a reopen): send version, engine state and any jobs still running.
     def self.on_ready
+      @ready = true
       js("App.init(#{JSON.generate(version: VERSION)})")
-      poll
-      UI.stop_timer(@timer) if @timer
-      @timer = UI.start_timer(POLL_S, true) { poll }
+      engine_status(Engine.status)
+      Jobs.active.each { |j| js("App.job(#{JSON.generate(id: j[:id], label: j[:label], status: 'running', progress: 0)})") }
+    end
+
+    def self.engine_status(status)
+      js("App.status(#{JSON.generate(status)})")
+    end
+
+    def self.job_update(job, snapshot)
+      js("App.job(#{JSON.generate(id: job[:id], label: job[:label], status: snapshot['status'],
+                                  progress: snapshot['progress'], message: snapshot['message'])})")
+    end
+
+    def self.job_done(job)
+      js("App.jobDone(#{JSON.generate(job[:id])})")
     end
 
     def self.ui_info
@@ -50,13 +64,6 @@ module ArchitectAI
     def self.model_changed
       Actions.reset
       js('App.modelChanged()')
-      poll if visible?
-    end
-
-    def self.poll
-      Bridge.get('/health') do |ok, d|
-        js("App.status(#{JSON.generate(ok ? { online: true, version: d['version'] } : { online: false, error: d })})")
-      end
     end
 
     def self.dispatch(json)
@@ -79,7 +86,7 @@ module ArchitectAI
     end
 
     def self.js(code)
-      @dialog.execute_script(code) if @dialog&.visible?
+      @dialog.execute_script(code) if @ready && @dialog&.visible?
     end
   end
 end

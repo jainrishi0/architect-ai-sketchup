@@ -1,11 +1,16 @@
 import json
+import os
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 
-from architect_engine import PROTOCOL
-from architect_engine.server import make_server
+os.environ["ARCHITECT_ENGINE_TEST"] = "1"  # enables the test.slow job kind; must precede the import
+
+from architect_engine import PROTOCOL  # noqa: E402
+from architect_engine import server as engine_server  # noqa: E402
+from architect_engine.server import make_server  # noqa: E402
 
 
 class EngineTest(unittest.TestCase):
@@ -110,6 +115,72 @@ class EngineTest(unittest.TestCase):
     def test_rejects_foreign_host(self):
         status, _ = self.call("/health", headers={"Host": "evil.example:8765"})
         self.assertEqual(status, 403)
+
+
+    # --- Phase 2: jobs, cancellation, health, error handling ---
+
+    def wait_job(self, job_id, until=("done", "failed", "cancelled"), timeout=10):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            _, data = self.call(f"/v1/jobs/{job_id}")
+            if data["job"]["status"] in until:
+                return data["job"]
+            time.sleep(0.05)
+        self.fail(f"job {job_id} did not reach {until}")
+
+    def test_job_runs_room(self):
+        status, data = self.call("/v1/jobs", {"kind": "architecture.room", "params": {"width_mm": 3000}})
+        self.assertEqual(status, 202)
+        job = self.wait_job(data["job"]["id"])
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["progress"], 1.0)
+        self.assertEqual(job["result"]["room"]["width_mm"], 3000)
+
+    def test_job_validation_failure_is_reported(self):
+        _, data = self.call("/v1/jobs", {"kind": "architecture.room", "params": {"width_mm": -5}})
+        job = self.wait_job(data["job"]["id"])
+        self.assertEqual(job["status"], "failed")
+        self.assertIn("width_mm", job["error"])
+
+    def test_job_progress_and_cancel(self):
+        _, data = self.call("/v1/jobs", {"kind": "test.slow", "params": {"steps": 50, "step_s": 0.05}})
+        jid = data["job"]["id"]
+        running = self.wait_job(jid, until=("running",))
+        time.sleep(0.3)
+        _, mid = self.call(f"/v1/jobs/{jid}")
+        self.assertGreater(mid["job"]["progress"], running["progress"])
+        _, cancelled = self.call(f"/v1/jobs/{jid}/cancel", {})
+        self.assertEqual(self.wait_job(jid)["status"], "cancelled")
+        self.assertLess(cancelled["job"]["progress"], 1.0)
+
+    def test_unknown_job_kind_and_missing_job(self):
+        status, _ = self.call("/v1/jobs", {"kind": "launch.rockets"})
+        self.assertEqual(status, 400)
+        status, _ = self.call("/v1/jobs/nope")
+        self.assertEqual(status, 404)
+        status, _ = self.call("/v1/jobs/nope/cancel", {})
+        self.assertEqual(status, 404)
+
+    def test_health_reports_process(self):
+        _, data = self.call("/health")
+        self.assertEqual(data["pid"], os.getpid())
+        self.assertIn("running", data["jobs"])
+
+    def test_second_engine_cannot_share_the_port(self):
+        with self.assertRaises(OSError):
+            make_server(port=self.server.server_address[1])
+
+    def test_unexpected_error_returns_json_500(self):
+        def boom():
+            raise RuntimeError("kaboom")
+        engine_server.GET_ROUTES["/v1/boom"] = boom
+        try:
+            status, data = self.call("/v1/boom")
+        finally:
+            del engine_server.GET_ROUTES["/v1/boom"]
+        self.assertEqual(status, 500)
+        self.assertIn("kaboom", data["error"])
+        self.assertEqual(self.call("/health")[0], 200)  # engine still serving
 
 
 if __name__ == "__main__":

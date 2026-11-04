@@ -28,11 +28,15 @@ const App = {
     $("#ext-version").textContent = "Extension " + info.version;
   },
 
+  // Engine supervisor state: online | starting | offline | failed.
   status(s) {
     this.online = s.online;
-    $("#engine").className = "pill " + (s.online ? "online" : "offline");
-    $("#engine-text").textContent = s.online ? "AI engine " + s.version : "AI engine offline";
-    $("#engine").title = s.online ? "Connected to the local AI engine" : s.error;
+    const text = { online: "AI engine " + s.version, starting: "Starting AI engine…", offline: "AI engine offline",
+                   failed: "AI engine failed" }[s.state] || "AI engine offline";
+    $("#engine").className = "pill " + s.state;
+    $("#engine-text").textContent = text;
+    $("#engine").title = s.online ? `Connected (process ${s.pid})` : s.error || "";
+    $("#engine-retry").hidden = s.state !== "failed";
     $$("[data-needs-engine]").forEach((b) => {
       if (!b.classList.contains("busy")) b.disabled = !s.online;
     });
@@ -56,6 +60,31 @@ const App = {
       box.appendChild(b);
     }
     report();
+  },
+
+  // Background job progress from Ruby (Jobs module).
+  job(j) {
+    let row = document.getElementById("job-" + j.id);
+    if (!row) {
+      row = document.createElement("div");
+      row.id = "job-" + j.id;
+      row.className = "job";
+      row.innerHTML = `<span class="job-label"></span><progress max="1" value="0"></progress>
+        <span class="job-msg"></span><button class="link">Cancel</button>`;
+      row.querySelector("button").addEventListener("click", (e) => {
+        e.target.disabled = true;
+        this.call("cancel_job", { id: j.id });
+      });
+      $("#jobs").appendChild(row);
+    }
+    row.querySelector(".job-label").textContent = j.label;
+    row.querySelector("progress").value = j.progress || 0;
+    row.querySelector(".job-msg").textContent = j.status === "queued" ? "queued" : `${Math.round((j.progress || 0) * 100)}% ${j.message || ""}`;
+  },
+
+  jobDone(id) {
+    const row = document.getElementById("job-" + id);
+    if (row) row.remove();
   },
 
   modelChanged() {
@@ -118,6 +147,7 @@ function showBoq(d) {
 }
 
 $$("nav button").forEach((b) => b.addEventListener("click", () => App.openTab(b.dataset.tab)));
+$("#engine-retry").addEventListener("click", () => App.call("restart_engine"));
 $$("[data-action]").forEach((b) => b.addEventListener("click", () => App.run(b, b.dataset.action)));
 $$("[data-needs-engine]").forEach((b) => (b.disabled = true));
 window.App = App;

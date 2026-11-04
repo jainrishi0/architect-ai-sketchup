@@ -1,9 +1,8 @@
-# ARCHITECT AI launcher: starts the local AI engine (if not already running) and opens SketchUp 2026
-# straight into a new Untitled model from your default template - no Welcome screen.
+# ARCHITECT AI launcher: opens SketchUp 2026 straight into a new Untitled model from your default
+# template - no Welcome screen.
 # It opens a read-only starter copy of the template; the extension swaps it for File > New at once,
 # so no existing project is ever opened or overwritten.
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path $PSScriptRoot -Parent
 $exe = 'C:\Program Files\SketchUp\SketchUp 2026\SketchUp\SketchUp.exe'
 $starter = Join-Path $env:LOCALAPPDATA 'ArchitectAI\starter.skp'
 $fallback = 'C:\Program Files\SketchUp\SketchUp 2026\SketchUp\Resources\en-US\Templates\Temp03a - Arch.skp'
@@ -19,7 +18,6 @@ if (-not (Test-Path $starter)) {
 # The starter is ARCHITECT AI's own file and is replaced by File > New immediately, so nothing edits it.
 if ((Get-Item $starter).IsReadOnly) { Set-ItemProperty $starter -Name IsReadOnly -Value $false }
 
-try { Invoke-RestMethod http://127.0.0.1:8765/health -TimeoutSec 2 | Out-Null }
-catch { Start-Process py -ArgumentList '-m', 'architect_engine.server' -WorkingDirectory (Join-Path $repo 'engine') -WindowStyle Hidden }
+# The AI engine is started (and restarted after a crash) by the extension's engine supervisor.
 
 Start-Process $exe -ArgumentList "`"$starter`""

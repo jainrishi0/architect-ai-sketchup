@@ -86,20 +86,20 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
 |-------|--------|
 | 0 Foundation | Done 2026-11-04 |
 | 1 Native extension | Done 2026-11-04 — `.rbz`, toolbar, panel, 17/17 in-SketchUp checks |
-| 2 Reliable bridge | Next: engine auto-start, job queue, cancel |
+| 2 Reliable bridge | Done 2026-11-04 — jobs, progress, cancel, engine supervisor; 24/24 checks × 2 fresh launches (see PHASE2.md) |
+| 3 CAD interpretation | Next |
 
 ## 5. Build, install, test
 
 1. Engine unit tests: `cd engine` then `py -m unittest discover -s tests -v`
-2. Start engine: `cd engine` then `py -m architect_engine.server` (keep it running)
+2. Engine: started automatically by the extension (config from step 3). Manual: `cd engine` then `py -m architect_engine.server`
 3. Build + install extension: `py tools/build_rbz.py --install` (or install `dist/architect_ai-<version>.rbz`
    with SketchUp **Extensions → Extension Manager → Install Extension**)
 4. Close SketchUp, then: `powershell -ExecutionPolicy Bypass -File tools\selftest_sketchup.ps1`
    — starts SketchUp with `ARCHITECT_AI_SELFTEST` set; the installed extension tests itself in the fresh
    startup model only (never a saved or edited one) and writes `tmp\selftest_result.json`.
 
-Daily launch: desktop shortcut **SketchUp 2026 + ARCHITECT AI** runs `tools/launch_sketchup.ps1`: starts the engine
-if needed, opens SketchUp on `%LOCALAPPDATA%\ArchitectAI\starter.skp`, and the extension replaces it with File > New
+Daily launch: desktop shortcut **SketchUp 2026 + ARCHITECT AI** runs `tools/launch_sketchup.ps1`, which opens SketchUp on `%LOCALAPPDATA%\ArchitectAI\starter.skp`, and the extension replaces it with File > New
 (default template), so there is no Welcome screen. SketchUp 2026 shows the Welcome screen on every plain start and
 loads Ruby extensions only after it closes; `ShowWelcomeWindowOnStart` and `-template` were tested and do not skip it.
 

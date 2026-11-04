@@ -4,6 +4,7 @@
     py tools/build_rbz.py --install   -> also installs it (same as Extension Manager > Install Extension)
 """
 
+import json
 import os
 import re
 import shutil
@@ -51,6 +52,19 @@ def install(rbz):
     with zipfile.ZipFile(rbz) as z:
         z.extractall(PLUGINS)
     print(f"installed into {PLUGINS}")
+    write_engine_config()
+
+
+def write_engine_config():
+    """Tells the extension's engine supervisor where the engine and a console-less Python live."""
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    if not pythonw.exists():
+        sys.exit(f"pythonw.exe not found next to {sys.executable}")
+    cfg_dir = Path(os.environ["LOCALAPPDATA"]) / "ArchitectAI"
+    cfg_dir.mkdir(exist_ok=True)
+    cfg = {"engine_dir": str(ROOT / "engine"), "pythonw": str(pythonw)}
+    (cfg_dir / "config.json").write_text(json.dumps(cfg, indent=2))
+    print(f"engine config written to {cfg_dir / 'config.json'}")
 
 
 if __name__ == "__main__":

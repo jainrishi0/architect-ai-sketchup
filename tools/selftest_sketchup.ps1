@@ -1,31 +1,40 @@
 # Fresh-launch test of the INSTALLED ARCHITECT AI extension in SketchUp 2026, repeated to prove restarts.
-# Each run: start SketchUp normally, watch for the Welcome screen, let the extension test itself in the
-# fresh startup model (never a saved or edited one), then SketchUp discards that test model and quits.
-# Needs: engine running (cd engine ; py -m architect_engine.server), SketchUp closed.
+# Each run: stop any running engine, start SketchUp through the real launcher, check there is no Welcome
+# screen, let the extension start the engine and test itself in the fresh startup model (never a saved or
+# edited one), then SketchUp discards that test model, quits, and must stop the engine it started.
+# Needs: SketchUp closed.
 param([int]$Runs = 2)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $result = Join-Path $repo 'tmp\selftest_result.json'
 
+function Get-EngineProcess { # by command line: port owners are not always visible without elevation
+  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '-m architect_engine\.server' }
+}
+
 if (Get-Process SketchUp -ErrorAction SilentlyContinue) { throw 'Close SketchUp first (save your work), then re-run.' }
-try { Invoke-RestMethod http://127.0.0.1:8765/health -TimeoutSec 5 | Out-Null }
-catch { throw 'Engine not running. Start it: cd engine ; py -m architect_engine.server' }
 New-Item -ItemType Directory -Force (Split-Path $result) | Out-Null
 
 $failed = 0
 foreach ($run in 1..$Runs) {
   Write-Host "`n=== Fresh launch $run of $Runs ===" -ForegroundColor Cyan
+  foreach ($eng in @(Get-EngineProcess)) {
+    Stop-Process -Id $eng.ProcessId -ErrorAction SilentlyContinue; "stopped running engine (pid $($eng.ProcessId)) so the extension must start its own"
+  }
+  Start-Sleep 1
   Remove-Item $result -ErrorAction SilentlyContinue
   $env:ARCHITECT_AI_SELFTEST = $result
   $env:ARCHITECT_AI_SELFTEST_QUIT = '1'
   $env:ARCHITECT_AI_FIXTURE_DXF = Join-Path $repo 'tests\fixtures\sample_plan.dxf'
+  $env:ARCHITECT_ENGINE_TEST = '1' # inherited by the engine the extension starts: enables the test.slow job
   $started = Get-Date
   & (Join-Path $PSScriptRoot 'launch_sketchup.ps1') # the real launcher a user runs
-  Remove-Item Env:ARCHITECT_AI_SELFTEST, Env:ARCHITECT_AI_SELFTEST_QUIT, Env:ARCHITECT_AI_FIXTURE_DXF
+  Remove-Item Env:ARCHITECT_AI_SELFTEST, Env:ARCHITECT_AI_SELFTEST_QUIT, Env:ARCHITECT_AI_FIXTURE_DXF, Env:ARCHITECT_ENGINE_TEST
+
   # SketchUp may use more than one process while starting, so watch every SketchUp started by this run.
   $ours = { Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object StartTime -ge $started }
   $titles = @{}
-  $deadline = (Get-Date).AddSeconds(240)
+  $deadline = (Get-Date).AddSeconds(300)
   do {
     Start-Sleep -Seconds 1
     & $ours | ForEach-Object { if ($_.MainWindowTitle) { $titles[$_.MainWindowTitle] = $true } }
@@ -36,7 +45,7 @@ foreach ($run in 1..$Runs) {
   "Windows seen: $($titles.Keys -join ' | ')"
   if ($welcome) { Write-Host 'FAIL Welcome screen appeared' -ForegroundColor Red; $failed++ } else { 'PASS no Welcome screen; opened straight into a model' }
   if (-not $r) { Write-Host 'FAIL no result: extension did not load or test never started' -ForegroundColor Red; $failed++; continue }
-  $r.steps | ForEach-Object { '{0,-4} {1,-24} {2}' -f ($(if ($_.ok) { 'PASS' } else { 'FAIL' })), $_.step, $_.detail }
+  $r.steps | ForEach-Object { '{0,-4} {1,-28} {2}' -f ($(if ($_.ok) { 'PASS' } else { 'FAIL' })), $_.step, $_.detail }
   if ($r.skipped) { Write-Host "SKIPPED: $($r.skipped)" -ForegroundColor Yellow; $failed++ }
   elseif (-not $r.done) { Write-Host 'FAIL timed out' -ForegroundColor Red; $failed++ }
   elseif ($r.passed -ne $r.total) { $failed++ }
@@ -46,6 +55,9 @@ foreach ($run in 1..$Runs) {
   while ((& $ours) -and (Get-Date) -lt $quitBy) { Start-Sleep 1 }
   if (& $ours) { Write-Host 'FAIL SketchUp did not quit after the test' -ForegroundColor Red; $failed++; break }
   'PASS SketchUp quit cleanly'
+  Start-Sleep 2
+  if (Get-EngineProcess) { Write-Host 'FAIL engine started by the extension is still running after quit' -ForegroundColor Red; $failed++ }
+  else { 'PASS engine stopped with SketchUp' }
 }
 if ($failed) { Write-Host "`n$failed failure(s)" -ForegroundColor Red; exit 1 }
 Write-Host "`nAll $Runs fresh launches passed" -ForegroundColor Green

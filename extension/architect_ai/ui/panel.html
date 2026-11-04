@@ -8,7 +8,10 @@
 <body>
   <header>
     <div class="brand"><span class="logo">A</span><div><strong>ARCHITECT AI</strong><small id="ext-version"></small></div></div>
-    <div id="engine" class="pill offline" role="status" aria-live="polite"><span class="dot"></span><span id="engine-text">Connecting…</span></div>
+    <div class="row-tight">
+      <button id="engine-retry" class="link" hidden>Retry</button>
+      <div id="engine" class="pill starting" role="status" aria-live="polite"><span class="dot"></span><span id="engine-text">Connecting…</span></div>
+    </div>
   </header>
 
   <div class="layout">
@@ -98,6 +101,7 @@
   </div>
 
   <footer>
+    <div id="jobs" aria-live="polite"></div>
     <div id="progress" class="progress" hidden><span class="spinner"></span><span id="progress-text"></span></div>
     <ol id="log" aria-live="polite"></ol>
   </footer>

@@ -1,5 +1,7 @@
 require 'json'
 require_relative 'bridge'
+require_relative 'engine'
+require_relative 'jobs'
 require_relative 'builder'
 require_relative 'actions'
 require_relative 'panel'
@@ -51,6 +53,10 @@ module ArchitectAI
     def onOpenModel(_model)
       Panel.model_changed
     end
+
+    def onQuit
+      Engine.stop_if_ours
+    end
   end
 
   unless file_loaded?(__FILE__)
@@ -77,6 +83,8 @@ module ArchitectAI
     menu.set_validation_proc(startup_item) { open_on_start? ? MF_CHECKED : MF_UNCHECKED }
 
     Sketchup.add_observer(AppObserver.new)
+    Engine.on_change { |status| Panel.engine_status(status) }
+    Engine.start
     when_model_ready do
       m = Sketchup.active_model
       Sketchup.file_new if starter_model?(m) && !m.modified?

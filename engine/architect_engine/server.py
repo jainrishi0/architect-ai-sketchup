@@ -1,21 +1,24 @@
 """Local HTTP/JSON engine that the SketchUp extension talks to. Run: py -m architect_engine.server"""
 
 import json
+import os
+import socket
 import sys
+import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import PROTOCOL, VERSION, architecture, boq, interior, materials
+from .jobs import JobManager
 
 HOST = "127.0.0.1"  # local only: the engine is never reachable from the network
 PORT = 8765
 MAX_BODY = 5_000_000
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
-GET_ROUTES = {
-    "/health": lambda: {"status": "ok", "engine": "architect-ai", "version": VERSION},
-    "/v1/materials": materials.list_materials,
-    "/v1/furniture/catalog": interior.catalog,
-}
-POST_ROUTES = {
+STARTED = time.time()
+
+# Phase 1 direct routes (kept for compatibility); each takes a validated JSON object.
+DIRECT = {
     "/v1/architecture/room": architecture.room_operations,
     "/v1/furniture/item": interior.item,
     "/v1/interior/layout": interior.layout,
@@ -23,7 +26,51 @@ POST_ROUTES = {
 }
 
 
+def _direct(fn):
+    return lambda params, job: fn(params)
+
+
+def _slow(params, job):
+    """Test-only job: sleeps in steps, reporting progress; lets tests exercise progress and cancel."""
+    steps = min(max(int(params.get("steps", 10)), 1), 200)
+    step_s = min(max(float(params.get("step_s", 0.2)), 0.0), 2.0)
+    for i in range(steps):
+        job.report(i / steps, f"step {i + 1} of {steps}")
+        time.sleep(step_s)
+    job.report(1.0, "finished")
+    return {"steps": steps}
+
+
+KINDS = {
+    "architecture.room": _direct(architecture.room_operations),
+    "interior.layout": _direct(interior.layout),
+    "furniture.item": _direct(interior.item),
+    "boq": _direct(boq.boq),
+}
+if os.environ.get("ARCHITECT_ENGINE_TEST") == "1":
+    KINDS["test.slow"] = _slow
+
+JOBS = JobManager(KINDS)
+
+
+def _health():
+    return {"status": "ok", "engine": "architect-ai", "version": VERSION, "pid": os.getpid(),
+            "uptime_s": round(time.time() - STARTED, 1), "jobs": JOBS.counts()}
+
+
+GET_ROUTES = {
+    "/health": _health,
+    "/v1/materials": materials.list_materials,
+    "/v1/furniture/catalog": interior.catalog,
+}
+
+
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        # Polling makes success lines pure noise; keep only errors in the log.
+        if isinstance(code, int) and code >= 400:
+            super().log_request(code, size)
+
     def _send(self, status, payload):
         body = json.dumps(payload).encode()
         self.send_response(status)
@@ -40,19 +87,39 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _job_reply(self, job, status=200):
+        if job is None:
+            return self._send(404, {"error": "job not found"})
+        self._send(status, {"protocol": PROTOCOL, "job": job.snapshot()})
+
+    def _safely(self, fn):
+        try:
+            fn()
+        except Exception as e:  # never answer with an HTML page or drop the connection
+            traceback.print_exc()
+            self._send(500, {"error": f"internal engine error: {e.__class__.__name__}: {e}"})
+
     def do_GET(self):
-        if not self._host_ok():
-            return
+        if self._host_ok():
+            self._safely(self._get)
+
+    def do_POST(self):
+        if self._host_ok():
+            self._safely(self._post)
+
+    def _get(self):
+        parts = self.path.strip("/").split("/")
+        if len(parts) == 3 and parts[:2] == ["v1", "jobs"]:
+            return self._job_reply(JOBS.get(parts[2]))
         handler = GET_ROUTES.get(self.path)
         if handler is None:
             return self._send(404, {"error": "not found"})
         self._send(200, {"protocol": PROTOCOL, **handler()})
 
-    def do_POST(self):
-        if not self._host_ok():
-            return
-        handler = POST_ROUTES.get(self.path)
-        if handler is None:
+    def _post(self):
+        parts = self.path.strip("/").split("/")
+        is_cancel = len(parts) == 4 and parts[:2] == ["v1", "jobs"] and parts[3] == "cancel"
+        if self.path not in DIRECT and self.path != "/v1/jobs" and not is_cancel:
             return self._send(404, {"error": "not found"})
         # Requiring JSON forces a CORS preflight, which we never grant, so browsers cannot post here.
         if self.headers.get_content_type() != "application/json":
@@ -64,19 +131,38 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(data, dict):
                 raise ValueError("request body must be a JSON object")
-            self._send(200, {"protocol": PROTOCOL, **handler(data)})
+            if is_cancel:
+                return self._job_reply(JOBS.cancel(parts[2]))
+            if self.path == "/v1/jobs":
+                return self._job_reply(JOBS.submit(data.get("kind"), data.get("params", {})), 202)
+            self._send(200, {"protocol": PROTOCOL, **DIRECT[self.path](data)})
         except ValueError as e:  # includes json.JSONDecodeError
             self._send(400, {"error": str(e)})
 
 
+class EngineServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second engine bind the same port beside a running one, and requests
+    # then reach either. Exclusive binding makes a second engine fail fast, so only one ever serves.
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def make_server(port=PORT):
-    return ThreadingHTTPServer((HOST, port), Handler)
+    return EngineServer((HOST, port), Handler)
 
 
 def main():
+    # Started with pythonw (no console) and no redirect, these are None and logging would crash.
+    sys.stdout = sys.stdout or open(os.devnull, "w")
+    sys.stderr = sys.stderr or open(os.devnull, "w")
     port = int(sys.argv[1]) if len(sys.argv) > 1 else PORT
     server = make_server(port)
-    print(f"ARCHITECT AI engine {VERSION} listening on http://{HOST}:{port}  (Ctrl+C to stop)", flush=True)
+    print(f"ARCHITECT AI engine {VERSION} (pid {os.getpid()}) listening on http://{HOST}:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
