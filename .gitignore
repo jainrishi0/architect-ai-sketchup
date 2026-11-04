@@ -34,3 +34,6 @@ dist/
 
 # Local tool config
 .claude/
+
+# Real client CAD drawings (confidential: never committed)
+tests/fixtures/real/
