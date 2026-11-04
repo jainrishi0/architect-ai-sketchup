@@ -40,6 +40,7 @@ module ArchitectAI
       @ready = true
       js("App.init(#{JSON.generate(version: VERSION)})")
       engine_status(Engine.status)
+      project_changed
       Jobs.active.each { |j| js("App.job(#{JSON.generate(id: j[:id], label: j[:label], status: 'running', progress: 0)})") }
     end
 
@@ -64,6 +65,13 @@ module ArchitectAI
     def self.model_changed
       Actions.reset
       js('App.modelChanged()')
+      project_changed
+    end
+
+    # Unit system of the active model; the page asks for it when state is 'new'.
+    def self.project_changed
+      m = Sketchup.active_model
+      js("App.project(#{JSON.generate(Units.info(m).merge(defaults: Actions.room_defaults))})") if m
     end
 
     def self.dispatch(json)

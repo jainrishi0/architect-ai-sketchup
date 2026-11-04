@@ -9,6 +9,8 @@
   <header>
     <div class="brand"><span class="logo">A</span><div><strong>ARCHITECT AI</strong><small id="ext-version"></small></div></div>
     <div class="row-tight">
+      <button id="new-project" class="link" title="Start a new project (File > New)">New project</button>
+      <button id="units-badge" class="pill" title="Project Settings: measurement system">Units: …</button>
       <button id="engine-retry" class="link" hidden>Retry</button>
       <div id="engine" class="pill starting" role="status" aria-live="polite"><span class="dot"></span><span id="engine-text">Connecting…</span></div>
     </div>
@@ -30,19 +32,20 @@
     <main>
       <section id="tab-architecture" class="tab active">
         <h2>Architecture</h2>
-        <p class="hint">Builds a room shell (floor slab and four walls) beside your existing model. One Ctrl+Z undoes it.</p>
+        <p class="hint">Builds a room shell (floor slab and four walls) beside your existing model. One Ctrl+Z undoes it.
+          Type values in the project unit, or with a unit: 3000 mm, 300 cm, 3 m, 10 ft, 120 in, 10' 6".</p>
         <div class="grid">
-          <label>Width (mm)<input type="number" id="width_mm" value="4000" min="500" step="100"></label>
-          <label>Depth (mm)<input type="number" id="depth_mm" value="5000" min="500" step="100"></label>
-          <label>Wall height (mm)<input type="number" id="height_mm" value="3000" min="500" step="100"></label>
-          <label>Wall thickness (mm)<input type="number" id="wall_mm" value="200" min="50" step="10"></label>
+          <label>Width<input type="text" id="width" autocomplete="off"></label>
+          <label>Depth<input type="text" id="depth" autocomplete="off"></label>
+          <label>Wall height<input type="text" id="height" autocomplete="off"></label>
+          <label>Wall thickness<input type="text" id="wall" autocomplete="off"></label>
         </div>
         <button class="primary" data-action="build_room" data-needs-engine>Build room</button>
       </section>
 
       <section id="tab-interiors" class="tab">
         <h2>Interiors</h2>
-        <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out furniture with 600 mm clearances and applies floor and wall finishes. Running it again replaces the previous layout.</p>
+        <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out furniture with walkway clearances and applies floor and wall finishes. Running it again replaces the previous layout.</p>
         <label>Room type<select id="room_type"></select></label>
         <button class="primary" data-action="furnish_room" data-needs-engine>Furnish selected room</button>
       </section>
@@ -105,6 +108,20 @@
     <div id="progress" class="progress" hidden><span class="spinner"></span><span id="progress-text"></span></div>
     <ol id="log" aria-live="polite"></ol>
   </footer>
+
+  <div id="units-dialog" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="units-title">
+    <form class="dialog">
+      <h2 id="units-title">PROJECT MEASUREMENT SYSTEM</h2>
+      <p class="hint" id="units-intro">Choose the unit for this project. All dimensions, quantities and drawings will use it.</p>
+      <div id="units-options" class="options"></div>
+      <p class="hint" id="units-note" hidden>Changing units never changes the model: real sizes stay the same; only how
+        measurements are shown and typed changes.</p>
+      <div class="row end">
+        <button type="button" id="units-cancel" hidden>Cancel</button>
+        <button type="submit" class="primary" id="units-continue" disabled>Continue</button>
+      </div>
+    </form>
+  </div>
 
   <script src="panel.js"></script>
 </body>

@@ -98,7 +98,7 @@ def item(data):
     rw, rd, _, t = room(data)
     W, D = rw - 2 * t, rd - 2 * t
     if w > W or d > D:
-        raise ValueError(f"{CATALOG[key][0]} ({w:.0f} x {d:.0f} mm) does not fit in this room")
+        raise ValueError(f"{CATALOG[key][0]} does not fit in this room")  # no units: SketchUp shows project units
     return {"operations": [_furniture_op(key, (W - w) / 2, (D - d) / 2, False, t)]}
 
 

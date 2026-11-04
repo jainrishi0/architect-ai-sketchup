@@ -19,11 +19,11 @@ module ArchitectAI
       write
     end
 
-    def self.act(name, args = {}, &verify)
+    def self.act(name, args = {}, as = name, &verify) # positional: a trailing hash must stay args, not keywords
       ->(nxt) do
         Actions::PUBLIC.fetch(name).call(args) do |ok, text, data = nil|
           extra = ok && verify ? verify.call(data) : nil
-          check(name, ok && !extra.is_a?(String), extra.is_a?(String) ? "#{text} | FAILED: #{extra}" : text)
+          check(as, ok && !extra.is_a?(String), extra.is_a?(String) ? "#{text} | FAILED: #{extra}" : text)
           nxt.call
         end
       end
@@ -48,9 +48,10 @@ module ArchitectAI
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
           ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 14 &&
-               info['room_types'].to_i == 4 && info['items'].to_i == 10
+               info['room_types'].to_i == 4 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
-               "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}"]
+               "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
+               "unit dialog shown for new project=#{info['units_dialog']}"]
         end,
         sync('startup_model') do
           units = %w[inches feet mm cm m yards][model.options['UnitsOptions']['LengthUnit']]
@@ -62,6 +63,29 @@ module ArchitectAI
           ext = Sketchup.extensions['ARCHITECT AI']
           tb = TOOLBAR
           [ext&.loaded? && tb.count == 5 && tb.visible?, "extension loaded=#{ext&.loaded?}, toolbar buttons=#{tb.count}, visible=#{tb.visible?}"]
+        end,
+        # --- Project units: mandatory for new projects, existing projects untouched ---
+        ->(nxt) do
+          before = model.entities.size
+          Actions::PUBLIC['build_room'].call({}) do |ok, text|
+            check('units_required_first', !ok && text.include?('measurement system') && model.entities.size == before &&
+                                          Units.state(model) == 'new', "#{text}; entities #{before} -> #{model.entities.size}")
+            nxt.call
+          end
+        end,
+        sync('existing_project_keeps_units') do
+          path = File.join(OUT_DIR, 'selftest_existing_project.skp')
+          File.delete(path) if File.exist?(path)
+          model.save(path) # now it is a saved project from before units existed
+          units_before = model.options['UnitsOptions']['LengthUnit']
+          info = Units.info(model)
+          ok = info[:state] == 'existing' && Units.ready?(model) && !model.modified? && Units.chosen(model).nil? &&
+               model.options['UnitsOptions']['LengthUnit'] == units_before
+          [ok, "state=#{info[:state]}, unit kept=#{info[:label]}, model modified by check=#{model.modified?}"]
+        end,
+        sync('choose_units_mm') do
+          set_units('mm')
+          [Units.state(model) == 'chosen' && Units.current(model) == 'mm', "state=#{Units.state(model)}, #{Units.info(model)[:label]}"]
         end,
         act('status'),
         act('build_room') do |_|
@@ -117,7 +141,15 @@ module ArchitectAI
         act('boq') { |d| d['rows'].any? { |r| r['category'] == 'Wall' } ? true : 'no wall rows' },
         act('boq_export', 'path' => File.join(OUT_DIR, 'selftest_boq.csv')) { |d| File.size?(d['path']) ? true : 'csv empty' },
         act('render', 'path' => File.join(OUT_DIR, 'selftest_render.png')) { |d| File.size?(d['path']) ? true : 'image empty' },
-        ->(nxt) { DXF ? act('import_cad', 'path' => DXF).call(nxt) : (check('import_cad', false, 'no fixture'); nxt.call) },
+        ->(nxt) do
+          unless DXF
+            check('import_cad', false, 'no fixture')
+            next nxt.call
+          end
+
+          # sample_plan.dxf stores no units: the user's answer (here: millimetres) is passed in
+          act('import_cad', 'path' => DXF, 'drawing_mm_per_unit' => 1.0) { |d| d['true_size'] ? true : "size #{d['size_mm']}" }.call(nxt)
+        end,
         # --- Phase 2 ---
         sync('engine_started_by_supervisor') do
           s = Engine.status
@@ -191,6 +223,16 @@ module ArchitectAI
           end
           UI.start_timer(1, false) { wait.call }
         end,
+        *unit_system_steps,
+        ->(nxt) do
+          set_units('mm')
+          inches = File.join(File.dirname(DXF.to_s), 'plan_inches.dxf')
+          # file says inches ($INSUNITS = 1); project is mm; user confirms true-size import: 100 x 50 in = 2540 x 1270 mm
+          act('import_cad', { 'path' => inches, 'confirm' => true }, 'import_cad_inches_into_mm') do |d|
+            d['true_size'] && (d['size_mm'][0] - 2540).abs < 0.5 && (d['size_mm'][1] - 1270).abs < 0.5 &&
+              d['drawing_unit'] == 'inches' ? true : "got #{d['size_mm']} from #{d['drawing_unit']}"
+          end.call(nxt)
+        end,
         ->(nxt) do
           Panel.show
           UI.start_timer(4, false) do
@@ -199,6 +241,96 @@ module ArchitectAI
           end
         end
       ]
+    end
+
+    # Per unit system: parse every suffix, format, build from mixed-unit input, panel display, BOQ units,
+    # and that switching units never moves or resizes existing geometry.
+    PARSE = { '4000 mm' => 4000, '400 cm' => 4000, '4 m' => 4000, '157.48 in' => 157.48 * 25.4,
+              '13.12 ft' => 13.12 * 304.8, %(13' 1 1/2") => 157.5 * 25.4, '4000mm' => 4000 }.freeze
+    BARE = { 'mm' => ['4000', 4000], 'cm' => ['400', 4000], 'm' => ['4', 4000], 'ft_in' => ['157.48', 157.48 * 25.4] }.freeze
+    HEIGHT = { 'mm' => '3000', 'cm' => '300', 'm' => '3', 'ft_in' => %(9' 10 1/8") }.freeze # 3000 mm / 2999.2 mm
+    MARK = { 'mm' => /mm/, 'cm' => /cm/, 'm' => /\d ?m\b/, 'ft_in' => /\d+' \d/ }.freeze
+
+    # the panel's own path: Actions -> Units.apply -> Panel.project_changed
+    def self.set_units(key)
+      Actions::PUBLIC['set_project_units'].call('unit' => key) { |ok, text| raise text unless ok }
+    end
+
+    def self.close?(a, b, tol = 0.05)
+      (a - b).abs <= tol
+    end
+
+    def self.unit_system_steps
+      Units::SYSTEMS.keys.map do |key|
+        ->(nxt) do
+          ref = room # the first room: its true size must never change when units change
+          ref_box = ref && [ref.bounds.min.to_a, ref.bounds.max.to_a]
+          set_units(key)
+          errors = []
+          PARSE.each { |txt, mm| errors << "#{txt}=#{Units.parse(txt).to_mm.round(3)}" unless close?(Units.parse(txt).to_mm, mm) }
+          bare, bare_mm = BARE[key]
+          errors << "bare #{bare}=#{Units.parse(bare).to_mm}" unless close?(Units.parse(bare).to_mm, bare_mm)
+          %w[abc -5\ m 0].each do |bad|
+            Units.parse(bad)
+            errors << "accepted #{bad.inspect}"
+          rescue ArgumentError
+            nil
+          end
+          errors << "format #{Units.length(4000)}" unless Units.length(4000) =~ MARK[key]
+          errors << 'old-unit BOQ kept after unit change' unless Actions.instance_variable_get(:@last_boq).nil?
+          if Units.decimal_separator == '.'
+            begin
+              Units.parse('3,000 mm')
+              errors << 'accepted ambiguous "3,000 mm"'
+            rescue ArgumentError
+              nil
+            end
+          end
+          before_big = model.entities.size
+          Actions::PUBLIC['build_room'].call('width' => '200 m') do |ok_big, t_big|
+            unless !ok_big && t_big.include?(Units.length(Actions::MAX_MM)) && !t_big.include?('_mm') && model.entities.size == before_big
+              errors << "oversize message: #{t_big}"
+            end
+          end
+          errors << 'reference room changed' if ref && [ref.bounds.min.to_a, ref.bounds.max.to_a] != ref_box
+          args = { 'width' => '4 m', 'depth' => '500 cm', 'height' => HEIGHT[key], 'wall' => '200 mm' }
+          Actions::PUBLIC['build_room'].call(args) do |ok, text|
+            r = model.selection.first
+            want_h = Units.parse(HEIGHT[key]).to_mm + 100
+            if ok && r
+              got = [r.bounds.width, r.bounds.height, r.bounds.depth].map(&:to_mm)
+              errors << "built #{got.map { |v| v.round(2) }}" unless close?(got[0], 4000) && close?(got[1], 5000) && close?(got[2], want_h)
+            else
+              errors << "build failed: #{text}"
+            end
+            Actions::PUBLIC['boq'].call({}) do |ok2, _t, d|
+              unit = key == 'ft_in' ? 'ft³' : 'm³'
+              factor = key == 'ft_in' ? 1 / 0.3048**3 : 1
+              if ok2
+                errors << "BOQ unit #{d['volume_unit']}" unless d['volume_unit'] == unit
+                errors << "BOQ total #{d['total_volume']}" unless close?(d['total_volume'], d['total_volume_m3'] * factor, 0.002)
+              else
+                errors << 'BOQ failed'
+              end
+              Actions::PUBLIC['catalog'].call({}) do |ok3, _t3, cat|
+                bed = ok3 && cat['items'].find { |i| i['id'] == 'bed_double' }
+                errors << "furniture label #{bed && bed['size_text']}" unless bed && bed['size_text'].include?(Units.length(1600))
+                UI.start_timer(1, false) do # let the panel re-render in the new unit
+                  info = Panel.ui_info || {}
+                  short = Units::SYSTEMS[key][:short]
+                  errors << "panel badge #{info['units_badge']}" unless info['units_badge'] == "Units: #{short}"
+                  errors << "panel width #{info['width_field']}" unless info['width_field'] == Units.length(4000)
+                  check("units_#{key}", errors.empty?,
+                        errors.empty? ? "#{Units::SYSTEMS[key][:label]}: 4000 mm shows as #{Units.length(4000)}; built " \
+                                        "4 m × 500 cm room; BOQ in #{unit}; furniture labels, oversize/comma refusals, " \
+                                        "panel shows #{short}; first room unchanged" : errors.join('; '))
+                  nxt.call
+                end
+              end
+            end
+          end
+        end
+      end
     end
 
     def self.run(list = steps)
@@ -234,6 +366,8 @@ module ArchitectAI
       end
 
       run
+    rescue StandardError, ScriptError => e # errors inside timers are otherwise silent
+      write(done: true, load_error: "#{e.class}: #{e.message} at #{e.backtrace&.first}")
     end
   end
 

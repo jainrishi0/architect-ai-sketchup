@@ -46,7 +46,8 @@ foreach ($run in 1..$Runs) {
   if ($welcome) { Write-Host 'FAIL Welcome screen appeared' -ForegroundColor Red; $failed++ } else { 'PASS no Welcome screen; opened straight into a model' }
   if (-not $r) { Write-Host 'FAIL no result: extension did not load or test never started' -ForegroundColor Red; $failed++; continue }
   $r.steps | ForEach-Object { '{0,-4} {1,-28} {2}' -f ($(if ($_.ok) { 'PASS' } else { 'FAIL' })), $_.step, $_.detail }
-  if ($r.skipped) { Write-Host "SKIPPED: $($r.skipped)" -ForegroundColor Yellow; $failed++ }
+  if ($r.load_error) { Write-Host "FAIL self-test did not load: $($r.load_error)" -ForegroundColor Red; $failed++ }
+  elseif ($r.skipped) { Write-Host "SKIPPED: $($r.skipped)" -ForegroundColor Yellow; $failed++ }
   elseif (-not $r.done) { Write-Host 'FAIL timed out' -ForegroundColor Red; $failed++ }
   elseif ($r.passed -ne $r.total) { $failed++ }
   "$($r.passed)/$($r.total) checks passed"

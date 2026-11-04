@@ -48,7 +48,7 @@ const App = {
     const [cat, mats] = await Promise.all([this.call("catalog"), this.call("materials")]);
     if (!cat.ok || !mats.ok) { this.loaded = false; return; }
     fill($("#room_type"), cat.data.room_types.map((t) => [t, t[0].toUpperCase() + t.slice(1)]));
-    fill($("#item"), cat.data.items.map((i) => [i.id, `${i.name} (${i.size_mm.join(" × ")} mm)`]));
+    fill($("#item"), cat.data.items.map((i) => [i.id, `${i.name} (${i.size_text})`]));
     this.materials = mats.data.materials;
     const box = $("#swatches");
     box.innerHTML = "";
@@ -98,10 +98,51 @@ const App = {
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
   },
 
+  // Project measurement system from Ruby. state "new" = must choose before anything is built.
+  project(p) {
+    if (this.proj && this.proj.unit !== p.unit) { // old-unit quantities must not stay on screen
+      $("#boq-table").innerHTML = "";
+      $("#boq-export").disabled = true;
+    }
+    this.proj = p;
+    $("#units-badge").textContent = "Units: " + p.short;
+    for (const [k, v] of Object.entries(p.defaults)) $("#" + k).value = v;
+    if (p.state === "new") this.openUnits(true);
+    else if (this.unitsMandatory) this.closeUnits();
+    if (this.loaded) this.loadData(); // furniture size labels are formatted in the project unit
+    report();
+  },
+
+  openUnits(mandatory) {
+    this.unitsMandatory = mandatory;
+    const current = mandatory ? null : this.proj.unit;
+    $("#units-options").innerHTML = this.proj.systems.map((s) =>
+      `<label><input type="radio" name="unit" value="${esc(s.id)}" ${s.id === current ? "checked" : ""}> ${esc(s.label)}</label>`).join("");
+    $("#units-intro").textContent = mandatory
+      ? "Choose the unit for this new project. All dimensions, quantities and drawings will use it."
+      : "Project Settings: current unit is " + this.proj.label + ".";
+    $("#units-note").hidden = mandatory;
+    $("#units-cancel").hidden = mandatory;
+    $("#units-continue").textContent = mandatory ? "Continue" : "Change units";
+    $("#units-continue").disabled = true;
+    $("#units-dialog").hidden = false;
+    $("#units-options").onchange = () => {
+      const pick = document.querySelector("input[name=unit]:checked");
+      $("#units-continue").disabled = !pick || pick.value === current;
+    };
+    const first = document.querySelector("input[name=unit]");
+    if (first) first.focus();
+  },
+
+  closeUnits() {
+    this.unitsMandatory = false;
+    $("#units-dialog").hidden = true;
+  },
+
   argsFor(action) {
     if (action === "build_room") {
       const a = {};
-      for (const k of ["width_mm", "depth_mm", "height_mm", "wall_mm"]) a[k] = Number($("#" + k).value);
+      for (const k of ["width", "depth", "height", "wall"]) a[k] = $("#" + k).value;
       return a;
     }
     if (action === "furnish_room") return { room_type: $("#room_type").value };
@@ -140,14 +181,27 @@ function log(ok, text) {
 
 function showBoq(d) {
   const rows = d.rows.map((r) =>
-    `<tr><td>${esc(r.category)}</td><td>${esc(r.item)}</td><td>${esc(r.material)}</td><td class="num">${r.count}</td><td class="num">${r.volume_m3.toFixed(3)}</td></tr>`).join("");
-  $("#boq-table").innerHTML = `<table><thead><tr><th>Category</th><th>Item</th><th>Material</th><th class="num">Count</th><th class="num">Volume m³</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${d.part_count}</td><td class="num">${d.total_volume_m3.toFixed(3)}</td></tr></tfoot></table>`;
+    `<tr><td>${esc(r.category)}</td><td>${esc(r.item)}</td><td>${esc(r.material)}</td><td class="num">${r.count}</td><td class="num">${r.volume.toFixed(3)}</td></tr>`).join("");
+  $("#boq-table").innerHTML = `<table><thead><tr><th>Category</th><th>Item</th><th>Material</th><th class="num">Count</th><th class="num">Volume ${esc(d.volume_unit)}</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${d.part_count}</td><td class="num">${d.total_volume.toFixed(3)}</td></tr></tfoot></table>`;
   $("#boq-export").disabled = false;
 }
 
 $$("nav button").forEach((b) => b.addEventListener("click", () => App.openTab(b.dataset.tab)));
 $("#engine-retry").addEventListener("click", () => App.call("restart_engine"));
+$("#new-project").addEventListener("click", () => App.call("new_project"));
+$("#units-badge").addEventListener("click", () => App.proj && App.openUnits(App.proj.state === "new"));
+$("#units-cancel").addEventListener("click", () => App.closeUnits());
+$("#units-dialog form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pick = document.querySelector("input[name=unit]:checked");
+  if (!pick) return;
+  $("#units-continue").disabled = true;
+  const res = await App.call("set_project_units", { unit: pick.value });
+  log(res.ok, res.text);
+  if (res.ok) App.closeUnits();
+  else $("#units-continue").disabled = false;
+});
 $$("[data-action]").forEach((b) => b.addEventListener("click", () => App.run(b, b.dataset.action)));
 $$("[data-needs-engine]").forEach((b) => (b.disabled = true));
 window.App = App;
@@ -160,6 +214,9 @@ function report() {
     swatches: $$(".swatch").length,
     room_types: $("#room_type").options.length,
     items: $("#item").options.length,
+    units_dialog: !$("#units-dialog").hidden,
+    units_badge: $("#units-badge").textContent,
+    width_field: $("#width").value,
   }));
 }
 App.report = report;

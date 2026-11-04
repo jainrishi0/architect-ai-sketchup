@@ -87,7 +87,8 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
 | 0 Foundation | Done 2026-11-04 |
 | 1 Native extension | Done 2026-11-04 — `.rbz`, toolbar, panel, 17/17 in-SketchUp checks |
 | 2 Reliable bridge | Done 2026-11-04 — jobs, progress, cancel, engine supervisor; 24/24 checks × 2 fresh launches (see PHASE2.md) |
-| 3 CAD interpretation | Next |
+| Units | Done 2026-11-04 — per-project measurement system (mm, cm, ft + in, m); see UNITS.md |
+| 3 CAD interpretation | In progress — inventory report done; recognition waits for real sample DXF files |
 
 ## 5. Build, install, test
 

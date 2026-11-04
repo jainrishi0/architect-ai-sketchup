@@ -2,6 +2,7 @@ require 'json'
 require_relative 'bridge'
 require_relative 'engine'
 require_relative 'jobs'
+require_relative 'units'
 require_relative 'builder'
 require_relative 'actions'
 require_relative 'panel'
@@ -95,5 +96,11 @@ module ArchitectAI
   end
 
   # Automated test hook: only active when the test runner sets this variable.
-  require_relative 'selftest' if ENV['ARCHITECT_AI_SELFTEST']
+  if ENV['ARCHITECT_AI_SELFTEST']
+    begin
+      require_relative 'selftest'
+    rescue ScriptError, StandardError => e # report instead of failing silently
+      File.write(ENV['ARCHITECT_AI_SELFTEST'], JSON.generate(done: true, steps: [], load_error: "#{e.class}: #{e.message}"))
+    end
+  end
 end

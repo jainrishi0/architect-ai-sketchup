@@ -47,11 +47,61 @@ module ArchitectAI
     end
 
     def self.catalog(_args, &done)
-      Bridge.get('/v1/furniture/catalog') { |ok, d| done.call(ok, ok ? 'Catalogue loaded' : d, d) }
+      Bridge.get('/v1/furniture/catalog') do |ok, d|
+        next done.call(false, d) unless ok
+
+        d['items'].each { |i| i['size_text'] = i['size_mm'].map { |v| Units.length(v) }.join(' × ') }
+        done.call(true, 'Catalogue loaded', d)
+      end
+    end
+
+    def self.project(_args, &done)
+      done.call(true, Units.info(model)[:label], Units.info(model).merge(defaults: room_defaults))
+    end
+
+    def self.set_project_units(args, &done)
+      guard(done) do
+        Units.apply(model, args['unit'])
+        reset # quantities computed in the old unit must not be shown or exported in the new one
+        Panel.project_changed
+        done.call(true, "Project units: #{Units::SYSTEMS[args['unit']][:label]}. Geometry was not changed.")
+      end
+    end
+
+    def self.new_project(_args, &done)
+      Sketchup.file_new # SketchUp asks to save changes first; the unit dialog follows for the new model
+      done.call(true, 'New project')
+    end
+
+    ROOM_FIELDS = { 'width' => 'Width', 'depth' => 'Depth', 'height' => 'Wall height', 'wall' => 'Wall thickness' }.freeze
+    ROOM_DEFAULTS_MM = { 'width' => 4000, 'depth' => 5000, 'height' => 3000, 'wall' => 200 }.freeze
+
+    def self.room_defaults
+      ROOM_DEFAULTS_MM.transform_values { |mm| Units.length(mm) }
+    end
+
+    MAX_MM = 100_000 # same limit as the engine (validate.LIMIT_MM), reported here in the project unit
+
+    # Panel sends text ("4 m", "13' 1 1/2\""); internal callers may send *_mm numbers. Engine works in mm.
+    def self.room_input(args)
+      ROOM_FIELDS.each_with_object({}) do |(k, label), out|
+        if args[k]
+          mm = Units.parse(args[k], label).to_mm
+          raise ArgumentError, "#{label} must be at most #{Units.length(MAX_MM)}" if mm > MAX_MM
+
+          out["#{k}_mm"] = mm
+        elsif args["#{k}_mm"]
+          out["#{k}_mm"] = args["#{k}_mm"].to_f
+        end
+      end
     end
 
     def self.build_room(args, &done)
-      params = args.slice(*ROOM_KEYS).transform_values(&:to_f)
+      params = begin
+        room_input(args)
+      rescue ArgumentError => e
+        return done.call(false, e.message)
+      end
       Jobs.run('architecture.room', params, label: 'Build room') do |ok, d|
         next done.call(false, d) unless ok
 
@@ -62,8 +112,8 @@ module ArchitectAI
           model.selection.clear
           model.selection.add(room)
           model.active_view.zoom(room)
-          done.call(true, format('Room %d x %d x %d mm built (Ctrl+Z to undo)',
-                                 r['width_mm'], r['depth_mm'], r['height_mm']), 'guid' => room.guid)
+          size = %w[width_mm depth_mm height_mm].map { |k| Units.length(r[k]) }.join(' × ')
+          done.call(true, "Room #{size} built (Ctrl+Z to undo)", 'guid' => room.guid)
         end
       end
     end
@@ -102,16 +152,93 @@ module ArchitectAI
       end
     end
 
+    # mm per drawing unit -> [name, singular, SketchUp importer unit]
+    DRAWING_UNITS = { 1.0 => %w[millimetres millimetre millimeters], 10.0 => %w[centimetres centimetre centimeters],
+                      1000.0 => %w[metres metre meters], 25.4 => %w[inches inch inches],
+                      304.8 => %w[feet foot feet], 914.4 => %w[yards yard yards] }.freeze
+    ASK_UNITS = { 'Millimetres' => 1.0, 'Centimetres' => 10.0, 'Metres' => 1000.0, 'Inches' => 25.4,
+                  'Feet' => 304.8 }.freeze
+    SAME_SYSTEM = { 'mm' => [1.0], 'cm' => [10.0], 'm' => [1000.0], 'ft_in' => [25.4, 304.8] }.freeze
+
+    # DXF units come from the file ($INSUNITS via the engine's inventory); if missing, or for DWG, the user
+    # chooses. If they differ from the project, the user confirms a true-size import; the size is then checked.
     def self.import_cad(args, &done)
       path = args['path'] || UI.openpanel('Import CAD drawing', '', 'CAD drawings|*.dwg;*.dxf||')
       return done.call(false, 'Import cancelled') unless path
 
+      ext = File.extname(path).downcase
+      return done.call(false, 'Only .dxf and .dwg drawings can be imported') unless %w[.dxf .dwg].include?(ext)
+      return import_with_units(path, nil, nil, args, &done) if ext == '.dwg' # DWG units cannot be read here
+
+      Jobs.run('cad.inventory', { 'path' => path }, label: 'Read drawing units') do |ok, inv|
+        next done.call(false, inv) unless ok
+
+        u = inv['units']
+        import_with_units(path, u['needs_user'] ? nil : u['mm_per_unit'], inv['extents'], args, &done)
+      end
+    end
+
+    def self.measure(entities)
+      bb = Geom::BoundingBox.new
+      entities.each { |e| bb.add(e.bounds) }
+      [bb.width.to_mm, bb.height.to_mm]
+    end
+
+    def self.true_size?(want, got)
+      want.zip(got).all? { |w, g| (w - g).abs <= [0.5, w * 1e-4].max }
+    end
+
+    def self.ask_drawing_unit(path)
+      r = UI.inputbox(['Drawing unit'], ['Millimetres'], [ASK_UNITS.keys.join('|')],
+                      "#{File.basename(path)}: units are not stored in the file")
+      r && ASK_UNITS[r[0]]
+    end
+
+    def self.import_with_units(path, mm_per_unit, extents, args, &done)
       guard(done) do
-        before = model.entities.size
-        ok = model.import(path, show_summary: false)
-        added = model.entities.size - before
-        ok ? done.call(true, "Imported #{File.basename(path)} (#{added} new objects)")
-           : done.call(false, "SketchUp could not import #{File.basename(path)}")
+        source = mm_per_unit ? 'read from the file' : 'chosen by you'
+        mm_per_unit ||= args['drawing_mm_per_unit']&.to_f || ask_drawing_unit(path)
+        next done.call(false, 'Import cancelled: the drawing units are needed') unless mm_per_unit
+
+        name, one, importer = DRAWING_UNITS.find { |k, _| (k - mm_per_unit).abs < 1e-9 }&.last
+        next done.call(false, "Unsupported drawing unit (1 unit = #{mm_per_unit} mm)") unless importer
+
+        project = Units.current(model)
+        unless args['confirm'] || SAME_SYSTEM.fetch(project, []).include?(mm_per_unit)
+          msg = "This drawing is in #{name} (#{source}); the project uses #{Units.info(model)[:label]}.\n\n" \
+                "Import it at true size? 1 #{one} = #{Units.length(mm_per_unit)}.\n" \
+                'Your drawing file is not changed.'
+          next done.call(false, 'Import cancelled') unless UI.messagebox(msg, MB_OKCANCEL) == IDOK
+        end
+
+        before = model.entities.to_a
+        ok = model.import(path, show_summary: false, units: importer)
+        next done.call(false, "SketchUp could not import #{File.basename(path)}") unless ok
+
+        added = model.entities.to_a - before
+        got = measure(added)
+        data = { 'drawing_unit' => name, 'size_mm' => got }
+        text = "Imported #{File.basename(path)} (drawing in #{name}, #{source})"
+        if extents
+          want = extents['size'].map { |v| v * mm_per_unit }
+          data['expected_mm'] = want
+          unless true_size?(want, got)
+            # SketchUp's importer applies its own unit guess (inches when the file has none). Correct it with one
+            # uniform scale about the drawing origin, so coordinates stay where the drawing puts them.
+            f = want[0] / got[0]
+            next done.call(false, "Import size could not be verified (#{got.map(&:round)} mm); press Ctrl+Z") unless (want[1] / got[1] - f).abs < 1e-6 * f.abs
+            model.start_operation('ARCHITECT AI: Drawing to true size', true, false, true) # merges with the import
+            model.entities.transform_entities(Geom::Transformation.scaling(ORIGIN, f), added)
+            model.commit_operation
+            got = data['size_mm'] = measure(added)
+            data['rescaled_by'] = f
+          end
+          data['true_size'] = true_size?(want, got)
+          text += data['true_size'] ? ': true size confirmed' : ': SIZE MISMATCH, press Ctrl+Z'
+        else
+          text += ' (DWG: size cannot be verified against the file)'
+        end
+        done.call(true, "#{text}, #{Units.length(got[0])} × #{Units.length(got[1])}", data)
       end
     end
 
@@ -145,7 +272,7 @@ module ArchitectAI
           model.abort_operation
           raise
         end
-        done.call(true, "Scenes created: #{DRAWINGS.join(', ')} (plan cut at 1200 mm)")
+        done.call(true, "Scenes created: #{DRAWINGS.join(', ')} (plan cut at #{Units.length(1200)})")
       end
     end
 
@@ -202,8 +329,12 @@ module ArchitectAI
       Jobs.run('boq', { 'parts' => parts }, label: 'Calculate BOQ') do |ok, d|
         next done.call(false, d) unless ok
 
+        # engine quantities are m³; shown and exported in the project's volume unit
+        d['rows'].each { |r| r['volume'] = Units.volume(model, r['volume_m3'])[0].round(3) }
+        d['total_volume'], d['volume_unit'] = Units.volume(model, d['total_volume_m3'])
+        d['total_volume'] = d['total_volume'].round(3)
         @last_boq = d
-        done.call(true, "#{d['part_count']} parts, #{d['total_volume_m3']} m³ total", d)
+        done.call(true, "#{d['part_count']} parts, #{d['total_volume']} #{d['volume_unit']} total", d)
       end
     end
 
@@ -215,9 +346,9 @@ module ArchitectAI
 
       guard(done) do
         CSV.open(path, 'w') do |csv|
-          csv << ['Category', 'Item', 'Material', 'Count', 'Volume (m3)']
-          @last_boq['rows'].each { |r| csv << r.values_at('category', 'item', 'material', 'count', 'volume_m3') }
-          csv << ['Total', '', '', @last_boq['part_count'], @last_boq['total_volume_m3']]
+          csv << ['Category', 'Item', 'Material', 'Count', "Volume (#{@last_boq['volume_unit']})"]
+          @last_boq['rows'].each { |r| csv << r.values_at('category', 'item', 'material', 'count', 'volume') }
+          csv << ['Total', '', '', @last_boq['part_count'], @last_boq['total_volume']]
         end
         done.call(true, "BOQ saved to #{path}", 'path' => path)
       end
@@ -244,8 +375,21 @@ module ArchitectAI
       done.call(true, 'Checking the AI engine…')
     end
 
-    PUBLIC = %w[status materials catalog build_room furnish_room insert_furniture import_cad
-                apply_material drawings boq boq_export render cancel_job restart_engine]
-             .to_h { |n| [n, method(n)] }.freeze
+    # These create geometry, drawings or quantities: refused until the project's units are chosen.
+    NEEDS_UNITS = %w[build_room furnish_room insert_furniture import_cad drawings boq boq_export].freeze
+
+    def self.gated(name)
+      m = method(name)
+      lambda do |args, &done|
+        next m.call(args, &done) if Units.ready?(model)
+
+        Panel.show
+        done.call(false, 'Choose the project measurement system first')
+      end
+    end
+
+    PUBLIC = %w[status materials catalog project set_project_units new_project build_room furnish_room
+                insert_furniture import_cad apply_material drawings boq boq_export render cancel_job restart_engine]
+             .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end
