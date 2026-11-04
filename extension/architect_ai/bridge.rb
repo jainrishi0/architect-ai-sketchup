@@ -5,40 +5,49 @@ module ArchitectAI
   module Bridge
     BASE_URL = 'http://127.0.0.1:8765'.freeze
     PROTOCOL = 1 # must match engine/architect_engine/__init__.py
+    TIMEOUT_S = 20
     @pending = [] # Sketchup::Http::Request is garbage-collected mid-flight unless referenced
 
-    def self.health(&block)
-      request(Sketchup::Http::GET, '/health', nil, &block)
+    def self.get(path, &block)
+      request(Sketchup::Http::GET, path, nil, &block)
     end
 
     def self.post(path, payload, &block)
       request(Sketchup::Http::POST, path, payload, &block)
     end
 
-    # Yields (true, data) on success or (false, message) on any failure.
-    def self.request(method, path, payload)
+    # Calls block exactly once with (true, data) or (false, message).
+    def self.request(method, path, payload, &block)
       req = Sketchup::Http::Request.new(BASE_URL + path, method)
       if payload
         req.headers = { 'Content-Type' => 'application/json' }
         req.body = JSON.generate(payload)
       end
+      done = false
+      finish = lambda do |ok, data|
+        next if done
+        done = true
+        @pending.delete(req)
+        block.call(ok, data)
+      end
       @pending << req
-      req.start do |r, res|
-        @pending.delete(r)
-        begin
-          data = JSON.parse(res.body)
-          if res.status_code != 200
-            yield false, (data['error'] || "HTTP #{res.status_code}")
-          elsif data['protocol'] != PROTOCOL
-            yield false, "protocol mismatch: engine #{data['protocol']}, extension #{PROTOCOL}"
-          else
-            yield true, data
-          end
-        rescue JSON::ParserError, TypeError, NoMethodError
-          yield false, "engine not reachable or bad reply (HTTP #{res && res.status_code}). Is the engine running?"
-        end
+      req.start { |_r, res| finish.call(*parse(res)) }
+      UI.start_timer(TIMEOUT_S, false) do
+        next if done
+        req.cancel
+        finish.call(false, "AI engine did not answer within #{TIMEOUT_S} s")
       end
       req
+    end
+
+    def self.parse(res)
+      data = JSON.parse(res.body)
+      return [false, data['error'] || "HTTP #{res.status_code}"] if res.status_code != 200
+      return [false, "protocol mismatch: engine #{data['protocol']}, extension #{PROTOCOL}"] if data['protocol'] != PROTOCOL
+
+      [true, data]
+    rescue JSON::ParserError, TypeError, NoMethodError
+      [false, 'AI engine not reachable. Start it: cd engine, then py -m architect_engine.server']
     end
   end
 end

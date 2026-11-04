@@ -80,13 +80,23 @@ Key decisions:
 
 Exact model choices are verified (licence, VRAM fit, quality) at the start of their phase.
 
-## 4. Run the Phase 0 test
+## 4. Status
+
+| Phase | Status |
+|-------|--------|
+| 0 Foundation | Done 2026-11-04 |
+| 1 Native extension | Done 2026-11-04 — `.rbz`, toolbar, panel, 17/17 in-SketchUp checks |
+| 2 Reliable bridge | Next: engine auto-start, job queue, cancel |
+
+## 5. Build, install, test
 
 1. Engine unit tests: `cd engine` then `py -m unittest discover -s tests -v`
-2. Start engine: `cd engine` then `py -m architect_engine.server`
-3. Open SketchUp 2026 with a model, then in **Extensions → Developer → Ruby Console** run:
-   `load "C:/Users/RISHI JAIN/Videos/raw & rested/architect-ai-sketchup/tests/sketchup/selftest.rb"`
-4. A 4 × 5 m test room is built; result is written to `tmp\selftest_result.json` (`"ok": true`).
+2. Start engine: `cd engine` then `py -m architect_engine.server` (keep it running)
+3. Build + install extension: `py tools/build_rbz.py --install` (or install `dist/architect_ai-<version>.rbz`
+   with SketchUp **Extensions → Extension Manager → Install Extension**)
+4. Close SketchUp, then: `powershell -ExecutionPolicy Bypass -File tools\selftest_sketchup.ps1`
+   — starts SketchUp with `ARCHITECT_AI_SELFTEST` set; the installed extension tests itself in the fresh
+   startup model only (never a saved or edited one) and writes `tmp\selftest_result.json`.
 
-Note: SketchUp 2026 ignores the `-RubyStartup` command-line flag, so the in-SketchUp test is started from the Ruby Console.
-First passing run: 2026-11-04, SketchUp 26.1.189, Ruby 3.2.2.
+Notes: SketchUp 2026 ignores `-RubyStartup`, hence the environment-variable hook.
+AI Design stays disabled until a local model is approved and installed (Phase 4).

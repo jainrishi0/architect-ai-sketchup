@@ -4,14 +4,23 @@ import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import PROTOCOL, VERSION
-from .demo_room import room_operations
+from . import PROTOCOL, VERSION, architecture, boq, interior, materials
 
 HOST = "127.0.0.1"  # local only: the engine is never reachable from the network
 PORT = 8765
-MAX_BODY = 1_000_000
+MAX_BODY = 5_000_000
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
-ROUTES = {"/v1/demo/room": room_operations}
+GET_ROUTES = {
+    "/health": lambda: {"status": "ok", "engine": "architect-ai", "version": VERSION},
+    "/v1/materials": materials.list_materials,
+    "/v1/furniture/catalog": interior.catalog,
+}
+POST_ROUTES = {
+    "/v1/architecture/room": architecture.room_operations,
+    "/v1/furniture/item": interior.item,
+    "/v1/interior/layout": interior.layout,
+    "/v1/boq": boq.boq,
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -34,15 +43,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._host_ok():
             return
-        if self.path == "/health":
-            self._send(200, {"status": "ok", "engine": "architect-ai", "version": VERSION, "protocol": PROTOCOL})
-        else:
-            self._send(404, {"error": "not found"})
+        handler = GET_ROUTES.get(self.path)
+        if handler is None:
+            return self._send(404, {"error": "not found"})
+        self._send(200, {"protocol": PROTOCOL, **handler()})
 
     def do_POST(self):
         if not self._host_ok():
             return
-        handler = ROUTES.get(self.path)
+        handler = POST_ROUTES.get(self.path)
         if handler is None:
             return self._send(404, {"error": "not found"})
         # Requiring JSON forces a CORS preflight, which we never grant, so browsers cannot post here.
@@ -55,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(data, dict):
                 raise ValueError("request body must be a JSON object")
-            self._send(200, {"protocol": PROTOCOL, "operations": handler(data)})
+            self._send(200, {"protocol": PROTOCOL, **handler(data)})
         except ValueError as e:  # includes json.JSONDecodeError
             self._send(400, {"error": str(e)})
 

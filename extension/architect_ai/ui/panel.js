@@ -1,0 +1,117 @@
+"use strict";
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+const App = {
+  seq: 0,
+  pending: {},
+  online: false,
+  loaded: false,
+
+  // Sends an action to Ruby; resolves with {ok, text, data}.
+  call(action, args = {}) {
+    return new Promise((resolve) => {
+      const id = ++this.seq;
+      this.pending[id] = resolve;
+      sketchup.action(JSON.stringify({ id, action, args }));
+    });
+  },
+
+  reply(msg) {
+    const resolve = this.pending[msg.id];
+    delete this.pending[msg.id];
+    if (resolve) resolve(msg);
+  },
+
+  init(info) {
+    $("#ext-version").textContent = "Extension " + info.version;
+  },
+
+  status(s) {
+    this.online = s.online;
+    $("#engine").className = "pill " + (s.online ? "online" : "offline");
+    $("#engine-text").textContent = s.online ? "AI engine " + s.version : "AI engine offline";
+    $("#engine").title = s.online ? "Connected to the local AI engine" : s.error;
+    $$("[data-needs-engine]").forEach((b) => {
+      if (!b.classList.contains("busy")) b.disabled = !s.online;
+    });
+    if (s.online && !this.loaded) this.loadData();
+  },
+
+  async loadData() {
+    this.loaded = true;
+    const [cat, mats] = await Promise.all([this.call("catalog"), this.call("materials")]);
+    if (!cat.ok || !mats.ok) { this.loaded = false; return; }
+    fill($("#room_type"), cat.data.room_types.map((t) => [t, t[0].toUpperCase() + t.slice(1)]));
+    fill($("#item"), cat.data.items.map((i) => [i.id, `${i.name} (${i.size_mm.join(" × ")} mm)`]));
+    this.materials = mats.data.materials;
+    const box = $("#swatches");
+    box.innerHTML = "";
+    for (const m of this.materials) {
+      const b = document.createElement("button");
+      b.className = "swatch";
+      b.innerHTML = `<i style="background:rgb(${m.color.join(",")})"></i><span>${esc(m.name.replace(/^AI /, ""))}<small>${esc(m.category)}</small></span>`;
+      b.addEventListener("click", () => this.run(b, "apply_material", { material: m }));
+      box.appendChild(b);
+    }
+  },
+
+  openTab(name) {
+    $$("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+  },
+
+  argsFor(action) {
+    if (action === "build_room") {
+      const a = {};
+      for (const k of ["width_mm", "depth_mm", "height_mm", "wall_mm"]) a[k] = Number($("#" + k).value);
+      return a;
+    }
+    if (action === "furnish_room") return { room_type: $("#room_type").value };
+    if (action === "insert_furniture") return { item: $("#item").value };
+    return {};
+  },
+
+  async run(button, action, args) {
+    button.disabled = true;
+    button.classList.add("busy");
+    $("#progress").hidden = false;
+    $("#progress-text").textContent = button.textContent.replace("…", "") + "…";
+    const res = await this.call(action, args ?? this.argsFor(action));
+    button.classList.remove("busy");
+    button.disabled = button.hasAttribute("data-needs-engine") && !this.online;
+    $("#progress").hidden = Object.keys(this.pending).length === 0;
+    log(res.ok, res.text);
+    if (action === "boq" && res.ok) showBoq(res.data);
+  },
+};
+
+function fill(select, options) {
+  select.innerHTML = options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function log(ok, text) {
+  const li = document.createElement("li");
+  li.className = ok ? "ok" : "err";
+  li.textContent = text;
+  $("#log").prepend(li);
+}
+
+function showBoq(d) {
+  const rows = d.rows.map((r) =>
+    `<tr><td>${esc(r.category)}</td><td>${esc(r.item)}</td><td>${esc(r.material)}</td><td class="num">${r.count}</td><td class="num">${r.volume_m3.toFixed(3)}</td></tr>`).join("");
+  $("#boq-table").innerHTML = `<table><thead><tr><th>Category</th><th>Item</th><th>Material</th><th class="num">Count</th><th class="num">Volume m³</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${d.part_count}</td><td class="num">${d.total_volume_m3.toFixed(3)}</td></tr></tfoot></table>`;
+  $("#boq-export").disabled = false;
+}
+
+$$("nav button").forEach((b) => b.addEventListener("click", () => App.openTab(b.dataset.tab)));
+$$("[data-action]").forEach((b) => b.addEventListener("click", () => App.run(b, b.dataset.action)));
+$$("[data-needs-engine]").forEach((b) => (b.disabled = true));
+window.App = App;
+sketchup.ready();

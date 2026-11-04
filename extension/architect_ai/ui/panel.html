@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ARCHITECT AI</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">A</span><div><strong>ARCHITECT AI</strong><small id="ext-version"></small></div></div>
+    <div id="engine" class="pill offline" role="status" aria-live="polite"><span class="dot"></span><span id="engine-text">Connecting…</span></div>
+  </header>
+
+  <div class="layout">
+    <nav aria-label="Modules">
+      <button data-tab="architecture" class="active">Architecture</button>
+      <button data-tab="interiors">Interiors</button>
+      <button data-tab="furniture">Furniture</button>
+      <button data-tab="cad">CAD Import</button>
+      <button data-tab="ai">AI Design</button>
+      <button data-tab="materials">Materials</button>
+      <button data-tab="drawings">Technical Drawings</button>
+      <button data-tab="boq">BOQ</button>
+      <button data-tab="render">Rendering</button>
+    </nav>
+
+    <main>
+      <section id="tab-architecture" class="tab active">
+        <h2>Architecture</h2>
+        <p class="hint">Builds a room shell (floor slab and four walls) beside your existing model. One Ctrl+Z undoes it.</p>
+        <div class="grid">
+          <label>Width (mm)<input type="number" id="width_mm" value="4000" min="500" step="100"></label>
+          <label>Depth (mm)<input type="number" id="depth_mm" value="5000" min="500" step="100"></label>
+          <label>Wall height (mm)<input type="number" id="height_mm" value="3000" min="500" step="100"></label>
+          <label>Wall thickness (mm)<input type="number" id="wall_mm" value="200" min="50" step="10"></label>
+        </div>
+        <button class="primary" data-action="build_room" data-needs-engine>Build room</button>
+      </section>
+
+      <section id="tab-interiors" class="tab">
+        <h2>Interiors</h2>
+        <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out furniture with 600 mm clearances and applies floor and wall finishes. Running it again replaces the previous layout.</p>
+        <label>Room type<select id="room_type"></select></label>
+        <button class="primary" data-action="furnish_room" data-needs-engine>Furnish selected room</button>
+      </section>
+
+      <section id="tab-furniture" class="tab">
+        <h2>Furniture</h2>
+        <p class="hint">Inserts a piece at the centre of the selected ARCHITECT AI room, or beside your model if no room is selected.</p>
+        <label>Item<select id="item"></select></label>
+        <button class="primary" data-action="insert_furniture" data-needs-engine>Insert furniture</button>
+      </section>
+
+      <section id="tab-cad" class="tab">
+        <h2>CAD Import</h2>
+        <p class="hint">Imports a DWG or DXF drawing with SketchUp's native importer. Automatic wall and room recognition from CAD arrives in Phase 3.</p>
+        <button class="primary" data-action="import_cad">Import DWG / DXF…</button>
+      </section>
+
+      <section id="tab-ai" class="tab">
+        <h2>AI Design</h2>
+        <div class="notice">
+          <strong>Not available yet.</strong>
+          AI Design needs a local AI model (for example a 7–14B model through Ollama, a 5–10 GB download).
+          It is planned for Phase 4 and will only be installed after you approve the download.
+        </div>
+        <button class="primary" disabled aria-disabled="true">Generate design (needs AI model)</button>
+      </section>
+
+      <section id="tab-materials" class="tab">
+        <h2>Materials</h2>
+        <p class="hint">Select faces, groups or components in SketchUp, then click a material.</p>
+        <div id="swatches" class="swatches"><p class="hint">Waiting for the AI engine…</p></div>
+      </section>
+
+      <section id="tab-drawings" class="tab">
+        <h2>Technical Drawings</h2>
+        <p class="hint">Creates parallel-projection scenes: AI Plan (section cut at 1200 mm), AI Front, AI Right and AI Iso. Use them in LayOut or export them as images.</p>
+        <button class="primary" data-action="drawings">Create drawing scenes</button>
+      </section>
+
+      <section id="tab-boq" class="tab">
+        <h2>Bill of Quantities</h2>
+        <p class="hint">Counts every ARCHITECT AI part in the model with its material and volume.</p>
+        <div class="row">
+          <button class="primary" data-action="boq" data-needs-engine>Calculate BOQ</button>
+          <button data-action="boq_export" id="boq-export" disabled>Export CSV…</button>
+        </div>
+        <div id="boq-table"></div>
+      </section>
+
+      <section id="tab-render" class="tab">
+        <h2>Rendering</h2>
+        <p class="hint">Exports the current SketchUp view as a 3840 × 2160 anti-aliased PNG. Blender Cycles and AI rendering arrive in Phase 9.</p>
+        <button class="primary" data-action="render">Export 4K image…</button>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div id="progress" class="progress" hidden><span class="spinner"></span><span id="progress-text"></span></div>
+    <ol id="log" aria-live="polite"></ol>
+  </footer>
+
+  <script src="panel.js"></script>
+</body>
+</html>
