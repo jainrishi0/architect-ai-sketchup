@@ -55,6 +55,13 @@ const App = {
       b.addEventListener("click", () => this.run(b, "apply_material", { material: m }));
       box.appendChild(b);
     }
+    report();
+  },
+
+  modelChanged() {
+    $("#boq-table").innerHTML = "";
+    $("#boq-export").disabled = true;
+    log(true, "New model active");
   },
 
   openTab(name) {
@@ -114,4 +121,17 @@ $$("nav button").forEach((b) => b.addEventListener("click", () => App.openTab(b.
 $$("[data-action]").forEach((b) => b.addEventListener("click", () => App.run(b, b.dataset.action)));
 $$("[data-needs-engine]").forEach((b) => (b.disabled = true));
 window.App = App;
+// Tells Ruby what the page actually rendered (used by the in-SketchUp self-test).
+function report() {
+  sketchup.report(JSON.stringify({
+    tabs: $$("nav button").map((b) => b.textContent),
+    // a module is "available" if it has at least one button that is not permanently unavailable
+    available: $$("main section").map((s) => !!s.querySelector("button:not([aria-disabled])")),
+    swatches: $$(".swatch").length,
+    room_types: $("#room_type").options.length,
+    items: $("#item").options.length,
+  }));
+}
+App.report = report;
 sketchup.ready();
+report();

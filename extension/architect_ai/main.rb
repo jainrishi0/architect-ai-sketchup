@@ -22,6 +22,37 @@ module ArchitectAI
     cmd
   end
 
+  OPEN_ON_START = 'open_panel_on_start'.freeze
+  # SketchUp 2026 always shows its Welcome screen unless started with a file, and Ruby extensions only
+  # load after that screen closes. The ARCHITECT AI launcher therefore opens this starter file,
+  # and we swap it straight for File > New: a fresh Untitled model from the user's default template.
+  STARTER = File.join(ENV['LOCALAPPDATA'].to_s, 'ArchitectAI', 'starter.skp').freeze
+
+  def self.starter_model?(model)
+    !model.path.empty? && File.expand_path(model.path).casecmp?(File.expand_path(STARTER))
+  end
+
+  def self.open_on_start?
+    Sketchup.read_default('ArchitectAI', OPEN_ON_START, true)
+  end
+
+  # Runs block once SketchUp has an active model (immediately at startup, or after a template is chosen).
+  def self.when_model_ready(tries = 0, &block)
+    return block.call if Sketchup.active_model
+
+    UI.start_timer(1, false) { when_model_ready(tries + 1, &block) } if tries < 300
+  end
+
+  class AppObserver < Sketchup::AppObserver
+    def onNewModel(_model)
+      Panel.model_changed
+    end
+
+    def onOpenModel(_model)
+      Panel.model_changed
+    end
+  end
+
   unless file_loaded?(__FILE__)
     cmds = [
       command('ARCHITECT AI Panel', 'panel', 'Open the ARCHITECT AI design panel') { Panel.show },
@@ -38,6 +69,19 @@ module ArchitectAI
       toolbar.add_item(c)
     end
     toolbar.get_last_state == TB_NEVER_SHOWN ? toolbar.show : toolbar.restore # respects a user who hid it
+
+    menu.add_separator
+    startup_item = menu.add_item('Open Panel on Startup') do
+      Sketchup.write_default('ArchitectAI', OPEN_ON_START, !open_on_start?)
+    end
+    menu.set_validation_proc(startup_item) { open_on_start? ? MF_CHECKED : MF_UNCHECKED }
+
+    Sketchup.add_observer(AppObserver.new)
+    when_model_ready do
+      m = Sketchup.active_model
+      Sketchup.file_new if starter_model?(m) && !m.modified?
+      Panel.show if open_on_start?
+    end
 
     file_loaded(__FILE__)
   end

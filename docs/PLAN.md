@@ -98,5 +98,10 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
    — starts SketchUp with `ARCHITECT_AI_SELFTEST` set; the installed extension tests itself in the fresh
    startup model only (never a saved or edited one) and writes `tmp\selftest_result.json`.
 
+Daily launch: desktop shortcut **SketchUp 2026 + ARCHITECT AI** runs `tools/launch_sketchup.ps1`: starts the engine
+if needed, opens SketchUp on `%LOCALAPPDATA%\ArchitectAI\starter.skp`, and the extension replaces it with File > New
+(default template), so there is no Welcome screen. SketchUp 2026 shows the Welcome screen on every plain start and
+loads Ruby extensions only after it closes; `ShowWelcomeWindowOnStart` and `-template` were tested and do not skip it.
+
 Notes: SketchUp 2026 ignores `-RubyStartup`, hence the environment-variable hook.
 AI Design stays disabled until a local model is approved and installed (Phase 4).

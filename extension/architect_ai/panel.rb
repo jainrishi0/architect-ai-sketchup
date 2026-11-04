@@ -26,6 +26,7 @@ module ArchitectAI
                              resizable: true, scrollable: false, style: UI::HtmlDialog::STYLE_DIALOG)
       d.set_file(File.join(__dir__, 'ui', 'panel.html'))
       d.add_action_callback('ready') { |_ctx, _| on_ready }
+      d.add_action_callback('report') { |_ctx, info| @ui_info = (JSON.parse(info) rescue nil) }
       d.add_action_callback('action') { |_ctx, json| dispatch(json) }
       d.set_on_closed do
         UI.stop_timer(@timer) if @timer
@@ -39,6 +40,17 @@ module ArchitectAI
       poll
       UI.stop_timer(@timer) if @timer
       @timer = UI.start_timer(POLL_S, true) { poll }
+    end
+
+    def self.ui_info
+      @ui_info
+    end
+
+    # A different model became active: results computed for the old one (BOQ) are no longer valid.
+    def self.model_changed
+      Actions.reset
+      js('App.modelChanged()')
+      poll if visible?
     end
 
     def self.poll

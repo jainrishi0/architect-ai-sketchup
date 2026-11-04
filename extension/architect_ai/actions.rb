@@ -8,6 +8,10 @@ module ArchitectAI
     DRAWINGS = ['AI Plan', 'AI Front', 'AI Right', 'AI Iso'].freeze
     @last_boq = nil
 
+    def self.reset
+      @last_boq = nil
+    end
+
     # Runs block, turning any exception into a failed done() instead of a silent Ruby error.
     def self.guard(done)
       yield

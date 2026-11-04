@@ -43,6 +43,19 @@ module ArchitectAI
 
     def self.steps
       [
+        sync('startup_panel') do
+          info = Panel.ui_info || {}
+          tabs = info['tabs'] || []
+          off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
+          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 14 &&
+               info['room_types'].to_i == 4 && info['items'].to_i == 10
+          [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
+               "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}"]
+        end,
+        sync('startup_model') do
+          units = %w[inches feet mm cm m yards][model.options['UnitsOptions']['LengthUnit']]
+          [model.path.empty?, "new Untitled model=#{model.path.empty?}, template=#{File.basename(Sketchup.template)}, units=#{units}"]
+        end,
         sync('installed_and_loaded') do
           ext = Sketchup.extensions['ARCHITECT AI']
           tb = TOOLBAR
@@ -117,11 +130,20 @@ module ArchitectAI
 
     def self.finish
       write(done: true, passed: @results.count { |r| r[:ok] }, total: @results.size)
+      return unless ENV['ARCHITECT_AI_SELFTEST_QUIT']
+
+      # Discard the test-only model, then exit cleanly (so the runner can test a restart).
+      UI.start_timer(1, false) do
+        model.close(true)
+        Sketchup.quit
+      end
     end
 
     def self.start(tries = 0)
       m = model
-      if m.nil? && tries < 30
+      # wait for the model and, when auto-open is on, for the panel page to finish loading
+      panel_loaded = Panel.ui_info && Panel.ui_info['swatches'].to_i.positive?
+      if (m.nil? || (ArchitectAI.open_on_start? && !panel_loaded)) && tries < 30
         return UI.start_timer(2, false) { start(tries + 1) }
       end
       # Fresh startup model only: never saved and never edited (template objects like the scale figure are fine).
