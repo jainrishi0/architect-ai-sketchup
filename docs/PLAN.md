@@ -1,0 +1,92 @@
+# ARCHITECT AI — Architecture and Roadmap
+
+Target: SketchUp 2026 on Windows 11, NVIDIA RTX 3080 Ti Laptop (16 GB VRAM), 32 GB RAM.
+Principle: local, free, open-source first. Paid or large downloads only after explicit approval.
+
+## 1. Architecture
+
+```
+┌──────────────────────── SketchUp 2026 ────────────────────────┐
+│  Ruby extension  (extension/)                                  │
+│   • menus, toolbars, HtmlDialog panels (approval UI)           │
+│   • Bridge  — async JSON over HTTP to 127.0.0.1:8765           │
+│   • Builder — executes engine "operations" as one undo step    │
+│   • Readers — exports model state (selection, tags, materials) │
+└───────────────────────────────┬───────────────────────────────┘
+                                │ versioned JSON protocol (v1)
+┌───────────────────────────────▼───────────────────────────────┐
+│  Local AI engine  (engine/, Python 3.12)                       │
+│   cad/        DXF/DWG reading, layer + symbol interpretation   │
+│   plan/       floor-plan generation, options, approval state   │
+│   geometry/   walls, openings, slabs, roofs, stairs → ops      │
+│   interior/   furniture, joinery, kitchen/wardrobe automation  │
+│   materials/  finishes, lighting, material libraries           │
+│   drawings/   plans/sections/elevations, BOQ (xlsx/pdf)        │
+│   render/     adapters: Blender Cycles, ComfyUI, V-Ray, ...    │
+│   rules/      data-driven rule packs + evaluator (10,000+)     │
+│   models/     model manager: one GPU model loaded at a time    │
+└───────────────────────────────┬───────────────────────────────┘
+                                │
+┌───────────────────────────────▼───────────────────────────────┐
+│  Local runtimes: Ollama (LLM + vision), ComfyUI (images),      │
+│  Blender (render). Installed only after approval.              │
+└───────────────────────────────────────────────────────────────┘
+Windows installer (Inno Setup) + dashboard: installs extension, engine, runtimes.
+```
+
+Key decisions:
+- **Ruby stays thin.** SketchUp's Ruby is single-threaded and blocks the UI. All reasoning, CAD parsing,
+  AI calls and rule checks run in the Python engine. Ruby only reads the model and applies operations.
+- **Engine returns operations, not code.** e.g. `{"op":"box","name":"Wall","origin":[x,y,z],"size":[w,d,h]}`
+  in millimetres. Ruby whitelists operation types. Every build is one undoable SketchUp operation.
+- **Security:** engine listens on 127.0.0.1 only, rejects non-local `Host` headers and non-JSON requests
+  (blocks web pages from driving it).
+- **Rules are data, not code.** YAML rule packs (codes, ergonomics, clearances, joinery standards) run by one
+  evaluator. 10,000+ rules scale by adding data, with each rule carrying its own test fixture.
+- **GPU budget (16 GB VRAM).** Model manager loads one heavy model at a time:
+  LLM/vision 7–14B quantised ≈ 5–10 GB; image diffusion + ControlNet ≈ 8–12 GB; Blender uses GPU only while rendering.
+  32 GB RAM allows CPU offload for larger models at lower speed.
+
+## 2. Phases (each ends with tests passing, a commit and a push)
+
+| # | Phase | Working result | Test gate |
+|---|-------|----------------|-----------|
+| 0 | Foundation | Engine + extension talk; test room built in SketchUp | `engine/tests`, SketchUp self-test |
+| 1 | Native extension | Toolbar, HtmlDialog panel, settings, `.rbz` packaging | self-test loads `.rbz` |
+| 2 | Reliable bridge | Job queue, progress, cancel, engine auto-start, reconnect | engine kill/restart test |
+| 3 | CAD interpretation | DXF import → walls/doors/windows/rooms detected (ezdxf, Shapely) | sample DXF fixtures |
+| 4 | Plan generation + approval | Brief → plan options → approve/reject in panel | plan validity tests |
+| 5 | Geometry generation | Approved plan → walls with openings, slabs, roof, stairs | geometry checks in SketchUp |
+| 6 | Interior + joinery | Furniture layout, kitchen/wardrobe/joinery components | clearance rule tests |
+| 7 | Materials + lighting | Material library, finishes schedule, light placement | scene checks |
+| 8 | Drawings + BOQ | LayOut/PDF sheets, quantities to Excel | quantity tests vs known model |
+| 9 | Rendering | Blender Cycles + ComfyUI (free); V-Ray/Enscape/D5/Twinmotion via your licences | render smoke tests |
+| 10 | Rule framework | Rule packs, evaluator, report UI, 10,000+ rules | per-rule fixtures |
+| 11 | Installer + dashboard | One-click Windows installer, engine/model dashboard | clean-machine install test |
+
+## 3. Dependencies (approval needed before each download)
+
+| Dependency | Phase | Cost | Approx. size |
+|------------|-------|------|--------------|
+| Python 3.12 (installed), Git (installed) | 0 | free | — |
+| ezdxf, Shapely, NumPy, OpenCV (pip) | 3 | free, open source | < 200 MB |
+| ODA File Converter (DWG → DXF) | 3 | free (freeware, not open source) | ~ 100 MB |
+| Ollama + LLM/vision model (7–14B, quantised) | 4 | free | 5–10 GB per model |
+| openpyxl / reportlab (BOQ, PDF) | 8 | free | small |
+| Blender (Cycles render) | 9 | free, open source | ~ 400 MB |
+| ComfyUI + SDXL/ControlNet weights | 9 | free (check each model licence) | 8–15 GB |
+| V-Ray / Enscape / D5 / Twinmotion | 9 | **paid, your licence** — integration only where their APIs allow | — |
+| Inno Setup (installer) | 11 | free | small |
+
+Exact model choices are verified (licence, VRAM fit, quality) at the start of their phase.
+
+## 4. Run the Phase 0 test
+
+1. Engine unit tests: `cd engine` then `py -m unittest discover -s tests -v`
+2. Start engine: `cd engine` then `py -m architect_engine.server`
+3. Open SketchUp 2026 with a model, then in **Extensions → Developer → Ruby Console** run:
+   `load "C:/Users/RISHI JAIN/Videos/raw & rested/architect-ai-sketchup/tests/sketchup/selftest.rb"`
+4. A 4 × 5 m test room is built; result is written to `tmp\selftest_result.json` (`"ok": true`).
+
+Note: SketchUp 2026 ignores the `-RubyStartup` command-line flag, so the in-SketchUp test is started from the Ruby Console.
+First passing run: 2026-11-04, SketchUp 26.1.189, Ruby 3.2.2.

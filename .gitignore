@@ -21,6 +21,9 @@ models/
 *.skb
 ~*.skp
 
+# Test output
+tmp/
+
 # OS
 Thumbs.db
 desktop.ini
