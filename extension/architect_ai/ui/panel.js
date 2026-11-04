@@ -106,7 +106,10 @@ const App = {
     }
     this.proj = p;
     $("#units-badge").textContent = "Units: " + p.short;
-    for (const [k, v] of Object.entries(p.defaults)) $("#" + k).value = v;
+    for (const [k, v] of Object.entries(p.defaults)) { // inputs get values, text spans get labels
+      const el = $("#" + k);
+      if (el) el.tagName === "INPUT" ? (el.value = v) : (el.textContent = v);
+    }
     if (p.state === "new") this.openUnits(true);
     else if (this.unitsMandatory) this.closeUnits();
     if (this.loaded) this.loadData(); // furniture size labels are formatted in the project unit

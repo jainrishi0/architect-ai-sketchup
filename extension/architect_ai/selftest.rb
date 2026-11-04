@@ -233,6 +233,7 @@ module ArchitectAI
               d['drawing_unit'] == 'inches' ? true : "got #{d['size_mm']} from #{d['drawing_unit']}"
           end.call(nxt)
         end,
+        *audit_steps,
         ->(nxt) do
           Panel.show
           UI.start_timer(4, false) do
@@ -331,6 +332,109 @@ module ArchitectAI
           end
         end
       end
+    end
+
+    def self.undo_then(seconds = 1.5, &block)
+      Sketchup.send_action('editUndo:') # processed by SketchUp's event loop
+      UI.start_timer(seconds, false, &block)
+    end
+
+    def self.room_m3(r)
+      Actions.collect_parts([r]).sum { |p| p['volume_m3'] }
+    end
+
+    # Audit regressions: quantities of scaled groups, undo/redo, import undo, unit-change undo, reopen.
+    def self.audit_steps
+      [
+        ->(nxt) do # a user may scale a room: BOQ volumes must follow the real (scaled) geometry
+          Actions.build_room('width_mm' => 4000, 'depth_mm' => 5000, 'height_mm' => 3000, 'wall_mm' => 200) do |ok, _t, _d|
+            r = model.selection.first
+            base = room_m3(r)
+            model.start_operation('Self-test: scale room', true)
+            r.transform!(Geom::Transformation.scaling(r.bounds.min, 2))
+            model.commit_operation
+            scaled = room_m3(r)
+            wall = r.entities.grep(Sketchup::Group).find { |g| g.name == 'Wall South' }
+            model.start_operation('Self-test: stretch wall', true)
+            wall.transform!(Geom::Transformation.scaling(wall.bounds.min, 2, 1, 1)) # one part stretched along x
+            model.commit_operation
+            stretched = room_m3(r)
+            # south wall 4 x 0.2 x 3 m = 2.4 m³; x8 in the scaled room = 19.2 m³; stretched x2 adds 19.2 m³
+            check('boq_scaled_group', ok && close?(base, 12.32, 0.001) && close?(scaled, base * 8, 0.01) &&
+                                      close?(stretched, scaled + 19.2, 0.01),
+                  "room 4 x 5 x 3 m: #{base.round(3)} m³; room scaled x2: #{scaled.round(3)} m³ (expected " \
+                  "#{(base * 8).round(3)}); one wall stretched x2: #{stretched.round(3)} m³ (expected #{(scaled + 19.2).round(3)})")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          r = room
+          mat = { 'name' => 'AI Navy Paint', 'color' => [44, 62, 92] }
+          model.selection.clear
+          model.selection.add(r)
+          Actions.apply_material('material' => mat) do |_ok, _t|
+            undo_then do
+              after_undo = r.material&.display_name
+              Sketchup.send_action('editRedo:')
+              UI.start_timer(1.5, false) do
+                check('undo_redo', after_undo != 'AI Navy Paint' && r.material&.display_name == 'AI Navy Paint',
+                      "after undo: #{after_undo.inspect}, after redo: #{r.material&.display_name.inspect}")
+                nxt.call
+              end
+            end
+          end
+        end,
+        ->(nxt) do # the size correction must be undone together with the import (one step)
+          before = model.entities.size
+          Actions.import_cad('path' => DXF, 'drawing_mm_per_unit' => 1.0) do |ok, _t, d|
+            added = model.entities.size - before
+            undo_then do
+              check('import_undo_one_step', ok && d['rescaled_by'] && model.entities.size == before,
+                    "import added #{added} (rescaled x#{d && d['rescaled_by']&.round(4)}); one undo -> entities #{before} -> #{model.entities.size}")
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do # a later unit change adds no undo step, so Ctrl+Z undoes real work and units stay consistent
+          set_units('mm')
+          box = [room.bounds.min.to_a, room.bounds.max.to_a]
+          model.start_operation('Self-test: marker step', true)
+          model.set_attribute(DICT, 'selftest_tick', 1)
+          model.commit_operation
+          set_units('cm')
+          undo_then do
+            o = model.options['UnitsOptions']['LengthUnit']
+            tick = model.get_attribute(DICT, 'selftest_tick')
+            same = [room.bounds.min.to_a, room.bounds.max.to_a] == box
+            ok = tick.nil? && o == 3 && Units.current(model) == 'cm' && Units.state(model) == 'chosen' && same
+            check('unit_change_undo', ok, "one undo reverted the previous step=#{tick.nil?}; units stay cm " \
+                                          "(LengthUnit=#{o}, system=#{Units.current(model)}); geometry unchanged=#{same}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do # a saved project reopens with its own unit, geometry and quantities
+          set_units('cm')
+          box = [room.bounds.min.to_a, room.bounds.max.to_a]
+          parts = Actions.collect_parts(model.entities).size
+          # a separate, unique copy: re-saving over the file that is open raised a SketchUp CFileException
+          path = File.join(OUT_DIR, "selftest_reopen_#{Time.now.strftime('%H%M%S')}.skp")
+          saved = model.save_copy(path)
+          new_ok = Sketchup.file_new
+          UI.start_timer(2, false) do
+            opened = Sketchup.open_file(path)
+            UI.start_timer(3, false) do
+              m = model
+              same_file = File.expand_path(m.path).casecmp?(File.expand_path(path)) # SketchUp reports \ separators
+              ok = same_file && Units.state(m) == 'chosen' && Units.current(m) == 'cm' &&
+                   [room.bounds.min.to_a, room.bounds.max.to_a] == box && Actions.collect_parts(m.entities).size == parts
+              check('reopen_keeps_units', ok, "save=#{saved.inspect} new=#{!!new_ok} open=#{opened.inspect} path=#{path.inspect}; " \
+                                              "reopened #{File.basename(m.path)}: state=#{Units.state(m)}, unit=#{Units.current(m)}, " \
+                                              "parts #{parts} -> #{Actions.collect_parts(m.entities).size}, first room same=#{room && [room.bounds.min.to_a, room.bounds.max.to_a] == box}")
+              nxt.call
+            end
+          end
+        end
+      ]
     end
 
     def self.run(list = steps)

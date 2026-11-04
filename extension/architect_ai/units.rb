@@ -13,13 +13,15 @@ module ArchitectAI
     }.freeze
     VOLUME = { 4 => ['m³', 0.0254**3], 1 => ['ft³', (1 / 12.0)**3] }.freeze # cubic inches -> unit
 
+    # The marker only records THAT the user chose; WHICH unit is always read from SketchUp's own options,
+    # because SketchUp does not undo option changes and the two could otherwise disagree after Ctrl+Z.
     def self.chosen(model)
       model.get_attribute(DICT, KEY)
     end
 
     # 'new' = never saved and no unit chosen yet (must ask); 'chosen'; 'existing' = saved model from before.
     def self.state(model)
-      return 'chosen' if SYSTEMS.key?(chosen(model))
+      return 'chosen' if chosen(model)
 
       model.path.empty? ? 'new' : 'existing'
     end
@@ -30,8 +32,6 @@ module ArchitectAI
 
     # The system the model's current options correspond to (nil if not one of the four).
     def self.current(model)
-      return chosen(model) if SYSTEMS.key?(chosen(model))
-
       o = model.options['UnitsOptions']
       SYSTEMS.find { |_, s| s[:unit] == o['LengthUnit'] && (s[:format] == 1) == (o['LengthFormat'] == 1) }&.first
     end
@@ -45,10 +45,12 @@ module ArchitectAI
         systems: SYSTEMS.map { |k, s| { id: k, label: s[:label] } } }
     end
 
-    # Sets the project's units (undoable). Geometry is not touched.
+    # Sets the project's units. Geometry is not touched. SketchUp does not undo unit settings, so only the
+    # first choice (the marker) is an undo step; later changes are made, and reverted, in Project Settings.
     def self.apply(model, key)
       s = SYSTEMS.fetch(key) { raise ArgumentError, "unknown unit system: #{key.inspect}" }
-      model.start_operation('ARCHITECT AI: Project units', true)
+      first = chosen(model).nil?
+      model.start_operation('ARCHITECT AI: Project units', true) if first
       o = model.options['UnitsOptions']
       o['LengthFormat'] = s[:format]
       o['LengthUnit'] = s[:unit]
@@ -57,10 +59,12 @@ module ArchitectAI
       o['AreaUnit'] = s[:area] if keys.include?('AreaUnit')
       o['VolumeUnit'] = s[:volume] if keys.include?('VolumeUnit')
       o['SuppressUnitsDisplay'] = false if keys.include?('SuppressUnitsDisplay')
-      model.set_attribute(DICT, KEY, key)
+      return unless first
+
+      model.set_attribute(DICT, KEY, 'chosen')
       model.commit_operation
     rescue StandardError
-      model.abort_operation
+      model.abort_operation if first
       raise
     end
 

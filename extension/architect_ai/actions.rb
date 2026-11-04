@@ -76,8 +76,11 @@ module ArchitectAI
     ROOM_FIELDS = { 'width' => 'Width', 'depth' => 'Depth', 'height' => 'Wall height', 'wall' => 'Wall thickness' }.freeze
     ROOM_DEFAULTS_MM = { 'width' => 4000, 'depth' => 5000, 'height' => 3000, 'wall' => 200 }.freeze
 
+    PLAN_CUT_MM = 1200
+
+    # Lengths shown in the panel, formatted in the project unit.
     def self.room_defaults
-      ROOM_DEFAULTS_MM.transform_values { |mm| Units.length(mm) }
+      ROOM_DEFAULTS_MM.transform_values { |mm| Units.length(mm) }.merge('plan_cut' => Units.length(PLAN_CUT_MM))
     end
 
     MAX_MM = 100_000 # same limit as the engine (validate.LIMIT_MM), reported here in the project unit
@@ -201,7 +204,7 @@ module ArchitectAI
         next done.call(false, 'Import cancelled: the drawing units are needed') unless mm_per_unit
 
         name, one, importer = DRAWING_UNITS.find { |k, _| (k - mm_per_unit).abs < 1e-9 }&.last
-        next done.call(false, "Unsupported drawing unit (1 unit = #{mm_per_unit} mm)") unless importer
+        next done.call(false, "Unsupported drawing unit (1 unit = #{Units.length(mm_per_unit)})") unless importer
 
         project = Units.current(model)
         unless args['confirm'] || SAME_SYSTEM.fetch(project, []).include?(mm_per_unit)
@@ -226,7 +229,7 @@ module ArchitectAI
             # SketchUp's importer applies its own unit guess (inches when the file has none). Correct it with one
             # uniform scale about the drawing origin, so coordinates stay where the drawing puts them.
             f = want[0] / got[0]
-            next done.call(false, "Import size could not be verified (#{got.map(&:round)} mm); press Ctrl+Z") unless (want[1] / got[1] - f).abs < 1e-6 * f.abs
+            next done.call(false, "Import size could not be verified (#{got.map { |g| Units.length(g) }.join(' × ')} imported, #{want.map { |w| Units.length(w) }.join(' × ')} expected); press Ctrl+Z") unless (want[1] / got[1] - f).abs < 1e-6 * f.abs
             model.start_operation('ARCHITECT AI: Drawing to true size', true, false, true) # merges with the import
             model.entities.transform_entities(Geom::Transformation.scaling(ORIGIN, f), added)
             model.commit_operation
@@ -272,7 +275,7 @@ module ArchitectAI
           model.abort_operation
           raise
         end
-        done.call(true, "Scenes created: #{DRAWINGS.join(', ')} (plan cut at #{Units.length(1200)})")
+        done.call(true, "Scenes created: #{DRAWINGS.join(', ')} (plan cut at #{Units.length(PLAN_CUT_MM)})")
       end
     end
 
@@ -283,7 +286,7 @@ module ArchitectAI
       ents = model.entities
       cut = ents.grep(Sketchup::SectionPlane).find { |s| s.get_attribute(DICT, 'type') == 'plan_cut' }
       unless cut
-        cut = ents.add_section_plane([c.x, c.y, b.min.z + 1200.mm], [0, 0, -1])
+        cut = ents.add_section_plane([c.x, c.y, b.min.z + PLAN_CUT_MM.mm], [0, 0, -1])
         cut.name = 'AI Plan Cut'
         cut.set_attribute(DICT, 'type', 'plan_cut')
       end
@@ -307,16 +310,25 @@ module ArchitectAI
       pages.selected_page = pages['AI Plan']
     end
 
-    def self.collect_parts(entities, out = [])
+    # Volume scale of a transformation: |det| of its 3x3 part. SketchUp keeps uniform scale in element 15.
+    def self.volume_factor(tr)
+      a = tr.to_a
+      det = a[0] * (a[5] * a[10] - a[9] * a[6]) - a[4] * (a[1] * a[10] - a[9] * a[2]) + a[8] * (a[1] * a[6] - a[5] * a[2])
+      (det / a[15]**3).abs
+    end
+
+    # parent: accumulated transformation of the groups above, since Group#volume ignores them
+    def self.collect_parts(entities, parent = IDENTITY, out = [])
       entities.each do |e|
         next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
 
         if e.get_attribute(DICT, 'type') == 'part'
           v = e.volume
           out << { 'category' => e.get_attribute(DICT, 'category'), 'name' => e.name,
-                   'material' => e.material&.display_name, 'volume_m3' => v.positive? ? v * IN3_TO_M3 : 0 }
+                   'material' => e.material&.display_name,
+                   'volume_m3' => v.positive? ? v * volume_factor(parent) * IN3_TO_M3 : 0 }
         else
-          collect_parts(e.definition.entities, out)
+          collect_parts(e.definition.entities, parent * e.transformation, out)
         end
       end
       out

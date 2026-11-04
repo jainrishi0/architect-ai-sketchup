@@ -1,96 +1,127 @@
-# Phase 3 — CAD interpretation (plan; no recognition rules until real samples arrive)
+# Phase 3 — CAD intelligence: architecture and plan (for approval; v2, 2026-11-04)
 
-Goal: real architectural DXF plan → evidence-based interpretation → reviewed and corrected by the user →
-accurate SketchUp walls, openings and rooms. Deterministic geometry only (ezdxf + Shapely). No AI in Phase 3.
+Status: DXF inventory exists (`engine/architect_engine/cad_inventory.py`). Nothing below §4 is implemented.
+Recognition rules are written only after (1) your sample drawings arrive, (2) you review their inventory reports,
+and (3) you approve the drawing profile and the rules. No AI in Phase 3.
 
 ## 1. Pipeline
 
 ```
-DXF file
- │ 1 Read        ezdxf: header ($INSUNITS, $MEASUREMENT), layers, blocks, model-space entities
- │ 2 Inventory   per-layer / per-block entity counts, extents, units  → shown to user FIRST
- │ 3 Normalise   explode INSERTs (keep block name + insert ref), polylines → segments, unit → mm
- │ 4 Clean-up    detect (never silently fix): duplicates, overlaps, zero-length, tiny gaps, near-orthogonal
- │ 5 Recognise   walls → openings → doors / windows → rooms   (each element: confidence + evidence list)
- │ 6 Review      SVG plan preview in the panel; user approves, retypes, deletes, edits parameters
- │ 7 Build       one undoable SketchUp operation; original CAD kept separately
- ▼
-Interpretation JSON (versioned) stored in the model, so it can be re-opened, corrected and rebuilt
+Original DXF / DWG (never modified; read-only, hashed)
+  │ 1 Validate      extension, size, readable, SHA-256 recorded
+  │ 2 Adapter       DXF: ezdxf (recover mode)        DWG: ODA File Converter → temporary DXF → ezdxf
+  │ 3 Inventory     layers, blocks, entities, units, extents, issues (+ conversion report for DWG)
+  │ 4 Units         $INSUNITS / user answer; never guessed (§5)
+  │ 5 Normalise     → common CAD model (§3): world coordinates, mm, blocks expanded with provenance
+  │ 6 Recognise     rules from the approved drawing profile → elements with confidence + evidence
+  │ 7 Review        panel: plan preview, NEEDS REVIEW list, corrections overlay
+  │ 8 Preview       temporary SketchUp group (one undo step, discardable)
+  │ 9 Build         approved elements only → "AI CAD Model" group; original → locked "AI CAD Source" group
+  ▼
+Interpretation JSON stored with the project (re-openable, re-buildable)
 ```
-Runs as engine job `cad.analyze` (Phase 2 job system: progress per stage, cancel between stages and
-inside long loops). Build is a second step (`cad.build` ops → Builder), never automatic.
+Every stage is an engine job (progress, cancel, error report) using the Phase 2 job system.
 
-## 2. Supported DXF content
+## 2. Format adapters (separate) → one common model
 
-| Supported | Not in Phase 3 (reported, never guessed) |
-|-----------|------------------------------------------|
-| LINE, LWPOLYLINE, POLYLINE (2D), ARC, CIRCLE | SPLINE, ELLIPSE (reported as unsupported curves) |
-| INSERT (blocks, nested, scaled, rotated, mirrored) | XREF (asked to bind first), proxy / custom objects |
-| HATCH boundaries (as region evidence) | Paper space / layouts (model space only) |
-| TEXT, MTEXT (room labels — only if present) | 3D solids, meshes, REGION |
-| DIMENSION (measured value vs geometry check) | MLINE (reported; supported later if samples use it) |
-| Header units $INSUNITS | DWG (convert with free ODA File Converter first) |
+| | DXF adapter | DWG adapter |
+|-|-------------|-------------|
+| Reader | ezdxf 1.4.5 `recover.readfile` | ODA File Converter (DWG → DXF 2018, in a temp folder), then the DXF adapter |
+| Units | `$INSUNITS`, `$MEASUREMENT` | same header values, carried through conversion |
+| Preserved | all model-space entities, layers, blocks, coordinates | same, as far as the converter preserves them |
+| Losses reported | unsupported types, proxies, recovered structure errors | plus: converter log, proxy / custom objects (e.g. AEC walls), entity-count differences the converter reports |
+| Claim made | "read from DXF" | "**converted** from DWG with ODA File Converter x.y; not native DWG reading" |
 
-## 3. Recognition rules — evidence first
+The original DWG/DXF is imported into SketchUp *as is* (SketchUp's own importer) for the locked source group; the
+analysis uses the adapter's output. Scale of the SketchUp import is verified against the adapter's extents (§5)
+for both formats.
 
-Rule parameters (layer names, wall thickness range, block names, tolerances) are **not** invented.
-They come from (a) the inventory of your samples and (b) your confirmation, and are saved as a
-per-office *drawing profile* the user can edit. Generic geometric tests below only produce candidates.
+## 3. Common CAD model (engine-internal, JSON-serialisable)
 
-| Element | Evidence required | If evidence is missing |
-|---------|-------------------|------------------------|
-| Units | `$INSUNITS` set | Ask the user; never assumed. DIMENSION values used only to warn on a mismatch |
-| Wall | Two parallel segments, constant offset within profile thickness range, overlapping along their length — or a closed outline / hatch on a wall layer from the profile | Not a wall; left as unclassified linework |
-| Opening | A break in a recognised wall whose two wall ends face each other across the gap | Flagged "gap — opening or drawing error?" |
-| Door | Opening + door evidence: a door block (profile) or an arc whose radius ≈ the opening width with a leaf line | Stays "opening", needs review |
-| Window | Opening + window evidence: a window block (profile) or parallel lines bridging the gap within the wall thickness | Stays "opening", needs review |
-| Room | Closed region bounded by wall faces, with openings closed across the wall (Shapely polygonize) | Unclosed boundary reported with its gap location |
-| Room name | TEXT/MTEXT inside the region | Unnamed ("Room 3") — never guessed from size |
-| Heights, sills | Only from the profile or user input (plans carry no heights) | Asked in the review panel |
+```
+Drawing   { source: {path, format, sha256, converter?}, units: {code, name, mm_per_unit, source: file|user},
+            extents_mm, layers[], blocks[], entities[], issues[] }
+Layer     { name, color, linetype, on, frozen, locked, plot }
+Block     { name, xref?, entity_counts, nested_depth, attributes(tag→value) }
+Entity    { handle, type, layer, block_path[] (e.g. ["DOOR-900"]), geometry_mm, raw_ref }
+           geometry: line {a,b} | polyline {points, bulges, closed} | arc {c,r,start,end} | circle |
+                     hatch {boundary_paths, pattern, solid} | text {value, at, height, rotation} |
+                     dimension {kind, measured_mm, text_override, def_points} | insert {block, at, scale, rotation}
+Element   { id, type, layer, source_handles[], original_coords, dimensions_mm, confidence: high|review,
+            evidence[{rule, detail, handles}], review: proposed|approved|corrected|rejected, correction? }
+```
+Coordinates: original drawing coordinates × mm_per_unit — no translation, so SketchUp positions match the drawing.
 
-Every element carries `confidence` (high / review) and `evidence` (entity handles + rule). Only **high**
-elements are pre-selected for building; **review** elements must be confirmed or corrected.
+## 4. Recognition strategy (rules are parameters from YOUR approved profile — none are invented)
 
-Drawing-error report: duplicate entities, overlapping collinear segments, zero-length entities, endpoint gaps
-below tolerance, near-orthogonal lines (e.g. 89.7°), dimension text ≠ measured length, unsupported entities.
-Reported with location; the source drawing is never modified.
+The profile holds, per office: which layers/blocks mean what, wall-thickness range, tolerances. Generic geometric
+tests only produce candidates; anything not matching the profile is `review`.
 
-## 4. Review and correction (panel)
+| Element | Candidate evidence | Required for "high" | Otherwise |
+|---------|--------------------|---------------------|-----------|
+| Wall (ext./int.) | pairs of parallel segments at constant offset; closed outlines; hatched regions | layer in profile + offset in profile range; external = on outer boundary of the polygon union | review |
+| Wall thickness | measured offset between faces | consistent along the wall (± tolerance) | review, measured value shown |
+| Junctions (L/T/X) | wall centre-lines meeting within tolerance | both walls high | review |
+| Opening | gap in a wall with facing wall ends | wall high | review |
+| Door + swing | block from profile in an opening; or arc ≈ opening width with leaf line | block/arc evidence + opening | stays "opening", review |
+| Window | block from profile; or parallel lines spanning a gap within wall thickness | evidence + opening | review |
+| Column | closed small outline / hatched square or circle on a structural layer | layer in profile | review |
+| Beam | hidden/dashed linetype pair on a structural layer (plans show beams overhead) | layer + linetype in profile | review |
+| Room | closed region of wall faces (Shapely polygonize), openings closed | all bounding walls high | review, gap located |
+| Room name / area | TEXT/MTEXT inside region; area computed | text present | unnamed; never guessed |
+| Furniture / kitchen / bath fixtures | blocks (by name/layer from profile) | block mapped in profile | listed as "unmapped block", review |
+| Stair | repeated parallel equal-spaced segments + arrow/"UP" text | pattern + layer | review |
+| Dimension | DIMENSION entities: measured vs override text | — | mismatch reported as drawing issue |
+| Text, blocks, hatches | kept as annotations with layer and position | — | — |
 
-- SVG plan of the interpretation over the faded original linework; colour by type, dashed = needs review.
-- Click an element: change type (wall / door / window / opening / ignore), edit thickness, height, sill,
-  door/window size; delete. Corrections are stored as an overlay on the interpretation, so re-analysis
-  keeps them, and the original analysis stays visible for comparison.
-- "Build approved elements" is enabled only when nothing marked *review* is left unresolved.
-- Not planned: drawing new walls inside the preview (do it in SketchUp instead); pushback until needed.
+Heights, sills, lintels, slab and beam depths are never in a plan: always from the profile or your input.
 
-## 5. Build in SketchUp
+## 5. Units and scale verification
+- Units from `$INSUNITS` (DXF, and DWG through conversion). Missing/unconvertible → ask you; never guessed.
+- `$MEASUREMENT` and DIMENSION values are only used to **warn** ("file says inches but dimensions read like mm").
+- After SketchUp imports the original: compare imported bounds with the adapter's extents × mm_per_unit.
+  Uniform mismatch → corrected inside the import's undo step and reported; non-uniform → refused. (Already
+  implemented and tested for DXF; DWG gets the same check once the adapter exists.)
+- Project unit vs drawing unit differ → explicit confirmation before import (implemented).
 
-- Original drawing: SketchUp's own DXF import into a locked group on tag `AI CAD Source` — untouched.
-- Interpreted model: separate group `AI CAD Model` on its own tag, same coordinates and units, so both overlay.
-- Walls built from centreline + thickness, split around openings, with lintel/sill pieces above/below
-  openings (no solid booleans: faster and robust). Rooms as floor faces with area attributes.
-- One undo step; any error aborts it. Each part keeps attributes (category, source entity handles) so BOQ works.
+## 6. Original drawing safety
+Source file opened read-only, SHA-256 checked before and after every job. Original geometry → locked group on tag
+`AI CAD Source`; interpreted model → separate group on tag `AI CAD Model`, same coordinates; each can be hidden,
+locked or deleted independently. Nothing in the source group is ever edited, exploded or replaced. All generated
+geometry is one undo step per build.
 
-## 6. Limitations (stated, not hidden)
-- Clean vector drawings only; scanned/raster plans and hand sketches are out of scope (that is where AI may help later).
-- One storey per drawing. Curved walls only if the samples need them.
-- Recognition quality is bounded by drafting consistency; inconsistent layers lower confidence and raise review items.
+## 7. DWG dependency and licensing (recommendation: ODA File Converter, installed by you)
 
-## 7. Testing strategy
-1. **Your real DXF files** are the acceptance tests. For each: I produce the inventory + interpretation report,
-   you confirm the ground truth (wall / door / window / room counts, key room sizes); that becomes the expected result.
-2. Small synthetic cases only for edge cases of each rule (gap tolerance, mirrored door block, unit conversion).
-3. In SketchUp 2026 (fresh-launch runner): analyse → build → compare counts and room areas (±1 %), undo restores
-   the model, source group preserved and locked, cancel mid-analysis adds nothing. All Phase 1–2 checks re-run.
+| Option | Licence / cost | Quality | Verdict |
+|--------|----------------|---------|---------|
+| **ODA File Converter** (Open Design Alliance) | Free download; proprietary freeware under ODA's own terms, which **you** accept when installing | Reads DWG R12 → current; widely used; ezdxf has an `odafc` add-on that calls it | **Recommended.** Not bundled or redistributed by ARCHITECT AI; the installer (Phase 11) links to it |
+| LibreDWG | GPL-3.0, free | Incomplete for newer DWG versions and some entities | Not recommended as primary |
+| Autodesk RealDWG | Paid commercial licence | Native | Excluded (cost) |
+| SketchUp's own DWG importer | Included with SketchUp Pro | Imports geometry, exposes no layer/block data to us | Used only for the source group |
 
-## 8. Dependencies (need your approval to install)
-- `ezdxf` (MIT, ~5 MB) and `shapely` (BSD, ~3 MB), into a project virtual environment `engine/.venv`
-  so the system Python stays untouched. No AI models.
+Limits stated to you in every DWG report: conversion, not native reading; AEC/custom objects may arrive as proxies
+or be dropped by the converter; dynamic-block behaviour is lost (geometry kept); what the converter does not report
+cannot be detected by us. Install needs your approval (~100 MB).
 
-## 9. What I need from you
-1. 2–5 real DXF plans (ideally: one simple, one typical, one messy). Exported from which program/version?
-2. The unit you draw in (mm?), and whether the files are confidential. If so they stay in a git-ignored folder
-   and never go to GitHub.
-3. Nothing else up front: the first thing I build is the inventory report on your files, and we agree the
-   drawing profile (layers, blocks, wall thicknesses) from that, together.
+## 8. Errors and unsupported content
+Never silent: every unsupported entity type, proxy, XREF, recovered structure error, duplicate, zero-length,
+paper-space content and conversion warning is listed with handles. Unsupported geometry is kept visible in the
+source group and excluded from recognition. Blocking issues (missing units, XREF not bound) stop recognition
+until you resolve them. Engine errors arrive as readable messages; failed jobs change nothing in the model.
+
+## 9. Testing and acceptance
+- **Your real drawings are the acceptance set** (`tests/fixtures/real/`, git-ignored, never pushed). Per drawing you
+  confirm a ground-truth sheet: counts of walls / doors / windows / rooms / columns, key room sizes, wall thicknesses.
+- Small generated fixtures only for rule edge cases (gaps, mirrored blocks, nested blocks, unit codes, damaged file).
+- DXF and DWG copies of the same drawing must give the same common model (or the report must explain the difference).
+- In SketchUp (fresh-launch runner): correct position, scale and project unit; source and model groups separate;
+  undo/redo; cancel mid-analysis adds nothing; panel stays responsive; all Phase 1–2 and units checks re-run.
+- Acceptance: every element in your ground truth is either recognised correctly or flagged review; zero wrong
+  high-confidence elements.
+
+## 10. What I need from you
+1. 2–5 real drawings: simple plan, typical residential plan, one messy drawing; ideally the same drawing as both
+   DXF and DWG. For each: the program and version that exported it.
+2. The unit each drawing was drawn in (to check against the file).
+3. Approval to install ODA File Converter (you download and accept its licence).
+4. After the inventory reports: your confirmation of layer/block meanings and wall thicknesses (the profile).
