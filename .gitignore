@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets
+.env
+*.key
+
+# Large AI model files (never commit)
+models/
+*.safetensors
+*.ckpt
+*.gguf
+*.bin
+*.pt
+*.onnx
+
+# SketchUp backups
+*.skb
+~*.skp
+
+# OS
+Thumbs.db
+desktop.ini
+
