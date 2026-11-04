@@ -614,7 +614,103 @@ module ArchitectAI
       ]
     end
 
-    def self.run(list = steps)
+    # ---------- Review mode (ARCHITECT_AI_REVIEW=1): visual + technical review package, no other tests ----------
+    REVIEW_VIEWS = { 'front' => [0, -1, 0.0], 'side' => [1, 0, 0.0], 'top' => [0, 0, 1],
+                     'perspective' => [1.0, -1.4, 0.55] }.freeze
+    REVIEW_SHOT = [1600, 1200].freeze
+    DETAIL = { 'sofa_straight' => /Leg/, 'armchair' => /Arm - left/, 'sofa_l' => /Corner back/, 'bed' => /Headboard/,
+               'wardrobe' => /S1 shutter 1/, 'bedside' => /drawer 1 front/, 'dresser' => /Handle/,
+               'dining_table' => /Apron - front/, 'dining_chair' => /Back leg/, 'tv_unit' => /Handle/,
+               'kitchen_base' => /Countertop/, 'kitchen_wall' => /Handle/ }.freeze
+
+    # leaf instances with their world transformations (for close-ups and material checks)
+    def self.world_leaves(inst, tr = inst.transformation, out = [])
+      kids = inst.definition.entities.grep(Sketchup::ComponentInstance)
+      return out << [inst, tr] if kids.empty?
+
+      kids.each { |c| world_leaves(c, tr * c.transformation, out) }
+      out
+    end
+
+    def self.shoot(file, centre, radius, way, perspective)
+      fov = 35.0
+      v = Geom::Vector3d.new(*way)
+      v.normalize!
+      aspect = REVIEW_SHOT[0].to_f / REVIEW_SHOT[1]
+      # SketchUp may apply fov to the wider image axis; fit the sphere to the narrower half-angle so nothing is cropped
+      half = Math.atan(Math.tan((fov / 2).degrees) / aspect)
+      dist = radius / Math.sin(half) * 1.05
+      cam = Sketchup::Camera.new(centre.offset(v, dist), centre, v.parallel?(Z_AXIS) ? Y_AXIS : Z_AXIS, perspective, fov)
+      cam.aspect_ratio = REVIEW_SHOT[0].to_f / REVIEW_SHOT[1]
+      cam.height = radius * 2 * 1.08 unless perspective
+      model.active_view.camera = cam
+      model.active_view.write_image(filename: file, width: REVIEW_SHOT[0], height: REVIEW_SHOT[1], antialias: true, transparent: false)
+      File.basename(file)
+    end
+
+    def self.review_item(template, params, label)
+      ->(nxt) do
+        Actions::PUBLIC['design_furniture'].call('template' => template, 'params' => params, 'lod' => 2) do |ok, text, d|
+          safely("review_#{label}", nxt) do
+            raise text unless ok
+
+            item = model.entities.grep(Sketchup::Group).find { |g| g.entityID == d['entity'] }
+            inst = item.entities.grep(Sketchup::ComponentInstance).first
+            leaves = world_leaves(inst, item.transformation * inst.transformation)
+            dir = File.join(OUT_DIR, 'review')
+            Dir.mkdir(dir) unless Dir.exist?(dir)
+            others = model.entities.to_a.reject { |e| e == item || !e.respond_to?(:hidden=) || e.hidden? }
+            others.each { |e| e.hidden = true }
+            cut = model.entities.active_section_plane
+            model.entities.active_section_plane = nil
+            c, r = item.bounds.center, item.bounds.diagonal / 2
+            files = REVIEW_VIEWS.map { |view, way| shoot(File.join(dir, "#{label}_#{view}.png"), c, r, way, view == 'perspective') }
+            focus = leaves.find { |l, _| l.name =~ DETAIL.fetch(template, /Leg/) } || leaves.first
+            fb = Geom::BoundingBox.new
+            focus[0].definition.bounds.then { |b| (0..7).each { |k| fb.add(b.corner(k).transform(focus[1])) } }
+            # close-up: at most 350 mm around the focus part's front-right-top corner (joints sit there; camera looks
+            # from +x, -y, +z), never the whole item
+            dr = [[fb.diagonal * 0.6, 350.mm].min, 150.mm].max
+            dc = Geom::Point3d.new([fb.max.x - dr * 0.6, fb.center.x].max, [fb.min.y + dr * 0.6, fb.center.y].min,
+                                   [fb.max.z - dr * 0.6, fb.center.z].max)
+            files << shoot(File.join(dir, "#{label}_detail.png"), dc, dr, [1.0, -1.4, 0.7], true)
+            others.each { |e| e.hidden = false if e.valid? }
+            model.entities.active_section_plane = cut if cut&.valid?
+            parts = leaves.map do |l, _|
+              { 'name' => l.name, 'definition' => l.definition.name, 'solid' => l.manifold?,
+                'material' => (l.material&.display_name), 'faces' => l.definition.entities.grep(Sketchup::Face).size }
+            end
+            fact = { 'label' => label, 'template' => template, 'params' => params, 'message' => text,
+                     'size_mm' => [item.bounds.width, item.bounds.height, item.bounds.depth].map { |x| x.to_mm.round(1) },
+                     'parts_designed' => d['parts'], 'parts_built' => parts.size,
+                     'definitions' => parts.map { |p| p['definition'] }.uniq.size,
+                     'non_solid' => parts.reject { |p| p['solid'] }.map { |p| p['name'] },
+                     'no_material' => parts.select { |p| p['material'].nil? }.map { |p| p['name'] },
+                     'depth' => hierarchy_depth(inst),
+                     'detail_part' => focus[0].name, 'images' => files, 'parts' => parts }
+            File.open(File.join(dir, 'sketchup_facts.jsonl'), 'a') { |f| f.puts(JSON.generate(fact)) }
+            check("review_#{label}", parts.size == d['parts'] && fact['non_solid'].empty?,
+                  "#{parts.size}/#{d['parts']} parts, #{fact['definitions']} definitions, missing material: #{fact['no_material'].size}")
+            nxt.call
+          end
+        end
+      end
+    end
+
+    def self.hierarchy_depth(inst, n = 1)
+      kids = inst.definition.entities.grep(Sketchup::ComponentInstance)
+      kids.empty? ? n : kids.map { |k| hierarchy_depth(k, n + 1) }.max
+    end
+
+    def self.review_steps
+      dir = File.join(OUT_DIR, 'review')
+      Dir.mkdir(dir) unless Dir.exist?(dir)
+      File.delete(File.join(dir, 'sketchup_facts.jsonl')) if File.exist?(File.join(dir, 'sketchup_facts.jsonl'))
+      [sync('review_units') { set_units('mm'); [true, 'project units mm'] }] +
+        FURNITURE_SET.each_with_index.map { |(t, p), i| review_item(t, p, format('%02d_%s', i + 1, t)) }
+    end
+
+    def self.run(list = (ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))
       return finish if list.empty?
 
       list.first.call(-> { UI.start_timer(0.2, false) { run(list.drop(1)) } })

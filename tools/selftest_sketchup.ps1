@@ -3,7 +3,7 @@
 # screen, let the extension start the engine and test itself in the fresh startup model (never a saved or
 # edited one), then SketchUp discards that test model, quits, and must stop the engine it started.
 # Needs: SketchUp closed.
-param([int]$Runs = 2)
+param([int]$Runs = 2, [switch]$Review) # -Review: build the 16 furniture prototypes and render the review package only
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $result = Join-Path $repo 'tmp\selftest_result.json'
@@ -27,9 +27,11 @@ foreach ($run in 1..$Runs) {
   $env:ARCHITECT_AI_SELFTEST_QUIT = '1'
   $env:ARCHITECT_AI_FIXTURE_DXF = Join-Path $repo 'tests\fixtures\sample_plan.dxf'
   $env:ARCHITECT_ENGINE_TEST = '1' # inherited by the engine the extension starts: enables the test.slow job
+  if ($Review) { $env:ARCHITECT_AI_REVIEW = '1' } else { Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue }
   $started = Get-Date
   & (Join-Path $PSScriptRoot 'launch_sketchup.ps1') # the real launcher a user runs
   Remove-Item Env:ARCHITECT_AI_SELFTEST, Env:ARCHITECT_AI_SELFTEST_QUIT, Env:ARCHITECT_AI_FIXTURE_DXF, Env:ARCHITECT_ENGINE_TEST
+  Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue
 
   # SketchUp may use more than one process while starting, so watch every SketchUp started by this run.
   $ours = { Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object StartTime -ge $started }
