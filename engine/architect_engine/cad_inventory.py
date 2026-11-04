@@ -6,6 +6,7 @@ and anything missing or unsupported is flagged for the user. Recognition rules b
 CLI:  .venv\\Scripts\\python -m architect_engine.cad_inventory drawing.dxf [--json report.json]
 """
 
+import hashlib
 import json
 import sys
 from collections import Counter, defaultdict
@@ -63,10 +64,42 @@ def _units(doc):
     return out
 
 
-def inventory(path, report=_noop):
-    """Returns the inventory dict. `report(progress, message)` may raise to cancel (Phase 2 jobs)."""
+# DXF $ACADVER and the first 6 bytes of a DWG use the same release codes.
+RELEASES = {"AC1009": "R12", "AC1012": "R13", "AC1014": "R14", "AC1015": "2000", "AC1018": "2004",
+            "AC1021": "2007", "AC1024": "2010", "AC1027": "2013", "AC1032": "2018"}
+DIM_KINDS = {0: "linear", 1: "aligned", 2: "angular", 3: "diameter", 4: "radius", 5: "angular-3pt", 6: "ordinate"}
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _nesting(blocks_by_name):
+    """Depth of block nesting per block name (1 = no nested inserts); cycles reported as None."""
+    depth = {}
+
+    def walk(name, stack):
+        if name in depth:
+            return depth[name]
+        if name in stack or name not in blocks_by_name:
+            return None if name in stack else 0
+        inner = [walk(e.dxf.name, stack | {name}) for e in blocks_by_name[name].query("INSERT")]
+        depth[name] = None if None in inner else 1 + max(inner, default=0)
+        return depth[name]
+
+    for n in blocks_by_name:
+        walk(n, frozenset())
+    return depth
+
+
+def read(path):
+    """Validated, read-only open shared by every CAD module: (Path, doc, auditor, sha256 before reading)."""
     import ezdxf
-    from ezdxf import bbox, recover
+    from ezdxf import recover
 
     p = Path(str(path))
     if p.suffix.lower() != ".dxf":
@@ -75,19 +108,28 @@ def inventory(path, report=_noop):
         raise ValueError(f"file not found: {p}")
     if p.stat().st_size > MAX_BYTES:
         raise ValueError(f"file is larger than {MAX_BYTES // 1024 // 1024} MB")
-
-    report(0.05, "reading drawing")
+    digest = sha256(p)
     try:
         doc, auditor = recover.readfile(p)  # tolerant reader: damaged files are read and their faults listed
     except (IOError, ezdxf.DXFStructureError) as e:
         raise ValueError(f"not a readable DXF file: {e}")
+    return p, doc, auditor, digest
+
+
+def inventory(path, report=_noop):
+    """Returns the inventory dict. `report(progress, message)` may raise to cancel (Phase 2 jobs).
+    The file is only read; its SHA-256 is checked before and after to prove it was not changed."""
+    from ezdxf import bbox
+
+    report(0.05, "reading drawing")
+    p, doc, auditor, digest = read(path)
     msp = doc.modelspace()
 
     report(0.3, "counting entities")
     by_type, by_layer = Counter(), defaultdict(Counter)
     unsupported = defaultdict(list)
     zero, seen, dupes = [], {}, []
-    texts, dims = [], []
+    texts, dims, attribs, hatches = [], [], [], []
     entities = list(msp)
     for i, e in enumerate(entities):
         if i % 2000 == 0:
@@ -116,7 +158,15 @@ def inventory(path, report=_noop):
             except Exception:
                 measured = None
             dims.append({"handle": e.dxf.handle, "layer": layer, "measured": measured,
+                         "kind": DIM_KINDS.get(e.dxf.get("dimtype", 0) & 7, "other"),
                          "text_override": e.dxf.get("text", "") or None})
+        if t == "INSERT" and len(attribs) < LIST_LIMIT:
+            for a in e.attribs:  # e.g. door / window tags carried by block attributes
+                attribs.append({"block": e.dxf.name, "tag": a.dxf.tag, "value": a.dxf.text, "layer": layer,
+                                "insert": e.dxf.handle})
+        if t == "HATCH" and len(hatches) < LIST_LIMIT:
+            hatches.append({"handle": e.dxf.handle, "layer": layer, "pattern": e.dxf.get("pattern_name"),
+                            "solid": bool(e.dxf.get("solid_fill", 0)), "boundary_paths": len(e.paths)})
 
     report(0.85, "layers, blocks and extents")
     layers = []
@@ -124,17 +174,21 @@ def inventory(path, report=_noop):
         name = layer.dxf.name
         layers.append({"name": name, "color": layer.color, "linetype": layer.dxf.get("linetype"),
                        "off": layer.is_off(), "frozen": layer.is_frozen(), "locked": layer.is_locked(),
-                       "entities": dict(by_layer.get(name, {}))})
+                       "plot": bool(layer.dxf.get("plot", 1)), "entities": dict(by_layer.get(name, {}))})
     for name in set(by_layer) - {l["name"] for l in layers}:  # entities on layers missing from the table
         layers.append({"name": name, "missing_from_layer_table": True, "entities": dict(by_layer[name])})
 
     inserts = Counter(e.dxf.name for e in msp.query("INSERT"))
+    named = {b.name: b for b in doc.blocks if not b.name.startswith("*")}  # skip layouts, anonymous dim/hatch blocks
+    depth = _nesting(named)
     blocks = []
-    for blk in doc.blocks:
-        if blk.name.startswith("*"):  # layouts and anonymous blocks (dimensions, hatches)
-            continue
-        blocks.append({"name": blk.name, "inserts_in_model": inserts.get(blk.name, 0),
-                       "entities": dict(Counter(e.dxftype() for e in blk)), "xref": blk.block_record.is_xref})
+    for name, blk in named.items():
+        xref = blk.block_record.is_xref
+        blocks.append({"name": name, "inserts_in_model": inserts.get(name, 0),
+                       "entities": dict(Counter(e.dxftype() for e in blk)), "xref": xref,
+                       "xref_path": blk.block.dxf.get("xref_path") if xref else None,
+                       "nesting_depth": depth.get(name),
+                       "attribute_tags": sorted({a.dxf.tag for a in blk.query("ATTDEF")})})
 
     ext = bbox.extents(msp, fast=True)
     extents = {"min": list(ext.extmin)[:2], "max": list(ext.extmax)[:2],
@@ -163,13 +217,24 @@ def inventory(path, report=_noop):
     if paper:
         issues.append({"severity": "info", "issue": f"{paper} entities in paper-space layouts",
                        "action": "only model space is analysed"})
+    if any(d is None for d in depth.values()):
+        issues.append({"severity": "warning", "issue": "blocks that insert themselves (circular nesting)",
+                       "action": "these blocks cannot be expanded; review in your CAD program"})
 
+    report(0.98, "confirming the original file is unchanged")
+    unchanged = sha256(p) == digest
+    if not unchanged:  # should never happen: we only read; reported loudly if anything else touched it
+        issues.append({"severity": "blocking", "issue": "the file changed while it was being read",
+                       "action": "close other programs using it and run the inventory again"})
     report(1.0, "done")
     return {
-        "file": str(p), "dxf_version": doc.dxfversion, "units": units, "extents": extents,
+        "file": str(p), "sha256": digest, "source_unchanged": unchanged,
+        "dxf_version": doc.dxfversion, "release": RELEASES.get(doc.dxfversion, "unknown"),
+        "units": units, "extents": extents,
         "entity_count": len(entities), "entities_by_type": dict(by_type),
         "layers": sorted(layers, key=lambda l: l["name"].lower()), "blocks": sorted(blocks, key=lambda b: b["name"].lower()),
-        "texts": texts, "dimensions": dims,
+        "texts": texts, "dimensions": dims, "attributes": attribs, "hatches": hatches,
+        "structure_errors": [str(err.message) for err in auditor.errors][:LIST_LIMIT],
         "unsupported": {t: {"count": len(h), "handles": h[:LIST_LIMIT]} for t, h in unsupported.items()},
         "duplicates": dupes[:LIST_LIMIT], "zero_length": zero[:LIST_LIMIT], "issues": issues,
     }
@@ -177,7 +242,8 @@ def inventory(path, report=_noop):
 
 def summary(inv):
     u = inv["units"]
-    lines = [f"File: {inv['file']}", f"DXF version: {inv['dxf_version']}",
+    lines = [f"File: {inv['file']}", f"SHA-256: {inv['sha256']} (unchanged after reading: {inv['source_unchanged']})",
+             f"DXF version: {inv['dxf_version']} (AutoCAD {inv['release']})",
              f"Units: {u['name'] or 'NOT SET'}" + (f" (1 unit = {u['mm_per_unit']:g} mm)" if u["mm_per_unit"] else ""),
              f"Extents (drawing units): {inv['extents']}", f"Model-space entities: {inv['entity_count']}",
              "", "Entities by type:"]
