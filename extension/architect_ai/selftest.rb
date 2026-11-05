@@ -504,9 +504,31 @@ module ArchitectAI
               end
               textured = lib.count { |s| s['texture'] }
               again = Builder.material(model, lib.first) # unchanged record: reused, not rebuilt
+              # grain: a 1200 x 40 x 20 mm oak board; along its length the texture's V advances 1 tile per 1830 mm
+              oak = lib.find { |s| s['id'] == 'oak' }
+              v = [[0, 0, 0], [1200, 0, 0], [1200, 40, 0], [0, 40, 0], [0, 0, 20], [1200, 0, 20], [1200, 40, 20], [0, 40, 20]]
+              f = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+              g = model.active_entities.add_group
+              Builder.solid(model, g, nil, { 'name' => 'grain test', 'mesh' => { 'v' => v, 'f' => f }, 'at' => [0, 0, 0], 'rot' => 0,
+                                             'material' => oak, 'category' => 'test' })
+              board = g.entities.grep(Sketchup::Group).first
+              tw = Sketchup.create_texture_writer
+              grain = board.entities.grep(Sketchup::Face).map do |fc|
+                uvh = fc.get_UVHelper(true, false, tw)
+                uv = ->(p) { q = uvh.get_front_UVQ(p); [q.x / q.z, q.y / q.z] }
+                pts = fc.vertices.map(&:position)
+                a = pts.min_by { |p| [p.x, p.y, p.z] }
+                b = pts.find { |p| (p.x - a.x).abs > 1 } # a point further along the length (x), if the face has one
+                next [fc.normal.to_a.map(&:round), :end] unless b
+                (u0, v0), (u1, v1) = uv.call(a), uv.call(Geom::Point3d.new(b.x, a.y, a.z))
+                [fc.normal.to_a.map(&:round), ((v1 - v0).abs - (b.x - a.x).to_mm / 1830.0).abs < 1e-3 && (u1 - u0).abs < 1e-3]
+              end
+              long = grain.reject { |_, r| r == :end }
               model.abort_operation
+              grain_good = long.size == 4 && long.all? { |_, r| r }
               check('pbr_materials', bad.empty? && textured == 27 && again,
                     "#{lib.size} materials, #{textured} textured (Poly Haven CC0), problems: #{bad.first(6)}")
+              check('wood_grain', grain_good, "long faces with grain along the length at true scale: #{long.inspect}")
               nxt.call
             end
           end

@@ -67,6 +67,9 @@ PBR = {
 }
 
 
+GRAIN = {"oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood"}  # directional: grain along V
+
+
 def _pbr():
     import json
     from pathlib import Path
@@ -83,7 +86,8 @@ def _pbr():
             files = maps[tset]
             # textures not downloaded: the finish stays colour-only (stated in the record, never silently)
             ok = all(p.exists() for p in files.values())
-            m["texture"] = {"set": tset, "tile_mm": man["sets"][tset]["tile_mm"], "tint": tint, "source": man["source"],
+            m["texture"] = {"set": tset, "tile_mm": man["sets"][tset]["tile_mm"], "tint": tint, "grain": tset in GRAIN,
+                            "source": man["source"],
                             "license": man["license"], "available": ok,
                             **({"maps": {k: str(p) for k, p in files.items()}} if ok else {})}
 

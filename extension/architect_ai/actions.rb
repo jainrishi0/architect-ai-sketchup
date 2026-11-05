@@ -355,7 +355,20 @@ module ArchitectAI
         model.start_operation("ARCHITECT AI: Material #{args['material']['name']}", true)
         begin
           mat = Builder.material(model, args['material'])
-          targets.each { |e| e.material = mat }
+          targets.each do |e|
+            e.material = mat
+            # parts with painted wood grain: their faces carry the old wood, so repaint them (this part only)
+            next unless e.respond_to?(:definition) && e.definition.get_attribute(DICT, 'grain')
+
+            e.make_unique
+            faces = e.definition.entities.grep(Sketchup::Face)
+            if Builder.grain?(args['material'])
+              Builder.grain(e.definition.entities, mat, args['material'])
+            else
+              faces.each { |f| f.material = nil }
+              e.definition.delete_attribute(DICT, 'grain')
+            end
+          end
           model.commit_operation
         rescue StandardError
           model.abort_operation

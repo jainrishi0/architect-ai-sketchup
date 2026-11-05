@@ -9,6 +9,7 @@ module ArchitectAI
     # replace: name prefix of earlier sibling groups (inside `into`) to remove in the same step
     def self.apply(model, operations, name:, into: nil, at: nil, attributes: {}, replace: nil)
       model.start_operation("ARCHITECT AI: #{name}", true)
+      selected = model.selection.to_a # painting grain (Face#position_material) may clear the user's selection
       parent = into ? into.entities : model.active_entities
       if replace
         parent.grep(Sketchup::Group).select { |g| g.name.start_with?(replace) }.each(&:erase!)
@@ -21,6 +22,7 @@ module ArchitectAI
         handler = OPS[op['op']] or raise ArgumentError, "unknown operation: #{op['op'].inspect}"
         handler.call(model, root, into, op)
       end
+      model.selection.add(selected.select(&:valid?)) if model.selection.empty? && !selected.empty?
       model.commit_operation
       root
     rescue StandardError
@@ -136,14 +138,18 @@ module ArchitectAI
       # hardware-only node: in the schedule, no geometry
       return nil if n['meshes'].empty? && n['children'].empty? && !n['curves']
 
-      defn = n['key'] && (cache[n['key']] || model.definitions.find { |d| d.get_attribute(DICT, 'key') == n['key'] })
+      grained = grain?(n['material'])
+      # grain is painted into the definition, so the same part in two woods needs two definitions
+      key = n['key'] && (grained ? "#{n['key']}|#{n['material']['id']}" : n['key'])
+      defn = key && (cache[key] || model.definitions.find { |d| d.get_attribute(DICT, 'key') == key })
       unless defn
         defn = model.definitions.add(n['name'])
-        defn.set_attribute(DICT, 'key', n['key']) if n['key']
+        defn.set_attribute(DICT, 'key', key) if key
         n['meshes'].each { |m| add_mesh(defn.entities, m) }
         (n['curves'] || []).each { |c| defn.entities.add_curve(c.map { |p| Geom::Point3d.new(*p.map(&:mm)) }) } # plan symbols
         n['children'].each { |c| build_node(model, defn.entities, c, cache, tag) }
-        cache[n['key']] = defn if n['key']
+        grain(defn.entities, material(model, n['material']), n['material']) if grained
+        cache[key] = defn if key
       end
       t = Geom::Transformation.translation(Geom::Vector3d.new(*n['at'].map(&:mm))) *
           Geom::Transformation.rotation(ORIGIN, Z_AXIS, n['rot'].to_f.degrees) *
@@ -166,10 +172,41 @@ module ArchitectAI
       add_mesh(group.entities, op['mesh'])
       merge_coplanar(group.entities) if op['merge']
       group.material = material(model, op['material']) if op['material']
+      grain(group.entities, group.material, op['material']) if grain?(op['material'])
       group.set_attribute(DICT, 'type', 'part')
       group.set_attribute(DICT, 'category', op['category'].to_s)
       group.set_attribute(DICT, 'note', op['note'].to_s) if op['note']
       part_extras(model, group, op)
+    end
+
+    def self.grain?(spec)
+      t = spec && spec['texture']
+      t && t['grain'] && t['available']
+    end
+
+    # Wood grain (texture V, vertical in the image) runs along the part's longest axis on every face; on faces square
+    # to that axis (end grain) along the next one. One origin per part keeps the grain continuous round its edges.
+    # Faces get the material directly (only way to set their UVs); the tile keeps its real-world size.
+    def self.grain(entities, mat, spec)
+      faces = entities.grep(Sketchup::Face)
+      return if faces.empty?
+
+      bb = Geom::BoundingBox.new
+      faces.each { |f| bb.add(f.bounds) }
+      axes = [X_AXIS, Y_AXIS, Z_AXIS].zip([bb.width, bb.height, bb.depth]).sort_by { |_, d| -d }.map(&:first)
+      w, h = spec['texture']['tile_mm'].map(&:mm)
+      entities.parent.set_attribute(DICT, 'grain', mat.name) # Apply Material repaints / clears these faces
+      faces.each do |f|
+        n = f.normal
+        g = axes.find { |a| !a.parallel?(n) }
+        d = g % n
+        v = Geom::Vector3d.new(g.x - n.x * d, g.y - n.y * d, g.z - n.z * d)
+        v.normalize!
+        u = v * n
+        o = bb.min.project_to_plane(f.plane)
+        f.position_material(mat, [o, Geom::Point3d.new(0, 0, 0), o.offset(u, w), Geom::Point3d.new(1, 0, 0),
+                                  o.offset(v, h), Geom::Point3d.new(0, 1, 0)], true)
+      end
     end
 
     # Grid edges between coplanar faces are hidden (soft + smooth), so each wall side renders as one surface.
