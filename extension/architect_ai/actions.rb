@@ -351,6 +351,8 @@ module ArchitectAI
         view.camera = cam
         view.zoom_extents
         pages.erase(pages[name]) if pages[name]
+        symbols = model.layers[Builder::PLAN_SYMBOLS]
+        symbols.visible = (name == 'AI Plan') if symbols # captured by the scene: swing arcs in the plan only
         pages.add(name)
       end
       pages.selected_page = pages['AI Plan']

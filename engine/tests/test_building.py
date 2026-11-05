@@ -55,5 +55,41 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(clashes(world_parts(r2["operations"])), [])
 
 
+class D1LimitsTest(unittest.TestCase):
+    """Milestone B fixes for the D1 limitations, through the shared pipeline (demo and finished rooms alike)."""
+
+    def test_reveals_paint_profiles(self):
+        from architect_engine.furniture import geom as g
+        from test_architecture import mesh
+
+        r = demo.demo_room()
+        ops = {o["name"]: o for o in r["operations"]}
+        for oid in ("D1", "W1", "W2", "W3"):  # every wall opening has plaster returns on both jambs and the head
+            for side in ("left", "right", "head"):
+                o = ops[f"Reveal plaster {oid} {side}"]
+                self.assertTrue(o.get("face_finish"), (oid, side))  # finished with the inside paint
+        # the stone sill covers the whole reveal depth: from 30 mm outside the outer face to 30 mm inside the inner face
+        w1 = ops["W1 - Window - sliding"]["tree"]
+        sill = next(c for c in w1["children"] if c["name"] == "Window sill")
+        ys = [v[1] for v in sill["meshes"][0]["v"]]
+        self.assertEqual((min(ys), max(ys)), (-30, 230 + 30))
+        # paint is measured below the false ceiling only; plaster keeps the full height
+        p = ops["Plaster S inside"]
+        self.assertLess(p["finish_quantity"]["value"], p["quantity"]["value"])
+        paint = next(l for l in r["schedule"] if l["item"] == "AI Warm White Paint on Plaster S inside")
+        self.assertEqual(paint["quantity"], p["finish_quantity"]["value"])
+        self.assertIn("above it left unfinished", paint["note"])
+        # GI members are sheet profiles (hollow C / L), not solid bars
+        fr = next(o for o in r["operations"] if o["name"] == "GI framing - dressing")["tree"]
+        sec = next(c for c in fr["children"] if c["name"] == "Ceiling section")
+        m = mesh(sec["meshes"][0])
+        vs = sec["meshes"][0]["v"]
+        bbox = 1.0
+        for i in range(3):
+            bbox *= max(v[i] for v in vs) - min(v[i] for v in vs)
+        self.assertEqual(g.check(m), (True, True))
+        self.assertLess(g.volume(m), 0.2 * bbox)
+
+
 if __name__ == "__main__":
     unittest.main()

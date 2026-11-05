@@ -172,10 +172,32 @@ def ceiling(zone, design, z, t, ring, points, pockets):
     return parts, obstacles, leds
 
 
+GI_T = 0.8  # sheet thickness of the GI sections (mm)
+
+
+def _member(kind, b, axis, flip=False):
+    """GI member as its real cross-section, extruded along `axis` ("x" or "y") inside the box b = (lo, hi):
+    "C_up" ceiling section (web on the board, lips up), "C_down" intermediate channel (web on top, lips down),
+    "L" wall angle (horizontal leg on the board, vertical leg against the wall; flip = wall on the far side)."""
+    (lx, ly, lz), (hx, hy, hz) = b
+    W = (hy - ly) if axis == "x" else (hx - lx)
+    H, t = hz - lz, GI_T
+    if kind == "C_up":
+        prof = [(0, 0), (W, 0), (W, H), (W - t, H), (W - t, t), (t, t), (t, H), (0, H)]
+    elif kind == "C_down":
+        prof = [(0, 0), (t, 0), (t, H - t), (W - t, H - t), (W - t, 0), (W, 0), (W, H), (0, H)]
+    else:
+        prof = [(0, 0), (W, 0), (W, H), (W - t, H), (W - t, t), (0, t)] if flip else [(0, 0), (W, 0), (W, t), (t, t), (t, H), (0, H)]
+    if axis == "x":
+        return g.translate(g.extrude([(ly + u, lz + v) for u, v in prof], hx - lx, "YZ"), lx, 0, 0)
+    return g.translate(g.extrude([(lx + u, lz + v) for u, v in prof], hy - ly, "XZ"), 0, ly, 0)
+
+
 def framing(region, holes, board_top, soffit, obstacles, wall_side=True):
     """GI suspension framing for one board region (x0, y0, x1, y1) whose top is at board_top: perimeter wall angles
-    (25 x 25) on the board along its edges, ceiling sections (80 x 26) along x at 450 mm, intermediate channels
-    (45 x 15) along y at 1200 mm on top of them, 6 mm hangers from the channels to the slab soffit. Every member is
+    (L 25 x 25) on the board along its edges, ceiling sections (C 80 x 26, lips up) along x at 450 mm, intermediate
+    channels (C 45 x 15, lips down) along y at 1200 mm on top of them, 6 mm hangers from the channel webs to the slab
+    soffit. Sections are 0.8 mm sheet profiles; spacings are a rule (not an engineered layout). Every member is
     cut back 10 mm clear of holes and obstacles, so nothing passes through a fitting. Returns parts and their total
     lengths (m)."""
     x0, y0, x1, y1 = region
@@ -199,16 +221,16 @@ def framing(region, holes, board_top, soffit, obstacles, wall_side=True):
 
     wa = 25
     if wall_side:
-        for (a, b), y in (((x0, x1), y0), ((x0, x1), y1 - wa)):
+        for (a, b), y, flip in (((x0, x1), y0, False), ((x0, x1), y1 - wa, True)):
             for s, e in along("x", y + wa / 2, wa / 2, board_top, board_top + wa, a, b):
                 box = ((s, y, board_top), (e, y + wa, board_top + wa))
-                parts.append(("Wall angle", _box(box)))
+                parts.append(("Wall angle", _member("L", box, "x", flip)))
                 blocked.append(box)
                 lengths["wall angle"] += e - s
-        for x in (x0, x1 - wa):
+        for x, flip in ((x0, False), (x1 - wa, True)):
             for s, e in along("y", x + wa / 2, wa / 2, board_top, board_top + wa, y0 + wa, y1 - wa):
                 box = ((x, s, board_top), (x + wa, e, board_top + wa))
-                parts.append(("Wall angle", _box(box)))
+                parts.append(("Wall angle", _member("L", box, "y", flip)))
                 blocked.append(box)
                 lengths["wall angle"] += e - s
     secs = []
@@ -216,7 +238,7 @@ def framing(region, holes, board_top, soffit, obstacles, wall_side=True):
     while y + 40 <= y1 - wa:
         for s, e in along("x", y, 40, board_top, board_top + 26, x0 + wa, x1 - wa):
             box = ((s, y - 40, board_top), (e, y + 40, board_top + 26))
-            parts.append(("Ceiling section", _box(box)))
+            parts.append(("Ceiling section", _member("C_up", box, "x")))
             secs.append(box)
             lengths["ceiling section"] += e - s
         y += 450
@@ -228,7 +250,7 @@ def framing(region, holes, board_top, soffit, obstacles, wall_side=True):
             if not any(sb[0][0] < x < sb[1][0] and s < sb[1][1] and e > sb[0][1] for sb in secs):
                 continue
             box = ((x - 22.5, s, board_top + 26), (x + 22.5, e, board_top + 41))
-            parts.append(("Intermediate channel", _box(box)))
+            parts.append(("Intermediate channel", _member("C_down", box, "y")))
             chans.append(box)
             lengths["intermediate channel"] += e - s
         x += 1200

@@ -200,10 +200,18 @@ class DemoDetailingTest(unittest.TestCase):
             return sorted({round(v[0], 3) for v in vs})
         door = next(x for x in r["room"]["openings"] if x["id"] == "D1")
         x0, x1 = door["offset"] - door["width"] / 2, door["offset"] + door["width"] / 2
-        for n in ("Wall West", "Plaster W inside", "Wall tiles incl. adhesive W inside", "Plaster W outside"):
+        for n in ("Plaster W inside", "Wall tiles incl. adhesive W inside", "Plaster W outside"):  # layers: finished opening
             xs = holes_x(ops[n])
             start = min(xs)
             self.assertTrue(any(abs(x - x0) < 1e-3 for x in xs) or any(abs(x - (x0 - start)) < 1e-3 for x in xs), n)
+        # masonry core: the opening is wider by the 12 mm inside plaster that returns into the reveal, and the return
+        # pieces fill exactly that gap (x0 - 12 .. x0 on the hinge jamb, x1 .. x1 + 12 on the other)
+        core = holes_x(ops["Wall West"])
+        self.assertTrue(any(abs(x - (x0 - 12)) < 1e-3 for x in core) and not any(abs(x - x0) < 1e-3 for x in core))
+        left = holes_x(ops["Reveal plaster D1 left"])
+        right = holes_x(ops["Reveal plaster D1 right"])
+        self.assertEqual((round(min(left), 3), round(max(left), 3)), (round(x0 - 12, 3), round(x0, 3)))
+        self.assertEqual((round(min(right), 3), round(max(right), 3)), (round(x1, 3), round(x1 + 12, 3)))
         parts = world_parts(r["operations"])
         self.assertEqual(clashes(parts), [])
         # per-wall thickness reaches the layouts: the interior starts at (west, south) = (150, 300)

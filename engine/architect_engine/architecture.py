@@ -159,7 +159,7 @@ def room_operations(data):
     concrete = FINISHES["rcc"]
     ops = [box("Floor", [0, 0, -FLOOR_MM], [w, d, FLOOR_MM], "Floor")]
 
-    def solid(name, category, mesh, at, rot, mat, note=None, face=None, qty=None):
+    def solid(name, category, mesh, at, rot, mat, note=None, face=None, qty=None, finish_qty=None):
         op = {"op": "solid", "name": name, "category": category, "mesh": mesh.data(), "merge": True,
               "at": [round(c, 3) for c in at], "rot": rot, "material": mat}
         if note:
@@ -168,6 +168,8 @@ def room_operations(data):
             op["face_finish"] = {"normal": face[0], "material": FINISHES[face[1]]}
         if qty:
             op["quantity"] = qty
+        if finish_qty:  # area of the face finish that is actually applied (e.g. paint below the false ceiling)
+            op["finish_quantity"] = finish_qty
         ops.append(op)
 
     def out_in(wl):  # outside build-up and inside build-up thickness of a wall
@@ -188,26 +190,36 @@ def room_operations(data):
     for wl in WALLS:
         ox, oy, rot, L, t_w = frames[wl]
         mine = [o for o in ops_open if o["wall"] == wl]
-        holes = [(o["x0"], o["x1"], o["z0"], o["top"]) for o in mine]
-        lintels = [o["lintel"] for o in mine if o["lintel"]]
+        holes = [(o["x0"], o["x1"], o["z0"], o["top"]) for o in mine]  # finished openings (layers, frames)
+        pr = fin[wl]["inside"][0] if fin else 0.0  # reveal plaster return thickness
+        lb, lt = a["lintel_bearing_mm"], a["lintel_mm"]
+        for o in mine:  # masonry opening = finished opening + the returns on the jambs and head; the lintel sits above it
+            o["eff_lintel"] = o["lintel"] if not pr else (
+                (max(0.0, o["x0"] - pr - lb), min(L, o["x1"] + pr + lb), o["top"] + pr, o["top"] + pr + lt)
+                if o["top"] + pr + lt <= wall_h else None)
+        core_holes = [(o["x0"] - pr, o["x1"] + pr, o["z0"], o["top"] + pr) for o in mine]
+        lintels = [o["eff_lintel"] for o in mine if o["eff_lintel"]]
         label, core_fin = WALL_TYPES[kinds.get(wl, "brick")]
         y_out, y_in = out_in(wl)
         c0, c1 = y_out, t_w - y_in  # masonry core between the build-ups
         if c1 - c0 < 50:
             raise ValueError(f"wall {wl}: finishes leave less than 50 mm of masonry")
-        core = g.translate(g.wall(L, c1 - c0, wall_h, holes + lintels), 0, c0, 0)
+        core = g.translate(g.wall(L, c1 - c0, wall_h, core_holes + lintels), 0, c0, 0)
         solid(WALL_NAMES[wl], f"Wall - {label}", core, (ox, oy, 0), rot, FINISHES[core_fin],
               f"{label}, {c1 - c0:.0f} mm core" + (f" in a {t_w:.0f} mm finished wall" if fin else "") + "; net of openings",
               qty={"value": round(g.volume(core) / 1e9, 4), "unit": "m3", "basis": "modelled"})
         solid(f"Beam {wl}", "Beam (RCC, visual)", g.box(0, c0, wall_h, L, c1, h), (ox, oy, 0), rot, concrete, VISUAL)
-        for lx0, lx1, lz0, lz1 in lintels:
-            o = next(o for o in mine if o["lintel"] == (lx0, lx1, lz0, lz1))
-            solid(f"Lintel {o['id']}", "Lintel (RCC, visual)", g.box(lx0, c0, lz0, lx1, c1, lz1), (ox, oy, 0), rot, concrete, VISUAL)
+        for o in mine:
+            if o["eff_lintel"]:
+                lx0, lx1, lz0, lz1 = o["eff_lintel"]
+                solid(f"Lintel {o['id']}", "Lintel (RCC, visual)", g.box(lx0, c0, lz0, lx1, c1, lz1), (ox, oy, 0), rot, concrete, VISUAL)
         if fin:
-            _layers(solid, wl, fin[wl], frames, tw, out_in, L, t_w, h, holes, (ox, oy, rot))
+            _layers(solid, wl, fin[wl], frames, tw, out_in, L, t_w, h, holes, (ox, oy, rot), data.get("ceiling_mm"))
+            if pr:
+                _returns(solid, wl, fin[wl]["inside"], mine, pr, c0, c1, (ox, oy, rot))
         for o in mine:
             if o["kind"] == "window":  # chajja: cantilevered sunshade on the outside face at lintel level
-                cz = o["lintel"][3] if o["lintel"] else wall_h
+                cz = o["eff_lintel"][3] if o["eff_lintel"] else wall_h
                 ov = a["chajja_overhang_mm"]
                 mesh = g.box(max(-tmax, o["x0"] - ov), -a["chajja_projection_mm"], cz - a["chajja_mm"],
                              min(L + tmax, o["x1"] + ov), 0, cz)
@@ -226,7 +238,25 @@ def room_operations(data):
                      "structure": {"beam_depth_mm": bd, "note": a["note"]}}}
 
 
-def _layers(solid, wl, stack, frames, tw, out_in, L, t_w, h, holes, place):
+def _returns(solid, wl, inside, mine, pr, c0, c1, place):
+    """Plaster returns lining each opening's jambs and head across the masonry core (between the plaster layers),
+    finished with the inside face finish. Window bottoms are the stone sill (full reveal depth); door bottoms the
+    threshold."""
+    ox, oy, rot = place
+    pl, pmat, layer, label, mat, kind = inside
+    for o in mine:
+        x0, x1, z0, top = o["x0"], o["x1"], o["z0"], o["top"]
+        pieces = [("left", g.box(x0 - pr, c0, z0, x0, c1, top), [1, 0, 0], (top - z0) * (c1 - c0)),
+                  ("right", g.box(x1, c0, z0, x1 + pr, c1, top), [-1, 0, 0], (top - z0) * (c1 - c0)),
+                  ("head", g.box(x0 - pr, c0, top, x1 + pr, c1, top + pr), [0, 0, -1], (x1 - x0) * (c1 - c0))]
+        for side, mesh, normal, area in pieces:
+            solid(f"Reveal plaster {o['id']} {side}", f"Plaster (reveal returns, {pr:.0f} mm)", mesh, (ox, oy, 0), rot, FINISHES[pmat],
+                  f"plaster return, {side} of {o['id']}; exposed face: {FINISH_TYPES[kind][0]}",
+                  face=(normal, mat) if kind != "none" else None,
+                  qty={"value": round(area / 1e6, 3), "unit": "m2", "basis": "calculated", "note": "exposed reveal face"})
+
+
+def _layers(solid, wl, stack, frames, tw, out_in, L, t_w, h, holes, place, ceiling_mm=None):
     """Plaster and finish layers of one wall, full height (over lintel and beam), cut by the openings only.
     Inside layers run between the inside layers of the neighbouring walls; outside layers of S and N run the full
     building width, those of E and W between them (no overlapping corner squares)."""
@@ -261,7 +291,13 @@ def _layers(solid, wl, stack, frames, tw, out_in, L, t_w, h, holes, place):
             else:
                 name, cat = f"{label} {wl} {side}", f"Finish - {label} ({side})"
             face = (normal, mat) if exposed == band and layer == 0 and kind != "none" else None
+            fq = None
+            if face and side == "inside" and ceiling_mm and ceiling_mm < h:  # paint only where it is seen
+                cl = ceiling_mm
+                vis = (xb - xa) * cl - sum((x1 - x0) * max(0.0, min(z1, cl) - z0) for x0, x1, z0, z1 in sh)
+                fq = {"value": round(vis / 1e6, 3), "unit": "m2", "basis": "calculated",
+                      "note": f"below the false ceiling ({cl:.0f} mm); {round(area - vis / 1e6, 3)} m2 above it left unfinished"}
             solid(name, cat, mesh, (ox, oy, 0), rot, FINISHES[m],
                   f"{side} {band}, {y1 - y0:.1f} mm" + (f"; exposed face finished: {FINISH_TYPES[kind][0]}" if face else ""),
                   face=face, qty={"value": area, "unit": "m2", "basis": "calculated",
-                                  "note": "face area of the layer, net of openings (reveals not included)"})
+                                  "note": "face area of the layer, net of openings (reveals listed separately)"}, finish_qty=fq)

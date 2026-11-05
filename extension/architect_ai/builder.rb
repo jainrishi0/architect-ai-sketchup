@@ -88,6 +88,17 @@ module ArchitectAI
       build_node(model, target.entities, op['tree'], {}, tag)
     end
 
+    # Plan symbols (door swings) belong to plan views only: their tag starts hidden in the model; the drawing scenes
+    # show it in "AI Plan" and hide it in the 3D views (Actions.make_drawings).
+    PLAN_SYMBOLS = 'AI Plan Symbols'.freeze
+
+    def self.node_tag(model, name)
+      fresh = model.layers[name].nil?
+      layer = model.layers.add(name)
+      layer.visible = false if fresh && name == PLAN_SYMBOLS
+      layer
+    end
+
     def self.build_node(model, entities, n, cache, tag)
       # hardware-only node: in the schedule, no geometry
       return nil if n['meshes'].empty? && n['children'].empty? && !n['curves']
@@ -107,7 +118,7 @@ module ArchitectAI
       inst = entities.add_instance(defn, t)
       inst.name = n['name']
       inst.material = material(model, n['material']) if n['material']
-      inst.layer = n['tag'] ? model.layers.add(n['tag']) : tag
+      inst.layer = n['tag'] ? node_tag(model, n['tag']) : tag
       inst.set_attribute(DICT, 'role', n['role'].to_s)
       inst
     end

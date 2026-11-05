@@ -369,7 +369,13 @@ module ArchitectAI
             [model.entities.size == before, "rejected (#{e.message}); entities #{before} -> #{model.entities.size}"]
           end
         end,
-        act('drawings') { |_| (Actions::DRAWINGS - model.pages.map(&:name)).empty? ? true : 'scenes missing' },
+        act('drawings') do |_|
+          sym = model.layers[Builder::PLAN_SYMBOLS]
+          hidden = ->(n) { model.pages[n].layers.include?(sym) } # Page#layers = tags hidden in that scene
+          ok = (Actions::DRAWINGS - model.pages.map(&:name)).empty? && sym && !hidden.call('AI Plan') &&
+               ['AI Front', 'AI Right', 'AI Iso'].all? { |n| hidden.call(n) }
+          ok ? true : "scenes #{model.pages.map(&:name)}, swing tag #{sym ? 'present' : 'missing'}, hidden in plan=#{sym && hidden.call('AI Plan')}"
+        end,
         # verify blocks return true, or a String describing the failure
         act('boq') do |d|
           walls = d['rows'].any? { |r| r['category'].start_with?('Wall') }

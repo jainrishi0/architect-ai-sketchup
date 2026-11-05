@@ -139,7 +139,8 @@ def build(spec):
     if ceiling and ceiling.get("detail", "finish") not in ("construction", "finish"):
         raise ValueError("ceiling.detail must be 'construction' or 'finish'")
     r = A.room_operations({**rm, "walls": spec.get("walls") or {}, "walls_mm": tw, "openings": spec.get("openings"),
-                           "wall_finish": spec.get("wall_finish"), "materials": {k: v for k, v in mats.items() if v}})
+                           "wall_finish": spec.get("wall_finish"), "materials": {k: v for k, v in mats.items() if v},
+                           "ceiling_mm": ceiling["level_mm"] if ceiling else None})
     ops, room = r["operations"], r["room"]
     spec = {**spec, "_openings": room["openings"]}  # resolved openings, for rule-based fittings
     if spec.get("floor"):
@@ -266,12 +267,13 @@ def build(spec):
             continue
         if o["category"].startswith(("Plaster", "Finish")):
             sched.append({"category": o["category"], "item": o["name"], "quantity": q["value"], "unit": "m2", "basis": "calculated",
-                          "material": o["material"]["name"], "note": "face area net of openings; reveals not included"})
+                          "material": o["material"]["name"], "note": q.get("note") or "face area net of openings"})
         fin = o.get("face_finish")
         if fin and o["name"] != "Floor":  # paint / wallpaper: the exposed face of a plaster layer or gypsum board
+            fq = o.get("finish_quantity") or q
             sched.append({"category": f"Finish - {fin["material"]["category"]}", "item": f"{fin["material"]["name"]} on {o["name"]}",
-                          "quantity": q["value"], "unit": "m2", "basis": "calculated", "material": fin["material"]["name"],
-                          "note": "face area net of openings; reveals not included"})
+                          "quantity": fq["value"], "unit": "m2", "basis": "calculated", "material": fin["material"]["name"],
+                          "note": fq.get("note") or "face area net of openings"})
     room.update(spec.get("flags") or {})
     room.update({"schema": SCHEMA, "trim": trim or None, "wall_finish": spec.get("wall_finish"), "wall_items": wall_items})
     if parts_in:
