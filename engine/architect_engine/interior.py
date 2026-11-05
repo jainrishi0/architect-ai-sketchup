@@ -88,7 +88,7 @@ def _office(W, D, k):
     cw, cd = k.size("chair")
     bw, bd = k.size("bookcase", 90)
     return [("desk", (W - dw) / 2, D - dd, 0), ("chair", (W - cw) / 2, D - dd - cd, 180),
-            ("bookcase", 0, (D - bd) / 2, 90)]
+            ("bookcase", W - bw, 0, 270)]  # east wall, south corner: clear of a door or window mid-wall
 
 
 def _dining(W, D, k):
@@ -148,11 +148,29 @@ def _generated_op(r, x, y, rot, offset):
                      "schedule": r["schedule"]}}
 
 
+WINDOW_CLEAR_MM = 300  # nothing taller than the sill stands within this distance of a window
+
+
+def _keep_clear(openings, W, D):
+    """Plan zones (interior coordinates) that furniture must leave free, with the height band they block:
+    a door's swing (door width deep, full height) and the space in front of a window (above its sill)."""
+    zones = []
+    for o in openings or []:
+        lo, hi = o["offset"] - o["width"] / 2, o["offset"] + o["width"] / 2
+        depth = o["width"] if o["kind"] == "door" else WINDOW_CLEAR_MM
+        z = (0.0, o["height"]) if o["kind"] == "door" else (o["sill"], o["sill"] + o["height"])
+        rect = {"S": (lo, 0, hi, depth), "E": (W - depth, lo, W, hi), "N": (W - hi, D - depth, W - lo, D),
+                "W": (0, D - hi, depth, D - lo)}[o["wall"]]
+        zones.append((o, rect, z))
+    return zones
+
+
 def layout(data):
     kind = choice(data, "room_type", LAYOUTS)
     w, d, _, t = room(data)
     W, D = w - 2 * t, d - 2 * t
     kit = _Kit(int(data.get("lod", 2)))
+    zones = _keep_clear(data["room"].get("openings"), W, D)
     placed, ops, warnings, items = [], [], [], []
     for key, x, y, rot in LAYOUTS[kind](W, D, kit):
         sw, sd = kit.size(key, rot)
@@ -161,6 +179,16 @@ def layout(data):
         name = kit.get(key)["name"] if generated else CATALOG[PLACEHOLDER[key]][0]
         if x < -0.5 or y < -0.5 or rect[2] > W + 0.5 or rect[3] > D + 0.5:
             warnings.append(f"{name} skipped: does not fit in the room")
+            continue
+        if generated:
+            lo, hi = kit.get(key)["bounds"]
+            zr = (lo[2], hi[2])
+        else:
+            zr = (0.0, CATALOG[PLACEHOLDER[key]][3])
+        blocked = next((o for o, r, z in zones if _gap(r, rect) < -0.5 and zr[0] < z[1] and zr[1] > z[0]), None)
+        if blocked:
+            what = "the swing of door" if blocked["kind"] == "door" else "the space in front of window"
+            warnings.append(f"{name} skipped: it would block {what} {blocked['id']}")
             continue
         clash = None
         for p, r in placed:

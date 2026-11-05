@@ -92,6 +92,7 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
 | Furniture F0–F3 | Built; reviewed (REVIEW_F0-F3.md); correction milestone done (REVIEW_F0-F3_CORRECTIONS.md); **approved 2026-11-05 as LOD 2 prototypes** (tag `furniture-f0-f3-approved`); known limits in that report §5 |
 | Furniture F5 core | Image + dimensions + dedicated per-component materials → complete furniture (FURNITURE_REFERENCE.md); defining capability; phases R1–R7 after the F0–F3 review (baseline tag `furniture-f0-f3-review` = 42b6b84) |
 | I1 Integration | Done 2026-11-05 — Furnish room builds F0–F3 furniture in rooms; one materials library; BOQ includes furniture (I1.md) |
+| A1 Architecture | Done 2026-11-05 — RCC frame (visual), walls with real openings, flush door, sliding + casement windows, lintels, chajjas; layouts keep openings clear (A1.md) |
 | Library (permanent) | Architected (LIBRARY.md): self-expanding furniture / material / board / hardware / architecture library with a daily safe-update system; phases L1–L7 after furniture review |
 
 ## 5. Build, install, test

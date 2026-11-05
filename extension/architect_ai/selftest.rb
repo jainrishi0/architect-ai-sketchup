@@ -75,7 +75,7 @@ module ArchitectAI
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 32 &&
+          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 35 &&
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -118,10 +118,30 @@ module ArchitectAI
         act('status'),
         act('build_room') do |_|
           r = room
-          size = [r.bounds.width, r.bounds.height, r.bounds.depth].map { |v| v.to_mm.round }
-          parts = r.entities.grep(Sketchup::Group).size
+          f = r.entities.grep(Sketchup::Group).find { |g| g.name == 'Floor' }.bounds # footprint: chajjas project outside it
+          size = [f.width, f.height, r.bounds.depth].map { |v| v.to_mm.round }
+          groups = r.entities.grep(Sketchup::Group)
+          names = groups.map(&:name)
           rooms = model.entities.grep(Sketchup::Group).count { |g| g.get_attribute(DICT, 'type') == 'room' }
-          size == [4000, 5000, 3100] && parts == 5 && rooms == 1 ? true : "size #{size}, parts #{parts}, rooms in model #{rooms}"
+          want = ['Wall South', 'Wall East', 'Wall North', 'Wall West', 'Column SW', 'Beam S', 'Lintel D1', 'Chajja W1']
+          solid = groups.reject { |g| g.get_attribute(DICT, 'type') == 'opening' }.all?(&:manifold?)
+          og = groups.select { |g| g.get_attribute(DICT, 'type') == 'opening' }
+          opens = og.map { |g| g.get_attribute(DICT, 'template') }.sort
+          leaves = og.flat_map { |g| g.entities.grep(Sketchup::ComponentInstance).flat_map { |c| world_leaves(c) } }
+          solid &&= leaves.size > 20 && leaves.all? { |l, _| l.manifold? }
+          open_parts = groups.reject { |g| g.get_attribute(DICT, 'type') == 'opening' || g.manifold? }.map(&:name) +
+                       leaves.reject { |l, _| l.manifold? }.map { |l, _| l.name }.uniq
+          # every wall side renders as one surface: grid edges between coplanar faces are soft; real edges (openings,
+          # corners) stay visible
+          inner = groups.select { |g| g.name.start_with?('Wall ') }.map do |g|
+            es = g.entities.grep(Sketchup::Edge)
+            flat = es.select { |e| e.faces.size == 2 && e.faces[0].normal.samedirection?(e.faces[1].normal) }
+            [flat.count { |e| !e.soft? }, es.count { |e| !e.soft? }]
+          end
+          ok = size == [4000, 5000, 3100] && (want - names).empty? && solid && opens == %w[casement flush sliding] &&
+               inner.all? { |hard_flat, _| hard_flat.zero? } && rooms == 1
+          ok ? true : "footprint #{size}, groups #{names.size}, missing #{want - names}, all solid=#{solid} (not solid: #{open_parts.first(6)}, #{leaves.size} opening parts), openings #{opens}, " \
+                      "walls [hard coplanar edges, visible edges] #{inner}, rooms #{rooms}"
         end,
         sync('select_room') do
           r = room
@@ -379,7 +399,8 @@ module ArchitectAI
             r = model.selection.first
             want_h = Units.parse(HEIGHT[key]).to_mm + 100
             if ok && r
-              got = [r.bounds.width, r.bounds.height, r.bounds.depth].map(&:to_mm)
+              fb = r.entities.grep(Sketchup::Group).find { |g| g.name == 'Floor' }.bounds
+              got = [fb.width, fb.height, r.bounds.depth].map(&:to_mm)
               errors << "built #{got.map { |v| v.round(2) }}" unless close?(got[0], 4000) && close?(got[1], 5000) && close?(got[2], want_h)
             else
               errors << "build failed: #{text}"
@@ -435,15 +456,17 @@ module ArchitectAI
             model.commit_operation
             scaled = room_m3(r)
             wall = r.entities.grep(Sketchup::Group).find { |g| g.name == 'Wall South' }
+            south = Actions.collect_parts([r]).find { |p| p['name'] == 'Wall South' }['volume_m3'] # after the x2 scale
             model.start_operation('Self-test: stretch wall', true)
             wall.transform!(Geom::Transformation.scaling(wall.bounds.min, 2, 1, 1)) # one part stretched along x
             model.commit_operation
             stretched = room_m3(r)
-            # south wall 4 x 0.2 x 3 m = 2.4 m³; x8 in the scaled room = 19.2 m³; stretched x2 adds 19.2 m³
-            check('boq_scaled_group', ok && close?(base, 12.32, 0.001) && close?(scaled, base * 8, 0.01) &&
-                                      close?(stretched, scaled + 19.2, 0.01),
+            # 4 x 5 x 3 m room with the default openings: 11.4914 m³ of floor, frame and walls (engine geometry);
+            # south wall 1.5804 m³, x8 in the scaled room; stretching it x2 along its length adds that again
+            check('boq_scaled_group', ok && close?(base, 11.4914, 0.001) && close?(scaled, base * 8, 0.01) &&
+                                      close?(south, 1.5804 * 8, 0.01) && close?(stretched, scaled + south, 0.01),
                   "room 4 x 5 x 3 m: #{base.round(3)} m³; room scaled x2: #{scaled.round(3)} m³ (expected " \
-                  "#{(base * 8).round(3)}); one wall stretched x2: #{stretched.round(3)} m³ (expected #{(scaled + 19.2).round(3)})")
+                  "#{(base * 8).round(3)}); one wall stretched x2: #{stretched.round(3)} m³ (expected #{(scaled + south).round(3)})")
             nxt.call
           end
         end,
@@ -785,8 +808,51 @@ module ArchitectAI
       File.delete(File.join(dir, 'sketchup_facts.jsonl')) if File.exist?(File.join(dir, 'sketchup_facts.jsonl'))
       [sync('review_units') { set_units('mm'); [true, 'project units mm'] }] +
         FURNITURE_SET.each_with_index.map { |(t, p), i| review_item(t, p, format('%02d_%s', i + 1, t)) } +
-        [->(nxt) { Actions::PUBLIC['build_room'].call({}) { |ok, text| check('review_room', ok, text); nxt.call } }] +
+        [->(nxt) { Actions::PUBLIC['build_room'].call({}) { |ok, text| check('review_room', ok, text); nxt.call } },
+         sync('review_architecture') { review_architecture }] +
         %w[bedroom living dining kitchen].map { |kind| review_room(kind) }
+    end
+
+    # Everything that belongs to the given sides of a room (walls, beams, end columns, their doors/windows, lintels,
+    # chajjas) - hidden together for interior shots so nothing floats in front of the camera.
+    def self.side_groups(r, sides)
+      names = { 'S' => 'Wall South', 'E' => 'Wall East', 'N' => 'Wall North', 'W' => 'Wall West' }
+      corners = { 'S' => %w[SW SE], 'E' => %w[SE NE], 'N' => %w[NE NW], 'W' => %w[NW SW] }
+      ids = JSON.parse(r.get_attribute(DICT, 'openings') || '[]').select { |o| sides.include?(o['wall']) }.map { |o| o['id'] }
+      want = sides.flat_map { |w| [names[w], "Beam #{w}"] + corners[w].map { |c| "Column #{c}" } } +
+             ids.flat_map { |i| ["Lintel #{i}", "Chajja #{i}"] }
+      r.entities.grep(Sketchup::Group).select { |g| want.include?(g.name) || ids.any? { |i| g.name.start_with?("#{i} - ") } }
+    end
+
+    # Empty room from outside (south-east and north-west) and each door / window close up from outside, plus the door
+    # from inside (with the walls between camera and door hidden for the shot only).
+    def self.review_architecture
+      r = room
+      dir = File.join(OUT_DIR, 'review')
+      others = model.entities.to_a.reject { |e| e == r || !e.respond_to?(:hidden=) || e.hidden? }
+      others.each { |e| e.hidden = true }
+      cut = model.entities.active_section_plane
+      model.entities.active_section_plane = nil
+      c, rad = r.bounds.center, r.bounds.diagonal / 2
+      files = [shoot(File.join(dir, 'arch_exterior_se.png'), c, rad, [1.0, -1.3, 0.6], true),
+               shoot(File.join(dir, 'arch_exterior_nw.png'), c, rad, [-1.0, 1.3, 0.6], true)]
+      outward = { 'W' => [-1.0, -0.35, 0.25], 'E' => [1.0, -0.35, 0.25], 'S' => [0.35, -1.0, 0.25], 'N' => [-0.35, 1.0, 0.25] }
+      t = r.transformation
+      r.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'type') == 'opening' }.each do |g|
+        o = JSON.parse(g.get_attribute(DICT, 'opening'))
+        b = g.bounds
+        oc = b.center.transform(t)
+        files << shoot(File.join(dir, "arch_#{o['id']}_outside.png"), oc, [b.diagonal * 0.75, 600.mm].max, outward[o['wall']], true)
+        next unless o['kind'] == 'door'
+
+        hide = side_groups(r, %w[E])
+        hide.each { |w| w.hidden = true }
+        files << shoot(File.join(dir, "arch_#{o['id']}_inside.png"), oc, [b.diagonal * 0.75, 600.mm].max, [1.0, -0.35, 0.25], true)
+        hide.each { |w| w.hidden = false }
+      end
+      others.each { |e| e.hidden = false if e.valid? }
+      model.entities.active_section_plane = cut if cut&.valid?
+      [true, files.join(', ')]
     end
 
     # Furnished room renders: plan from above, and a high three-quarter view with the two walls nearest the camera
@@ -805,7 +871,7 @@ module ArchitectAI
             others.each { |e| e.hidden = true }
             cut = model.entities.active_section_plane
             model.entities.active_section_plane = nil
-            near = r.entities.grep(Sketchup::Group).select { |g| ['Wall South', 'Wall East'].include?(g.name) }
+            near = side_groups(r, %w[S E])
             c, rad = r.bounds.center, r.bounds.diagonal / 2
             files = [shoot(File.join(dir, "room_#{kind}_top.png"), c, rad, [0, 0, 1], false)]
             near.each { |g| g.hidden = true }

@@ -23,6 +23,8 @@ FINISHES = dict([
     _f("oak_floor", "Oak Flooring", "Wood", [190, 150, 100]), _f("concrete", "Polished Concrete", "Stone", [160, 160, 158]),
     _f("ceramic_tile", "Ceramic Tile", "Tile", [214, 208, 198]), _f("brick_red", "Red Brick", "Masonry", [150, 72, 52]),
     _f("brushed_steel", "Brushed Steel", "Metal", [170, 172, 176]),
+    _f("rcc", "RCC (exposed concrete)", "Concrete", [176, 174, 168]),
+    _f("aluminium", "Anodised Aluminium", "Metal", [184, 186, 190]), _f("upvc_white", "White uPVC", "Plastic", [240, 240, 236]),
 ])
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
 

@@ -97,6 +97,35 @@ module ArchitectAI
       inst
     end
 
+    # Architectural solid (wall with openings, column, beam, lintel, chajja): one group, its own placement,
+    # counted by the BOQ by volume. merge: grid faces that are coplanar are joined into one face per side.
+    def self.solid(model, root, _into, op)
+      group = root.entities.add_group
+      group.name = op['name'].to_s
+      group.transformation = Geom::Transformation.translation(Geom::Vector3d.new(*op['at'].map(&:mm))) *
+                             Geom::Transformation.rotation(ORIGIN, Z_AXIS, op['rot'].to_f.degrees)
+      add_mesh(group.entities, op['mesh'])
+      merge_coplanar(group.entities) if op['merge']
+      group.material = material(model, op['material']) if op['material']
+      group.set_attribute(DICT, 'type', 'part')
+      group.set_attribute(DICT, 'category', op['category'].to_s)
+      group.set_attribute(DICT, 'note', op['note'].to_s) if op['note']
+    end
+
+    # Grid edges between coplanar faces are hidden (soft + smooth), so each wall side renders as one surface.
+    # Erasing them instead would also delete their faces and break the solid.
+    def self.merge_coplanar(entities)
+      entities.grep(Sketchup::Edge).each do |e|
+        next unless e.faces.size == 2
+
+        a, b = e.faces
+        next unless a.normal.samedirection?(b.normal) && a.plane.zip(b.plane).all? { |p, q| (p - q).abs < 1e-4 }
+
+        e.soft = true
+        e.smooth = true
+      end
+    end
+
     SMOOTH = Geom::PolygonMesh::AUTO_SOFTEN | Geom::PolygonMesh::SMOOTH_SOFT_EDGES
 
     def self.add_mesh(entities, m)
@@ -115,6 +144,6 @@ module ArchitectAI
       end
     end
 
-    OPS = { 'box' => method(:box), 'paint' => method(:paint), 'furniture' => method(:furniture) }.freeze
+    OPS = { 'box' => method(:box), 'paint' => method(:paint), 'furniture' => method(:furniture), 'solid' => method(:solid) }.freeze
   end
 end

@@ -68,6 +68,41 @@ def box(x0, y0, z0, x1, y1, z1):
     return m
 
 
+def wall(L, t, H, holes=()):
+    """Closed wall slab 0..L (x) x 0..t (y) x 0..H (z) with rectangular through-holes (x0, x1, z0, z1).
+    Built on the grid of all hole edges so every face edge is shared in full (watertight, no T-junctions);
+    SketchUp merges the coplanar grid faces afterwards (mesh flag "merge"), leaving one face per wall side."""
+    xs = sorted({0.0, float(L)} | {float(h[i]) for h in holes for i in (0, 1)})
+    zs = sorted({0.0, float(H)} | {float(h[i]) for h in holes for i in (2, 3)})
+    for x0, x1, z0, z1 in holes:
+        if not (0 <= x0 < x1 <= L and 0 <= z0 < z1 <= H):
+            raise ValueError(f"opening {x0:.0f}-{x1:.0f} x {z0:.0f}-{z1:.0f} mm is outside the wall")
+
+    def solid(i, j):
+        if not (0 <= i < len(xs) - 1 and 0 <= j < len(zs) - 1):
+            return False
+        cx, cz = (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2
+        return not any(h[0] < cx < h[1] and h[2] < cz < h[3] for h in holes)
+
+    m = Mesh()
+    for i in range(len(xs) - 1):
+        for j in range(len(zs) - 1):
+            if not solid(i, j):
+                continue
+            a, b, c, d = xs[i], xs[i + 1], zs[j], zs[j + 1]
+            m.poly([(a, 0, c), (b, 0, c), (b, 0, d), (a, 0, d)])  # front, normal -y
+            m.poly([(a, t, c), (a, t, d), (b, t, d), (b, t, c)])  # back, normal +y
+            if not solid(i + 1, j):
+                m.poly([(b, 0, c), (b, t, c), (b, t, d), (b, 0, d)])  # +x
+            if not solid(i - 1, j):
+                m.poly([(a, 0, c), (a, 0, d), (a, t, d), (a, t, c)])  # -x
+            if not solid(i, j + 1):
+                m.poly([(a, 0, d), (b, 0, d), (b, t, d), (a, t, d)])  # +z
+            if not solid(i, j - 1):
+                m.poly([(a, 0, c), (a, t, c), (b, t, c), (b, 0, c)])  # -z
+    return m
+
+
 def _axis_samples(length, r, n):
     """Grid coordinates along one axis: arc-sampled rounding bands at both ends, flat middle."""
     if r <= 0:

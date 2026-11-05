@@ -38,5 +38,14 @@
     "sizes_mm": { "single": [914, 1905], "double": [1219, 1905], "queen": [1524, 1981], "king": [1829, 1981] },
     "mattress_mm": 150, "mattress_top_height_mm": 450, "headboard_height_mm": 1050, "frame_clearance_mm": 15
   },
+  "architecture": {
+    "note": "Visual representation of an RCC frame with masonry infill. Sizes are typical starting values, NOT structural design: columns, beams, lintels and chajjas must be sized by a structural engineer.",
+    "column_mm": null, "beam_depth_mm": 450, "lintel_mm": 150, "lintel_bearing_mm": 150,
+    "chajja_projection_mm": 450, "chajja_mm": 100, "chajja_overhang_mm": 150,
+    "door": { "width_mm": 900, "height_mm": 2100, "frame_face_mm": 60, "frame_depth_mm": 100, "shutter_mm": 35, "floor_gap_mm": 10 },
+    "window": { "width_mm": 1500, "height_mm": 1200, "sill_mm": 900, "sill_stone_mm": 20, "sill_projection_mm": 30,
+                "frame_face_mm": 40, "frame_depth_mm": 70, "glass_mm": 5 },
+    "keep_clear": { "window_depth_mm": 300 }
+  },
   "upholstery": { "fabric_wastage": 0.2, "foam_note": "seat 32-40 density, back 23-28 density (typical; confirm)" }
 }

@@ -45,11 +45,13 @@ class EngineTest(unittest.TestCase):
         status, data = self.call("/v1/architecture/room", {"width_mm": 4000, "depth_mm": 5000, "height_mm": 3000, "wall_mm": 200})
         self.assertEqual(status, 200)
         ops = {o["name"]: o for o in data["operations"]}
-        self.assertEqual(len(ops), 5)
-        self.assertEqual(ops["Wall North"]["origin"], [0, 4800, 0])
-        self.assertEqual(ops["Wall East"]["size"], [200, 4600, 3000])
+        self.assertEqual(len(ops), 21)  # floor, 4 columns, 4 walls, 4 beams, 3 lintels, 2 chajjas, 3 doors/windows
+        self.assertEqual((ops["Wall North"]["at"], ops["Wall North"]["rot"]), ([3800, 5000, 0], 180))
+        self.assertEqual((ops["Wall East"]["at"], ops["Wall East"]["rot"]), ([4000, 200, 0], 90))
         self.assertEqual(ops["Floor"]["origin"], [0, 0, -100])
-        self.assertEqual(data["room"], {"width_mm": 4000, "depth_mm": 5000, "height_mm": 3000, "wall_mm": 200})
+        self.assertEqual({k: data["room"][k] for k in ("width_mm", "depth_mm", "height_mm", "wall_mm")},
+                         {"width_mm": 4000, "depth_mm": 5000, "height_mm": 3000, "wall_mm": 200})
+        self.assertEqual(len(data["room"]["openings"]), 3)
 
     def test_rejects_bad_values(self):
         for bad in ({"width_mm": -1}, {"width_mm": "4000"}, {"width_mm": True}, {"width_mm": 300}):

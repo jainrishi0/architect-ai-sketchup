@@ -30,7 +30,10 @@ module ArchitectAI
     end
 
     def self.room_params(room)
-      ROOM_KEYS.to_h { |k| [k, room.get_attribute(DICT, k)] }
+      out = ROOM_KEYS.to_h { |k| [k, room.get_attribute(DICT, k)] }
+      openings = room.get_attribute(DICT, 'openings') # rooms built before A1 have none
+      out['openings'] = JSON.parse(openings) if openings
+      out
     end
 
     # New geometry goes 1 m to the right of everything in the model, so it never overlaps existing work.
@@ -111,13 +114,17 @@ module ArchitectAI
 
         guard(done) do
           r = d['room']
-          room = Builder.apply(model, d['operations'], name: 'ARCHITECT AI Room', at: free_origin,
-                                                       attributes: r.merge('type' => 'room'))
+          attrs = r.merge('type' => 'room', 'openings' => JSON.generate(r['openings'] || []),
+                          'structure' => JSON.generate(r['structure'] || {}))
+          room = Builder.apply(model, d['operations'], name: 'ARCHITECT AI Room', at: free_origin, attributes: attrs)
           model.selection.clear
           model.selection.add(room)
           model.active_view.zoom(room)
           size = %w[width_mm depth_mm height_mm].map { |k| Units.length(r[k]) }.join(' × ')
-          done.call(true, "Room #{size} built (Ctrl+Z to undo)", 'guid' => room.guid)
+          opened = (r['openings'] || []).map { |o| "#{o['id']} #{o['type']} #{o['kind']} (#{o['wall']} wall)" }
+          text = "Room #{size} built"
+          text += " with #{opened.join(', ')}; RCC frame shown for visualisation only (not structural design)" unless opened.empty?
+          done.call(true, "#{text} (Ctrl+Z to undo)", 'guid' => room.guid)
         end
       end
     end
@@ -343,6 +350,9 @@ module ArchitectAI
           out << { 'category' => e.get_attribute(DICT, 'category'), 'name' => e.name,
                    'material' => e.material&.display_name,
                    'volume_m3' => v.positive? ? v * volume_factor(parent) * IN3_TO_M3 : 0 }
+        elsif e.get_attribute(DICT, 'type') == 'opening' # doors and windows: one row each; parts in their schedule
+          out << { 'category' => e.get_attribute(DICT, 'kind').to_s.capitalize, 'name' => e.name,
+                   'material' => 'Several (see opening schedule)', 'volume_m3' => 0 }
         elsif e.get_attribute(DICT, 'type') == 'furniture' # built furniture: one row per item; boards etc. in its schedule
           out << { 'category' => 'Furniture', 'name' => "Furniture - #{e.name}", 'material' => 'Several (see furniture schedule)',
                    'volume_m3' => solid_volume(e.definition.entities, parent * e.transformation) * IN3_TO_M3 }
