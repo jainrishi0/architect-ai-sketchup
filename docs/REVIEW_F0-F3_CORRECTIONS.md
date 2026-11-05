@@ -106,4 +106,4 @@ Their geometry was not redesigned; their outside appearance and sizes are unchan
 All defects found by the automatic checks (D1–D8) are fixed, as are D12–D15. D9 and D10 are fixed within LOD 2.
 D11 is partly fixed (drapes) and remains open (duvet shape).
 Recommended: final approval of F0–F3 as LOD 2 prototypes, with D11 and §5 recorded as known limits.
-Waiting for your approval. Nothing beyond the correction milestone has been started.
+**Decision 2026-11-05: approved** — F0–F3 accepted as LOD 2 prototypes, with D11 and §5 as known limits (tag `furniture-f0-f3-approved`). No later phase is started without a separate instruction.
