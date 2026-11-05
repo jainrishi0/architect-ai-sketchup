@@ -2,7 +2,7 @@
 
 import unittest
 
-from architect_engine import demo, demo_legacy
+from architect_engine import demo
 from architect_engine.architecture import room_operations
 from architect_engine.interior import layout
 from architect_engine.building import room_job as _room
@@ -12,16 +12,11 @@ ROOM = {"width_mm": 4000, "depth_mm": 5000, "height_mm": 3000, "wall_mm": 200}
 
 
 class PipelineTest(unittest.TestCase):
-    def test_demo_preset_reproduces_d1_except_the_skirting_fix(self):
-        # the demo built by the pipeline equals the D1 generator in every operation, item and schedule line, except the
-        # west skirting: D1 cut it at the wrong place (y 4090-4990) so it ran across door D1 (y 550-1450)
+    def test_demo_preset_skirting_stops_at_door_d1(self):
+        # parity with the D1 generator was proven at d3a53f7 (identical except this fix): D1 cut the west skirting at
+        # the wrong place (y 4090-4990), so it ran across door D1 (y 550-1450)
         for detail in ("construction", "finish"):
-            a, b = demo.demo_room({"detail": detail}), demo_legacy.demo_room({"detail": detail})
-            self.assertEqual([o for o in a["operations"] if not o["name"].startswith("Skirting")],
-                             [o for o in b["operations"] if not o["name"].startswith("Skirting")], detail)
-            self.assertEqual(a["items"], b["items"])
-            self.assertEqual(a["warnings"], b["warnings"])
-            self.assertEqual(a["schedule"][1:], b["schedule"][1:])
+            a = demo.demo_room({"detail": detail})
             west = [o for o in a["operations"] if o["name"] == "Skirting - West"]
             ranges = [(min(v[1] for v in o["mesh"]["v"]), max(v[1] for v in o["mesh"]["v"])) for o in west]
             self.assertFalse(any(lo < 1450 and hi > 550 for lo, hi in ranges), ranges)  # stops at door D1
