@@ -14,6 +14,13 @@ from . import geom as g
 
 SEGMENTS = {1: 1, 2: 3, 3: 5}  # rounded-edge segments per LOD
 ROUND_SEG = {1: 8, 2: 12, 3: 20}  # segments for round legs, rods, handles
+EASE_MM = 1.5  # milestone A: arris (eased edge) on boards, block legs and profile handles; outer size unchanged
+
+
+def eased(size, r=EASE_MM):
+    """Box 0..size with every edge chamfered by r (one 45-degree facet): catches light like a real sanded or
+    banded edge. Clamped for thin parts, so the outer size never changes."""
+    return g.rounded_box(*size, r, 1)
 
 
 def key(*parts):
@@ -63,8 +70,8 @@ def board(name, size, at, material, thickness_axis, edges_visible=(), edges_hidd
             "edge_band_hidden_m": round(sum(size[AXIS[e]] for e in edges_hidden) / 1000, 3)}
     if note:
         line["note"] = note
-    m = g.box(0, 0, 0, *size)
-    return node(name, [(m, False)], at=at, role=role, material=finish, k=key("board", size, material, finish), bom=[line])
+    m = eased(size)
+    return node(name, [(m, False)], at=at, role=role, material=finish, k=key("board", size, material, finish, EASE_MM), bom=[line])
 
 
 def hardware(item, qty, note=None, basis="fabrication", modelled=False):
@@ -85,7 +92,7 @@ def leg(style, height, top, at, lod, material, splay=(0, 0)):
     elif style == "tapered_square":
         m = g.frustum((0, 0, 0), (0, 0, height), top * 0.3, top * 0.5, square=True)
     elif style == "block":
-        m = g.translate(g.box(0, 0, 0, top, top, height), -top / 2, -top / 2, 0)
+        m = g.translate(eased((top, top, height), 2 * EASE_MM), -top / 2, -top / 2, 0)
     elif style == "metal_round":
         m = g.frustum((0, 0, 0), (0, 0, height), top * 0.22, top * 0.22, seg)
     elif style == "splayed":
@@ -99,7 +106,7 @@ def leg(style, height, top, at, lod, material, splay=(0, 0)):
     else:
         raise ValueError(f"leg style {style!r}")
     return node(f"Leg - {style.replace('_', ' ')}", [(m, style in ('tapered_round', 'turned', 'metal_round', 'splayed'))],
-                at=at, role="leg", material=material, k=key("leg", style, height, top, lod, splay))
+                at=at, role="leg", material=material, k=key("leg", style, height, top, lod, splay, EASE_MM))
 
 
 # --- upholstery --------------------------------------------------------------------------------------
@@ -138,9 +145,10 @@ def handle(style, length, lod, material, at, vertical=True):
         meshes = [(g.lathe([(6, 0), (8, 8), (14, 18), (14, 26), (6, 30)], seg), True)]
         meshes = [(m.transformed(lambda p: (p[0], -p[2], p[1])), s) for m, s in meshes]  # point out of the face (-y)
     elif style == "profile":  # slim aluminium/brass profile along the shutter edge
-        meshes = [(g.box(-8, -18, 0, 8, 0, length), False)] if vertical else [(g.box(0, -18, -8, length, 0, 8), False)]
+        meshes = [(g.translate(eased((16, 18, length), 1.0), -8, -18, 0), False)] if vertical else \
+                 [(g.translate(eased((length, 18, 16), 1.0), 0, -18, -8), False)]
     else:
         raise ValueError(f"handle style {style!r}")
     return node(f"Handle - {style}", meshes, at=at, role="handle", material=material,
-                k=key("handle", style, length, lod, vertical),
+                k=key("handle", style, length, lod, vertical, EASE_MM),
                 bom=[hardware("Handle (knob)" if style == "knob" else f"Handle ({style}, {round(length)} mm)", 1, modelled=True)])
