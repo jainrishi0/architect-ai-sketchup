@@ -178,9 +178,15 @@ def layout(data):
     from .architecture import interior
 
     x0, y0, W, D = interior(data["room"])
-    t = (x0, y0)
+    rm = data["room"]
+    # finished rooms (milestone B): furniture stands against the skirting, never through it
+    inset = ((rm.get("trim") or {}).get("skirting") or {}).get("thickness_mm", 0) if rm.get("trim") else 0
+    t = (x0 + inset, y0 + inset)
     kit = _Kit(int(data.get("lod", 2)))
-    zones = _keep_clear(data["room"].get("openings"), W, D)
+    zones = [(o, (r[0] - inset, r[1] - inset, r[2] - inset, r[3] - inset), z) for o, r, z in _keep_clear(rm.get("openings"), W, D)]
+    # wall-mounted switch plates and points (finished rooms): nothing may stand in front of them
+    zones += [({"id": wi["id"], "kind": "plate"}, tuple(c - inset for c in wi["rect"]), tuple(wi["z"])) for wi in rm.get("wall_items") or []]
+    W, D = W - 2 * inset, D - 2 * inset
     placed, ops, warnings, items = [], [], [], []
     for key, x, y, rot in LAYOUTS[kind](W, D, kit):
         sw, sd = kit.size(key, rot)
@@ -197,7 +203,7 @@ def layout(data):
             zr = (0.0, CATALOG[PLACEHOLDER[key]][3])
         blocked = next((o for o, r, z in zones if _gap(r, rect) < -0.5 and zr[0] < z[1] and zr[1] > z[0]), None)
         if blocked:
-            what = "the swing of door" if blocked["kind"] == "door" else "the space in front of window"
+            what = {"door": "the swing of door", "plate": "the wall point"}.get(blocked["kind"], "the space in front of window")
             warnings.append(f"{name} skipped: it would block {what} {blocked['id']}")
             continue
         clash = None
@@ -216,10 +222,11 @@ def layout(data):
         else:
             ops.append(_furniture_op(PLACEHOLDER[key], x, y, rot in (90, 270), t, " (placeholder block)"))
         items.append({"name": name, "generated": generated})
-    floor, walls = FINISHES[kind]
-    ops.append({"op": "paint", "target": "Floor", "material": MATERIALS[floor]})
-    for side in ("South", "North", "West", "East"):
-        ops.append({"op": "paint", "target": f"Wall {side}", "material": MATERIALS[walls]})
+    if not rm.get("wall_finish"):  # finished rooms keep their own floor and wall finishes
+        floor, walls = FINISHES[kind]
+        ops.append({"op": "paint", "target": "Floor", "material": MATERIALS[floor]})
+        for side in ("South", "North", "West", "East"):
+            ops.append({"op": "paint", "target": f"Wall {side}", "material": MATERIALS[walls]})
     return {"operations": ops, "warnings": warnings, "room_type": kind, "items": items}
 
 

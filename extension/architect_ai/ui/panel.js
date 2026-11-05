@@ -147,6 +147,7 @@ const App = {
     if (action === "build_room") {
       const a = {};
       for (const k of ["width", "depth", "height", "wall"]) a[k] = $("#" + k).value;
+      a.preset = $("#room_preset").value;
       return a;
     }
     if (action === "furnish_room") return { room_type: $("#room_type").value };

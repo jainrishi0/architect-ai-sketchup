@@ -66,15 +66,18 @@ def _cut(a, b, blocked, min_len=50):
     return [(s, e) for s, e in segs if e - s >= min_len]
 
 
-def wall_lines(W, D, partition, tk):
-    """Room faces for skirting / cornice: (name, face, along range, cross-range of the partition to skip).
-    Corner rule: south / north lines and partition lines run full length; west / east lines stop tk short of the
-    lines they meet, so no two profiles overlap at a corner."""
-    py, pt = partition["y"], partition["thickness"]
-    return [("South", ("y", 0, 1), (0, W), []), ("North", ("y", D, -1), (0, W), []),
-            ("West", ("x", 0, 1), (tk, D - tk), [(py - tk, py + pt + tk)]),
-            ("East", ("x", W, -1), (tk, D - tk), [(py - tk, py + pt + tk)]),
-            ("Partition south face", ("y", py, -1), (tk, W - tk), []), ("Partition north face", ("y", py + pt, 1), (tk, W - tk), [])]
+def wall_lines(W, D, partitions, tk):
+    """Room faces for skirting / cornice: (name, face, along range, cross-ranges to skip). partitions: list of
+    full-width east-west partitions {y, thickness}. Corner rule: south / north lines and partition lines run full
+    length; west / east lines stop tk short of the lines they meet, so no two profiles overlap at a corner."""
+    skip = [(p["y"] - tk, p["y"] + p["thickness"] + tk) for p in partitions]
+    out = [("South", ("y", 0, 1), (0, W), []), ("North", ("y", D, -1), (0, W), []),
+           ("West", ("x", 0, 1), (tk, D - tk), list(skip)), ("East", ("x", W, -1), (tk, D - tk), list(skip))]
+    for k, p in enumerate(partitions):
+        label = "Partition" if len(partitions) == 1 else f"Partition {k + 1}"
+        out += [(f"{label} south face", ("y", p["y"], -1), (tk, W - tk), []),
+                (f"{label} north face", ("y", p["y"] + p["thickness"], 1), (tk, W - tk), [])]
+    return out
 
 
 def skirting(W, D, partition, spec, doors, furniture, mat):

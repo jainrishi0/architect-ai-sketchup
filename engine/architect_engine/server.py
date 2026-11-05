@@ -41,6 +41,12 @@ def _slow(params, job):
     return {"steps": steps}
 
 
+def _room(data):
+    from .building import room_job  # imported on first use
+
+    return room_job(data)
+
+
 def _cad_inventory(params, job):
     from . import cad_inventory  # imported on first use: keeps engine start-up fast
 
@@ -73,7 +79,7 @@ KINDS = {
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
-    "architecture.room": _direct(architecture.room_operations),
+    "architecture.room": _direct(lambda d: _room(d)),
     "architecture.demo": _direct(demo.demo_room),
     "interior.layout": _direct(interior.layout),
     "furniture.item": _direct(interior.item),

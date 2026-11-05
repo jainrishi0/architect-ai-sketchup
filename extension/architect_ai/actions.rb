@@ -33,8 +33,11 @@ module ArchitectAI
       out = ROOM_KEYS.to_h { |k| [k, room.get_attribute(DICT, k)] }
       openings = room.get_attribute(DICT, 'openings') # rooms built before A1 have none
       out['openings'] = JSON.parse(openings) if openings
-      walls = room.get_attribute(DICT, 'walls_mm') # per-wall thickness (D1); older rooms use wall_mm for all
-      out['walls_mm'] = JSON.parse(walls) if walls
+      # per-wall thickness (D1) and, for finished rooms (B), trim, wall finishes and wall points; older rooms have none
+      %w[walls_mm trim wall_finish wall_items].each do |k|
+        v = room.get_attribute(DICT, k)
+        out[k] = JSON.parse(v) if v.is_a?(String) && v.start_with?('{', '[')
+      end
       out
     end
 
@@ -93,7 +96,10 @@ module ArchitectAI
 
     # Panel sends text ("4 m", "13' 1 1/2\""); internal callers may send *_mm numbers. Engine works in mm.
     def self.room_input(args)
-      ROOM_FIELDS.each_with_object({}) do |(k, label), out|
+      preset = args['preset'].to_s.empty? ? 'plain' : args['preset'].to_s
+      raise ArgumentError, 'Construction must be plain or finished' unless %w[plain finished].include?(preset)
+
+      ROOM_FIELDS.each_with_object({ 'preset' => preset }) do |(k, label), out|
         if args[k]
           mm = Units.parse(args[k], label).to_mm
           raise ArgumentError, "#{label} must be at most #{Units.length(MAX_MM)}" if mm > MAX_MM

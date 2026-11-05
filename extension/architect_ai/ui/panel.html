@@ -40,6 +40,10 @@
           <label>Wall height<input type="text" id="height" autocomplete="off"></label>
           <label>Wall thickness<input type="text" id="wall" autocomplete="off"></label>
         </div>
+        <label>Construction<select id="room_preset">
+          <option value="plain" selected>Plain shell (single-solid walls)</option>
+          <option value="finished">Finished room (plaster + paint, skirting, cornice, false ceiling, lights, switches)</option>
+        </select></label>
         <button class="primary" data-action="build_room" data-needs-engine>Build room</button>
         <p class="hint">The demo room shows every working generator together: brick, AAC and gypsum-partition walls, a door and three window types, RCC frame (visual only), false ceiling, roof slab and Furniture Studio furniture.</p>
         <button data-action="build_demo_room" data-needs-engine>Build demo room</button>
