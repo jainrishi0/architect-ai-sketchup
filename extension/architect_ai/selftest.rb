@@ -127,6 +127,59 @@ module ArchitectAI
       ]
     end
 
+    def self.finished = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'preset') == 'finished' }
+
+    # Milestone B: Build Room with the "finished" preset, then furnish it; everything solid, nothing repainted, one undo
+    # removes the furnishing, one more the room.
+    def self.finished_steps
+      [
+        ->(nxt) do
+          before = model.entities.size
+          Actions::PUBLIC['build_room'].call('preset' => 'finished') do |ok, text|
+            safely('finished_room', nxt) do
+              r = finished
+              groups = r ? r.entities.grep(Sketchup::Group) : []
+              names = groups.map(&:name)
+              trees = groups.select { |g| g.entities.grep(Sketchup::ComponentInstance).any? }
+              leaves = trees.flat_map { |g| g.entities.grep(Sketchup::ComponentInstance).flat_map { |c| world_leaves(c) } }
+                            .reject { |l, _| l.get_attribute(DICT, 'role') == 'plan symbol' }
+              bad = (groups - trees).reject(&:manifold?).map(&:name) + leaves.reject { |l, _| l.manifold? }.map { |l, _| l.name }.uniq
+              ok2 = ok && r && (['Plaster S inside', 'Ceiling board (room)', 'Switchboard - D1', 'D1 - Door - flush'] - names).empty? &&
+                    names.any? { |n| n.start_with?('Skirting') } && names.count('Downlight') == 9 && bad.empty?
+              check('finished_room', ok2, "#{text} | #{groups.size} groups, downlights #{names.count('Downlight')}, not solid #{bad.first(4)}")
+              @fin_before = before
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          model.selection.clear
+          model.selection.add(finished)
+          plaster = finished.entities.grep(Sketchup::Group).find { |g| g.name == 'Plaster S inside' }
+          paint_before = plaster.entities.grep(Sketchup::Face).map { |f| f.material&.display_name }.compact.uniq.sort
+          Actions::PUBLIC['furnish_room'].call('room_type' => 'bedroom') do |ok, text|
+            safely('finished_room_furnish', nxt) do
+              interior = finished.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
+              real = interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
+              paint_after = plaster.entities.grep(Sketchup::Face).map { |f| f.material&.display_name }.compact.uniq.sort
+              check('finished_room_furnish', ok && real.size == 4 && paint_after == paint_before && !text.include?('skipped'),
+                    "#{text} | built #{real.map { |g| g.get_attribute(DICT, 'template') }.tally}, wall paint kept=#{paint_after == paint_before}")
+              undo_then(2) do
+                Sketchup.send_action('editUndo:')
+                UI.start_timer(2, false) do
+                  check('finished_room_undo', finished.nil? && model.entities.size == @fin_before,
+                        "after two undos: finished room present=#{!finished.nil?}, entities #{@fin_before} -> #{model.entities.size}")
+                  model.selection.clear
+                  model.selection.add(room) if room
+                  nxt.call
+                end
+              end
+            end
+          end
+        end
+      ]
+    end
+
     def self.room_interior = room&.entities&.grep(Sketchup::Group)&.select { |g| g.name.start_with?('Interior - ') } || []
 
     def self.room_items = room_interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
@@ -335,6 +388,7 @@ module ArchitectAI
           act('import_cad', 'path' => DXF, 'drawing_mm_per_unit' => 1.0) { |d| d['true_size'] ? true : "size #{d['size_mm']}" }.call(nxt)
         end,
         *demo_steps,
+        *finished_steps,
         # --- Phase 2 ---
         sync('engine_started_by_supervisor') do
           s = Engine.status

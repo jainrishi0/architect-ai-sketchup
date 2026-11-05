@@ -178,7 +178,7 @@ module ArchitectAI
           msg = "#{d['room_type'].capitalize}: #{d['items'].size} pieces placed — #{real.size} built furniture"
           msg += " (#{real.tally.map { |n, c| c > 1 ? "#{c} × #{n}" : n }.join(', ')})" unless real.empty?
           msg += ", #{blocks.size} placeholder block(s) with no generator yet (#{blocks.join(', ')})" unless blocks.empty?
-          msg += '; finishes applied'
+          msg += d['operations'].any? { |o| o['op'] == 'paint' } ? '; finishes applied' : "; the room's own finishes kept"
           msg += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
           done.call(true, msg, d.merge('operations' => nil)) # trees are large; the panel needs only the summary
         end
