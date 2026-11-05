@@ -394,6 +394,71 @@ module ArchitectAI
       end
     end
 
+    EYE_MM = 1500
+    VIEW_FOV = 60.0
+    # viewport preview style captured by the presentation scenes: no profile outlines, soft sun shadows with a bright
+    # shadow side (otherwise ceilings and inner walls read almost black)
+    PREVIEW_RENDER = { 'DrawSilhouettes' => false }.freeze
+    PREVIEW_SHADOW = { 'DisplayShadows' => true, 'Light' => 80, 'Dark' => 60, 'UseSunForAllShading' => false }.freeze
+
+    # inside-wall point of an opening's centre and the inward direction (offsets run round the room from the south wall)
+    def self.opening_point(o, w, d)
+      off = o['offset'].to_f
+      { 'S' => [[off, 0], [0, 1]], 'E' => [[w, off], [-1, 0]], 'N' => [[w - off, d], [0, -1]], 'W' => [[0, d - off], [1, 0]] }[o['wall']]
+    end
+
+    # Eye-level presentation scenes of the selected room: entrance, far corner, window wall. Two-point perspective
+    # (camera and target at the same height, so walls stay vertical). Room coordinates are inside the walls.
+    def self.presentation_views(_args, &done)
+      room = selected_room or return done.call(false, 'Select an ARCHITECT AI room first')
+
+      guard(done) do
+        p = room_params(room)
+        walls = p['walls_mm'] || {}
+        tw, ts = (walls['W'] || p['wall_mm']).to_f, (walls['S'] || p['wall_mm']).to_f
+        w = p['width_mm'].to_f - tw - (walls['E'] || p['wall_mm']).to_f
+        d = p['depth_mm'].to_f - ts - (walls['N'] || p['wall_mm']).to_f
+        at = ->(x, y) { Geom::Point3d.new((x + tw).mm, (y + ts).mm, EYE_MM.mm).transform(room.transformation) }
+        openings = p['openings'] || []
+        door = openings.find { |o| o['kind'] == 'door' } || { 'wall' => 'S', 'offset' => w / 2 }
+        (dx, dy), (nx, ny) = opening_point(door, w, d)
+        centre = [w / 2, d / 2]
+        corners = [[450, 450], [w - 450, 450], [w - 450, d - 450], [450, d - 450]]
+        far = corners.max_by { |cx, cy| (cx - dx)**2 + (cy - dy)**2 }
+        # entrance looks at the far corner (two walls in view, not one flat wall); the corner view looks back at the centre
+        views = { 'Entrance' => [[dx + nx * 700, dy + ny * 700], far], 'Corner' => [far, centre] }
+        win = openings.select { |o| o['kind'] == 'window' }.max_by { |o| o['width'].to_f }
+        if win
+          (wx, wy), (vx, vy) = opening_point(win, w, d)
+          span = vx.zero? ? d : w
+          views['Window wall'] = [[wx + vx * (span - 700), wy + vy * (span - 700)], [wx, wy]]
+        end
+        model.start_operation('ARCHITECT AI: Presentation views', true)
+        ro, si = model.rendering_options, model.shadow_info
+        saved = [PREVIEW_RENDER.keys.to_h { |k| [k, ro[k]] }, PREVIEW_SHADOW.keys.to_h { |k| [k, si[k]] }, model.active_view.camera]
+        begin
+          PREVIEW_RENDER.each { |k, v| ro[k] = v }
+          PREVIEW_SHADOW.each { |k, v| si[k] = v }
+          names = views.map do |label, (eye, target)|
+            name = "AI View - #{label}"
+            model.pages.erase(model.pages[name]) if model.pages[name]
+            model.active_view.camera = Sketchup::Camera.new(at.call(*eye), at.call(*target), Z_AXIS, true, VIEW_FOV)
+            model.pages.add(name).description = 'Viewport preview (SketchUp style and sun shadows), not a render'
+            name
+          end
+          saved[0].each { |k, v| ro[k] = v } # the user's own view settings come back; the scenes keep the preview style
+          saved[1].each { |k, v| si[k] = v }
+          model.active_view.camera = saved[2]
+          model.commit_operation
+          done.call(true, "Scenes created: #{names.join(', ')} (eye level #{Units.length(EYE_MM)}; viewport previews, not renders)",
+                    'scenes' => names)
+        rescue StandardError
+          model.abort_operation
+          raise
+        end
+      end
+    end
+
     def self.make_drawings
       b = model.bounds
       c = b.center
@@ -538,7 +603,7 @@ module ArchitectAI
 
     # These create geometry, drawings or quantities: refused until the project's units are chosen.
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
-                     import_cad drawings boq boq_export furniture_schedule furniture_schedule_export].freeze
+                     import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export].freeze
 
     def self.gated(name)
       m = method(name)
@@ -552,7 +617,7 @@ module ArchitectAI
 
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
-                furniture_schedule furniture_schedule_export import_cad apply_material drawings boq boq_export render cancel_job restart_engine]
+                furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render cancel_job restart_engine]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

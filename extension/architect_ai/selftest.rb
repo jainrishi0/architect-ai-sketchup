@@ -458,6 +458,26 @@ module ArchitectAI
                ['AI Front', 'AI Right', 'AI Iso'].all? { |n| hidden.call(n) }
           ok ? true : "scenes #{model.pages.map(&:name)}, swing tag #{sym ? 'present' : 'missing'}, hidden in plan=#{sym && hidden.call('AI Plan')}"
         end,
+        # Milestone A4: eye-level presentation scenes inside the room, level (two-point) cameras, preview style in the
+        # scenes only
+        ->(nxt) do
+          model.selection.clear
+          model.selection.add(room)
+          silhouettes = model.rendering_options['DrawSilhouettes']
+          act('presentation_views') do |d|
+            inner = room.bounds # the eyes must lie inside the walls (bounds include them; checked against inner box)
+            t = room.get_attribute(DICT, 'wall_mm').to_f.mm
+            bad = d['scenes'].reject do |n|
+              pg = model.pages[n]
+              e, tg = pg.camera.eye, pg.camera.target
+              (e.z - room.transformation.origin.z - 1500.mm).abs < 1.mm && (tg.z - e.z).abs < 1.mm && e.x > inner.min.x + t && e.x < inner.max.x - t &&
+                e.y > inner.min.y + t && e.y < inner.max.y - t && pg.shadow_info['DisplayShadows'] &&
+                pg.rendering_options['DrawSilhouettes'] == false
+            end
+            restored = model.rendering_options['DrawSilhouettes'] == silhouettes
+            d['scenes'].size == 3 && bad.empty? && restored ? true : "scenes #{d['scenes']}, failing #{bad}, own style restored=#{restored}"
+          end.call(nxt)
+        end,
         # verify blocks return true, or a String describing the failure
         act('boq') do |d|
           walls = d['rows'].any? { |r| r['category'].start_with?('Wall') }
@@ -1153,9 +1173,21 @@ module ArchitectAI
                                               height: REVIEW_SHOT[1], antialias: true, transparent: false)
                 "scene_#{n.split.last.downcase}.png"
               end
-              others.each { |e| e.hidden = false if e.valid? }
-              check('review_scenes', ok, "#{text}; #{files.join(', ')}")
-              nxt.call
+              # A4 presentation views of the upgraded room (furnished, finished)
+              model.selection.clear
+              model.selection.add(@review_up)
+              Actions::PUBLIC['presentation_views'].call({}) do |ok2, text2, d2|
+                (d2 ? d2['scenes'] : []).each do |n|
+                  model.pages.selected_page = model.pages[n]
+                  f = "view_#{n.split(' - ').last.downcase.tr(' ', '_')}.png"
+                  model.active_view.write_image(filename: File.join(dir, f), width: REVIEW_SHOT[0], height: REVIEW_SHOT[1],
+                                                antialias: true, transparent: false)
+                  files << f
+                end
+                others.each { |e| e.hidden = false if e.valid? }
+                check('review_scenes', ok && ok2, "#{text}; #{text2}; #{files.join(', ')}")
+                nxt.call
+              end
             end
           end
         end
