@@ -136,11 +136,18 @@ module ArchitectAI
       # the new room is built in the open context at the old room's transformation, so both must share it
       return done.call(false, 'Close the group being edited, then select the room again') unless room.parent.entities == model.active_entities
 
-      interiors = room.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
+      # engine shell parts carry an architect_ai 'type'; everything else in the room (Furnish and Insert furniture groups,
+      # the user's own groups and components) is kept. Loose edges / faces cannot be carried over, so refuse instead.
+      if room.entities.any? { |e| e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face) }
+        return done.call(false, 'The room has loose lines or faces drawn inside it; make them a group first, then upgrade')
+      end
+
+      interiors = room.entities.select { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && !e.get_attribute(DICT, 'type') }
       foot = interiors.flat_map do |ig|
-        ig.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }.map do |e|
+        kids = ig.definition.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+        (kids.empty? ? [[ig, IDENTITY]] : kids.map { |e| [e, ig.transformation] }).map do |e, tr|
           bb = Geom::BoundingBox.new
-          8.times { |i| bb.add(e.bounds.corner(i).transform(ig.transformation)) }
+          8.times { |i| bb.add(e.bounds.corner(i).transform(tr)) }
           [bb.min.to_a.map(&:to_mm), bb.max.to_a.map(&:to_mm)]
         end
       end
@@ -150,7 +157,8 @@ module ArchitectAI
         next done.call(false, 'The room was deleted meanwhile; nothing changed') unless room.valid?
 
         guard(done) do
-          kept = interiors.map(&:name) # read before the old room (and these groups) is erased
+          interiors.select!(&:valid?)
+          kept = interiors.map { |e| e.name.empty? ? e.definition.name : e.name } # read before the old room is erased
           new_room, = place_room(d, room.name, room.transformation)
           model.start_operation('ARCHITECT AI: Upgrade room', true, false, true) # merges with the build: one Ctrl+Z
           begin
@@ -158,6 +166,7 @@ module ArchitectAI
               copy = new_room.entities.add_instance(ig.definition, ig.transformation)
               copy.name = ig.name
               copy.layer = ig.layer
+              copy.material = ig.material
               ig.attribute_dictionaries&.each { |ad| ad.each_pair { |k, v| copy.set_attribute(ad.name, k, v) } }
             end
             room.erase!
@@ -167,7 +176,7 @@ module ArchitectAI
             raise
           end
           msg = "Room upgraded to a finished room: plaster and paint, skirting, cornice, false ceiling, lights and switches; size and openings kept"
-          msg += kept.empty? ? '' : "; furniture kept in place (#{kept.join(', ')}), the earlier Furnish wall paint replaced by the finished walls"
+          msg += kept.empty? ? '' : "; kept in place: #{kept.join(', ')}; any earlier wall paint is replaced by the finished walls"
           msg += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
           done.call(true, "#{msg} (Ctrl+Z to undo)", 'guid' => new_room.guid)
         end

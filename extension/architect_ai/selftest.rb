@@ -192,13 +192,16 @@ module ArchitectAI
               model.selection.clear
               model.selection.add(plain)
               Actions::PUBLIC['furnish_room'].call('room_type' => 'bedroom') do |ok2, text2|
-                safely('upgrade_setup', nxt) do
-                  @up_plain = plain
-                  @up_tr = plain.transformation.to_a
-                  @up_items = plain.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
-                                   .flat_map { |i| i.entities.grep(Sketchup::Group).map(&:name) }.sort
-                  check('upgrade_setup', ok && ok2 && @up_items.size >= 4, "#{text2} | items #{@up_items.size}")
-                  nxt.call
+                # Insert furniture puts its own group straight into the room (not under Interior): it must survive too
+                Actions::PUBLIC['insert_furniture'].call('item' => 'desk') do |ok3, text3|
+                  safely('upgrade_setup', nxt) do
+                    @up_plain = plain
+                    @up_tr = plain.transformation.to_a
+                    @up_items = up_kept(plain)
+                    ok4 = ok && ok2 && ok3 && @up_items.size >= 5 && @up_items.any? { |n| !n.start_with?('Interior - ') }
+                    check('upgrade_setup', ok4, "#{text2} | #{text3} | kept candidates #{@up_items.size}")
+                    nxt.call
+                  end
                 end
               end
             end
@@ -212,8 +215,8 @@ module ArchitectAI
             safely('upgrade_room', nxt) do
               r = d && model.find_entity_by_id(d['guid'])
               groups = r ? r.entities.grep(Sketchup::Group) : []
-              interior = groups.select { |g| g.name.start_with?('Interior - ') }
-              furn = interior.flat_map { |i| i.entities.grep(Sketchup::Group) }
+              # every piece of furniture, in room coordinates (kept containers are not transformed)
+              furn = groups.reject { |g| g.get_attribute(DICT, 'type') }.flat_map { |c| c.entities.grep(Sketchup::Group) }
               skirting = groups.select { |g| g.name.start_with?('Skirting') }
               cut = skirting.select do |s|
                 furn.any? do |f|
@@ -221,26 +224,28 @@ module ArchitectAI
                   [0, 1].all? { |k| [a.max[k], b.max[k]].min - [a.min[k], b.min[k]].max > 1.mm }
                 end
               end
+              kept = r ? up_kept(r) : []
               ok2 = ok && r && !@up_plain.valid? && r.get_attribute(DICT, 'finished') && r.transformation.to_a == @up_tr &&
-                    furn.map(&:name).sort == @up_items && skirting.any? && cut.empty? && groups.any? { |g| g.name == 'Plaster S inside' }
+                    kept == @up_items && skirting.any? && cut.empty? && groups.any? { |g| g.name == 'Plaster S inside' }
               check('upgrade_room', ok2, "#{text} | plain gone=#{!@up_plain.valid?}, same place=#{r && r.transformation.to_a == @up_tr}, " \
-                                         "furniture kept=#{furn.map(&:name).sort == @up_items}, skirting through furniture #{cut.map(&:name)}")
+                                         "kept=#{kept == @up_items} (#{(@up_items - kept).first(3)} lost), skirting through furniture #{cut.map(&:name)}")
               model.selection.clear
               model.selection.add(r) if r
               Actions::PUBLIC['upgrade_room'].call({}) do |ok3, text3|
                 check('upgrade_refuses_finished', !ok3 && text3.include?('already'), text3)
                 undo_then(2) do
                   plain = model.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'type') == 'room' && !g.get_attribute(DICT, 'finished') }.last
-                  items = plain ? plain.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
-                                       .flat_map { |i| i.entities.grep(Sketchup::Group).map(&:name) }.sort : []
+                  items = plain ? up_kept(plain) : []
                   gone = model.entities.grep(Sketchup::Group).none? { |g| g.get_attribute(DICT, 'finished') }
-                  check('upgrade_one_undo', gone && items == @up_items, "after one undo: finished room gone=#{gone}, plain room furniture #{items.size}")
-                  undo_then(2) do
+                  check('upgrade_one_undo', gone && items == @up_items, "after one undo: finished room gone=#{gone}, plain room kept #{items.size}")
+                  undo_then(2) do # insert, furnish, build
                     undo_then(2) do
-                      check('upgrade_cleanup', model.entities.size == @up_before, "entities #{@up_before} -> #{model.entities.size}")
-                      model.selection.clear
-                      model.selection.add(room) if room
-                      nxt.call
+                      undo_then(2) do
+                        check('upgrade_cleanup', model.entities.size == @up_before, "entities #{@up_before} -> #{model.entities.size}")
+                        model.selection.clear
+                        model.selection.add(room) if room
+                        nxt.call
+                      end
                     end
                   end
                 end
@@ -249,6 +254,12 @@ module ArchitectAI
           end
         end
       ]
+    end
+
+    # what Upgrade must carry over: names of the room's own (untyped) groups and of the pieces inside them
+    def self.up_kept(r)
+      tops = r.entities.grep(Sketchup::Group).reject { |g| g.get_attribute(DICT, 'type') }
+      (tops.map(&:name) + tops.flat_map { |t| t.entities.grep(Sketchup::Group).map(&:name) }).sort
     end
 
     def self.room_interior = room&.entities&.grep(Sketchup::Group)&.select { |g| g.name.start_with?('Interior - ') } || []
@@ -1031,7 +1042,99 @@ module ArchitectAI
          sync('review_architecture') { review_architecture }] +
         %w[bedroom living dining kitchen].map { |kind| review_room(kind) } +
         [->(nxt) { Actions::PUBLIC['build_demo_room'].call({}) { |ok, text| check('review_demo_build', ok, text); nxt.call } },
-         sync('review_demo') { review_demo }]
+         sync('review_demo') { review_demo }] + review_b_steps
+    end
+
+    # Milestone B review set: a Build Room "finished" room, a furnished plain room after Upgrade room, and the drawing
+    # scenes (door swings in AI Plan only).
+    def self.review_b_steps
+      [
+        ->(nxt) do
+          Actions::PUBLIC['build_room'].call('preset' => 'finished') do |ok, text, d|
+            safely('review_finished', nxt) do
+              raise text unless ok
+
+              check('review_finished', true, "#{text}; #{review_b(model.find_entity_by_id(d['guid']), 'finished')}")
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['build_room'].call({}) do |ok, text, d|
+            safely('review_upgraded', nxt) do
+              raise text unless ok
+
+              model.selection.clear
+              model.selection.add(model.find_entity_by_id(d['guid']))
+              Actions::PUBLIC['furnish_room'].call('room_type' => 'bedroom') do |ok2, text2|
+                safely('review_upgraded', nxt) do
+                  raise text2 unless ok2
+
+                  Actions::PUBLIC['upgrade_room'].call({}) do |ok3, text3, d3|
+                    safely('review_upgraded', nxt) do
+                      raise text3 unless ok3
+
+                      @review_up = model.find_entity_by_id(d3['guid'])
+                      check('review_upgraded', true, "#{text3}; #{review_b(@review_up, 'upgraded')}")
+                      nxt.call
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end,
+        ->(nxt) do
+          # scenes of the upgraded room alone (swings readable); transitions off so each shot shows its own scene
+          others = model.entities.to_a.reject { |e| e == @review_up || !e.respond_to?(:hidden=) || e.hidden? }
+          others.each { |e| e.hidden = true }
+          model.options['PageOptions']['ShowTransition'] = false
+          Actions::PUBLIC['drawings'].call({}) do |ok, text|
+            safely('review_scenes', nxt) do
+              dir = File.join(OUT_DIR, 'review')
+              files = ['AI Plan', 'AI Iso'].map do |n|
+                model.pages.selected_page = model.pages[n]
+                model.active_view.write_image(filename: File.join(dir, "scene_#{n.split.last.downcase}.png"), width: REVIEW_SHOT[0],
+                                              height: REVIEW_SHOT[1], antialias: true, transparent: false)
+                "scene_#{n.split.last.downcase}.png"
+              end
+              others.each { |e| e.hidden = false if e.valid? }
+              check('review_scenes', ok, "#{text}; #{files.join(', ')}")
+              nxt.call
+            end
+          end
+        end
+      ]
+    end
+
+    # exterior, plan and interior three-quarter (ceiling level and near sides hidden for the shot only), eye level
+    def self.review_b(r, label)
+      dir = File.join(OUT_DIR, 'review')
+      others = model.entities.to_a.reject { |e| e == r || !e.respond_to?(:hidden=) || e.hidden? }
+      others.each { |e| e.hidden = true }
+      groups = r.entities.grep(Sketchup::Group)
+      top = groups.select do |g|
+        cat = g.get_attribute(DICT, 'category').to_s
+        g.name == 'Roof slab' || cat.start_with?('Ceiling') || cat == 'Cornice' ||
+          (g.get_attribute(DICT, 'kind').to_s == 'lighting' && g.bounds.max.z > 2500.mm)
+      end
+      c, rad = r.bounds.center, r.bounds.diagonal / 2
+      t = r.transformation
+      w, d = r.get_attribute(DICT, 'width_mm').to_f, r.get_attribute(DICT, 'depth_mm').to_f
+      files = [shoot(File.join(dir, "#{label}_exterior_se.png"), c, rad, [1.0, -1.3, 0.6], true)]
+      top.each { |g| g.hidden = true }
+      files << shoot(File.join(dir, "#{label}_plan.png"), c, rad, [0, 0, 1], false)
+      near = side_groups(r, %w[S E])
+      near.each { |g| g.hidden = true }
+      files << shoot(File.join(dir, "#{label}_interior.png"), c, rad, [1.0, -1.3, 1.5], true)
+      (near + top).each { |g| g.hidden = false }
+      at = ->(x, y, z) { Geom::Point3d.new(x.mm, y.mm, z.mm).transform(t) } # room mm -> world
+      model.active_view.camera = Sketchup::Camera.new(at.call(w * 0.85, 450, 1600), at.call(w * 0.2, d * 0.85, 1300), Z_AXIS, true, 70)
+      model.active_view.write_image(filename: File.join(dir, "#{label}_eye_level.png"), width: REVIEW_SHOT[0], height: REVIEW_SHOT[1],
+                                    antialias: true, transparent: false)
+      files << "#{label}_eye_level.png"
+      others.each { |e| e.hidden = false if e.valid? }
+      files.join(', ')
     end
 
     # Demo room: exterior (slab on), plan and interior three-quarter views with the slab, the false ceiling and the two
@@ -1121,7 +1224,8 @@ module ArchitectAI
              ids.flat_map { |i| ["Lintel #{i}", "Chajja #{i}"] }
       layers = sides.flat_map { |w| [" #{w} inside", " #{w} outside"] } # plaster and finish layers of those walls (D1)
       r.entities.grep(Sketchup::Group).select do |g|
-        want.include?(g.name) || ids.any? { |i| g.name.start_with?("#{i} - ") } || layers.any? { |l| g.name.end_with?(l) }
+        want.include?(g.name) || ids.any? { |i| g.name.start_with?("#{i} - ", "Reveal plaster #{i} ") } ||
+          layers.any? { |l| g.name.end_with?(l) }
       end
     end
 

@@ -95,6 +95,7 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
 | A1 Architecture | Done 2026-11-05 — RCC frame (visual), walls with real openings, flush door, sliding + casement windows, lintels, chajjas; layouts keep openings clear (A1.md) |
 | Demo room | Done 2026-11-05 — integrated demonstration room: 3 wall types, door + 3 window types, RCC frame (visual), false ceiling, roof slab, F0–F3 furniture (DEMO_ROOM.md) |
 | D1 Demo detailing | Done 2026-11-05 — wall layers + finishes, per-wall thickness, partition door, door/window detailing, skirting, cornice, cove/flat ceilings, GI framing, lighting + electrical, stated BOQ quantities (DEMO_D1.md); awaiting visual review |
+| B Room pipeline | Done 2026-11-05 — universal RoomSpec pipeline, Build Room presets (plain / finished), D1 limits fixed, Upgrade room; engine 57/57, SketchUp 77/77, review 28/28 (MILESTONE_B.md, tag `milestone-b-review`); **awaiting visual review** |
 | Library (permanent) | Architected (LIBRARY.md): self-expanding furniture / material / board / hardware / architecture library with a daily safe-update system; phases L1–L7 after furniture review |
 
 ## 5. Build, install, test
