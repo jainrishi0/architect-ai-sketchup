@@ -1,6 +1,6 @@
 # Milestone B — universal room pipeline, Build Room presets, D1 limits, Upgrade room (2026-11-05)
 
-Status: **complete, awaiting your visual review.** Later milestones are not started.
+Status: **approved 2026-11-05** (tag `milestone-b-approved`). Later milestones are not started.
 
 Baseline preserved: `fe61734` (audit + roadmap; last commit before B). F0–F3 furniture, I1, A1 and the D1 demo are kept;
 the only intended differences are the D1 fixes listed in §3 (each one has a test).
