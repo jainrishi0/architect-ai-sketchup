@@ -127,12 +127,59 @@ module ArchitectAI
       end
     end
 
-    # Builds an engine room (shell, openings and any furniture) as ONE undo step beside the model.
-    def self.place_room(d, name)
+    # Upgrade room (B): rebuilds a plain room as a finished room in place, as ONE undo step. Size and openings are kept,
+    # furniture laid out by Furnish moves into the new room unchanged; skirting and wall points keep clear of it.
+    def self.upgrade_room(_args, &done)
+      room = selected_room or return done.call(false, 'Select an ARCHITECT AI room first')
+      return done.call(false, 'This room is already a finished room') if room.get_attribute(DICT, 'finished')
+      return done.call(false, 'The demo room is already finished') if room.get_attribute(DICT, 'demo')
+      # the new room is built in the open context at the old room's transformation, so both must share it
+      return done.call(false, 'Close the group being edited, then select the room again') unless room.parent.entities == model.active_entities
+
+      interiors = room.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
+      foot = interiors.flat_map do |ig|
+        ig.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }.map do |e|
+          bb = Geom::BoundingBox.new
+          8.times { |i| bb.add(e.bounds.corner(i).transform(ig.transformation)) }
+          [bb.min.to_a.map(&:to_mm), bb.max.to_a.map(&:to_mm)]
+        end
+      end
+      params = room_params(room).merge('preset' => 'finished', 'existing_furniture' => foot)
+      Jobs.run('architecture.room', params, label: 'Upgrade room') do |ok, d|
+        next done.call(false, d) unless ok
+        next done.call(false, 'The room was deleted meanwhile; nothing changed') unless room.valid?
+
+        guard(done) do
+          kept = interiors.map(&:name) # read before the old room (and these groups) is erased
+          new_room, = place_room(d, room.name, room.transformation)
+          model.start_operation('ARCHITECT AI: Upgrade room', true, false, true) # merges with the build: one Ctrl+Z
+          begin
+            interiors.each do |ig|
+              copy = new_room.entities.add_instance(ig.definition, ig.transformation)
+              copy.name = ig.name
+              copy.layer = ig.layer
+              ig.attribute_dictionaries&.each { |ad| ad.each_pair { |k, v| copy.set_attribute(ad.name, k, v) } }
+            end
+            room.erase!
+            model.commit_operation
+          rescue StandardError
+            model.abort_operation
+            raise
+          end
+          msg = "Room upgraded to a finished room: plaster and paint, skirting, cornice, false ceiling, lights and switches; size and openings kept"
+          msg += kept.empty? ? '' : "; furniture kept in place (#{kept.join(', ')}), the earlier Furnish wall paint replaced by the finished walls"
+          msg += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
+          done.call(true, "#{msg} (Ctrl+Z to undo)", 'guid' => new_room.guid)
+        end
+      end
+    end
+
+    # Builds an engine room (shell, openings and any furniture) as ONE undo step, beside the model unless `at` is given.
+    def self.place_room(d, name, at = free_origin)
       r = d['room']
       attrs = r.reject { |_, v| v.is_a?(Hash) || v.is_a?(Array) }.merge('type' => 'room')
       r.each { |k, v| attrs[k] = JSON.generate(v) if v.is_a?(Hash) || v.is_a?(Array) } # openings, walls, structure...
-      room = Builder.apply(model, d['operations'], name: name, at: free_origin, attributes: attrs)
+      room = Builder.apply(model, d['operations'], name: name, at: at, attributes: attrs)
       model.selection.clear
       model.selection.add(room)
       model.active_view.zoom(room)
@@ -468,7 +515,7 @@ module ArchitectAI
     end
 
     # These create geometry, drawings or quantities: refused until the project's units are chosen.
-    NEEDS_UNITS = %w[build_room build_demo_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
+    NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings boq boq_export furniture_schedule furniture_schedule_export].freeze
 
     def self.gated(name)
@@ -481,7 +528,7 @@ module ArchitectAI
       end
     end
 
-    PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room furnish_room
+    PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings boq boq_export render cancel_job restart_engine]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze

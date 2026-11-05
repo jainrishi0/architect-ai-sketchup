@@ -117,6 +117,9 @@ def room_job(data):
         raise ValueError("preset must be 'plain' or 'finished'")
     w, d, h, t = valid_room({"room": {**A.DEFAULTS, **{k: v for k, v in data.items() if k in A.DEFAULTS}}})
     spec = presets.finished_room({"width_mm": w, "depth_mm": d, "height_mm": h, "wall_mm": t}, data.get("openings"), data.get("options"))
+    # Upgrade room: footprints of furniture already in the room, [[x0, y0, z0], [x1, y1, z1]] in the room group's frame
+    # (outer wall corner = origin); the pipeline works inside the walls, so shift by the wall thickness
+    spec["existing_furniture"] = [((lo[0] - t, lo[1] - t, lo[2]), (hi[0] - t, hi[1] - t, hi[2])) for lo, hi in data.get("existing_furniture") or []]
     r = build(spec)
     return {"operations": r["operations"], "room": r["room"], "warnings": r["warnings"], "schedule": r["schedule"]}
 

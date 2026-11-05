@@ -180,6 +180,77 @@ module ArchitectAI
       ]
     end
 
+    # Milestone B: Upgrade room. A furnished plain room becomes a finished room in place: same transformation and size,
+    # the furniture kept (same groups and count) with no skirting through it; one undo brings the plain room back.
+    def self.upgrade_steps
+      [
+        ->(nxt) do
+          @up_before = model.entities.size
+          Actions::PUBLIC['build_room'].call({}) do |ok, _text, d|
+            safely('upgrade_setup', nxt) do
+              plain = model.find_entity_by_id(d['guid'])
+              model.selection.clear
+              model.selection.add(plain)
+              Actions::PUBLIC['furnish_room'].call('room_type' => 'bedroom') do |ok2, text2|
+                safely('upgrade_setup', nxt) do
+                  @up_plain = plain
+                  @up_tr = plain.transformation.to_a
+                  @up_items = plain.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
+                                   .flat_map { |i| i.entities.grep(Sketchup::Group).map(&:name) }.sort
+                  check('upgrade_setup', ok && ok2 && @up_items.size >= 4, "#{text2} | items #{@up_items.size}")
+                  nxt.call
+                end
+              end
+            end
+          end
+        end,
+        ->(nxt) do
+          return nxt.call unless @up_plain&.valid? # setup already reported its failure
+          model.selection.clear
+          model.selection.add(@up_plain)
+          Actions::PUBLIC['upgrade_room'].call({}) do |ok, text, d|
+            safely('upgrade_room', nxt) do
+              r = d && model.find_entity_by_id(d['guid'])
+              groups = r ? r.entities.grep(Sketchup::Group) : []
+              interior = groups.select { |g| g.name.start_with?('Interior - ') }
+              furn = interior.flat_map { |i| i.entities.grep(Sketchup::Group) }
+              skirting = groups.select { |g| g.name.start_with?('Skirting') }
+              cut = skirting.select do |s|
+                furn.any? do |f|
+                  a, b = s.bounds, f.bounds
+                  [0, 1].all? { |k| [a.max[k], b.max[k]].min - [a.min[k], b.min[k]].max > 1.mm }
+                end
+              end
+              ok2 = ok && r && !@up_plain.valid? && r.get_attribute(DICT, 'finished') && r.transformation.to_a == @up_tr &&
+                    furn.map(&:name).sort == @up_items && skirting.any? && cut.empty? && groups.any? { |g| g.name == 'Plaster S inside' }
+              check('upgrade_room', ok2, "#{text} | plain gone=#{!@up_plain.valid?}, same place=#{r && r.transformation.to_a == @up_tr}, " \
+                                         "furniture kept=#{furn.map(&:name).sort == @up_items}, skirting through furniture #{cut.map(&:name)}")
+              model.selection.clear
+              model.selection.add(r) if r
+              Actions::PUBLIC['upgrade_room'].call({}) do |ok3, text3|
+                check('upgrade_refuses_finished', !ok3 && text3.include?('already'), text3)
+                undo_then(2) do
+                  plain = model.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'type') == 'room' && !g.get_attribute(DICT, 'finished') }.last
+                  items = plain ? plain.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
+                                       .flat_map { |i| i.entities.grep(Sketchup::Group).map(&:name) }.sort : []
+                  gone = model.entities.grep(Sketchup::Group).none? { |g| g.get_attribute(DICT, 'finished') }
+                  check('upgrade_one_undo', gone && items == @up_items, "after one undo: finished room gone=#{gone}, plain room furniture #{items.size}")
+                  undo_then(2) do
+                    undo_then(2) do
+                      check('upgrade_cleanup', model.entities.size == @up_before, "entities #{@up_before} -> #{model.entities.size}")
+                      model.selection.clear
+                      model.selection.add(room) if room
+                      nxt.call
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      ]
+    end
+
     def self.room_interior = room&.entities&.grep(Sketchup::Group)&.select { |g| g.name.start_with?('Interior - ') } || []
 
     def self.room_items = room_interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
@@ -395,6 +466,7 @@ module ArchitectAI
         end,
         *demo_steps,
         *finished_steps,
+        *upgrade_steps,
         # --- Phase 2 ---
         sync('engine_started_by_supervisor') do
           s = Engine.status

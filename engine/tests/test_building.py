@@ -55,6 +55,33 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(clashes(world_parts(r2["operations"])), [])
 
 
+class UpgradeTest(unittest.TestCase):
+    def test_upgrade_keeps_clear_of_existing_furniture(self):
+        plain = _room(dict(ROOM))
+        d = layout({"room_type": "bedroom", "room": plain["room"]})
+        # footprints as the plugin reads them: bounds of each furniture group, [[min], [max]] in the room group's frame
+        boxes = {}
+        for k, _n, _r, lo, hi, _v, _f in world_parts([o for o in d["operations"] if o["op"] in ("furniture", "box")]):  # built + placeholder
+            b = boxes.setdefault(k, [list(lo), list(hi)])
+            b[0], b[1] = [min(p) for p in zip(b[0], lo)], [max(p) for p in zip(b[1], hi)]
+        foot = list(boxes.values())
+        bare = _room({**ROOM, "preset": "finished", "openings": plain["room"]["openings"]})
+        up = _room({**ROOM, "preset": "finished", "openings": plain["room"]["openings"], "existing_furniture": foot})
+        self.assertFalse(up["warnings"])
+
+        def skirting_overlaps(r):  # skirting pieces that run under a furniture footprint (plan overlap > 1 mm)
+            n = 0
+            for o in (o for o in r["operations"] if o["name"].startswith("Skirting")):
+                vs = [(v[0] + o["at"][0], v[1] + o["at"][1]) for v in o["mesh"]["v"]]
+                lo, hi = [min(v[k] for v in vs) for k in (0, 1)], [max(v[k] for v in vs) for k in (0, 1)]
+                n += any(all(min(hi[k], f[1][k]) - max(lo[k], f[0][k]) > 1 for k in (0, 1)) for f in foot)
+            return n
+
+        self.assertGreater(skirting_overlaps(bare), 0)  # the test furniture really stands where skirting would run
+        self.assertEqual(skirting_overlaps(up), 0)  # upgraded: skirting stops at every piece
+        self.assertEqual(clashes(world_parts(up["operations"] + d["operations"])), [])
+
+
 class D1LimitsTest(unittest.TestCase):
     """Milestone B fixes for the D1 limitations, through the shared pipeline (demo and finished rooms alike)."""
 
