@@ -132,10 +132,14 @@ module ArchitectAI
         guard(done) do
           Builder.apply(model, d['operations'], name: "Interior - #{d['room_type'].capitalize}",
                                                 into: room, replace: 'Interior - ')
-          n = d['operations'].count { |o| o['op'] == 'box' }
-          msg = "#{d['room_type'].capitalize}: #{n} pieces placed, finishes applied"
+          real = d['items'].select { |i| i['generated'] }.map { |i| i['name'] }
+          blocks = d['items'].reject { |i| i['generated'] }.map { |i| i['name'] }
+          msg = "#{d['room_type'].capitalize}: #{d['items'].size} pieces placed — #{real.size} built furniture"
+          msg += " (#{real.tally.map { |n, c| c > 1 ? "#{c} × #{n}" : n }.join(', ')})" unless real.empty?
+          msg += ", #{blocks.size} placeholder block(s) with no generator yet (#{blocks.join(', ')})" unless blocks.empty?
+          msg += '; finishes applied'
           msg += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
-          done.call(true, msg, d)
+          done.call(true, msg, d.merge('operations' => nil)) # trees are large; the panel needs only the summary
         end
       end
     end
@@ -318,6 +322,17 @@ module ArchitectAI
       (det / a[15]**3).abs
     end
 
+    # Sum of the closed-solid leaf parts of a furniture item (cubic inches), scaled by the transformations above them.
+    def self.solid_volume(entities, tr)
+      entities.grep(Sketchup::ComponentInstance).sum do |c|
+        kids = c.definition.entities.grep(Sketchup::ComponentInstance)
+        t = tr * c.transformation
+        # #volume includes the instance's own transformation, not those above it (as for groups)
+        own = kids.empty? && c.manifold? && c.volume.positive? ? c.volume * volume_factor(tr) : 0
+        own + solid_volume(c.definition.entities, t)
+      end
+    end
+
     # parent: accumulated transformation of the groups above, since Group#volume ignores them
     def self.collect_parts(entities, parent = IDENTITY, out = [])
       entities.each do |e|
@@ -328,6 +343,9 @@ module ArchitectAI
           out << { 'category' => e.get_attribute(DICT, 'category'), 'name' => e.name,
                    'material' => e.material&.display_name,
                    'volume_m3' => v.positive? ? v * volume_factor(parent) * IN3_TO_M3 : 0 }
+        elsif e.get_attribute(DICT, 'type') == 'furniture' # built furniture: one row per item; boards etc. in its schedule
+          out << { 'category' => 'Furniture', 'name' => "Furniture - #{e.name}", 'material' => 'Several (see furniture schedule)',
+                   'volume_m3' => solid_volume(e.definition.entities, parent * e.transformation) * IN3_TO_M3 }
         else
           collect_parts(e.definition.entities, parent * e.transformation, out)
         end

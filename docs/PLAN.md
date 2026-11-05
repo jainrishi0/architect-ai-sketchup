@@ -91,6 +91,7 @@ Exact model choices are verified (licence, VRAM fit, quality) at the start of th
 | 3 CAD interpretation | In progress — inventory report done; recognition waits for real sample DXF files |
 | Furniture F0–F3 | Built; reviewed (REVIEW_F0-F3.md); correction milestone done (REVIEW_F0-F3_CORRECTIONS.md); **approved 2026-11-05 as LOD 2 prototypes** (tag `furniture-f0-f3-approved`); known limits in that report §5 |
 | Furniture F5 core | Image + dimensions + dedicated per-component materials → complete furniture (FURNITURE_REFERENCE.md); defining capability; phases R1–R7 after the F0–F3 review (baseline tag `furniture-f0-f3-review` = 42b6b84) |
+| I1 Integration | Done 2026-11-05 — Furnish room builds F0–F3 furniture in rooms; one materials library; BOQ includes furniture (I1.md) |
 | Library (permanent) | Architected (LIBRARY.md): self-expanding furniture / material / board / hardware / architecture library with a daily safe-update system; phases L1–L7 after furniture review |
 
 ## 5. Build, install, test

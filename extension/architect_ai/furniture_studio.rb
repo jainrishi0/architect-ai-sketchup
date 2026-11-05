@@ -23,7 +23,7 @@ module ArchitectAI
       return e if e
 
       id = args['entity'] && args['entity'].to_i
-      found = id && model.entities.grep(Sketchup::Group).find { |g| g.entityID == id }
+      found = id && furniture_items.find { |g| g.entityID == id }
       found if found && furniture?(found)
     end
 
@@ -56,8 +56,9 @@ module ArchitectAI
         'standards' => spec['standards'] }
     end
 
-    def self.place_furniture(d, at, replacing = nil)
-      item = Builder.apply(model, [{ 'op' => 'furniture', 'tree' => d['tree'] }], name: d['name'], at: at,
+    # at: a point, or a full transformation (keeps the rotation of an item placed in a room); into: parent group
+    def self.place_furniture(d, at, replacing = nil, into = nil)
+      item = Builder.apply(model, [{ 'op' => 'furniture', 'tree' => d['tree'] }], name: d['name'], at: at, into: into,
                            attributes: { 'type' => 'furniture', 'template' => d['template'], 'status' => d['status'],
                                          'spec' => JSON.generate(d['spec']), 'schedule' => JSON.generate(d['schedule']) })
       if replacing&.valid?
@@ -126,23 +127,26 @@ module ArchitectAI
       old = JSON.parse(item.get_attribute(DICT, 'spec'))
       keep = old['params'].select { |_, p| p['source'] == 'user' }.transform_values { |p| p['value'] }
       args = args.merge('template' => old['template'], 'params' => keep.merge(args['params'] || {}))
-      origin = item.transformation.origin
+      placement = item.transformation # full transformation: position AND rotation inside its room
+      parent = item.parent.is_a?(Sketchup::ComponentDefinition) ? item.parent.instances.first : nil
       furniture_job(args, 'furniture.generate') do |ok, d|
         next done.call(false, d) unless ok
         next done.call(false, 'The item was deleted meanwhile; nothing changed') unless item.valid?
 
         guard(done) do
-          fresh = place_furniture(d, origin, item)
+          fresh = place_furniture(d, placement, item, parent)
           model.selection.clear
-          model.selection.add(fresh)
+          model.selection.add(fresh) if model.active_entities.include?(fresh) # selectable only in the open context
           done.call(true, "Updated #{d['name']} in place (one Ctrl+Z restores the previous version)",
                     'spec_view' => spec_view(d['spec']), 'entity' => fresh.entityID)
         end
       end
     end
 
-    def self.furniture_items
-      model.entities.grep(Sketchup::Group).select { |g| g.get_attribute(DICT, 'type') == 'furniture' }
+    # every furniture item, also those inside rooms (room > Interior group > item); never inside an item
+    def self.furniture_items(ents = model.entities, out = [])
+      ents.grep(Sketchup::Group).each { |g| furniture?(g) ? out << g : furniture_items(g.entities, out) }
+      out
     end
 
     # Project furniture schedule: per item lines, combined board materials, hardware, upholstery.

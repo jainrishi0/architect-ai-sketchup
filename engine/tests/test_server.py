@@ -70,23 +70,54 @@ class EngineTest(unittest.TestCase):
 
     ROOM = {"width_mm": 4000, "depth_mm": 5000, "height_mm": 3000, "wall_mm": 200}
 
-    def test_bedroom_layout_fits_and_keeps_clearance(self):
-        status, data = self.call("/v1/interior/layout", {"room_type": "bedroom", "room": self.ROOM})
-        self.assertEqual(status, 200)
-        boxes = [o for o in data["operations"] if o["op"] == "box"]
-        self.assertEqual(len(boxes), 3, data["warnings"])
-        for b in boxes:  # inside the 3600 x 4600 interior, offset by the 200 mm wall
-            self.assertGreaterEqual(min(b["origin"][:2]), 200)
-            self.assertLessEqual(b["origin"][0] + b["size"][0], 3800)
-            self.assertLessEqual(b["origin"][1] + b["size"][1], 4800)
-        self.assertEqual({o["target"] for o in data["operations"] if o["op"] == "paint"},
-                         {"Floor", "Wall South", "Wall North", "Wall West", "Wall East"})
+    @staticmethod
+    def footprint(op):
+        """World plan rectangle of a layout op: generated furniture (rotated tree bounds + at) or a placeholder box."""
+        import math
+
+        from architect_engine.furniture.catalog import tree_bounds
+        if op["op"] == "box":
+            (x, y, _), (w, d, _) = op["origin"], op["size"]
+            return (x, y, x + w, y + d)
+        lo, hi = tree_bounds(op["tree"])
+        c, s = round(math.cos(math.radians(op["rot"]))), round(math.sin(math.radians(op["rot"])))
+        pts = [(px * c - py * s + op["at"][0], px * s + py * c + op["at"][1]) for px in (lo[0], hi[0]) for py in (lo[1], hi[1])]
+        return (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+
+    def test_room_layouts_use_real_furniture_inside_the_walls(self):
+        expect = {"bedroom": {"bed", "bedside", "wardrobe"}, "living": {"sofa_straight", "tv_unit"},
+                  "dining": {"dining_table", "dining_chair"}, "kitchen": {"kitchen_base", "kitchen_wall"}, "office": set()}
+        for kind, templates in expect.items():
+            status, data = self.call("/v1/interior/layout", {"room_type": kind, "room": self.ROOM})
+            self.assertEqual(status, 200, data)
+            self.assertFalse(data["warnings"], (kind, data["warnings"]))
+            built = [o for o in data["operations"] if o["op"] == "furniture"]
+            self.assertEqual({o["item"]["template"] for o in built}, templates, kind)  # the F0-F3 generators, not boxes
+            boxes = [o for o in data["operations"] if o["op"] == "box"]
+            self.assertTrue(all(o["name"].endswith("(placeholder block)") for o in boxes), kind)  # honest labels
+            self.assertEqual(sum(not i["generated"] for i in data["items"]), len(boxes))
+            rects = [(o.get("item", {}).get("template", "box"), self.footprint(o)) for o in built + boxes]
+            for name, r in rects:  # inside the 3600 x 4600 interior, offset by the 200 mm wall
+                self.assertTrue(r[0] >= 199.5 and r[1] >= 199.5 and r[2] <= 3800.5 and r[3] <= 4800.5, (kind, name, r))
+            for i, (a, ra) in enumerate(rects):
+                for b, rb in rects[i + 1:]:
+                    if {a, b} == {"kitchen_base", "kitchen_wall"}:
+                        continue  # wall cabinets hang above the base run
+                    overlap = min(ra[2], rb[2]) - max(ra[0], rb[0]), min(ra[3], rb[3]) - max(ra[1], rb[1])
+                    self.assertFalse(overlap[0] > 0.5 and overlap[1] > 0.5, (kind, a, b))
+            self.assertEqual({o["target"] for o in data["operations"] if o["op"] == "paint"},
+                             {"Floor", "Wall South", "Wall North", "Wall West", "Wall East"})
+        _, bed = self.call("/v1/interior/layout", {"room_type": "bedroom", "room": self.ROOM})
+        rot = {o["item"]["template"]: o["rot"] for o in bed["operations"] if o["op"] == "furniture"}
+        self.assertEqual((rot["bed"], rot["wardrobe"]), (0, 180))  # headboard on the north wall; wardrobe faces the room
+        wr = self.footprint(next(o for o in bed["operations"] if o.get("item", {}).get("template") == "wardrobe"))
+        self.assertAlmostEqual(wr[1], 200, delta=0.5)  # wardrobe back against the south wall
 
     def test_small_room_skips_items_with_warning(self):
         small = {**self.ROOM, "width_mm": 2200, "depth_mm": 2600}
         _, data = self.call("/v1/interior/layout", {"room_type": "bedroom", "room": small})
         self.assertTrue(data["warnings"])
-        self.assertLess(len([o for o in data["operations"] if o["op"] == "box"]), 3)
+        self.assertLess(len(data["items"]), 5)
 
     def test_furniture_item(self):
         _, data = self.call("/v1/furniture/item", {"item": "desk", "room": self.ROOM})

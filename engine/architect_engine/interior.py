@@ -1,9 +1,15 @@
-"""Furniture catalogue, single-item placement and rule-checked room layouts."""
+"""Room layouts with the real F0–F3 furniture generators, single-item placeholder blocks, rule-checked clearances.
+
+A layout entry is placed by its real footprint (generator bounds, incl. handles) and a facing: rot 0 = front faces -y
+(the generators' convention), 90 = faces +x, 180 = faces +y, 270 = faces -x. Items without a generator yet are plain
+placeholder blocks and are reported as such."""
+
+import math
 
 from .materials import BY_ID as MATERIALS
 from .validate import box, choice, room
 
-# id: (name, width_x, depth_y, height_z, material id). Front faces -y; rotated swaps x/y.
+# placeholder blocks: id -> (name, width_x, depth_y, height_z, material id). Front faces -y; rotated swaps x/y.
 CATALOG = {
     "bed_double": ("Double Bed", 1600, 2000, 500, "fabric_charcoal"),
     "bed_single": ("Single Bed", 900, 2000, 500, "fabric_charcoal"),
@@ -17,40 +23,101 @@ CATALOG = {
     "bookcase": ("Bookcase", 900, 350, 2000, "laminate_white"),
 }
 
+# layout items built by a real generator: key -> (template, params)
+GENERATED = {
+    "bed": ("bed", {"size": "queen"}), "bedside": ("bedside", {}), "wardrobe": ("wardrobe", {}),
+    "sofa": ("sofa_straight", {}), "tv_unit": ("tv_unit", {}),
+    "dining_table": ("dining_table", {"seats": 6}), "dining_chair": ("dining_chair", {}),
+    "kitchen_base": ("kitchen_base", {}), "kitchen_wall": ("kitchen_wall", {}),
+}
+# layout items with no generator yet: key -> placeholder CATALOG id
+PLACEHOLDER = {"coffee_table": "coffee_table", "desk": "desk", "chair": "chair", "bookcase": "bookcase"}
+
 CLEARANCE_MM = 600  # minimum walkway between furniture pieces
-PAIR_GAP_MM = {frozenset({"sofa_3", "coffee_table"}): 400, frozenset({"desk", "chair"}): 0}
+# pairs placed deliberately close: required gap (0 = may touch); None = no plan check (one is wall-hung above the other)
+PAIR_GAP_MM = {frozenset({"sofa", "coffee_table"}): 400, frozenset({"desk", "chair"}): 0,
+               frozenset({"bed", "bedside"}): 0, frozenset({"bedside"}): 0,
+               frozenset({"dining_table", "dining_chair"}): 0, frozenset({"dining_chair"}): 0,
+               frozenset({"kitchen_base"}): 0, frozenset({"kitchen_wall"}): 0, frozenset({"kitchen_base", "kitchen_wall"}): None}
 
 
-def _size(item, rotated):
-    _, w, d, h, _ = CATALOG[item]
-    return (d, w, h) if rotated else (w, d, h)
+class _Kit:
+    """Generates each furniture type once per layout and answers footprints for a facing."""
+
+    def __init__(self, lod):
+        self.lod, self.made = lod, {}
+
+    def get(self, key):
+        if key not in self.made:
+            from .furniture.catalog import generate, tree_bounds  # imported on first use
+
+            template, params = GENERATED[key]
+            r = generate(template, params, self.lod)
+            r["bounds"] = tree_bounds(r["tree"])
+            self.made[key] = r
+        return self.made[key]
+
+    def size(self, key, rot=0):
+        if key in PLACEHOLDER:
+            _, w, d, _, _ = CATALOG[PLACEHOLDER[key]]
+        else:
+            lo, hi = self.get(key)["bounds"]
+            w, d = hi[0] - lo[0], hi[1] - lo[1]
+        return (d, w) if rot in (90, 270) else (w, d)
 
 
-# Each layout: list of (item, x, y, rotated) in room-interior coordinates, given interior W, D.
-def _bedroom(W, D):
-    return [("bed_double", (W - 1600) / 2, D - 2000, False), ("wardrobe", 0, 0, False), ("desk", W - 600, 0, True)]
+# Each layout: list of (key, x, y, rot) in room-interior coordinates (x, y = footprint min corner), interior W x D.
+def _bedroom(W, D, k):
+    bw, bd = k.size("bed")
+    sw, sd = k.size("bedside")
+    bx = (W - bw) / 2
+    return [("bed", bx, D - bd, 0), ("bedside", bx - sw, D - sd, 0), ("bedside", bx + bw, D - sd, 0),
+            ("wardrobe", 0, 0, 180), ("desk", W - k.size("desk", 90)[0], 0, 270)]
 
 
-def _living(W, D):
-    return [("tv_unit", (W - 1800) / 2, D - 450, False), ("sofa_3", (W - 2100) / 2, 0, False),
-            ("coffee_table", (W - 1100) / 2, 1300, False)]
+def _living(W, D, k):
+    tw, td = k.size("tv_unit")
+    sw, sd = k.size("sofa", 180)
+    cw, _ = k.size("coffee_table")
+    return [("tv_unit", (W - tw) / 2, D - td, 0), ("sofa", (W - sw) / 2, 0, 180),
+            ("coffee_table", (W - cw) / 2, sd + 400, 0)]
 
 
-def _office(W, D):
-    return [("desk", (W - 1200) / 2, D - 600, False), ("chair", (W - 450) / 2, D - 1100, False),
-            ("bookcase", 0, (D - 900) / 2, True)]
+def _office(W, D, k):
+    dw, dd = k.size("desk")
+    cw, cd = k.size("chair")
+    bw, bd = k.size("bookcase", 90)
+    return [("desk", (W - dw) / 2, D - dd, 0), ("chair", (W - cw) / 2, D - dd - cd, 180),
+            ("bookcase", 0, (D - bd) / 2, 90)]
 
 
-def _dining(W, D):
-    return [("dining_table", (W - 1800) / 2, (D - 900) / 2, False)]
+def _dining(W, D, k):
+    tw, td = k.size("dining_table")
+    cw, cd = k.size("dining_chair")
+    tx, ty = (W - tw) / 2, (D - td) / 2
+    out = [("dining_table", tx, ty, 0)]
+    for i in range(3):  # 3 chairs per long side, facing the table
+        cx = tx + tw * (i + 0.5) / 3 - cw / 2
+        out += [("dining_chair", cx, ty - cd, 180), ("dining_chair", cx, ty + td, 0)]
+    return out
 
 
-LAYOUTS = {"bedroom": _bedroom, "living": _living, "office": _office, "dining": _dining}
+def _kitchen(W, D, k):
+    bw, bd = k.size("kitchen_base")
+    ww, wd = k.size("kitchen_wall")
+    n = int(W // bw)
+    x0 = (W - n * bw) / 2
+    return ([("kitchen_base", x0 + i * bw, D - bd, 0) for i in range(n)] +
+            [("kitchen_wall", x0 + i * bw + (bw - ww) / 2, D - wd, 0) for i in range(n)])
+
+
+LAYOUTS = {"bedroom": _bedroom, "living": _living, "office": _office, "dining": _dining, "kitchen": _kitchen}
 FINISHES = {
     "bedroom": ("oak_floor", "warm_grey_paint"),
     "living": ("oak_floor", "white_paint"),
     "office": ("concrete", "sage_paint"),
     "dining": ("ceramic_tile", "white_paint"),
+    "kitchen": ("ceramic_tile", "white_paint"),
 }
 
 
@@ -59,35 +126,63 @@ def _gap(a, b):
     return max(b[0] - a[2], a[0] - b[2], b[1] - a[3], a[1] - b[3])
 
 
-def _furniture_op(item, x, y, rotated, offset):
+def _furniture_op(item, x, y, rotated, offset, label=""):
     name, *_, mat = CATALOG[item]
     w, d, h = _size(item, rotated)
-    return box(f"Furniture - {name}", [x + offset, y + offset, 0], [w, d, h], "Furniture", MATERIALS[mat])
+    return box(f"Furniture - {name}{label}", [x + offset, y + offset, 0], [w, d, h], "Furniture", MATERIALS[mat])
+
+
+def _size(item, rotated):
+    _, w, d, h, _ = CATALOG[item]
+    return (d, w, h) if rotated else (w, d, h)
+
+
+def _generated_op(r, x, y, rot, offset):
+    """Furniture op: the item group is placed by translation(at) * rotation(rot) so its rotated bounds start at x, y."""
+    lo, hi = r["bounds"]
+    c, s = round(math.cos(math.radians(rot))), round(math.sin(math.radians(rot)))
+    corners = [(px * c - py * s, px * s + py * c) for px in (lo[0], hi[0]) for py in (lo[1], hi[1])]
+    at = [x + offset - min(p[0] for p in corners), y + offset - min(p[1] for p in corners), 0]
+    return {"op": "furniture", "tree": r["tree"], "name": r["name"], "at": [round(v, 3) for v in at], "rot": rot,
+            "item": {"type": "furniture", "template": r["template"], "status": r["status"], "spec": r["spec"],
+                     "schedule": r["schedule"]}}
 
 
 def layout(data):
     kind = choice(data, "room_type", LAYOUTS)
     w, d, _, t = room(data)
     W, D = w - 2 * t, d - 2 * t
-    placed, ops, warnings = [], [], []
-    for item, x, y, rotated in LAYOUTS[kind](W, D):
-        sw, sd, _ = _size(item, rotated)
+    kit = _Kit(int(data.get("lod", 2)))
+    placed, ops, warnings, items = [], [], [], []
+    for key, x, y, rot in LAYOUTS[kind](W, D, kit):
+        sw, sd = kit.size(key, rot)
         rect = (x, y, x + sw, y + sd)
-        name = CATALOG[item][0]
-        if x < 0 or y < 0 or rect[2] > W or rect[3] > D:
+        generated = key in GENERATED
+        name = kit.get(key)["name"] if generated else CATALOG[PLACEHOLDER[key]][0]
+        if x < -0.5 or y < -0.5 or rect[2] > W + 0.5 or rect[3] > D + 0.5:
             warnings.append(f"{name} skipped: does not fit in the room")
             continue
-        clash = next((p for p, r in placed if _gap(r, rect) < PAIR_GAP_MM.get(frozenset({p, item}), CLEARANCE_MM)), None)
+        clash = None
+        for p, r in placed:
+            need = PAIR_GAP_MM.get(frozenset({p, key}), CLEARANCE_MM)
+            if need is not None and _gap(r, rect) < need - 0.5:
+                clash = p
+                break
         if clash:
-            warnings.append(f"{name} skipped: less than the required clearance to {CATALOG[clash][0]}")
+            other = kit.get(clash)["name"] if clash in GENERATED else CATALOG[PLACEHOLDER[clash]][0]
+            warnings.append(f"{name} skipped: less than the required clearance to {other}")
             continue
-        placed.append((item, rect))
-        ops.append(_furniture_op(item, x, y, rotated, t))
+        placed.append((key, rect))
+        if generated:
+            ops.append(_generated_op(kit.get(key), x, y, rot, t))
+        else:
+            ops.append(_furniture_op(PLACEHOLDER[key], x, y, rot in (90, 270), t, " (placeholder block)"))
+        items.append({"name": name, "generated": generated})
     floor, walls = FINISHES[kind]
     ops.append({"op": "paint", "target": "Floor", "material": MATERIALS[floor]})
     for side in ("South", "North", "West", "East"):
         ops.append({"op": "paint", "target": f"Wall {side}", "material": MATERIALS[walls]})
-    return {"operations": ops, "warnings": warnings, "room_type": kind}
+    return {"operations": ops, "warnings": warnings, "room_type": kind, "items": items}
 
 
 def item(data):

@@ -17,7 +17,14 @@ FINISHES = dict([
     _f("granite_black", "Black Granite", "Stone", [44, 44, 46]), _f("quartz_white", "White Quartz", "Stone", [236, 234, 230]),
     _f("marble_white", "White Marble", "Stone", [232, 230, 226]), _f("mattress", "Mattress Ticking", "Fabric", [244, 244, 240]),
     _f("bedding_white", "White Bedding", "Fabric", [250, 250, 248]), _f("bedding_sand", "Sand Bedding", "Fabric", [222, 208, 186]),
+    # architectural finishes (rooms); one library for rooms and furniture so a name never has two colours
+    _f("white_paint", "White Paint", "Paint", [245, 244, 238]), _f("warm_grey_paint", "Warm Grey Paint", "Paint", [196, 188, 178]),
+    _f("sage_paint", "Sage Paint", "Paint", [163, 177, 150]), _f("navy_paint", "Navy Paint", "Paint", [44, 62, 92]),
+    _f("oak_floor", "Oak Flooring", "Wood", [190, 150, 100]), _f("concrete", "Polished Concrete", "Stone", [160, 160, 158]),
+    _f("ceramic_tile", "Ceramic Tile", "Tile", [214, 208, 198]), _f("brick_red", "Red Brick", "Masonry", [150, 72, 52]),
+    _f("brushed_steel", "Brushed Steel", "Metal", [170, 172, 176]),
 ])
+FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
 
 
 def resolve(spec, role, default):

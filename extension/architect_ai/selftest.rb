@@ -42,14 +42,41 @@ module ArchitectAI
 
     def self.room = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'room' }
 
+    def self.room_interior = room&.entities&.grep(Sketchup::Group)&.select { |g| g.name.start_with?('Interior - ') } || []
+
+    def self.room_items = room_interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
+
+    # The room's layout uses the F0-F3 generators: expected templates as built furniture (solid parts, inside the walls)
+    # and only the listed placeholder blocks.
+    def self.furnished_room_report(want, blocks_want)
+      interior = room_interior
+      return { ok: false, detail: "#{interior.size} Interior groups" } unless interior.size == 1
+
+      groups = interior.first.entities.grep(Sketchup::Group)
+      real = groups.select { |g| Actions.furniture?(g) }
+      blocks = (groups - real).map(&:name).sort
+      got = real.map { |g| g.get_attribute(DICT, 'template') }.tally
+      t = room.get_attribute(DICT, 'wall_mm').to_f
+      w, d = room.get_attribute(DICT, 'width_mm').to_f, room.get_attribute(DICT, 'depth_mm').to_f
+      outside = real.reject do |g|
+        b = g.bounds # in room coordinates (the Interior group is not transformed)
+        b.min.x.to_mm >= t - 0.5 && b.min.y.to_mm >= t - 0.5 && b.max.x.to_mm <= w - t + 0.5 && b.max.y.to_mm <= d - t + 0.5
+      end
+      leaves = real.flat_map { |g| g.entities.grep(Sketchup::ComponentInstance).flat_map { |c| world_leaves(c) } }
+      open = leaves.reject { |l, _| l.manifold? }.map { |l, _| l.name }.uniq
+      ok = got == want && blocks == blocks_want.sort && outside.empty? && open.empty? && leaves.size > real.size
+      { ok: ok, real: real, detail: "built #{got}, placeholder blocks #{blocks}, outside walls #{outside.map(&:name)}, " \
+                                    "#{leaves.size} parts, non-solid #{open.first(3)}" }
+    end
+
     def self.steps
       [
         sync('startup_panel') do
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 14 &&
-               info['room_types'].to_i == 4 && info['items'].to_i == 10 && info['units_dialog'] == true
+          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 32 &&
+               info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
                "unit dialog shown for new project=#{info['units_dialog']}"]
@@ -105,13 +132,59 @@ module ArchitectAI
           [true, 'room selected']
         end,
         act('furnish_room', 'room_type' => 'bedroom') do |_|
-          interior = room.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
           floor = room.entities.grep(Sketchup::Group).find { |g| g.name == 'Floor' }
-          ok = interior.size == 1 && interior.first.entities.grep(Sketchup::Group).size == 3 &&
-               floor.material&.display_name == 'AI Oak Flooring'
-          ok ? true : "interiors #{interior.size}, floor #{floor.material&.display_name}"
+          r = furnished_room_report({ 'bed' => 1, 'bedside' => 2, 'wardrobe' => 1 }, ['Furniture - Desk (placeholder block)'])
+          @room_wardrobe = r[:real].find { |g| g.get_attribute(DICT, 'template') == 'wardrobe' }
+          r[:ok] && floor.material&.display_name == 'AI Oak Flooring' ? true : "#{r[:detail]}; floor #{floor.material&.display_name}"
+        end,
+        # a furniture item inside a room is edited in place: same Interior group, same rotation, one undo restores it
+        ->(nxt) do
+          w = @room_wardrobe
+          unless w
+            check('room_item_update_in_place_and_undo', false, 'no wardrobe in the room')
+            next nxt.call
+          end
+          parent, facing = w.parent, w.transformation.xaxis
+          Actions::PUBLIC['update_furniture'].call('params' => { 'width' => '1500 mm' }, 'entity' => w.entityID) do |ok, text, d|
+            safely('room_item_update_in_place_and_undo', nxt) do
+              fresh = ok && Actions.furniture_items.find { |g| g.entityID == d['entity'] }
+              kept = fresh && fresh.parent == parent && fresh.transformation.xaxis.samedirection?(facing) && !w.valid? &&
+                     (fresh.bounds.width.to_mm - 1500).abs < 1
+              undo_then(2) do
+                safely('room_item_update_in_place_and_undo', nxt) do
+                  widths = room_items.select { |g| g.get_attribute(DICT, 'template') == 'wardrobe' }
+                                     .map { |g| JSON.parse(g.get_attribute(DICT, 'spec'))['params']['width']['value'] }
+                  check('room_item_update_in_place_and_undo', kept && widths == [1800.0],
+                        "#{text}; same Interior group, facing kept, 1500 mm built=#{kept.inspect}; wardrobe widths after one undo: #{widths}")
+                  model.selection.clear
+                  model.selection.add(room)
+                  nxt.call
+                end
+              end
+            end
+          end
+        end,
+        act('furnish_room', 'room_type' => 'dining') do |_|
+          r = furnished_room_report({ 'dining_table' => 1, 'dining_chair' => 6 }, [])
+          r[:ok] ? true : r[:detail]
+        end,
+        act('furnish_room', 'room_type' => 'kitchen') do |_|
+          r = furnished_room_report({ 'kitchen_base' => 6, 'kitchen_wall' => 6 }, [])
+          r[:ok] ? true : r[:detail]
+        end,
+        ->(nxt) do # one Ctrl+Z after a re-furnish restores the previous layout (dining), not an empty room
+          undo_then(2) do
+            got = room_items.map { |g| g.get_attribute(DICT, 'template') }.tally
+            check('furnish_undo_restores_previous', got == { 'dining_table' => 1, 'dining_chair' => 6 }, "after one undo: #{got}")
+            model.selection.clear
+            model.selection.add(room)
+            nxt.call
+          end
         end,
         act('furnish_room', 'room_type' => 'living') do |_|
+          r = furnished_room_report({ 'tv_unit' => 1, 'sofa_straight' => 1 }, ['Furniture - Coffee Table (placeholder block)'])
+          next r[:detail] unless r[:ok]
+
           n = room.entities.grep(Sketchup::Group).count { |g| g.name.start_with?('Interior - ') }
           n == 1 ? true : "#{n} interior groups after re-furnish (expected 1: replace)"
         end,
@@ -139,7 +212,11 @@ module ArchitectAI
         end,
         act('drawings') { |_| (Actions::DRAWINGS - model.pages.map(&:name)).empty? ? true : 'scenes missing' },
         # verify blocks return true, or a String describing the failure
-        act('boq') { |d| d['rows'].any? { |r| r['category'] == 'Wall' } ? true : 'no wall rows' },
+        act('boq') do |d|
+          walls = d['rows'].any? { |r| r['category'] == 'Wall' }
+          sofa = d['rows'].find { |r| r['item'] == '3-seat sofa' }
+          walls && sofa && sofa['volume_m3'].positive? ? true : "wall rows=#{walls}, built sofa row=#{sofa.inspect}"
+        end,
         act('boq_export', 'path' => File.join(OUT_DIR, 'selftest_boq.csv')) { |d| File.size?(d['path']) ? true : 'csv empty' },
         act('render', 'path' => File.join(OUT_DIR, 'selftest_render.png')) { |d| File.size?(d['path']) ? true : 'image empty' },
         ->(nxt) do
@@ -707,7 +784,40 @@ module ArchitectAI
       Dir.mkdir(dir) unless Dir.exist?(dir)
       File.delete(File.join(dir, 'sketchup_facts.jsonl')) if File.exist?(File.join(dir, 'sketchup_facts.jsonl'))
       [sync('review_units') { set_units('mm'); [true, 'project units mm'] }] +
-        FURNITURE_SET.each_with_index.map { |(t, p), i| review_item(t, p, format('%02d_%s', i + 1, t)) }
+        FURNITURE_SET.each_with_index.map { |(t, p), i| review_item(t, p, format('%02d_%s', i + 1, t)) } +
+        [->(nxt) { Actions::PUBLIC['build_room'].call({}) { |ok, text| check('review_room', ok, text); nxt.call } }] +
+        %w[bedroom living dining kitchen].map { |kind| review_room(kind) }
+    end
+
+    # Furnished room renders: plan from above, and a high three-quarter view with the two walls nearest the camera
+    # (south, east) hidden for the shot only, so the furniture inside can be seen.
+    def self.review_room(kind)
+      ->(nxt) do
+        r = room
+        model.selection.clear
+        model.selection.add(r)
+        Actions::PUBLIC['furnish_room'].call('room_type' => kind) do |ok, text|
+          safely("review_room_#{kind}", nxt) do
+            raise text unless ok
+
+            dir = File.join(OUT_DIR, 'review')
+            others = model.entities.to_a.reject { |e| e == r || !e.respond_to?(:hidden=) || e.hidden? }
+            others.each { |e| e.hidden = true }
+            cut = model.entities.active_section_plane
+            model.entities.active_section_plane = nil
+            near = r.entities.grep(Sketchup::Group).select { |g| ['Wall South', 'Wall East'].include?(g.name) }
+            c, rad = r.bounds.center, r.bounds.diagonal / 2
+            files = [shoot(File.join(dir, "room_#{kind}_top.png"), c, rad, [0, 0, 1], false)]
+            near.each { |g| g.hidden = true }
+            files << shoot(File.join(dir, "room_#{kind}_perspective.png"), c, rad, [1.0, -1.3, 1.5], true)
+            near.each { |g| g.hidden = false }
+            others.each { |e| e.hidden = false if e.valid? }
+            model.entities.active_section_plane = cut if cut&.valid?
+            check("review_room_#{kind}", true, "#{text}; #{files.join(', ')}")
+            nxt.call
+          end
+        end
+      end
     end
 
     def self.run(list = (ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))

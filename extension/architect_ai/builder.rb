@@ -15,7 +15,7 @@ module ArchitectAI
       end
       root = parent.add_group
       root.name = name
-      root.transform!(Geom::Transformation.translation(at)) if at
+      root.transform!(at.is_a?(Geom::Transformation) ? at : Geom::Transformation.translation(at)) if at
       attributes.each { |k, v| root.set_attribute(DICT, k.to_s, v) }
       operations.each do |op|
         handler = OPS[op['op']] or raise ArgumentError, "unknown operation: #{op['op'].inspect}"
@@ -60,9 +60,19 @@ module ArchitectAI
 
     # Furniture: a component tree from the engine. Each node becomes a component instance; nodes with the
     # same key share ONE definition (four legs = one leg definition), so models stay light and editable.
+    # With op['item'] (room layouts) each piece gets its own furniture group, placed by translation(at) *
+    # rotation(rot), carrying the same attributes as a Studio item, so it can be edited, updated and scheduled.
     def self.furniture(model, root, _into, op)
       tag = model.layers.add(op['tag'] || 'AI Furniture')
-      build_node(model, root.entities, op['tree'], {}, tag)
+      target = root
+      if (item = op['item'])
+        target = root.entities.add_group
+        target.name = op['name'].to_s
+        target.transformation = Geom::Transformation.translation(Geom::Vector3d.new(*op['at'].map(&:mm))) *
+                                Geom::Transformation.rotation(ORIGIN, Z_AXIS, op['rot'].to_f.degrees)
+        item.each { |k, v| target.set_attribute(DICT, k, v.is_a?(String) ? v : JSON.generate(v)) }
+      end
+      build_node(model, target.entities, op['tree'], {}, tag)
     end
 
     def self.build_node(model, entities, n, cache, tag)
