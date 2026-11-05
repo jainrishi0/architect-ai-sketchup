@@ -29,6 +29,7 @@ GENERATED = {
     "sofa": ("sofa_straight", {}), "tv_unit": ("tv_unit", {}),
     "dining_table": ("dining_table", {"seats": 6}), "dining_chair": ("dining_chair", {}),
     "kitchen_base": ("kitchen_base", {}), "kitchen_wall": ("kitchen_wall", {}),
+    "armchair": ("armchair", {}), "dresser": ("dresser", {}),  # used by the demonstration room
 }
 # layout items with no generator yet: key -> placeholder CATALOG id
 PLACEHOLDER = {"coffee_table": "coffee_table", "desk": "desk", "chair": "chair", "bookcase": "bookcase"}

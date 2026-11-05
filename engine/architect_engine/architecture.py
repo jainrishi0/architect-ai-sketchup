@@ -21,6 +21,8 @@ DEFAULTS = {"width_mm": 4000, "depth_mm": 5000, "height_mm": 3000, "wall_mm": 20
 WALLS = ("S", "E", "N", "W")
 WALL_NAMES = {"S": "Wall South", "E": "Wall East", "N": "Wall North", "W": "Wall West"}
 VISUAL = "visual representation; sizes are preset starting values, not structural design (engineer to size)"
+# infill wall constructions: id -> (label, finish). Thickness is the room wall thickness (one value per room in A1).
+WALL_TYPES = {"brick": ("Brick masonry", "brick_red"), "aac": ("AAC block masonry", "aac_block"), "rcc": ("RCC wall", "rcc")}
 
 
 def _frames(w, d, t):
@@ -86,7 +88,10 @@ def room_operations(data):
         if any(b[0] < a_[1] for a_, b in zip(spans, spans[1:])):
             raise ValueError(f"openings on wall {wl} are too close together (their lintels overlap)")
 
-    concrete, brick = FINISHES["rcc"], FINISHES["brick_red"]
+    concrete = FINISHES["rcc"]
+    kinds = data.get("walls") or {}
+    if not isinstance(kinds, dict) or any(k not in WALLS or v not in WALL_TYPES for k, v in kinds.items()):
+        raise ValueError(f"walls must map {", ".join(WALLS)} to one of {", ".join(WALL_TYPES)}")
     ops = [box("Floor", [0, 0, -FLOOR_MM], [w, d, FLOOR_MM], "Floor")]
 
     def solid(name, category, mesh, at, rot, mat, note=None):
@@ -103,8 +108,9 @@ def room_operations(data):
         ox, oy, rot, L = frames[wl]
         mine = [o for o in ops_open if o["wall"] == wl]
         holes = [(o["x0"], o["x1"], o["z0"], o["top"]) for o in mine] + [o["lintel"] for o in mine if o["lintel"]]
-        solid(WALL_NAMES[wl], "Wall", g.wall(L, t, wall_h, holes), (ox, oy, 0), rot, brick,
-              "masonry infill; net of openings")
+        label, fin = WALL_TYPES[kinds.get(wl, "brick")]
+        solid(WALL_NAMES[wl], f"Wall - {label}", g.wall(L, t, wall_h, holes), (ox, oy, 0), rot, FINISHES[fin],
+              f"{label} infill, {t:.0f} mm; net of openings")
         solid(f"Beam {wl}", "Beam (RCC, visual)", g.box(0, 0, wall_h, L, t, h), (ox, oy, 0), rot, concrete, VISUAL)
         for o in mine:
             if o["lintel"]:
@@ -125,4 +131,5 @@ def room_operations(data):
     resolved = [{k: o[k] for k in ("id", "kind", "type", "wall", "offset", "width", "height", "sill") if k in o} for o in ops_open]
     return {"operations": ops,
             "room": {"width_mm": w, "depth_mm": d, "height_mm": h, "wall_mm": t, "openings": resolved,
+                     "walls": {wl: kinds.get(wl, "brick") for wl in WALLS},
                      "structure": {"column_mm": col, "beam_depth_mm": bd, "note": a["note"]}}}

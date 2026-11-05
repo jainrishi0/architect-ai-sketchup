@@ -8,7 +8,7 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import PROTOCOL, VERSION, architecture, boq, interior, materials
+from . import PROTOCOL, VERSION, architecture, boq, demo, interior, materials
 from .jobs import JobManager
 
 HOST = "127.0.0.1"  # local only: the engine is never reachable from the network
@@ -74,6 +74,7 @@ KINDS = {
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
     "architecture.room": _direct(architecture.room_operations),
+    "architecture.demo": _direct(demo.demo_room),
     "interior.layout": _direct(interior.layout),
     "furniture.item": _direct(interior.item),
     "boq": _direct(boq.boq),

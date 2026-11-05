@@ -113,24 +113,49 @@ module ArchitectAI
         next done.call(false, d) unless ok
 
         guard(done) do
-          r = d['room']
-          attrs = r.merge('type' => 'room', 'openings' => JSON.generate(r['openings'] || []),
-                          'structure' => JSON.generate(r['structure'] || {}))
-          room = Builder.apply(model, d['operations'], name: 'ARCHITECT AI Room', at: free_origin, attributes: attrs)
-          model.selection.clear
-          model.selection.add(room)
-          model.active_view.zoom(room)
-          size = %w[width_mm depth_mm height_mm].map { |k| Units.length(r[k]) }.join(' × ')
-          opened = (r['openings'] || []).map { |o| "#{o['id']} #{o['type']} #{o['kind']} (#{o['wall']} wall)" }
-          text = "Room #{size} built"
-          text += " with #{opened.join(', ')}; RCC frame shown for visualisation only (not structural design)" unless opened.empty?
+          room, text = place_room(d, 'ARCHITECT AI Room')
           done.call(true, "#{text} (Ctrl+Z to undo)", 'guid' => room.guid)
+        end
+      end
+    end
+
+    # Builds an engine room (shell, openings and any furniture) as ONE undo step beside the model.
+    def self.place_room(d, name)
+      r = d['room']
+      attrs = r.reject { |_, v| v.is_a?(Hash) || v.is_a?(Array) }.merge('type' => 'room')
+      r.each { |k, v| attrs[k] = JSON.generate(v) if v.is_a?(Hash) || v.is_a?(Array) } # openings, walls, structure...
+      room = Builder.apply(model, d['operations'], name: name, at: free_origin, attributes: attrs)
+      model.selection.clear
+      model.selection.add(room)
+      model.active_view.zoom(room)
+      size = %w[width_mm depth_mm height_mm].map { |k| Units.length(r[k]) }.join(' × ')
+      opened = (r['openings'] || []).map { |o| "#{o['id']} #{o['type']} #{o['kind']} (#{o['wall']} wall)" }
+      text = "Room #{size} built"
+      text += " with #{opened.join(', ')}; RCC frame shown for visualisation only (not structural design)" unless opened.empty?
+      [room, text]
+    end
+
+    # The integrated demonstration room: every working generator in one model (see engine demo.py).
+    def self.build_demo_room(_args, &done)
+      Jobs.run('architecture.demo', {}, label: 'Build demo room') do |ok, d|
+        next done.call(false, d) unless ok
+
+        guard(done) do
+          room, text = place_room(d, 'ARCHITECT AI Demo Room')
+          text = text.sub('Room', 'Demo room') + "; brick, AAC and gypsum-partition walls, false ceiling, roof slab; " \
+                                                 "furniture: #{d['items'].map { |i| i['name'] }.tally.map { |n, c| c > 1 ? "#{c} × #{n}" : n }.join(', ')}"
+          text += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
+          done.call(true, "#{text} (Ctrl+Z to undo)", 'guid' => room.guid, 'items' => d['items'], 'warnings' => d['warnings'])
         end
       end
     end
 
     def self.furnish_room(args, &done)
       room = selected_room or return done.call(false, 'Select an ARCHITECT AI room first')
+      if room.get_attribute(DICT, 'demo')
+        return done.call(false, 'The demo room is already furnished around its partition; build a plain room to try the layouts')
+      end
+
       Jobs.run('interior.layout', { 'room_type' => args['room_type'], 'room' => room_params(room) },
                label: 'Furnish room') do |ok, d|
         next done.call(false, d) unless ok
@@ -417,7 +442,7 @@ module ArchitectAI
     end
 
     # These create geometry, drawings or quantities: refused until the project's units are chosen.
-    NEEDS_UNITS = %w[build_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
+    NEEDS_UNITS = %w[build_room build_demo_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings boq boq_export furniture_schedule furniture_schedule_export].freeze
 
     def self.gated(name)
@@ -430,7 +455,7 @@ module ArchitectAI
       end
     end
 
-    PUBLIC = %w[status materials catalog project set_project_units new_project build_room furnish_room
+    PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings boq boq_export render cancel_job restart_engine]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze

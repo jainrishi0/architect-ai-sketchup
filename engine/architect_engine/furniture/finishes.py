@@ -25,6 +25,7 @@ FINISHES = dict([
     _f("brushed_steel", "Brushed Steel", "Metal", [170, 172, 176]),
     _f("rcc", "RCC (exposed concrete)", "Concrete", [176, 174, 168]),
     _f("aluminium", "Anodised Aluminium", "Metal", [184, 186, 190]), _f("upvc_white", "White uPVC", "Plastic", [240, 240, 236]),
+    _f("aac_block", "AAC Block", "Masonry", [206, 206, 200]), _f("gypsum", "Gypsum Board", "Board", [238, 238, 234]),
 ])
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
 

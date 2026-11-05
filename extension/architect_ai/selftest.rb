@@ -42,6 +42,54 @@ module ArchitectAI
 
     def self.room = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'room' }
 
+    def self.demo = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'demo') }
+
+    # Integrated demonstration room: every generator together, all solid, real furniture, refuses re-furnishing,
+    # one undo removes it.
+    def self.demo_steps
+      [
+        ->(nxt) do
+          before = model.entities.size
+          Actions::PUBLIC['build_demo_room'].call({}) do |ok, text, d|
+            safely('demo_room', nxt) do
+              r = demo
+              groups = r ? r.entities.grep(Sketchup::Group) : []
+              names = groups.map(&:name)
+              cats = groups.map { |g| g.get_attribute(DICT, 'category').to_s }.select { |c| c.start_with?('Wall') }.uniq.sort
+              og = groups.select { |g| g.get_attribute(DICT, 'type') == 'opening' }
+              fg = groups.select { |g| Actions.furniture?(g) }
+              leaves = (og + fg).flat_map { |g| g.entities.grep(Sketchup::ComponentInstance).flat_map { |c| world_leaves(c) } }
+              parts = groups - og - fg
+              bad = parts.reject(&:manifold?).map(&:name) + leaves.reject { |l, _| l.manifold? }.map { |l, _| l.name }.uniq
+              got = fg.map { |g| g.get_attribute(DICT, 'template') }.tally
+              want = { 'bed' => 1, 'bedside' => 2, 'tv_unit' => 1, 'armchair' => 1, 'wardrobe' => 1, 'dresser' => 1 }
+              okk = ok && r && (['Partition P1', 'False ceiling', 'Roof slab', 'Chajja W3'] - names).empty? &&
+                    cats == ['Wall - AAC block masonry', 'Wall - Brick masonry', 'Wall - Gypsum partition'] &&
+                    og.map { |g| g.get_attribute(DICT, 'template') }.sort == %w[casement fixed flush sliding] &&
+                    got == want && bad.empty? && d['warnings'].empty?
+              check('demo_room', okk, "#{text} | walls #{cats}, furniture #{got}, #{leaves.size} opening/furniture parts, not solid #{bad.first(4)}")
+              @demo_before = before
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          model.selection.clear
+          model.selection.add(demo)
+          Actions::PUBLIC['furnish_room'].call('room_type' => 'bedroom') do |ok, text|
+            check('demo_refuses_refurnish', !ok && text.include?('demo room'), text)
+            undo_then(2) do
+              check('demo_room_one_undo', demo.nil? && model.entities.size == @demo_before,
+                    "after one undo: demo room present=#{!demo.nil?}, entities #{@demo_before} -> #{model.entities.size}")
+              model.selection.clear
+              model.selection.add(room) if room
+              nxt.call
+            end
+          end
+        end
+      ]
+    end
+
     def self.room_interior = room&.entities&.grep(Sketchup::Group)&.select { |g| g.name.start_with?('Interior - ') } || []
 
     def self.room_items = room_interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
@@ -75,7 +123,7 @@ module ArchitectAI
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 35 &&
+          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 37 &&
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -233,7 +281,7 @@ module ArchitectAI
         act('drawings') { |_| (Actions::DRAWINGS - model.pages.map(&:name)).empty? ? true : 'scenes missing' },
         # verify blocks return true, or a String describing the failure
         act('boq') do |d|
-          walls = d['rows'].any? { |r| r['category'] == 'Wall' }
+          walls = d['rows'].any? { |r| r['category'].start_with?('Wall') }
           sofa = d['rows'].find { |r| r['item'] == '3-seat sofa' }
           walls && sofa && sofa['volume_m3'].positive? ? true : "wall rows=#{walls}, built sofa row=#{sofa.inspect}"
         end,
@@ -248,6 +296,7 @@ module ArchitectAI
           # sample_plan.dxf stores no units: the user's answer (here: millimetres) is passed in
           act('import_cad', 'path' => DXF, 'drawing_mm_per_unit' => 1.0) { |d| d['true_size'] ? true : "size #{d['size_mm']}" }.call(nxt)
         end,
+        *demo_steps,
         # --- Phase 2 ---
         sync('engine_started_by_supervisor') do
           s = Engine.status
@@ -810,7 +859,43 @@ module ArchitectAI
         FURNITURE_SET.each_with_index.map { |(t, p), i| review_item(t, p, format('%02d_%s', i + 1, t)) } +
         [->(nxt) { Actions::PUBLIC['build_room'].call({}) { |ok, text| check('review_room', ok, text); nxt.call } },
          sync('review_architecture') { review_architecture }] +
-        %w[bedroom living dining kitchen].map { |kind| review_room(kind) }
+        %w[bedroom living dining kitchen].map { |kind| review_room(kind) } +
+        [->(nxt) { Actions::PUBLIC['build_demo_room'].call({}) { |ok, text| check('review_demo_build', ok, text); nxt.call } },
+         sync('review_demo') { review_demo }]
+    end
+
+    # Demo room: exterior (slab on), plan and interior three-quarter views with the slab, the false ceiling and the two
+    # near sides hidden for the shot only, and an eye-level view from the door corner.
+    def self.review_demo
+      r = demo
+      dir = File.join(OUT_DIR, 'review')
+      others = model.entities.to_a.reject { |e| e == r || !e.respond_to?(:hidden=) || e.hidden? }
+      others.each { |e| e.hidden = true }
+      cut = model.entities.active_section_plane
+      model.entities.active_section_plane = nil
+      c, rad = r.bounds.center, r.bounds.diagonal / 2
+      lid = r.entities.grep(Sketchup::Group).select { |g| ['Roof slab', 'False ceiling'].include?(g.name) }
+      files = [shoot(File.join(dir, 'demo_exterior_se.png'), c, rad, [1.0, -1.3, 0.6], true),
+               shoot(File.join(dir, 'demo_exterior_nw.png'), c, rad, [-1.0, 1.3, 0.6], true)]
+      lid.each { |g| g.hidden = true }
+      files << shoot(File.join(dir, 'demo_plan.png'), c, rad, [0, 0, 1], false)
+      near = side_groups(r, %w[S E])
+      near.each { |g| g.hidden = true }
+      files << shoot(File.join(dir, 'demo_interior.png'), c, rad, [1.0, -1.3, 1.5], true)
+      near.each { |g| g.hidden = false }
+      lid.each { |g| g.hidden = false }
+      # eye level, 1.6 m, standing inside the south-west corner looking north-east (ceiling and slab on)
+      t = r.transformation
+      eye = Geom::Point3d.new(400.mm, 400.mm, 1600.mm).transform(t)
+      target = Geom::Point3d.new(4000.mm, 4500.mm, 1200.mm).transform(t)
+      cam = Sketchup::Camera.new(eye, target, Z_AXIS, true, 70)
+      model.active_view.camera = cam
+      model.active_view.write_image(filename: File.join(dir, 'demo_eye_level.png'), width: REVIEW_SHOT[0], height: REVIEW_SHOT[1],
+                                    antialias: true, transparent: false)
+      files << 'demo_eye_level.png'
+      others.each { |e| e.hidden = false if e.valid? }
+      model.entities.active_section_plane = cut if cut&.valid?
+      [true, files.join(', ')]
     end
 
     # Everything that belongs to the given sides of a room (walls, beams, end columns, their doors/windows, lintels,

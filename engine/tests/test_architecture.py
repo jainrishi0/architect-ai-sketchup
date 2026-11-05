@@ -71,5 +71,29 @@ class ArchitectureTest(unittest.TestCase):
         self.assertTrue(any("Wardrobe" in m and "window W9" in m for m in d["warnings"]), d["warnings"])
 
 
+class DemoRoomTest(unittest.TestCase):
+    def test_demo_room_integrates_every_generator(self):
+        from architect_engine.demo import demo_room
+
+        r = demo_room()
+        self.assertFalse(r["warnings"])
+        ops = r["operations"]
+        solids = [o for o in ops if o["op"] == "solid"]
+        self.assertTrue(all(g.check(mesh(o["mesh"])) == (True, True) for o in solids))
+        cats = {o["category"] for o in solids if o["category"].startswith("Wall")}
+        self.assertEqual(cats, {"Wall - Brick masonry", "Wall - AAC block masonry", "Wall - Gypsum partition"})
+        names = {o["name"] for o in ops}
+        self.assertTrue({"False ceiling", "Roof slab", "Partition P1", "Chajja W3"} <= names)
+        opens = sorted(o["item"]["template"] for o in ops if o["op"] == "furniture" and o["item"]["type"] == "opening")
+        self.assertEqual(opens, ["casement", "fixed", "flush", "sliding"])
+        furn = sorted(i["template"] for i in r["items"])
+        self.assertEqual(furn, ["armchair", "bed", "bedside", "bedside", "dresser", "tv_unit", "wardrobe"])
+        part = r["room"]["partition"]
+        for i in r["items"]:  # nothing stands in the partition; the bed and bedsides back onto it
+            x0, y0, x1, y1 = i["rect"]
+            self.assertFalse(x0 < part["length"] and y1 > part["y"] + 0.5 and y0 < part["y"] + part["thickness"] - 0.5, i)
+        self.assertEqual(r["room"]["walls"]["N"], "aac")
+
+
 if __name__ == "__main__":
     unittest.main()
