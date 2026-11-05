@@ -478,6 +478,39 @@ module ArchitectAI
         *demo_steps,
         *finished_steps,
         *upgrade_steps,
+        # --- Milestone A: every library material becomes a PBR material; textured ones carry the true tile size ---
+        ->(nxt) do
+          Actions::PUBLIC['materials'].call({}) do |ok, text, d|
+            safely('pbr_materials', nxt) do
+              raise text unless ok
+
+              model.start_operation('selftest materials', true)
+              bad = []
+              lib = d['materials']
+              lib.each do |spec|
+                m = Builder.material(model, spec)
+                t = spec['texture']
+                bad << "#{spec['id']} workflow" unless m.workflow == Sketchup::Material::WORKFLOW_PBR_METALLIC_ROUGHNESS
+                bad << "#{spec['id']} metallic" unless (m.metallic_factor - spec['metallic']).abs < 1e-6
+                bad << "#{spec['id']} roughness" unless (m.roughness_factor - spec['roughness']).abs < 1e-6
+                if t
+                  bad << "#{spec['id']} texture files missing" unless t['available']
+                  w = m.texture && m.texture.width.to_mm
+                  bad << "#{spec['id']} tile #{w&.round} mm" unless w && (w - t['tile_mm'][0]).abs < 1
+                  bad << "#{spec['id']} maps" unless m.roughness_texture && m.normal_enabled?
+                else
+                  bad << "#{spec['id']} has a texture" if m.texture
+                end
+              end
+              textured = lib.count { |s| s['texture'] }
+              again = Builder.material(model, lib.first) # unchanged record: reused, not rebuilt
+              model.abort_operation
+              check('pbr_materials', bad.empty? && textured == 27 && again,
+                    "#{lib.size} materials, #{textured} textured (Poly Haven CC0), problems: #{bad.first(6)}")
+              nxt.call
+            end
+          end
+        end,
         # --- Phase 2 ---
         sync('engine_started_by_supervisor') do
           s = Engine.status

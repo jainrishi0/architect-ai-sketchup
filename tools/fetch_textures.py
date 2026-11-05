@@ -1,6 +1,6 @@
 """Download the approved Poly Haven textures (CC0, 1k JPG) into assets/textures/ and verify each file's MD5.
 
-The file list is pinned in tools/textures_manifest.json (committed); the images themselves are not in Git.
+The file list is pinned in engine/architect_engine/textures.json (committed); the images themselves are not in Git.
   py tools/fetch_textures.py          download missing files, verify all (re-run safe)
   py tools/fetch_textures.py --pin    (maintainer) rebuild the manifest from the Poly Haven API for IDS below
 Approved by the user on 2026-11-05: 20 sets x 3 maps (colour, normal GL, roughness), 33.3 MB.
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "textures"
-MANIFEST = Path(__file__).with_name("textures_manifest.json")
+MANIFEST = ROOT / "engine" / "architect_engine" / "textures.json"  # read by the engine (furniture/finishes.py)
 UA = {"User-Agent": "ArchitectAI-dev"}  # Poly Haven asks API clients to identify themselves
 IDS = ["oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood", "rough_linen", "curly_teddy_natural",
        "velour_velvet", "brown_leather", "cotton_jersey", "granite_tile", "marble_01", "sandstone_blocks_05",
@@ -30,14 +30,16 @@ def get(url):
 
 
 def pin():
-    files = []
+    files, sets = [], {}
     for tid in IDS:
+        meta = json.loads(get(f"https://api.polyhaven.com/info/{tid}"))  # real-world size of one tile, in mm
+        sets[tid] = {"name": meta["name"], "tile_mm": [round(v, 1) for v in meta["dimensions"]]}
         info = json.loads(get(f"https://api.polyhaven.com/files/{tid}"))
         for key, short in MAPS.items():
             f = info[key]["1k"]["jpg"]
             files.append({"id": tid, "map": short, "url": f["url"], "md5": f["md5"], "size": f["size"],
                           "file": f"{tid}/{tid}_{short}_1k.jpg"})
-    MANIFEST.write_text(json.dumps({"source": "Poly Haven (polyhaven.com)", "license": "CC0 1.0", "files": files}, indent=1) + "\n",
+    MANIFEST.write_text(json.dumps({"source": "Poly Haven (polyhaven.com)", "license": "CC0 1.0", "sets": sets, "files": files}, indent=1) + "\n",
                         encoding="utf-8")
     print(f"pinned {len(files)} files, {sum(f['size'] for f in files) / 2**20:.1f} MB")
 

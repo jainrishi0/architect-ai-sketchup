@@ -36,6 +36,60 @@ FINISHES = dict([
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
 FINISHES["mesh_grey"] = {"id": "mesh_grey", "name": "AI Insect Mesh", "category": "Mesh", "color": [60, 62, 66], "alpha": 0.55}
 
+# ---- Milestone A: PBR (metallic / roughness) ------------------------------------------------------------------
+# finish -> (roughness, metallic, Poly Haven texture set or None, tint). tint: the texture is recoloured to the finish
+# colour (one weave serves several fabric colours); otherwise the photo's own colour is used. Values are visual
+# approximations for viewport / renderer preview, not measured material data.
+PBR = {
+    "fabric_beige": (1, 0, "rough_linen", True), "fabric_grey": (1, 0, "rough_linen", True),
+    "fabric_charcoal": (1, 0, "rough_linen", True), "wallpaper_linen": (1, 0, "rough_linen", True),
+    "lampshade_linen": (1, 0, "rough_linen", True), "fabric_boucle": (1, 0, "curly_teddy_natural", False),
+    "fabric_green": (1, 0, "velour_velvet", True), "leather_tan": (1, 0, "brown_leather", False),
+    "mattress": (1, 0, "cotton_jersey", True), "bedding_white": (1, 0, "cotton_jersey", True),
+    "bedding_sand": (1, 0, "cotton_jersey", True),
+    "oak": (1, 0, "oak_veneer_01", False), "laminate_oak": (1, 0, "oak_veneer_01", False),
+    "walnut": (1, 0, "walnut_veneer_02", False), "teak": (1, 0, "teak_veneer", False), "ply_raw": (1, 0, "plywood", False),
+    "oak_floor": (1, 0, "wood_floor", False),
+    "granite_black": (1, 0, "granite_tile", True), "marble_white": (1, 0, "marble_01", False),
+    "sandstone": (1, 0, "sandstone_blocks_05", False), "concrete": (1, 0, "concrete_floor_02", False),
+    "rcc": (1, 0, "concrete_wall_003", False), "brick_red": (1, 0, "red_brick", False),
+    "ceramic_tile": (1, 0, "floor_tiles_06", False), "tile_grey": (1, 0, "long_white_tiles", True),
+    "plaster": (1, 0, "white_plaster_02", True), "aac_block": (1, 0, "rough_block_wall", True),
+    # untextured: colour + factors
+    "white_paint": (0.85, 0, None, False), "warm_grey_paint": (0.85, 0, None, False), "sage_paint": (0.85, 0, None, False),
+    "navy_paint": (0.85, 0, None, False), "paint_warm_white": (0.85, 0, None, False), "paint_ext_cream": (0.9, 0, None, False),
+    "laminate_white": (0.45, 0, None, False), "laminate_grey": (0.45, 0, None, False), "quartz_white": (0.2, 0, None, False),
+    "gypsum": (0.9, 0, None, False), "upvc_white": (0.4, 0, None, False),
+    "brass": (0.35, 1, None, False), "chrome": (0.05, 1, None, False), "brushed_steel": (0.35, 1, None, False),
+    "aluminium": (0.3, 1, None, False), "gi_steel": (0.45, 1, None, False), "black_metal": (0.7, 0, None, False),
+    "light_white": (0.5, 0, None, False), "led_emitter": (0.5, 0, None, False), "switch_white": (0.4, 0, None, False),
+    "clear_glass": (0.05, 0, None, False), "mesh_grey": (0.8, 0, None, False),
+}
+
+
+def _pbr():
+    import json
+    from pathlib import Path
+
+    man = json.loads(Path(__file__).resolve().parents[1].joinpath("textures.json").read_text(encoding="utf-8"))
+    store = Path(__file__).resolve().parents[3] / "assets" / "textures"  # filled by tools/fetch_textures.py
+    maps = {}
+    for f in man["files"]:
+        maps.setdefault(f["id"], {})[f["map"]] = store / f["file"]
+    for fid, (rough, metal, tset, tint) in PBR.items():
+        m = FINISHES[fid]
+        m.update({"roughness": rough, "metallic": metal})
+        if tset:
+            files = maps[tset]
+            # textures not downloaded: the finish stays colour-only (stated in the record, never silently)
+            ok = all(p.exists() for p in files.values())
+            m["texture"] = {"set": tset, "tile_mm": man["sets"][tset]["tile_mm"], "tint": tint, "source": man["source"],
+                            "license": man["license"], "available": ok,
+                            **({"maps": {k: str(p) for k, p in files.items()}} if ok else {})}
+
+
+_pbr()
+
 
 def resolve(spec, role, default):
     """Material for a role: user choice (by id) or the style/template default. Recorded in the spec."""

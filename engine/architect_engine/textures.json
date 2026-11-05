@@ -1,6 +1,148 @@
 {
  "source": "Poly Haven (polyhaven.com)",
  "license": "CC0 1.0",
+ "sets": {
+  "oak_veneer_01": {
+   "name": "Oak Veneer 01",
+   "tile_mm": [
+    1830.0,
+    1830.0
+   ]
+  },
+  "wood_floor": {
+   "name": "Wood Floor",
+   "tile_mm": [
+    1700.0,
+    1700.0
+   ]
+  },
+  "walnut_veneer_02": {
+   "name": "Walnut Veneer 02",
+   "tile_mm": [
+    1000,
+    1000
+   ]
+  },
+  "teak_veneer": {
+   "name": "Teak Veneer",
+   "tile_mm": [
+    1000,
+    1000
+   ]
+  },
+  "plywood": {
+   "name": "Plywood",
+   "tile_mm": [
+    500.0,
+    500.0
+   ]
+  },
+  "rough_linen": {
+   "name": "Rough Linen",
+   "tile_mm": [
+    270.7,
+    271.3
+   ]
+  },
+  "curly_teddy_natural": {
+   "name": "Curly Teddy Natural",
+   "tile_mm": [
+    335.8,
+    330.9
+   ]
+  },
+  "velour_velvet": {
+   "name": "Velour Velvet",
+   "tile_mm": [
+    284.2,
+    273.5
+   ]
+  },
+  "brown_leather": {
+   "name": "Brown Leather",
+   "tile_mm": [
+    400.0,
+    400.0
+   ]
+  },
+  "cotton_jersey": {
+   "name": "Cotton Jersey",
+   "tile_mm": [
+    263.6,
+    263.8
+   ]
+  },
+  "granite_tile": {
+   "name": "Granite Tile",
+   "tile_mm": [
+    2300.0,
+    2300.0
+   ]
+  },
+  "marble_01": {
+   "name": "Marble 01",
+   "tile_mm": [
+    1500,
+    1500
+   ]
+  },
+  "sandstone_blocks_05": {
+   "name": "Sandstone Blocks 05",
+   "tile_mm": [
+    3000,
+    3000
+   ]
+  },
+  "concrete_floor_02": {
+   "name": "Concrete Floor 02",
+   "tile_mm": [
+    2000,
+    2000
+   ]
+  },
+  "concrete_wall_003": {
+   "name": "Concrete Wall 003",
+   "tile_mm": [
+    3000,
+    3000.0
+   ]
+  },
+  "red_brick": {
+   "name": "Red Brick",
+   "tile_mm": [
+    1400.0,
+    1400.0
+   ]
+  },
+  "floor_tiles_06": {
+   "name": "Floor Tiles 06",
+   "tile_mm": [
+    3000,
+    3000
+   ]
+  },
+  "long_white_tiles": {
+   "name": "Long White Tiles",
+   "tile_mm": [
+    1270.0,
+    1270.0
+   ]
+  },
+  "white_plaster_02": {
+   "name": "White Plaster 02",
+   "tile_mm": [
+    1000,
+    1000
+   ]
+  },
+  "rough_block_wall": {
+   "name": "Rough Block Wall",
+   "tile_mm": [
+    3040.0,
+    3000
+   ]
+  }
+ },
  "files": [
   {
    "id": "oak_veneer_01",

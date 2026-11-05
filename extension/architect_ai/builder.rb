@@ -32,9 +32,42 @@ module ArchitectAI
       return nil unless spec
 
       mat = model.materials[spec['name']] || model.materials.add(spec['name'])
-      mat.color = Sketchup::Color.new(*spec['color'])
+      # a material is (re)built only when its record changed: textures are files, loading them per part is slow
+      sig = JSON.generate(spec.slice('color', 'alpha', 'roughness', 'metallic', 'texture'))
+      return mat if mat.get_attribute(DICT, 'spec') == sig
+
+      tex = spec['texture']
+      maps = tex && tex['available'] && tex['maps']
+      if maps
+        mat.texture = [maps['diff'], tex['tile_mm'][0].mm, tex['tile_mm'][1].mm] # real-world size of one tile
+        if tex['tint'] # recolour the texture to the finish colour (one weave, several fabric colours)
+          mat.color = Sketchup::Color.new(*spec['color'])
+          mat.colorize_type = Sketchup::Material::COLORIZE_TINT
+        end
+      else
+        mat.texture = nil
+        mat.color = Sketchup::Color.new(*spec['color'])
+      end
       mat.alpha = spec['alpha'] if spec['alpha']
+      pbr(mat, spec, maps) if mat.respond_to?(:roughness_factor=) # SketchUp 2025+
+      mat.set_attribute(DICT, 'spec', sig)
       mat
+    end
+
+    # PBR metallic / roughness (SketchUp 2025+): factors always; roughness and normal maps from the texture set.
+    def self.pbr(mat, spec, maps)
+      mat.metalness_enabled = true
+      mat.metallic_factor = spec['metallic'].to_f
+      mat.roughness_enabled = true
+      mat.roughness_factor = spec['roughness'].to_f
+      if maps
+        mat.roughness_texture = maps['rough']
+        mat.normal_texture = maps['nor_gl']
+        mat.normal_style = Sketchup::Material::NORMAL_STYLE_OPENGL # Poly Haven "nor_gl" = OpenGL convention
+        mat.normal_enabled = true
+      elsif mat.normal_texture
+        mat.normal_enabled = false
+      end
     end
 
     def self.box(model, root, _into, op)
