@@ -188,9 +188,10 @@ function log(ok, text) {
 
 function showBoq(d) {
   const rows = d.rows.map((r) =>
-    `<tr><td>${esc(r.category)}</td><td>${esc(r.item)}</td><td>${esc(r.material)}</td><td class="num">${r.count}</td><td class="num">${r.volume.toFixed(3)}</td></tr>`).join("");
-  $("#boq-table").innerHTML = `<table><thead><tr><th>Category</th><th>Item</th><th>Material</th><th class="num">Count</th><th class="num">Volume ${esc(d.volume_unit)}</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${d.part_count}</td><td class="num">${d.total_volume.toFixed(3)}</td></tr></tfoot></table>`;
+    `<tr><td>${esc(r.category)}</td><td>${esc(r.item)}</td><td>${esc(r.material)}</td><td class="num">${r.count}</td><td class="num">${r.volume.toFixed(3)}</td>` +
+    `<td class="num">${esc(r.quantity_text || "")}</td><td>${esc(r.basis || "")}</td></tr>`).join("");
+  $("#boq-table").innerHTML = `<table><thead><tr><th>Category</th><th>Item</th><th>Material</th><th class="num">Count</th><th class="num">Volume ${esc(d.volume_unit)}</th><th class="num">Quantity</th><th>Basis</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${d.part_count}</td><td class="num">${d.total_volume.toFixed(3)}</td><td></td><td></td></tr></tfoot></table>`;
   $("#boq-export").disabled = false;
 }
 

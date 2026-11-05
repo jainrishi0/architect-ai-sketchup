@@ -26,8 +26,15 @@ FINISHES = dict([
     _f("rcc", "RCC (exposed concrete)", "Concrete", [176, 174, 168]),
     _f("aluminium", "Anodised Aluminium", "Metal", [184, 186, 190]), _f("upvc_white", "White uPVC", "Plastic", [240, 240, 236]),
     _f("aac_block", "AAC Block", "Masonry", [206, 206, 200]), _f("gypsum", "Gypsum Board", "Board", [238, 238, 234]),
+    # D1 detailing: plaster, paints, wallpaper, tiles, ceiling, lighting and electrical
+    _f("plaster", "Cement Plaster", "Plaster", [200, 196, 186]), _f("paint_warm_white", "Warm White Paint", "Paint", [242, 238, 228]),
+    _f("paint_ext_cream", "Exterior Cream Paint", "Paint", [226, 212, 182]), _f("wallpaper_linen", "Linen Wallpaper", "Wallpaper", [198, 186, 168]),
+    _f("tile_grey", "Grey Ceramic Wall Tile", "Tile", [176, 178, 180]), _f("gi_steel", "GI Steel", "Metal", [158, 164, 170]),
+    _f("light_white", "Light Fitting White", "Lighting", [248, 248, 246]), _f("led_emitter", "LED Emitter (assign light in renderer)", "Lighting", [255, 244, 214]),
+    _f("switch_white", "Switch Plate White", "Electrical", [244, 244, 242]), _f("sandstone", "Sandstone Cladding", "Stone", [196, 168, 128]), _f("lampshade_linen", "Linen Lampshade", "Fabric", [232, 222, 200]),
 ])
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
+FINISHES["mesh_grey"] = {"id": "mesh_grey", "name": "AI Insect Mesh", "category": "Mesh", "color": [60, 62, 66], "alpha": 0.55}
 
 
 def resolve(spec, role, default):

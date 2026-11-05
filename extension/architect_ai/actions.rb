@@ -33,6 +33,8 @@ module ArchitectAI
       out = ROOM_KEYS.to_h { |k| [k, room.get_attribute(DICT, k)] }
       openings = room.get_attribute(DICT, 'openings') # rooms built before A1 have none
       out['openings'] = JSON.parse(openings) if openings
+      walls = room.get_attribute(DICT, 'walls_mm') # per-wall thickness (D1); older rooms use wall_mm for all
+      out['walls_mm'] = JSON.parse(walls) if walls
       out
     end
 
@@ -142,7 +144,8 @@ module ArchitectAI
 
         guard(done) do
           room, text = place_room(d, 'ARCHITECT AI Demo Room')
-          text = text.sub('Room', 'Demo room') + "; brick, AAC and gypsum-partition walls, false ceiling, roof slab; " \
+          text = text.sub('Room', 'Demo room') + "; plastered and finished brick, AAC and gypsum-partition walls, partition door D2, " \
+                                                 "cove and flat false ceilings (#{d['room']['detail']} detail), skirting, cornice, lighting and electrical points; " \
                                                  "furniture: #{d['items'].map { |i| i['name'] }.tally.map { |n, c| c > 1 ? "#{c} × #{n}" : n }.join(', ')}"
           text += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
           done.call(true, "#{text} (Ctrl+Z to undo)", 'guid' => room.guid, 'items' => d['items'], 'warnings' => d['warnings'])
@@ -372,9 +375,12 @@ module ArchitectAI
 
         if e.get_attribute(DICT, 'type') == 'part'
           v = e.volume
-          out << { 'category' => e.get_attribute(DICT, 'category'), 'name' => e.name,
-                   'material' => e.material&.display_name,
-                   'volume_m3' => v.positive? ? v * volume_factor(parent) * IN3_TO_M3 : 0 }
+          row = { 'category' => e.get_attribute(DICT, 'category'), 'name' => e.name,
+                  'material' => e.get_attribute(DICT, 'face_finish') || e.material&.display_name,
+                  'volume_m3' => v.positive? ? v * volume_factor(parent) * IN3_TO_M3 : 0 }
+          q = e.get_attribute(DICT, 'quantity')
+          row['quantity'] = JSON.parse(q) if q # engine-stated quantity with its basis (modelled / calculated / estimate)
+          out << row
         elsif e.get_attribute(DICT, 'type') == 'opening' # doors and windows: one row each; parts in their schedule
           out << { 'category' => e.get_attribute(DICT, 'kind').to_s.capitalize, 'name' => e.name,
                    'material' => 'Several (see opening schedule)', 'volume_m3' => 0 }
@@ -396,7 +402,19 @@ module ArchitectAI
         next done.call(false, d) unless ok
 
         # engine quantities are m³; shown and exported in the project's volume unit
-        d['rows'].each { |r| r['volume'] = Units.volume(model, r['volume_m3'])[0].round(3) }
+        d['rows'].each do |r|
+          r['volume'] = Units.volume(model, r['volume_m3'])[0].round(3)
+          next unless r['quantity']
+
+          # stated quantities in the project's units (lengths in m or ft)
+          v, u = case r['unit']
+                 when 'm2' then Units.area(model, r['quantity'])
+                 when 'm3' then Units.volume(model, r['quantity'])
+                 when 'm' then Units.current(model) == 'ft_in' ? [r['quantity'] / 0.3048, 'ft'] : [r['quantity'], 'm']
+                 else [r['quantity'], r['unit']]
+                 end
+          r['quantity_text'] = "#{v.round(3)} #{u}"
+        end
         d['total_volume'], d['volume_unit'] = Units.volume(model, d['total_volume_m3'])
         d['total_volume'] = d['total_volume'].round(3)
         @last_boq = d
@@ -412,9 +430,9 @@ module ArchitectAI
 
       guard(done) do
         CSV.open(path, 'w') do |csv|
-          csv << ['Category', 'Item', 'Material', 'Count', "Volume (#{@last_boq['volume_unit']})"]
-          @last_boq['rows'].each { |r| csv << r.values_at('category', 'item', 'material', 'count', 'volume') }
-          csv << ['Total', '', '', @last_boq['part_count'], @last_boq['total_volume']]
+          csv << ['Category', 'Item', 'Material', 'Count', "Volume (#{@last_boq['volume_unit']})", 'Quantity', 'Basis']
+          @last_boq['rows'].each { |r| csv << r.values_at('category', 'item', 'material', 'count', 'volume', 'quantity_text', 'basis') }
+          csv << ['Total', '', '', @last_boq['part_count'], @last_boq['total_volume'], '', '']
         end
         done.call(true, "BOQ saved to #{path}", 'path' => path)
       end

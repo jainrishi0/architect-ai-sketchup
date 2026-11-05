@@ -48,6 +48,19 @@ module ArchitectAI
       group.material = material(model, op['material']) if op['material']
       group.set_attribute(DICT, 'type', 'part')
       group.set_attribute(DICT, 'category', op['category'].to_s)
+      part_extras(model, group, op)
+    end
+
+    # Optional on box / solid parts: face_finish (paint, wallpaper, flooring = material of the faces whose local normal
+    # matches, independent of the part's own material) and quantity (value, unit, basis) for the BOQ.
+    def self.part_extras(model, group, op)
+      if (ff = op['face_finish'])
+        n = Geom::Vector3d.new(*ff['normal'])
+        mat = material(model, ff['material'])
+        group.entities.grep(Sketchup::Face).each { |f| f.material = mat if f.normal.samedirection?(n) }
+        group.set_attribute(DICT, 'face_finish', ff['material']['name'])
+      end
+      group.set_attribute(DICT, 'quantity', JSON.generate(op['quantity'])) if op['quantity']
     end
 
     # Paints a named part of the target group (e.g. a room's "Floor").
@@ -76,13 +89,15 @@ module ArchitectAI
     end
 
     def self.build_node(model, entities, n, cache, tag)
-      return nil if n['meshes'].empty? && n['children'].empty? # hardware-only node: in the schedule, no geometry
+      # hardware-only node: in the schedule, no geometry
+      return nil if n['meshes'].empty? && n['children'].empty? && !n['curves']
 
       defn = n['key'] && (cache[n['key']] || model.definitions.find { |d| d.get_attribute(DICT, 'key') == n['key'] })
       unless defn
         defn = model.definitions.add(n['name'])
         defn.set_attribute(DICT, 'key', n['key']) if n['key']
         n['meshes'].each { |m| add_mesh(defn.entities, m) }
+        (n['curves'] || []).each { |c| defn.entities.add_curve(c.map { |p| Geom::Point3d.new(*p.map(&:mm)) }) } # plan symbols
         n['children'].each { |c| build_node(model, defn.entities, c, cache, tag) }
         cache[n['key']] = defn if n['key']
       end
@@ -92,7 +107,7 @@ module ArchitectAI
       inst = entities.add_instance(defn, t)
       inst.name = n['name']
       inst.material = material(model, n['material']) if n['material']
-      inst.layer = tag
+      inst.layer = n['tag'] ? model.layers.add(n['tag']) : tag
       inst.set_attribute(DICT, 'role', n['role'].to_s)
       inst
     end
@@ -110,6 +125,7 @@ module ArchitectAI
       group.set_attribute(DICT, 'type', 'part')
       group.set_attribute(DICT, 'category', op['category'].to_s)
       group.set_attribute(DICT, 'note', op['note'].to_s) if op['note']
+      part_extras(model, group, op)
     end
 
     # Grid edges between coplanar faces are hidden (soft + smooth), so each wall side renders as one surface.

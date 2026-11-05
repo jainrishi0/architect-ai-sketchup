@@ -127,10 +127,15 @@ def _gap(a, b):
     return max(b[0] - a[2], a[0] - b[2], b[1] - a[3], a[1] - b[3])
 
 
+def _xy(offset):  # interior origin: one wall thickness, or (west, south) thicknesses for rooms with walls_mm
+    return offset if isinstance(offset, tuple) else (offset, offset)
+
+
 def _furniture_op(item, x, y, rotated, offset, label=""):
     name, *_, mat = CATALOG[item]
     w, d, h = _size(item, rotated)
-    return box(f"Furniture - {name}{label}", [x + offset, y + offset, 0], [w, d, h], "Furniture", MATERIALS[mat])
+    ox, oy = _xy(offset)
+    return box(f"Furniture - {name}{label}", [x + ox, y + oy, 0], [w, d, h], "Furniture", MATERIALS[mat])
 
 
 def _size(item, rotated):
@@ -143,7 +148,8 @@ def _generated_op(r, x, y, rot, offset):
     lo, hi = r["bounds"]
     c, s = round(math.cos(math.radians(rot))), round(math.sin(math.radians(rot)))
     corners = [(px * c - py * s, px * s + py * c) for px in (lo[0], hi[0]) for py in (lo[1], hi[1])]
-    at = [x + offset - min(p[0] for p in corners), y + offset - min(p[1] for p in corners), 0]
+    ox, oy = _xy(offset)
+    at = [x + ox - min(p[0] for p in corners), y + oy - min(p[1] for p in corners), 0]
     return {"op": "furniture", "tree": r["tree"], "name": r["name"], "at": [round(v, 3) for v in at], "rot": rot,
             "item": {"type": "furniture", "template": r["template"], "status": r["status"], "spec": r["spec"],
                      "schedule": r["schedule"]}}
@@ -168,8 +174,11 @@ def _keep_clear(openings, W, D):
 
 def layout(data):
     kind = choice(data, "room_type", LAYOUTS)
-    w, d, _, t = room(data)
-    W, D = w - 2 * t, d - 2 * t
+    room(data)  # validates the dimensions
+    from .architecture import interior
+
+    x0, y0, W, D = interior(data["room"])
+    t = (x0, y0)
     kit = _Kit(int(data.get("lod", 2)))
     zones = _keep_clear(data["room"].get("openings"), W, D)
     placed, ops, warnings, items = [], [], [], []
