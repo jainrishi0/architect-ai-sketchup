@@ -12,7 +12,7 @@ from .parts import walk
 
 def schedule(tree, std):
     boards = defaultdict(lambda: {"qty": 0})
-    hardware, foam, fabric, frames = defaultdict(int), 0.0, 0.0, []
+    hardware, foam, fabric, frames = defaultdict(int), 0.0, 0.0, []  # hardware key: (item, basis, modelled)
     for n, _ in walk(tree):
         for line in n["bom"]:
             t = line["type"]
@@ -24,7 +24,7 @@ def schedule(tree, std):
                           "edge_band_visible_m": line["edge_band_visible_m"], "edge_band_hidden_m": line["edge_band_hidden_m"]})
                 b["qty"] += 1
             elif t == "hardware":
-                hardware[line["item"]] += line["qty"]
+                hardware[(line["item"], line["basis"], line.get("modelled", False))] += line["qty"]
             elif t == "foam":
                 foam += line["volume_m3"]
             elif t == "fabric":
@@ -49,7 +49,8 @@ def schedule(tree, std):
                   "edge_band_visible_m": round(v["edge_visible_m"], 2), "edge_band_hidden_m": round(v["edge_hidden_m"], 2),
                   "basis": "fabrication"} for (mat, t), v in sorted(by_material.items())]
     out = {"cutting_list": cutting, "materials": materials,
-           "hardware": [{"item": k, "qty": v, "basis": "fabrication"} for k, v in sorted(hardware.items())]}
+           # modelled=False: listed for purchase only, no geometry in the model (never counted as modelled hardware)
+           "hardware": [{"item": i, "qty": v, "basis": b, "modelled": m} for (i, b, m), v in sorted(hardware.items())]}
     if foam or fabric:
         out["upholstery"] = {"foam_m3": round(foam, 3), "fabric_m2": round(fabric, 2), "basis": "estimate",
                              "note": "foam = cushion volumes; fabric = outer surface + cutting allowance; confirm with upholsterer",

@@ -161,7 +161,7 @@ module ArchitectAI
           m[:area] += b['length_mm'] * b['width_mm'] * b['qty'] / 1e6
           m[:edge] += (b['edge_band_visible_m'] + b['edge_band_hidden_m']) * b['qty']
         end
-        s['hardware'].each { |h| hardware[[h['item'], h['basis']]] += h['qty'] }
+        s['hardware'].each { |h| hardware[[h['item'], h['basis'], h['modelled'] ? 'modelled in 3D' : 'schedule only (not modelled)']] += h['qty'] }
         if (u = s['upholstery'])
           foam += u['foam_m3']
           fabric += u['fabric_m2']
@@ -172,7 +172,7 @@ module ArchitectAI
         rows << ['Material', 'All items', "#{mat}, #{Units.length(t)}", "#{a.round(2)} #{au} board", '', '', '', '', 'fabrication']
         rows << ['Edge band', 'All items', mat, "#{v[:edge].round(2)} m", '', '', '', '', 'fabrication']
       end
-      hardware.each { |(item, basis), q| rows << ['Hardware', 'All items', item, '', '', '', '', q, basis] }
+      hardware.each { |(item, basis, geo), q| rows << ['Hardware', 'All items', item, geo, '', '', '', q, basis] }
       if fabric.positive?
         fa, fu = Units.area(model, fabric)
         fv, vu = Units.volume(model, foam)

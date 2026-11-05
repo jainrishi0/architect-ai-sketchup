@@ -24,8 +24,11 @@ def bed(spec, std, lod):
     top = spec.number("mattress_top_height", "beds.mattress_top_height_mm", lo=200, hi=900)
     hb_h = spec.number("headboard_height", "beds.headboard_height_mm", lo=0, hi=2000)
     gap = spec.number("frame_clearance", "beds.frame_clearance_mm", lo=0, hi=60)
-    rail_t = spec.number("rail_thickness", design=25 if kind != "upholstered" else 60, lo=12, hi=120)
-    hb_t = spec.number("headboard_thickness", design=60 if head in ("upholstered", "curved") else 25, lo=12, hi=200)
+    soft_head = head in ("upholstered", "curved")
+    # board rails / panel headboard: the preset heavy board (25 mm); upholstered parts: frame envelope (design rule)
+    rail_t = spec.number("rail_thickness", None if kind == "upholstered" else "boards.heavy_mm", design=60, lo=12, hi=120)
+    hb_t = spec.number("headboard_thickness", None if soft_head else "boards.heavy_mm", design=60, lo=12, hi=200)
+    heavy = std["boards"]["heavy_material"]
     leg_style = spec.choice("leg_style", P.LEG_STYLES, design="block" if kind == "platform" else "none")
     t = std["boards"]["carcass_mm"]
     mats = {"frame": resolve(spec, "frame", "walnut" if kind != "upholstered" else "fabric_grey"),
@@ -44,7 +47,7 @@ def bed(spec, std, lod):
     rail_bot = leg_h if kind != "storage" else 0
     kids = []
 
-    rail = (lambda name, size, at, e: P.board(name, size, at, mats["frame"], 0 if size[0] < size[1] else 1, e)) \
+    rail = (lambda name, size, at, e: P.board(name, size, at, mats["frame"], 0 if size[0] < size[1] else 1, e, bom_material=heavy)) \
         if kind != "upholstered" else None
     rh = rail_top - rail_bot
     for part, dims, at in (("Side rail - left", (rail_t, hy, rh), (0, 0, rail_bot)),
@@ -57,41 +60,70 @@ def bed(spec, std, lod):
             kids.append(rail(part, dims, at, ("y",) if dims[0] < dims[1] else ("x",)))
     # base board on cleats (shared definition for both cleats)
     inner_w, inner_l = W - 2 * rail_t, hy - 2 * rail_t
-    kids.append(P.board("Base board", (inner_w, inner_l, t), (rail_t, rail_t, deck - t), ply, 2,
-                        note="may be split in two for sheet size"))
+    batten = {**FINISHES["ply_raw"], "bom": "Solid wood batten"}
+    sheet = std["boards"]["sheet_mm"]
+    if inner_w > max(sheet):
+        raise ValueError(f"bed base {inner_w:.0f} mm wide is wider than one {max(sheet)} mm sheet; use a narrower size")
+    # a base larger than one sheet is cut in equal pieces along the length; each joint lands on a cross batten
+    n_pc = max(1, math.ceil(inner_l / (min(sheet) if inner_w > min(sheet) else max(sheet))))
+    pl = inner_l / n_pc
+    for k in range(n_pc):
+        kids.append(P.board("Base board" if n_pc == 1 else f"Base board {k + 1} of {n_pc}", (inner_w, pl, t),
+                            (rail_t, rail_t + k * pl, deck - t), ply, 2,
+                            note=None if n_pc == 1 else "butt joint over a cross batten; screwed to cleats and batten"))
     for x in (rail_t, W - rail_t - 40):
-        kids.append(P.board("Cleat", (40, inner_l, 40), (x, rail_t, deck - t - 40), {**FINISHES["ply_raw"], "bom": "Solid wood batten"}, 2))
+        kids.append(P.board("Cleat", (40, inner_l, 40), (x, rail_t, deck - t - 40), batten, 2))
+    for k in range(1, n_pc):  # 80 mm wide batten centred under each joint, spanning cleat to cleat
+        kids.append(P.board(f"Cross batten {k}", (inner_w - 80, 80, 40), (rail_t + 40, rail_t + k * pl - 40, deck - t - 40), batten, 2,
+                            note="carries the base board joint; screwed into the cleats"))
     if kind == "storage":
-        kids.append(P.board("Storage base", (inner_w, inner_l, t), (rail_t, rail_t, 0), ply, 2))
-        kids[-1]["bom"].append(P.hardware("Gas lift pair (bed storage)", 1))
-        kids[-1]["bom"].append(P.hardware("Bed storage hinge pair", 1))
+        for k in range(n_pc):
+            kids.append(P.board("Storage base" if n_pc == 1 else f"Storage base {k + 1} of {n_pc}", (inner_w, pl, t),
+                                (rail_t, rail_t + k * pl, 0), ply, 2,
+                                note=None if n_pc == 1 else "butt joint on the floor; screwed to the rails"))
+        # gas-lift struts (modelled): lower bracket on the storage base near the head, upper bracket under the lid,
+        # running beside the cleats and stopping short of the cross battens
+        seg = P.ROUND_SEG[lod]
+        y_lo = hy - rail_t - 140
+        y_hi = (rail_t + (n_pc - 1) * pl + 100) if n_pc > 1 else hy / 2
+        z_lo, z_hi = t + 30, deck - t - 30
+        for side, x in (("left", rail_t + 40 + 25), ("right", W - rail_t - 40 - 25)):
+            strut = g.frustum((x, y_lo, z_lo), (x, y_hi, z_hi), 11, 11, seg)
+            lo_b = g.box(x - 20, y_lo - 25, t, x + 20, y_lo + 25, z_lo - 11)
+            hi_b = g.box(x - 20, y_hi - 25, z_hi + 11, x + 20, y_hi + 25, deck - t)
+            kids.append(P.node(f"Gas lift - {side}", [(lo_b, False), (strut, True), (hi_b, False)], role="hardware",
+                               material=FINISHES["black_metal"]))
+        kids[-1]["bom"].append(P.hardware("Gas lift pair (bed storage)", 1, modelled=True))
+        kids[-1]["bom"].append(P.hardware("Bed storage hinge pair", 1, note="not modelled; at the head end of the lid"))
         spec.assume("Storage lid: base board on gas lifts; lift capacity to match mattress weight (confirm)")
     elif leg_style != "none":
         for x in (rail_t / 2 + 30, W - rail_t / 2 - 30):
             for y in (rail_t / 2 + 30, hy - rail_t / 2 - 30):
                 kids.append(P.leg(leg_style, leg_h, 70, (x, y, 0), lod, mats["legs"]))
-        if W > 1400:
-            kids.append(P.leg(leg_style, leg_h, 70, (W / 2, hy / 2, 0), lod, mats["legs"]))
+        if W > 1400:  # the centre leg reaches the underside of the base: the cross batten, or the base board
+            under = deck - t - (40 if n_pc > 1 else 0)
+            kids.append(P.leg(leg_style, under, 70, (W / 2, rail_t + pl if n_pc > 1 else hy / 2, 0), lod, mats["legs"]))
             kids[-1]["name"] = "Centre support leg"
     if head != "none":
         hb_w = W
         if head == "curved":
             # arc through both shoulders (80 % of the height) peaking at the full headboard height
-            seg = {1: 4, 2: 12, 3: 24}[lod]
+            seg = {1: 6, 2: 32, 3: 64}[lod]
             hs = hb_h * 0.8
             sag, half = hb_h - hs, hb_w / 2
             R = (half ** 2 + sag ** 2) / (2 * sag)
             a = math.degrees(math.atan2(hs - (hb_h - R), half))
             arc = g.arc_points(half, hb_h - R, R, a, 180 - a, seg)
             m = g.extrude([(0, 0), (hb_w, 0)] + arc, hb_t, "XZ")
-            kids.append(P.node("Headboard - curved", [(m, False)], at=(0, hy, 0), role="headboard", material=mats["head"],
+            # smooth: the arc segments render as one curved face
+            kids.append(P.node("Headboard - curved", [(m, True)], at=(0, hy, 0), role="headboard", material=mats["head"],
                                bom=[{"type": "fabric", "part": "Headboard", "area_m2": round(g.area(m) / 1e6 * 1.2, 2), "basis": "estimate"}]))
         elif head == "upholstered":
             kids.append(P.upholstered("Headboard - upholstered", hb_w, hb_t, hb_h, 30, lod, mats["head"], (0, hy, 0), role="headboard"))
         else:
-            kids.append(P.board("Headboard - panel", (hb_w, hb_t, hb_h), (0, hy, 0), mats["head"], 1, ("x", "z", "z")))
+            kids.append(P.board("Headboard - panel", (hb_w, hb_t, hb_h), (0, hy, 0), mats["head"], 1, ("x", "z", "z"), bom_material=heavy))
         spec.assume("Headboard fixed to the head rail with bed fittings or bolts (typical; confirm)")
-    kids.append(P.node("Bed fittings", bom=[P.hardware("Bed fitting / bolt set", 4, basis="estimate")], role="hardware"))
+    kids.append(P.node("Bed fittings", bom=[P.hardware("Bed fitting / bolt set", 4, basis="estimate", note="not modelled")], role="hardware"))
 
     # mattress, pillows, bedding sit on the deck inside the rails
     kids.append(P.cushion("Mattress", mw, ml, mt, 40, lod, mats["mattress"], (rail_t + gap, rail_t + gap, deck), rz=30,
@@ -108,9 +140,12 @@ def bed(spec, std, lod):
     kids.append(P.cushion("Duvet", mw + 60, duvet_l, 45, 22, lod, mats["bedding"], (rail_t + gap - 30, rail_t + gap - 20, top - 5),
                           rz=20, role="bedding"))
     kids[-1]["bom"] = [{"type": "item", "item": "Duvet / bedspread", "qty": 1, "basis": "fabrication"}]
-    for side, x in (("left", rail_t + gap - 30), ("right", rail_t + gap + mw + 30 - 25)):
-        kids.append(P.cushion(f"Duvet drape - {side}", 25, duvet_l, 230, 10, lod, mats["bedding"], (x, rail_t + gap - 20, top - 230),
-                              role="bedding"))
+    # the drape hangs in the mattress-to-rail gap, never through the rails
+    drop = min(230, top - deck - 10)
+    dt = max(4.0, min(12.0, gap - 2))
+    for side, x in (("left", rail_t + gap - dt - 1), ("right", rail_t + gap + mw + 1)):
+        kids.append(P.cushion(f"Duvet drape - {side}", dt, duvet_l, drop, min(10.0, dt / 2 - 0.5), lod, mats["bedding"],
+                              (x, rail_t + gap - 20, top - drop), role="bedding"))
         kids[-1]["bom"] = []
     name = f"{size.capitalize()} bed - {kind}"
     return P.node(name, children=kids, role="bed"), (W, L)

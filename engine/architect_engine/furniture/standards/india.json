@@ -4,11 +4,12 @@
   "note": "Preset values reflect common Indian carpentry/modular-furniture practice. They are defaults, not rules: verify against your own standards and override per project or per item.",
   "boards": {
     "carcass_mm": 18, "shutter_mm": 18, "shelf_mm": 18, "back_mm": 8,
-    "drawer_side_mm": 12, "drawer_bottom_mm": 6, "rail_mm": 18,
+    "drawer_side_mm": 12, "drawer_bottom_mm": 6, "rail_mm": 18, "heavy_mm": 25,
     "sheet_mm": [2440, 1220], "sheet_wastage": 0.15,
     "carcass_material": "Plywood (BWR grade) with 0.8 mm laminate liner",
     "shutter_material": "Plywood with 1 mm decorative laminate",
     "back_material": "Plywood",
+    "heavy_material": "25 mm plywood (BWR grade), veneered both sides (bed rails, panel headboards)",
     "edge_band_visible_mm": 2.0, "edge_band_hidden_mm": 0.8
   },
   "casework": {

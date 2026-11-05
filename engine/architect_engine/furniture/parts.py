@@ -67,8 +67,9 @@ def board(name, size, at, material, thickness_axis, edges_visible=(), edges_hidd
     return node(name, [(m, False)], at=at, role=role, material=finish, k=key("board", size, material, finish), bom=[line])
 
 
-def hardware(item, qty, note=None, basis="fabrication"):
-    return {"type": "hardware", "item": item, "qty": qty, "basis": basis, **({"note": note} if note else {})}
+def hardware(item, qty, note=None, basis="fabrication", modelled=False):
+    """modelled: True only when the item also exists as geometry in the model; False = schedule only."""
+    return {"type": "hardware", "item": item, "qty": qty, "basis": basis, "modelled": modelled, **({"note": note} if note else {})}
 
 
 # --- legs --------------------------------------------------------------------------------------------
@@ -91,8 +92,9 @@ def leg(style, height, top, at, lod, material, splay=(0, 0)):
         m = g.frustum((splay[0], splay[1], 0), (0, 0, height), top * 0.3, top * 0.5, seg)
     elif style == "turned":
         r = top / 2
-        prof = [(r * .55, 0), (r * .7, height * .04), (r * .5, height * .12), (r * .45, height * .55), (r * .8, height * .7),
-                (r * .6, height * .78), (r, height * .86), (r, height)]
+        # thickest-practical turning: waist never below 0.58 r; full-section top block (20 %) receives the rails
+        prof = [(r * .7, 0), (r * .8, height * .04), (r * .62, height * .12), (r * .58, height * .5), (r * .85, height * .66),
+                (r * .68, height * .74), (r, height * .8), (r, height)]
         m = g.lathe(prof, seg)
     else:
         raise ValueError(f"leg style {style!r}")
@@ -140,4 +142,5 @@ def handle(style, length, lod, material, at, vertical=True):
     else:
         raise ValueError(f"handle style {style!r}")
     return node(f"Handle - {style}", meshes, at=at, role="handle", material=material,
-                k=key("handle", style, length, lod, vertical), bom=[hardware(f"Handle ({style}, {round(length)} mm)", 1)])
+                k=key("handle", style, length, lod, vertical),
+                bom=[hardware("Handle (knob)" if style == "knob" else f"Handle ({style}, {round(length)} mm)", 1, modelled=True)])

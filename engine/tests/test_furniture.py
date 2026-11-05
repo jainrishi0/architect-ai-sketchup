@@ -59,13 +59,36 @@ class FurnitureTest(unittest.TestCase):
         cl = {b["part"]: b for b in r["schedule"]["cutting_list"]}
         side = cl["Side - left"]
         self.assertEqual((side["thickness_mm"], side["length_mm"], side["width_mm"]), (18, 2100, 582))  # 600 - 18 shutter
-        self.assertEqual(cl["Back"]["thickness_mm"], 8)
-        hinges = next(h for h in r["schedule"]["hardware"] if "hinge" in h["item"])
-        self.assertEqual(hinges["qty"], 4 * 4)  # 4 shutters x 4 hinges (shutter height 1997 mm <= 2000)
+        backs = [b for p, b in cl.items() if p.startswith("Back")]
+        self.assertEqual(len(backs), 2)  # 1764 mm back is wider than a sheet: split at the partition
+        self.assertTrue(all(b["thickness_mm"] == 8 and b["width_mm"] <= 1220 and b["length_mm"] <= 2440 for b in backs))
+        hinges = sum(h["qty"] for h in r["schedule"]["hardware"] if "hinge" in h["item"])
+        self.assertEqual(hinges, 4 * 4)  # 4 shutters x 4 hinges (shutter height 1997 mm <= 2000)
         self.assertTrue(any("runner" in h["item"] for h in r["schedule"]["hardware"]))
         mats = r["schedule"]["materials"]
         self.assertTrue(all(m["basis"] == "fabrication" and m["sheets_basis"] == "estimate" for m in mats))
         self.assertIn("hanging rod", roles(r["tree"]))
+
+    def test_f0_f3_corrections_keep_sizes_and_fit_sheets(self):
+        # overall sizes of the 16 review prototypes before the correction milestone (must not change)
+        before = [("bed", {}, (1604, 2121, 1050)), ("bed", {"bed_type": "upholstered", "headboard": "curved"}, (1674, 2191, 1050)),
+                  ("bed", {"bed_type": "storage", "headboard": "panel", "size": "king"}, (1909, 2086, 1050)),
+                  ("wardrobe", {}, (1800, 634, 2100)), ("bedside", {}, (450, 430, 500)), ("dresser", {}, (1200, 484, 760)),
+                  ("dining_table", {}, (1800, 900, 750)), ("dining_table", {"shape": "round", "seats": 4}, (900, 900, 750)),
+                  ("dining_chair", {}, (450, 509, 902)), ("dining_chair", {"back": "slats", "seat": "wood", "leg_style": "turned"}, (450, 509, 902)),
+                  ("tv_unit", {}, (1800, 418, 450)), ("kitchen_base", {"drawers": 3}, (600, 620, 850)), ("kitchen_wall", {}, (600, 368, 700)),
+                  ("sofa_straight", {}, (2120, 900, 820)), ("armchair", {"arm_style": "rounded"}, (1040, 900, 820)), ("sofa_l", {}, (2700, 1700, 820))]
+        for t, p, size in before:
+            r = generate(t, p)
+            self.assertEqual(tuple(round(x) for x in r["size_mm"]), size, (t, p))
+            for b in r["schedule"]["cutting_list"]:
+                if "Solid wood" not in b["material"] and b["part"] != "Table top":
+                    self.assertTrue(b["length_mm"] <= 2440 and b["width_mm"] <= 1220, (t, b["part"]))
+        st = generate("bed", {"bed_type": "storage", "headboard": "panel", "size": "king"})
+        hw = {h["item"]: h for h in st["schedule"]["hardware"]}
+        self.assertTrue(hw["Gas lift pair (bed storage)"]["modelled"])
+        self.assertFalse(hw["Bed storage hinge pair"]["modelled"])  # listed for purchase only
+        self.assertIn("Cross batten 1", {b["part"] for b in st["schedule"]["cutting_list"]})
 
     def test_f2_casework_family_and_dining(self):
         for t in ("bedside", "dresser", "tv_unit", "kitchen_base", "kitchen_wall"):
