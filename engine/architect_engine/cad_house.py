@@ -421,20 +421,51 @@ def build(dump, profile, lod=2):
             ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
                               qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
             ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
-            # skirting (80 x 12 mm) along every wall of the room, stopping at its openings
-            boxes = []
-            gaps = [_gap_quad(o) for o in s["openings"]]
+            # skirting (80 x 12 mm) along every wall of the room, stopping at its openings; wall lining (6 mm paint /
+            # plaster / marble) in the room's palette on every wall face, including above doors and below / above windows
+            boxes, lining = [], []
+            gaps = [(_gap_quad(o), o) for o in s["openings"]]
+            pal = PALETTE.get(kind)
             for i in range(len(r)):
                 p0, p1 = r[i], r[(i + 1) % len(r)]
                 L = math.dist(p0, p1)
                 mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
-                if L < 120 or any(inside(mid, q) or min(math.dist(mid, v) for v in q) < 5 for q in gaps):
+                if L < 20:
                     continue
                 nrm = ((p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L)
                 if not inside((mid[0] + nrm[0] * 30, mid[1] + nrm[1] * 30), r):
                     nrm = (-nrm[0], -nrm[1])
-                boxes.append(slab([p0, p1, (p1[0] + nrm[0] * 12, p1[1] + nrm[1] * 12), (p0[0] + nrm[0] * 12, p0[1] + nrm[1] * 12)],
-                                  z + FIN, z + FIN + 80))
+
+                def face(t, z0, z1):
+                    return slab([p0, p1, (p1[0] + nrm[0] * t, p1[1] + nrm[1] * t), (p0[0] + nrm[0] * t, p0[1] + nrm[1] * t)], z0, z1)
+                gap = next((o for q, o in gaps if inside(mid, q) or min(math.dist(mid, v) for v in q) < 5), None)
+                if gap is None and L >= 120:
+                    boxes.append(face(12, z + FIN, z + FIN + 80))
+                if not pal:
+                    continue
+                if gap is None:
+                    bands = [(z + FIN + 80, z + H - 6)]
+                else:  # the opening itself stays open: lining only on the lintel (and on the sill wall of a window)
+                    head = profile.get("door_head", 2100) if gap["kind"] == "door" else profile.get("head", 2100) if gap["kind"] == "window" \
+                        else profile.get("passage_head", 2400)
+                    bands = [(z + head, z + H - 6)] + ([(z + FIN, z + profile.get("sill", 900))] if gap["kind"] == "window" else [])
+                for z0, z1 in bands:
+                    if isinstance(pal, tuple):  # bathroom: marble to 1200, paint above
+                        lo_m, hi_m = pal
+                        if z0 < z + 1200:
+                            lining.append((face(6, z0, min(z1, z + 1200)), lo_m))
+                        if z1 > z + 1200:
+                            lining.append((face(6, max(z0, z + 1200), z1), hi_m))
+                    else:
+                        lining.append((face(6, z0, z1), pal))
+            if lining:
+                ops.append({"op": "furniture", "name": f"Wall finish - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Finishes",
+                            "tree": P.node("Wall finish", children=[P.node("Wall lining", [(m, False)], role="wall finish", material=FINISHES[mat])
+                                                                    for m, mat in lining], role="wall finish"),
+                            "item": {"type": "part", "category": "Finish - wall lining", "kind": "finish"}})
+            cove = kind in ("living", "dining", "bedroom") and len(r) == 4
+            if cove:
+                ops.append(_cove(r, z + H, s["name"], kind))
             if boxes and kind not in ("bathroom", "garage"):  # one part per run: runs meeting at a corner share an edge
                 ops.append({"op": "furniture", "name": f"Skirting - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Trim",
                             "tree": P.node("Skirting", children=[P.node("Skirting run", [(b, False)], role="skirting", material=FINISHES["oak"])
@@ -442,7 +473,8 @@ def build(dump, profile, lod=2):
                             "item": {"type": "part", "category": "Skirting", "kind": "trim"}})
             # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); a pendant over a dining table
             xs, ys = [p[0] for p in r], [p[1] for p in r]
-            bx0, by0, bx1, by1 = min(xs) + 600, min(ys) + 600, max(xs) - 600, max(ys) - 600
+            m = COVE_W + 400 if cove else 600  # under a cove ceiling the downlights stay in the raised centre
+            bx0, by0, bx1, by1 = min(xs) + m, min(ys) + m, max(xs) - m, max(ys) - m
             nx, ny = max(1, math.ceil((bx1 - bx0) / 1500) + 1), max(1, math.ceil((by1 - by0) / 1500) + 1)
             for ix in range(nx):
                 for iy in range(ny):
@@ -638,6 +670,33 @@ def build(dump, profile, lod=2):
     report["placed"] = dict(report["placed"])
     return {"operations": ops, "report": report, "views": views,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
+
+
+PALETTE = {"living": "microcement", "hall": "paint_warm_white", "landing": "paint_warm_white", "dining": "sage_paint", "bedroom": "warm_grey_paint",
+           "study": "sage_paint", "kitchen": "white_paint", "bathroom": ("marble_tile", "white_paint"), "room": "paint_warm_white"}
+COVE_W, COVE_DROP = 420, 220  # cove ring width and drop below the slab soffit
+
+
+def _cove(room, ceiling, storey, kind):
+    """Cove ceiling for a rectangular room: a 12 mm gypsum ring COVE_W wide, dropped COVE_DROP below the soffit, with a
+    lip on its inner edge and an LED strip behind the lip lighting the raised centre (emitter; light set in the renderer)."""
+    xs, ys = [p[0] for p in room], [p[1] for p in room]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    w, zb = COVE_W, ceiling - COVE_DROP
+    ring = [(x0, y0, x1, y0 + w), (x0, y1 - w, x1, y1), (x0, y0 + w, x0 + w, y1 - w), (x1 - w, y0 + w, x1, y1 - w)]
+    kids = [P.node("Cove board", [(g.box(a, b, zb, c, d, zb + 12), False)], role="ceiling", material=FINISHES["gypsum"]) for a, b, c, d in ring]
+    lip = [(x0 + w - 12, y0 + w - 12, x1 - w + 12, y0 + w), (x0 + w - 12, y1 - w, x1 - w + 12, y1 - w + 12),
+           (x0 + w - 12, y0 + w, x0 + w, y1 - w), (x1 - w, y0 + w, x1 - w + 12, y1 - w)]
+    kids += [P.node("Cove lip", [(g.box(a, b, zb + 12, c, d, zb + 90), False)], role="ceiling", material=FINISHES["gypsum"]) for a, b, c, d in lip]
+    led = [(x0 + w - 60, y0 + w - 50, x1 - w + 60, y0 + w - 30), (x0 + w - 60, y1 - w + 30, x1 - w + 60, y1 - w + 50),
+           (x0 + w - 50, y0 + w - 30, x0 + w - 30, y1 - w + 30), (x1 - w + 30, y0 + w - 30, x1 - w + 50, y1 - w + 30)]
+    kids += [P.node("LED strip", [(g.box(a, b, zb + 12, c, d, zb + 22), False)], role="emitter", material=FINISHES["led_emitter"]) for a, b, c, d in led]
+    perim = round(2 * ((x1 - x0 - 2 * w) + (y1 - y0 - 2 * w)) / 1000, 2)
+    return {"op": "furniture", "name": f"Cove ceiling - {storey} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceiling",
+            "tree": P.node("Cove ceiling", children=kids, role="ceiling",
+                           bom=[{"type": "item", "item": f"Cove ceiling ring {w} mm, LED strip {perim} m (warm white, light set in renderer)",
+                                 "qty": 1, "basis": "estimate"}]),
+            "item": {"type": "part", "category": "Ceiling - cove", "kind": "ceiling"}}
 
 
 def _unit(v):
