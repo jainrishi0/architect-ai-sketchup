@@ -101,12 +101,18 @@
 
       <section id="tab-ai" class="tab">
         <h2>AI Design</h2>
-        <div class="notice">
-          <strong>Not available yet.</strong>
-          AI Design needs a local AI model (for example a 7–14B model through Ollama, a 5–10 GB download).
-          It is planned for Phase 4 and will only be installed after you approve the download.
+        <p class="hint">House design workspace. Import the plan (CAD Import), then analyse it with its drawing profile:
+          every room is listed with its use, finishes and ceiling. Change any room, build the house, and rebuild a
+          single room later without touching the rest. One Ctrl+Z undoes each build.</p>
+        <div class="row wrap">
+          <button class="primary" id="house-analyse" data-needs-engine>Analyse plan…</button>
+          <button id="house-build" data-needs-engine disabled>Build house</button>
         </div>
-        <button class="primary" disabled aria-disabled="true">Generate design (needs AI model)</button>
+        <div id="house-summary" class="hint"></div>
+        <div id="house-rooms" class="rooms"></div>
+        <div class="notice"><strong>Conversational design is not available yet.</strong>
+          Talking to the assistant ("make the living room warmer") needs a local AI model, installed only after you
+          approve it (see AI Design audit, milestone AI4). Everything above works without one.</div>
       </section>
 
       <section id="tab-materials" class="tab">

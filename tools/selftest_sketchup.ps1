@@ -3,7 +3,7 @@
 # screen, let the extension start the engine and test itself in the fresh startup model (never a saved or
 # edited one), then SketchUp discards that test model, quits, and must stop the engine it started.
 # Needs: SketchUp closed.
-param([int]$Runs = 2, [switch]$Review, [string]$Intake, [string]$House) # -Review: render the review package only; -Intake <drawing>: import + dump a CAD drawing only
+param([int]$Runs = 2, [switch]$Review, [string]$Intake, [string]$House, [string]$Flow) # -Review: render the review package only; -Intake <drawing>: import + dump a CAD drawing only
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $result = Join-Path $repo 'tmp\selftest_result.json'
@@ -30,10 +30,11 @@ foreach ($run in 1..$Runs) {
   if ($Review) { $env:ARCHITECT_AI_REVIEW = '1' } else { Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue }
   if ($Intake) { $env:ARCHITECT_AI_INTAKE = (Resolve-Path $Intake).Path } else { Remove-Item Env:ARCHITECT_AI_INTAKE -ErrorAction SilentlyContinue }
   if ($House) { $env:ARCHITECT_AI_HOUSE = (Resolve-Path $House).Path } else { Remove-Item Env:ARCHITECT_AI_HOUSE -ErrorAction SilentlyContinue }
+  if ($Flow) { $env:ARCHITECT_AI_FLOW = $Flow } else { Remove-Item Env:ARCHITECT_AI_FLOW -ErrorAction SilentlyContinue } # AI1: <base> of plan dump + profile
   $started = Get-Date
   & (Join-Path $PSScriptRoot 'launch_sketchup.ps1') # the real launcher a user runs
   Remove-Item Env:ARCHITECT_AI_SELFTEST, Env:ARCHITECT_AI_SELFTEST_QUIT, Env:ARCHITECT_AI_FIXTURE_DXF, Env:ARCHITECT_ENGINE_TEST
-  Remove-Item Env:ARCHITECT_AI_REVIEW, Env:ARCHITECT_AI_INTAKE, Env:ARCHITECT_AI_HOUSE -ErrorAction SilentlyContinue
+  Remove-Item Env:ARCHITECT_AI_REVIEW, Env:ARCHITECT_AI_INTAKE, Env:ARCHITECT_AI_HOUSE, Env:ARCHITECT_AI_FLOW -ErrorAction SilentlyContinue
 
   # SketchUp may use more than one process while starting, so watch every SketchUp started by this run.
   $ours = { Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object StartTime -ge $started }

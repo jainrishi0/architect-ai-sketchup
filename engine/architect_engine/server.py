@@ -75,7 +75,14 @@ def _furniture_variations(params, job):
                                      int(params.get("count", 3)))}
 
 
+def _house(params, job):
+    from . import cad_house  # imported on first use
+
+    return cad_house.job(params, job.report)
+
+
 KINDS = {
+    "house.build": _house,
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

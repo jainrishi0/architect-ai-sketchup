@@ -95,6 +95,30 @@ class DesignSpecTest(unittest.TestCase):
                 D.validate(spec)
             self.assertIn(words, str(e.exception), spec)
 
+    def test_house_job(self):
+        """AI1: the engine job reads the plan dump from a file, validates the design, and in inventory mode returns no
+        operations; every room zone carries its stable room id."""
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dp = os.path.join(tmp, "plan.sketchup_import.json")
+            with open(dp, "w", encoding="utf-8") as f:
+                json.dump(dump(), f)
+            inv = H.job({"dump_path": dp, "profile": profile(), "inventory_only": True})
+            self.assertNotIn("operations", inv)
+            self.assertEqual(len(inv["report"]["rooms"]), 6)
+            self.assertIn("parquet_oak", [k for k, _ in inv["choices"]["finishes"]])
+            full = H.job({"dump_path": dp, "profile": profile()})
+            self.assertEqual(full["operations"], self.base["operations"])
+            rooms = {o["path"][1].get("room_id") for o in full["operations"] if o["path"][1]["type"] == "zone" and o["path"][1]["zone"] == "room"}
+            self.assertEqual(rooms, {r["id"] for r in inv["report"]["rooms"]})
+            for bad in ({"dump_path": os.path.join(tmp, "missing.json"), "profile": profile()},
+                        {"dump_path": dp, "profile": profile(), "design": {"rooms": {"G-R1": {"floor": "gold"}}}},
+                        {"dump_path": dp, "profile": profile(), "lod": 9}, {"dump_path": "C:/Windows/win.ini", "profile": profile()}):
+                with self.assertRaises(ValueError):
+                    H.job(bad)
+
     def test_cove_needs_a_rectangle_until_ai2(self):
         """Polygon coves arrive in AI2 (Q7): a cove asked for a non-rectangular room is reported, not faked."""
         self.assertIn("cove_unsupported", self.base["report"])

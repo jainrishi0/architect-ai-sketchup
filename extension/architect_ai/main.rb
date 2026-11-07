@@ -4,6 +4,7 @@ require_relative 'engine'
 require_relative 'jobs'
 require_relative 'units'
 require_relative 'builder'
+require_relative 'house'
 require_relative 'actions'
 require_relative 'panel'
 

@@ -144,3 +144,12 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 8
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .spinner, button.busy::after, .pill.starting .dot, .tab.active { animation: none; } }
 @media (max-width: 640px) { nav { width: 56px; } nav button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .grid { grid-template-columns: 1fr; } main { padding: 14px; } }
+
+/* AI1 house workspace: room inventory */
+.rooms table td { vertical-align: middle; }
+.rooms select, .rooms input { padding: 4px 6px; font-size: 12px; width: 100%; min-width: 92px; }
+.rooms td.id { font-weight: 600; white-space: nowrap; }
+.rooms tr.unknown td.id::after { content: " ?"; color: #b46a00; }
+.rooms tr.changed td { background: var(--accent-soft); }
+.rooms button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+.rooms .wrap { overflow-x: auto; }

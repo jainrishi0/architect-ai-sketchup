@@ -7,18 +7,25 @@ module ArchitectAI
     # into:    existing group to build inside (coordinates are then local to it)
     # at:      Point3d to place the new group at
     # replace: name prefix of earlier sibling groups (inside `into`) to remove in the same step
-    def self.apply(model, operations, name:, into: nil, at: nil, attributes: {}, replace: nil)
+    # root:    an existing group to build into instead of a new one (its storey / zone containers are reused by name)
+    # erase:   entities removed in the same undo step (e.g. the room being rebuilt)
+    def self.apply(model, operations, name:, into: nil, at: nil, attributes: {}, replace: nil, root: nil, erase: [])
       model.start_operation("ARCHITECT AI: #{name}", true)
       selected = model.selection.to_a # painting grain (Face#position_material) may clear the user's selection
       parent = into ? into.entities : model.active_entities
       if replace
         parent.grep(Sketchup::Group).select { |g| g.name.start_with?(replace) }.each(&:erase!)
       end
-      root = parent.add_group
-      root.name = name
-      root.transform!(at.is_a?(Geom::Transformation) ? at : Geom::Transformation.translation(at)) if at
-      attributes.each { |k, v| root.set_attribute(DICT, k.to_s, v) }
+      erase.select(&:valid?).each(&:erase!)
       containers = {}
+      if root
+        seed(root, '', containers)
+      else
+        root = parent.add_group
+        root.name = name
+        root.transform!(at.is_a?(Geom::Transformation) ? at : Geom::Transformation.translation(at)) if at
+      end
+      attributes.each { |k, v| root.set_attribute(DICT, k.to_s, v) }
       operations.each do |op|
         handler = OPS[op['op']] or raise ArgumentError, "unknown operation: #{op['op'].inspect}"
         handler.call(model, op['path'] ? container(model, root, op['path'], containers) : root, into, op)
@@ -29,6 +36,17 @@ module ArchitectAI
     rescue StandardError
       model.abort_operation
       raise
+    end
+
+    # Existing containers under `root` (groups typed storey / zone), keyed like container() keys them.
+    def self.seed(group, prefix, cache)
+      group.entities.grep(Sketchup::Group).each do |g|
+        next unless %w[storey zone].include?(g.get_attribute(DICT, 'type'))
+
+        key = prefix.empty? ? g.name : "#{prefix}/#{g.name}"
+        cache[key] = g
+        seed(g, key, cache)
+      end
     end
 
     # op['path'] = [{name, tag, folder, type, ...}, ...]: nested container groups (storey, room) created once per build,

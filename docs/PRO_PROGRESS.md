@@ -213,3 +213,48 @@ Plan: `docs/AI_INTERIOR_DESIGN_AUDIT.md`. Nothing was installed and no AI model 
 - Panel access, conversation, alternatives and partial rebuild inside SketchUp: these are AI1 and AI3.
 - Polygon coves: AI2.
 - Any AI model: AI4 and later, with approval.
+
+## AI track - AI1: house pipeline in the panel, room inventory, rebuild one room (2026-11-07)
+
+### What changed
+- **AI Design tab = house design workspace.** **Analyse plan…** reads the imported drawing plus its drawing profile and lists every room:
+  - **id** (G-R1 …), **use** (editable), **name** (editable), **area**, **walls**, **floor**, **ceiling** (flat or cove);
+  - rooms of unknown type are flagged with "?".
+
+  Then:
+  - **Build house** builds the whole house in one undo step, replacing an earlier house.
+  - **Rebuild** on a row regenerates **only that room**, in place, in one undo step.
+
+  The tab still states that conversational design needs a local AI model (AI4, with approval). Nothing in AI1 uses a model.
+- **Engine job `house.build`** (`cad_house.job`):
+  - The plan dump is read from a local file: the private plan is 11 MB, over the 5 MB request limit.
+  - The design is validated, then the job returns the inventory, or the full operations with the completed design and the finish, room-type and style choices.
+- **Builder**:
+  - `root:` builds into an existing house, reusing its storey and zone containers by name;
+  - `erase:` removes the old room in the same undo step.
+- **`house.rb`** (new `House` module):
+  - plan dump: moved from the test code and now skips ARCHITECT AI geometry;
+  - analyse, build and rebuild_room;
+  - the approved design spec and the plan file paths are stored on the house group.
+
+  Room zones carry `room_id`.
+- **Test harness**: `selftest_sketchup.ps1 -Flow <base>`. `house_from_plan.py --synthetic` also writes the plan dump and profile.
+
+### Acceptance results
+- **Engine**: 75 tests OK. The new job test checks:
+  - inventory mode returns no operations;
+  - the full build equals `build()`;
+  - room ids sit on the zones;
+  - bad paths, designs and LOD are rejected.
+- **SketchUp `-Flow`** (synthetic house, through the real panel actions): **8/8**.
+  - Analyse: 6 rooms. Build: 200 parts, house tag `AI House`, 9 zones, design stored.
+  - **Rebuild F-R1** (sage walls, terrazzo, flat ceiling, renamed "Master bedroom"): only that zone's signature changed (9 zones compared); its cove is gone; the design is updated.
+  - **One undo**: every zone equals the original build again, and the design is restored.
+  - **Redo, then save, close and reopen**: zones identical, design kept.
+  - Render: `tmp/synthetic/house.flow_rebuilt_bedroom.png`. The changes are visible and the furniture is unchanged. The darker look comes from the default viewport style; this test does not apply the presentation style.
+- **SketchUp `-House`**: 6/6. **Standard**: 80/80. `startup_panel` now reports no unavailable modules.
+
+### Limits (honest)
+- Analysing a plan needs a **drawing profile**: storeys, the hatch component, stairs and the block map. Today it is written per drawing. Automatic profile detection is CAD recognition and not part of AI1.
+- The panel table edits use, name, walls, floor and ceiling type. Cove size, wall split and style are in the spec and engine but not yet in the table (AI3 design studio).
+- I checked the panel table's code paths through the SketchUp test, but not by eye with real data in the dialog.

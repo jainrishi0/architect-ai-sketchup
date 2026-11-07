@@ -298,7 +298,8 @@ module ArchitectAI
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 60 && # 49 + rug, curtain (A5) + foliage + 3 accents + 5 design-pass surfaces
+          ok = Panel.visible? && tabs.size == 9 && off.empty? && # AI1: the AI Design tab has the house workspace (no model needed)
+               info['swatches'].to_i == 60 && # 49 + rug, curtain (A5) + foliage + 3 accents + 5 design-pass surfaces
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -1402,7 +1403,7 @@ module ArchitectAI
          Actions::PUBLIC['import_cad'].call('path' => src, 'drawing_mm_per_unit' => 1.0, 'confirm' => true) do |ok, text, data|
            safely('intake_import', nxt) do
              check('intake_import', ok, text)
-             dump = intake_dump(model.entities)
+             dump = House.dump(model.entities)
              dump['import'] = { 'message' => text, 'data' => data, 'drawing_unit_assumed' => 'millimetres (DWG stores no unit)' }
              File.write("#{base}.sketchup_import.json", JSON.generate(dump))
              b = model.bounds
@@ -1416,45 +1417,6 @@ module ArchitectAI
            end
          end
        end]
-    end
-
-    def self.intake_dump(entities, tr = IDENTITY, path = [], out = nil)
-      out ||= { 'edges' => [], 'inserts' => [], 'texts' => [], 'tags' => Hash.new(0), 'faces' => 0 }
-      mm = ->(p) { p.transform(tr).to_a.map { |v| v.to_mm.round(2) } }
-      inherited = path.last && path.last[:tag]
-      entities.each do |e|
-        tag = e.respond_to?(:layer) && e.layer && e.layer.name != 'Layer0' && e.layer.name != 'Untagged' ? e.layer.name : (inherited || 'Untagged')
-        case e
-        when Sketchup::Edge
-          out['edges'] << [tag, path.map { |s| s[:name] }.join('/'), mm.call(e.start.position), mm.call(e.end.position)]
-          out['tags'][tag] += 1
-        when Sketchup::Face
-          out['faces'] += 1
-          # faces of the wall layers (wall hatch / fill): their loops are the wall footprints with door and window gaps
-          if %w[HATCH wall].include?(tag)
-            (out['wall_faces'] ||= []) << { 'tag' => tag, 'path' => path.map { |s| s[:name] }.join('/'),
-                                            'loops' => e.loops.map { |l| l.vertices.map { |v| mm.call(v.position)[0, 2] } } }
-          end
-        when Sketchup::Text
-          out['texts'] << { 'text' => e.text, 'tag' => tag, 'at' => mm.call(e.point) }
-        when Sketchup::ComponentInstance, Sketchup::Group
-          d = e.definition
-          t = tr * e.transformation
-          id = out['inserts'].size
-          wb = Geom::BoundingBox.new # world bounds of this insert
-          8.times { |k| wb.add(d.bounds.corner(k).transform(t)) }
-          out['inserts'] << { 'id' => id, 'block' => d.name, 'tag' => tag, 'path' => path.map { |s| s[:name] }.join('/'),
-                              'origin' => mm.call(e.transformation.origin), 'bounds_mm' => [d.bounds.width.to_mm.round, d.bounds.height.to_mm.round],
-                              'world_mm' => [wb.min.to_a.map { |v| v.to_mm.round(1) }, wb.max.to_a.map { |v| v.to_mm.round(1) }],
-                              'rot_deg' => Math.atan2(t.xaxis.y, t.xaxis.x).radians.round(2), 'mirrored' => t.xaxis.cross(t.yaxis).z.negative? }
-          intake_dump(d.entities, t, path + [{ name: "#{d.name}##{id}", tag: tag }], out)
-        end
-      end
-      if path.empty?
-        b = model.bounds
-        out['bounds_mm'] = [b.min.to_a.map { |v| v.to_mm.round }, b.max.to_a.map { |v| v.to_mm.round }]
-      end
-      out
     end
 
     # ---------- House build (ARCHITECT_AI_HOUSE=<drawing>.house_ops.json from tools/house_from_plan.py): build the
@@ -1664,7 +1626,90 @@ module ArchitectAI
        end]
     end
 
-    def self.run(list = (ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))
+    # ---------- AI1 flow (ARCHITECT_AI_FLOW=<base>: <base>.sketchup_import.json + <base>.profile.json): the house
+    # workspace through the real panel actions: analyse, build, rebuild one room, undo, redo, save / reopen.
+    def self.zone_sigs(house)
+      House.zones(house).to_h do |z|
+        rows = house_tree(z.entities).map do |e, up|
+          t = (up + [e]).map(&:transformation).inject(z.transformation, :*)
+          b = Geom::BoundingBox.new
+          8.times { |k| b.add(e.definition.bounds.corner(k).transform(t)) } unless e.definition.bounds.empty?
+          [(up + [e]).map(&:name).join('/'), e.layer.name, e.material&.name, e.definition.entities.grep(Sketchup::Face).size,
+           b.empty? ? nil : (b.min.to_a + b.max.to_a).map { |v| v.to_mm.round(1) }]
+        end
+        [z.get_attribute(DICT, 'room_id') || "#{z.parent.instances.first.name}/#{z.name}", [z.name, z.layer.name, rows.sort_by(&:inspect)].hash]
+      end
+    end
+
+    def self.flow_steps
+      base = ENV['ARCHITECT_AI_FLOW']
+      st = {}
+      [sync('flow_units') { set_units('mm'); [true, 'project units mm'] },
+       act('house_analyse', { 'dump_path' => "#{base}.sketchup_import.json", 'profile_path' => "#{base}.profile.json" }, 'flow_analyse') do |d|
+         st[:design] = d['design']
+         st[:bed] = d['rooms'].find { |r| r['type'] == 'bedroom' }&.fetch('id')
+         d['rooms'].size == 6 && st[:bed] && d['choices']['finishes'].size > 20 ? nil : "rooms #{d['rooms'].size}, bedroom #{st[:bed].inspect}"
+       end,
+       ->(nxt) { act('house_build', { 'design' => st[:design] }, 'flow_build') { |d| d['parts'] == 200 ? nil : "parts #{d['parts']}" }.call(nxt) },
+       sync('flow_house') do
+         h = House.find
+         st[:before] = zone_sigs(h)
+         design = JSON.parse(h.get_attribute(DICT, 'design'))
+         [h.layer.name == 'AI House' && st[:before].size == 9 && design['rooms'] == {} && h.get_attribute(DICT, 'dump_path') == "#{base}.sketchup_import.json",
+          "house tag #{h.layer.name}, #{st[:before].size} zones, design stored (#{design['room_types'].size} room types), plan files kept"]
+       end,
+       ->(nxt) do
+         changes = { 'walls' => 'sage_paint', 'floor' => 'terrazzo', 'ceiling' => { 'type' => 'flat' }, 'name' => 'Master bedroom',
+                     'sources' => { 'walls' => 'user', 'floor' => 'user', 'ceiling' => 'user', 'name' => 'user' } }
+         act('house_rebuild_room', { 'room_id' => st[:bed], 'changes' => changes }, 'flow_rebuild_room') do |_d|
+           h = House.find
+           st[:after] = zone_sigs(h)
+           changed = st[:after].keys.select { |k| st[:after][k] != st[:before][k] }
+           zone = House.zones(h).find { |z| z.get_attribute(DICT, 'room_id') == st[:bed] }
+           names = house_parts(zone).map(&:name)
+           ok = changed == [st[:bed]] && st[:after].size == 9 && zone.name == 'Master bedroom' && names.none? { |n| n.start_with?('Cove ceiling') } &&
+                JSON.parse(h.get_attribute(DICT, 'design'))['rooms'][st[:bed]]['walls'] == 'sage_paint'
+           ok ? nil : "changed zones #{changed}, zone #{zone&.name}, coves #{names.grep(/Cove/)}"
+         end.call(nxt)
+       end,
+       sync('flow_rebuild_render') do
+         zone = House.zones(House.find).find { |z| z.get_attribute(DICT, 'room_id') == st[:bed] }
+         b = zone.bounds
+         eye = Geom::Point3d.new(b.min.x + 450.mm, b.min.y + 450.mm, b.min.z + 1700.mm)
+         model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(b.max.x - 450.mm, b.max.y - 450.mm, b.min.z + 1500.mm), Z_AXIS, true, 65.0)
+         model.active_view.write_image(filename: "#{base}.flow_rebuilt_bedroom.png", width: 1600, height: 1000, antialias: true)
+         [true, "render #{File.basename(base)}.flow_rebuilt_bedroom.png"]
+       end,
+       sync('flow_undo') do
+         Sketchup.undo
+         h = House.find
+         now = zone_sigs(h)
+         design = JSON.parse(h.get_attribute(DICT, 'design'))
+         [now == st[:before] && design['rooms'] == {}, "after one undo: zones equal the build #{now == st[:before]}, design restored #{design['rooms'] == {}}"]
+       end,
+       ->(nxt) do # redo the rebuild, then save / close / reopen keeps the room, the design and every other zone
+         Sketchup.redo
+         st[:redo] = zone_sigs(House.find)
+         path = "#{base}.flow.skp"
+         model.save(path)
+         model.close(true)
+         UI.start_timer(2, false) do
+           open_model(path)
+           UI.start_timer(3, false) do
+             safely('flow_reopen', nxt) do
+               h = House.find
+               d = h && JSON.parse(h.get_attribute(DICT, 'design'))
+               check('flow_reopen', st[:redo] == st[:after] && h && zone_sigs(h) == st[:after] && d['rooms'].key?(st[:bed]),
+                     "redo equals the rebuild #{st[:redo] == st[:after]}; after reopen zones identical #{h && zone_sigs(h) == st[:after]}, " \
+                     "design kept #{d && d['rooms'].keys}")
+               nxt.call
+             end
+           end
+         end
+       end]
+    end
+
+    def self.run(list = (ENV['ARCHITECT_AI_FLOW'] ? flow_steps : ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))
       return finish if list.empty?
 
       list.first.call(-> { UI.start_timer(0.2, false) { run(list.drop(1)) } })

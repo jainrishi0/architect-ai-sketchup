@@ -855,6 +855,8 @@ def _organise(ops, storeys, typed, names=None):
                     op["name"] = op["name"][: -len(room_kind)] + labels[k][j].lower()
         op["path"] = [{"name": st_name, "tag": f"AI Storey - {st_name.replace(' floor', '')}", "folder": STOREYS, "type": "storey"},
                       {"name": z_name, "tag": z_tag, "folder": ZONES, "type": "zone", "zone": kind}]
+        if kind == "room":  # AI1: the stable room id lets one room be rebuilt in place (same id as the design spec)
+            op["path"][1]["room_id"] = f"{storeys[zone[0]]['initial']}-R{zone[1] + 1}"
     # unique names inside each zone: repeated names are numbered in build order (Dining chair 1 .. 4)
     by = collections.defaultdict(list)
     for op in ops:
@@ -866,3 +868,40 @@ def _organise(ops, storeys, typed, names=None):
     return {"parts": len(ops), "storeys": sorted({o["path"][0]["name"] for o in ops}),
             "zones": len({(o["path"][0]["name"], o["path"][1]["name"]) for o in ops}),
             "tags": dict(sorted(collections.Counter(o["tag"] for o in ops).items()))}
+
+
+# ---- AI1: the house as an engine job --------------------------------------------------------------------------------
+def job(params, report=lambda p, m: None):
+    """Engine job "house.build". The plan dump can be larger than a request body, so it is read from a local file the
+    SketchUp side wrote (the engine is local-only). Returns the operations, or with inventory_only the report and the
+    completed design specification only (the panel's room inventory)."""
+    import json
+    import os
+
+    from . import design_spec as DS
+    from .furniture.finishes import FINISHES
+
+    def json_file(key):
+        path = params.get(key)
+        if not isinstance(path, str) or not path.lower().endswith(".json") or not os.path.isfile(path):
+            raise ValueError(f"{key}: an existing .json file is required")
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    dump = json_file("dump_path")
+    profile = params["profile"] if isinstance(params.get("profile"), dict) else json_file("profile_path")
+    design = params.get("design")
+    if design is not None:
+        DS.validate(design)
+    lod = params.get("lod", 2)
+    if lod not in (1, 2, 3):
+        raise ValueError("lod: 1, 2 or 3")
+    report(0.2, "reading the plan")
+    out = build(dump, profile, lod, design)
+    report(0.9, "done")
+    out["design"] = DS.complete(design)
+    out["choices"] = {"room_types": list(DS.ROOM_TYPES), "styles": sorted(DS.STYLES),
+                      "finishes": sorted(([k, v["name"][3:]] for k, v in FINISHES.items()), key=lambda p: p[1])}
+    if params.get("inventory_only"):
+        out.pop("operations")
+    return out

@@ -26,6 +26,8 @@ def main(base, design_file=None):
         dump, profile = F.dump(), F.profile()
         base = str(ROOT / "tmp" / "synthetic" / "house")
         Path(base).parent.mkdir(parents=True, exist_ok=True)
+        for suffix, data in (("sketchup_import", dump), ("profile", profile)):  # inputs for the SketchUp -Flow test (AI1)
+            Path(f"{base}.{suffix}.json").write_text(json.dumps(data), encoding="utf-8")
     else:
         dump = json.loads(Path(f"{base}.sketchup_import.json").read_text(encoding="utf-8"))
         profile = json.loads(Path(f"{base}.profile.json").read_text(encoding="utf-8"))

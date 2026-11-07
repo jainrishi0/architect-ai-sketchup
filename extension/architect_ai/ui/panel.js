@@ -214,6 +214,95 @@ $("#units-dialog form").addEventListener("submit", async (e) => {
 $$("[data-action]").forEach((b) => b.addEventListener("click", () => App.run(b, b.dataset.action)));
 $$("[data-needs-engine]").forEach((b) => (b.disabled = true));
 window.App = App;
+
+// ---------- AI1: house design workspace (AI Design tab) ----------
+const HouseUI = {
+  design: null, rooms: [], choices: null, built: false, edited: new Set(),
+
+  own(rid) { return this.design.rooms[rid] || {}; },
+
+  eff(r, field) { // the value the build will use: the room's own decision, else its room type's default
+    const own = this.own(r.id)[field];
+    const type = this.own(r.id).type || r.type;
+    return own !== undefined ? own : (this.design.room_types[type] || this.design.room_types.room)[field];
+  },
+
+  set(rid, field, value) {
+    const room = (this.design.rooms[rid] = this.own(rid));
+    room[field] = value;
+    room.sources = Object.assign(room.sources || {}, { [field]: "user" });
+    this.edited.add(rid);
+    this.render();
+  },
+
+  render() {
+    const c = this.choices;
+    const opt = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("");
+    const rows = this.rooms.map((r) => {
+      const type = this.own(r.id).type || r.type;
+      const walls = this.eff(r, "walls");
+      const split = walls && typeof walls === "object";
+      const wallOpts = (split ? [["__split", `${walls.lower} / ${walls.upper}`]] : []).concat([["__none", "none"]], c.finishes);
+      const cls = (r.type_source === "unknown" && !this.own(r.id).type ? "unknown" : "") + (this.edited.has(r.id) ? " changed" : "");
+      return `<tr data-id="${esc(r.id)}" class="${cls}">
+        <td class="id" title="${esc(r.storey)}, type from ${esc(r.type_source)}">${esc(r.id)}</td>
+        <td><select data-f="type" aria-label="Use of ${esc(r.id)}">${opt(c.room_types.map((t) => [t, t]), type)}</select></td>
+        <td><input data-f="name" aria-label="Name of ${esc(r.id)}" value="${esc(this.own(r.id).name || "")}" placeholder="${esc(type)}" maxlength="40"></td>
+        <td class="num">${r.area_m2}</td>
+        <td><select data-f="walls" aria-label="Walls of ${esc(r.id)}">${opt(wallOpts, split ? "__split" : walls || "__none")}</select></td>
+        <td><select data-f="floor" aria-label="Floor of ${esc(r.id)}">${opt(c.finishes, this.eff(r, "floor"))}</select></td>
+        <td><select data-f="ceiling" aria-label="Ceiling of ${esc(r.id)}">${opt([["flat", "flat"], ["cove", "cove"]], this.eff(r, "ceiling").type)}</select></td>
+        <td><button data-rebuild ${this.built ? "" : "disabled"} title="Rebuild only this room">Rebuild</button></td></tr>`;
+    }).join("");
+    $("#house-rooms").innerHTML = `<div class="wrap"><table><thead><tr><th>Room</th><th>Use</th><th>Name</th><th class="num">m²</th>` +
+      `<th>Walls</th><th>Floor</th><th>Ceiling</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    $$("#house-rooms tr[data-id]").forEach((tr) => {
+      const rid = tr.dataset.id;
+      tr.querySelectorAll("[data-f]").forEach((el) => el.addEventListener("change", () => {
+        const f = el.dataset.f, v = el.value;
+        if (f === "walls" && v === "__split") return;
+        if (f === "name" && !v.trim()) { delete this.own(rid).name; this.edited.add(rid); return this.render(); }
+        const value = f === "walls" && v === "__none" ? null
+          : f === "ceiling" ? (v === "cove" ? { type: "cove", width_mm: 420, drop_mm: 220 } : { type: "flat" }) : v;
+        this.set(rid, f, value);
+      }));
+      tr.querySelector("[data-rebuild]").addEventListener("click", async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        const res = await App.call("house_rebuild_room", { room_id: rid, changes: this.own(rid) });
+        log(res.ok, res.text);
+        if (res.ok) { this.edited.delete(rid); this.render(); } else b.disabled = false;
+      });
+    });
+  },
+
+  async analyse(button) {
+    button.disabled = true;
+    button.classList.add("busy");
+    const res = await App.call("house_analyse", {});
+    button.classList.remove("busy");
+    button.disabled = !App.online;
+    log(res.ok, res.text);
+    $("#house-summary").textContent = res.ok ? res.text : "";
+    if (!res.ok) return;
+    Object.assign(this, { design: res.data.design, rooms: res.data.rooms, choices: res.data.choices, built: false, edited: new Set() });
+    $("#house-build").disabled = false;
+    this.render();
+  },
+
+  async build(button) {
+    button.disabled = true;
+    button.classList.add("busy");
+    const res = await App.call("house_build", { design: this.design });
+    button.classList.remove("busy");
+    button.disabled = false;
+    log(res.ok, res.text);
+    if (res.ok) { this.built = true; this.edited.clear(); this.render(); }
+  },
+};
+$("#house-analyse").addEventListener("click", (e) => HouseUI.analyse(e.currentTarget));
+$("#house-build").addEventListener("click", (e) => HouseUI.build(e.currentTarget));
+window.HouseUI = HouseUI;
 // ---------- Furniture Studio ----------
 const Studio = {
   data: null,
