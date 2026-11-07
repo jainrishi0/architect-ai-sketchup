@@ -12,9 +12,23 @@ module ArchitectAI
     # errors raised in timer / HTTP callbacks never reach a check: keep SketchUp's Ruby error output in a file
     $stderr = File.open(File.join(OUT_DIR, 'selftest_ruby_errors.log'), 'w').tap { |f| f.sync = true } if ENV['ARCHITECT_AI_SELFTEST']
 
+    # The runner reads this file every second while the test writes it. On Windows a write that meets a read raises
+    # EACCES, and an exception inside an async callback left that step waiting forever (the "stalls under load").
+    # So: write a temp file and rename it over the result, retrying; a progress write that still cannot land is
+    # skipped (the next one carries everything); the final write (done) keeps trying.
     def self.write(extra = {})
-      File.write(RESULT, JSON.pretty_generate({ sketchup: Sketchup.version, ruby: RUBY_VERSION, extension: VERSION,
-                                                installed_at: __dir__, steps: @results }.merge(extra)))
+      json = JSON.pretty_generate({ sketchup: Sketchup.version, ruby: RUBY_VERSION, extension: VERSION,
+                                    installed_at: __dir__, current: @current, steps: @results }.merge(extra))
+      tmp = "#{RESULT}.#{Process.pid}.tmp"
+      tries = extra[:done] ? 200 : 20
+      tries.times do
+        File.write(tmp, json)
+        File.rename(tmp, RESULT)
+        return true
+      rescue SystemCallError
+        sleep 0.05
+      end
+      false
     end
 
     def self.check(name, ok, detail)
@@ -1709,13 +1723,40 @@ module ArchitectAI
        end]
     end
 
-    def self.run(list = (ENV['ARCHITECT_AI_FLOW'] ? flow_steps : ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))
+    # A step that never calls nxt (a callback or timer that never arrives, e.g. under heavy machine load) would hang the
+    # whole run until the runner's deadline. Each step gets STEP_LIMIT_S: past it the step is recorded as stalled
+    # (naming the last finished step) and the run moves on; a late nxt from the stalled step is ignored.
+    STEP_LIMIT_S = (ENV['ARCHITECT_AI_STEP_LIMIT'] || 300).to_i
+
+    def self.default_steps
+      return [->(_nxt) {}, sync('after_stall') { [true, 'runner continued after the stalled step'] }] if ENV['ARCHITECT_AI_INJECT_STALL']
+
+      ENV['ARCHITECT_AI_FLOW'] ? flow_steps : ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps
+    end
+
+    def self.run(list = default_steps)
       return finish if list.empty?
 
-      list.first.call(-> { UI.start_timer(0.2, false) { run(list.drop(1)) } })
+      advanced = false
+      after = @results.last ? @results.last[:step] : 'start'
+      @current = "step #{@results.size + 1}, after #{after}"
+      write
+      nxt = lambda do
+        next if advanced
+
+        advanced = true
+        UI.start_timer(0.2, false) { run(list.drop(1)) }
+      end
+      UI.start_timer(STEP_LIMIT_S, false) do
+        next if advanced
+
+        check('step_stalled', false, "the step after #{after} did not finish within #{STEP_LIMIT_S} s; run continued with the next step")
+        nxt.call
+      end
+      list.first.call(nxt)
     rescue StandardError => e
       check('step_crashed', false, "#{e.class}: #{e.message} #{e.backtrace&.first}")
-      UI.start_timer(0.2, false) { run(list.drop(1)) }
+      nxt ? nxt.call : UI.start_timer(0.2, false) { run(list.drop(1)) }
     end
 
     def self.finish

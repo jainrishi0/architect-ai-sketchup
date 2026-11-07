@@ -406,3 +406,26 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
 - **SketchUp** (final): synthetic house 6/6 (1019 leaf solids), flow 8/8, **real house 6/6** (2482 leaf solids all manifold; 0 untagged of 3303; visibility correct), standard **80/80 when run alone**.
   - The standard suite stalled a third time while another session was rendering in Blender. AI2c changes no Ruby.
   - **Harness weakness registered:** under heavy load, a timer-driven step can wait forever. The harness should fail that step cleanly instead of hanging, and close its SketchUp and engine.
+
+## Test runner fix: the stalls under load (2026-11-08)
+
+**Cause (found, not guessed).** The runner polls `tmp/selftest_result.json` every second with a read that locks the file, while the extension rewrites the file after every check. When a write met a read, Windows raised `Errno::EACCES` in the extension. Raised inside an async callback, the error stopped that step from ever continuing, and the run hung until the 25-minute deadline, leaving the test SketchUp and engine open.
+- Heavy load from other sessions made the reads slower, so collisions became likelier.
+- A per-step watchdog exposed the cause: the first run with it logged the `EACCES` error 8 times.
+
+**Fix.**
+- **Extension** (`selftest.rb write`): writes a temp file and renames it over the result, retrying on sharing errors. A progress write that cannot land is skipped, because the next write carries everything. The final "done" write keeps retrying. A write never raises.
+- **Runner** (`selftest_sketchup.ps1`): reads the result with full read, write and delete sharing, so it never blocks the writer.
+- **Safety net** (kept):
+  - every step has a watchdog (`STEP_LIMIT_S`, default 300 s; `-StepLimit` overrides it). A stalled step is recorded with the step before it, the run continues, and a late callback is ignored.
+  - The result names the step in progress.
+  - On a timeout the runner closes only the SketchUp and engine it started itself.
+- **`-InjectStall`**: a proof mode with a step that never finishes.
+
+**Proof.**
+- `-InjectStall -StepLimit 15`: the stalled step fails at 15 s, the run continues, and SketchUp quits cleanly (40 s instead of a 25-minute hang).
+- Every suite passes:
+  - standard 80/80;
+  - house 6/6, flow 8/8, real house 6/6;
+  - review 32/32.
+- **Standard 80/80 again under load**: three full engine test suites ran in parallel. They finished during the first part of the SketchUp run, where the earlier stalls happened.
