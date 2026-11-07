@@ -172,3 +172,44 @@ Visual defects kept for their milestones:
 - kitchen with one countertop per unit and no backsplash, sink or hob (Q9);
 - flat skirting and no architraves (Q4);
 - simple doors and windows (Q5).
+
+## AI track - AI0: design decisions as data (2026-11-07)
+
+Plan: `docs/AI_INTERIOR_DESIGN_AUDIT.md`. Nothing was installed and no AI model is used.
+
+### What changed
+- **`engine/architect_engine/design_spec.py`** (new): the design specification, version 1. It holds:
+  - a house `style`;
+  - `room_types` defaults for floor, walls (a finish, or lower/upper with a split height), ceiling (flat, or cove with width and drop), skirting and furniture style;
+  - per-room overrides keyed by a stable room id (`G-R1` = ground floor, room 1, in plan order), plus room `type` and `name`;
+  - a `sources` label per decision: existing, user, recommended, inferred or unresolved.
+  - `validate()` is a trust boundary: unknown keys, finishes, styles, room types and out-of-range numbers are rejected with the value named.
+- **`cad_house.build(..., design=None)`** reads every interior decision from the spec instead of constants (the old `PALETTE` and `COVE_W/COVE_DROP` are gone):
+  - floor and wall finishes, the wall split height, cove on or off and its geometry;
+  - skirting, room type and name, and the furniture construction style, which is passed to `catalog.generate`.
+  - A decision marked `unresolved` is **not built**; it is listed in `report["unresolved"]`.
+  - A cove asked for in a non-rectangular room is **reported** in `report["cove_unsupported"]`, not faked. Polygon coves come in AI2 (Q7).
+- **`report["rooms"]`**: room inventory with id, storey, type, type source (plan furniture, drawing profile, unknown or design), name, area and vertex count.
+- **`tools/house_from_plan.py <base|--synthetic> [design.json]`**.
+
+### Acceptance results
+- **Default spec = pre-AI0 house, byte for byte.** The operations are identical to commit 0fa69ab for the synthetic house (hash `9b59eb6a…`) and for the private real house (476 operations).
+- **Engine**: 74 tests OK, 8 of them new in `test_design_spec`:
+  - the default spec reproduces the house;
+  - room inventory;
+  - a one-room change alters **only** that zone (zone hashes);
+  - room type and name override;
+  - unresolved decisions are left out and reported;
+  - style reaches the furniture generators;
+  - 9 invalid specs are rejected;
+  - cove-unsupported is reported.
+- **SketchUp `-House`**: default 6/6; bedroom-change design (`F-R1`: sage walls, terrazzo floor, flat ceiling) 6/6.
+  - Renders `tmp/synthetic/house.view_first_bedroom.png` and `tmp/synthetic_bedroom/house.view_first_bedroom.png`.
+  - The walls, floor and ceiling changed as specified, the downlights re-gridded for the flat ceiling, and the furniture is unchanged.
+- **Found in the real house**: two non-rectangular bedrooms (`F-R3`, `F-R9`) silently had no cove before. They are now reported as `cove_unsupported`.
+- **Real house inventory**: 22 rooms. 9 are `room` of unknown type; these need a user decision (AI1 inventory confirmation).
+
+### Not in AI0
+- Panel access, conversation, alternatives and partial rebuild inside SketchUp: these are AI1 and AI3.
+- Polygon coves: AI2.
+- Any AI model: AI4 and later, with approval.

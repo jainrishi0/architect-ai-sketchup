@@ -1,0 +1,149 @@
+"""AI0: the design specification. Every interior decision the house pipeline makes is data here, not code: floor, wall
+and ceiling finishes, cove geometry, skirting and furniture style, per room type and per room. An AI (or a form, or the
+user) changes the design only by changing this data. The engine validates it (trust boundary) and the generators build
+it deterministically. With DEFAULT the house is identical, byte for byte, to the pre-AI0 output.
+
+Every per-room value may say where it came from (SOURCES). A value marked "unresolved" is never guessed: the element
+it controls is left out and listed in the build report until the user decides.
+"""
+
+import copy
+import re
+
+from .furniture.finishes import FINISHES
+from .furniture.styles import STYLES
+
+SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
+ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "room")
+FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style")
+ROOM_ID = re.compile(r"^[A-Z0-9]{1,3}-R\d{1,3}$")  # G-R1 = ground floor, room 1 (plan order)
+
+_COVE = {"type": "cove", "width_mm": 420, "drop_mm": 220}
+_FLAT = {"type": "flat"}
+_WALL_TYPES = {  # the pre-AI0 PALETTE, floor map, cove rule and skirting rule, as data
+    "living": "microcement", "hall": "paint_warm_white", "landing": "paint_warm_white", "dining": "sage_paint",
+    "bedroom": "warm_grey_paint", "study": "sage_paint", "kitchen": "white_paint", "room": "paint_warm_white", "garage": None,
+    "bathroom": {"lower": "marble_tile", "upper": "white_paint", "split_mm": 1200},
+}
+DEFAULT = {
+    "version": 1,
+    "style": None,  # furniture construction style for the whole house (furniture/styles.py); None = template defaults
+    "room_types": {k: {"floor": {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete"}.get(k, "parquet_oak"),
+                       "walls": _WALL_TYPES[k],
+                       "ceiling": dict(_COVE) if k in ("living", "dining", "bedroom") else dict(_FLAT),
+                       "skirting": k not in ("bathroom", "garage"),
+                       "style": None} for k in ROOM_TYPES},
+    "rooms": {},  # per room id: any of FIELDS, plus "sources": {field: one of SOURCES}
+}
+
+
+def _finish(v, where):
+    if v not in FINISHES:
+        raise ValueError(f"{where}: unknown finish {v!r}")
+
+
+def _range(v, lo, hi, where):
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi:
+        raise ValueError(f"{where}: {v!r} must be a number from {lo} to {hi}")
+
+
+def _decision(field, v, where):
+    if field == "type":
+        if v not in ROOM_TYPES:
+            raise ValueError(f"{where}: room type must be one of {', '.join(ROOM_TYPES)}")
+    elif field == "name":
+        if not isinstance(v, str) or not 1 <= len(v.strip()) <= 40:
+            raise ValueError(f"{where}: name must be 1 to 40 characters")
+    elif field == "floor":
+        _finish(v, where)
+    elif field == "walls":
+        if v is None:
+            return
+        if isinstance(v, str):
+            _finish(v, where)
+        elif isinstance(v, dict) and set(v) == {"lower", "upper", "split_mm"}:
+            _finish(v["lower"], where + ".lower")
+            _finish(v["upper"], where + ".upper")
+            _range(v["split_mm"], 300, 2400, where + ".split_mm")
+        else:
+            raise ValueError(f"{where}: a finish id, null, or {{lower, upper, split_mm}}")
+    elif field == "ceiling":
+        if not isinstance(v, dict) or v.get("type") not in ("flat", "cove"):
+            raise ValueError(f"{where}: ceiling type must be flat or cove")
+        extra = set(v) - ({"type", "width_mm", "drop_mm"} if v["type"] == "cove" else {"type"})
+        if extra:
+            raise ValueError(f"{where}: unknown ceiling keys {sorted(extra)}")
+        if v["type"] == "cove":
+            _range(v.get("width_mm", 420), 200, 900, where + ".width_mm")
+            _range(v.get("drop_mm", 220), 100, 400, where + ".drop_mm")
+    elif field == "skirting":
+        if not isinstance(v, bool):
+            raise ValueError(f"{where}: skirting is true or false")
+    elif field == "style":
+        if v is not None and v not in STYLES:
+            raise ValueError(f"{where}: style must be one of {', '.join(sorted(STYLES))} or null")
+
+
+def validate(design):
+    """Raises ValueError (naming the bad value) unless `design` is a valid specification. Unknown keys are errors:
+    a misspelt decision must never be ignored silently."""
+    if not isinstance(design, dict):
+        raise ValueError("design: an object")
+    extra = set(design) - {"version", "style", "room_types", "rooms"}
+    if extra:
+        raise ValueError(f"design: unknown keys {sorted(extra)}")
+    if design.get("version", 1) != 1:
+        raise ValueError("design.version: only version 1 is supported")
+    _decision("style", design.get("style"), "design.style")
+    for k, d in (design.get("room_types") or {}).items():
+        if k not in ROOM_TYPES:
+            raise ValueError(f"design.room_types: unknown room type {k!r}")
+        for f, v in d.items():
+            if f not in FIELDS or f in ("type", "name"):
+                raise ValueError(f"design.room_types.{k}: unknown key {f!r}")
+            _decision(f, v, f"design.room_types.{k}.{f}")
+    for rid, d in (design.get("rooms") or {}).items():
+        if not ROOM_ID.match(str(rid)):
+            raise ValueError(f"design.rooms: room id {rid!r} is not like G-R1")
+        for f, v in d.items():
+            if f == "sources":
+                for sf, src in v.items():
+                    if sf not in FIELDS or src not in SOURCES:
+                        raise ValueError(f"design.rooms.{rid}.sources.{sf}: must be one of {', '.join(SOURCES)}")
+            elif f not in FIELDS:
+                raise ValueError(f"design.rooms.{rid}: unknown key {f!r}")
+            else:
+                _decision(f, v, f"design.rooms.{rid}.{f}")
+    return design
+
+
+def complete(design=None):
+    """The validated specification with every room type filled in from DEFAULT (a partial spec changes only what it
+    names)."""
+    d = copy.deepcopy(DEFAULT)
+    if design:
+        validate(design)
+        d["version"] = design.get("version", 1)
+        d["style"] = design.get("style", d["style"])
+        for k, v in (design.get("room_types") or {}).items():
+            d["room_types"][k].update(copy.deepcopy(v))
+        d["rooms"] = copy.deepcopy(design.get("rooms") or {})
+    return d
+
+
+def room(design, rid, kind):
+    """Decisions for one room: room-type defaults, then the room's own values; plus each value's source and the list
+    of decisions left unresolved. `design` must come from complete()."""
+    own = design["rooms"].get(rid, {})
+    kind = own.get("type", kind)
+    rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
+    out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
+    for f in ("name", "floor", "walls", "ceiling", "skirting"):
+        if f in own:
+            out[f] = copy.deepcopy(own[f])
+    if out["ceiling"]["type"] == "cove":
+        out["ceiling"] = {"type": "cove", "width_mm": out["ceiling"].get("width_mm", 420), "drop_mm": out["ceiling"].get("drop_mm", 220)}
+    src = own.get("sources", {})
+    out["sources"] = {f: src.get(f, "user" if f in own else "recommended") for f in FIELDS if f in out}
+    out["unresolved"] = sorted(f for f, s in src.items() if s == "unresolved")
+    return out

@@ -234,10 +234,10 @@ def place(tree, centre, back, z=0.0):
     return {"op": "furniture", "tree": tree, "name": tree["name"], "at": [round(v, 2) for v in at], "rot": rot}
 
 
-def _gen(template, params, lod):
+def _gen(template, params, lod, style=None):
     from .furniture.catalog import generate
 
-    r = generate(template, params, lod)
+    r = generate(template, params, lod, style=style)
     return r, {"type": "furniture", "template": r["template"], "status": r["status"], "spec": r["spec"], "schedule": r["schedule"]}
 
 
@@ -294,7 +294,9 @@ def _axes(w, d):
 
 
 # ---- the house ---------------------------------------------------------------------------------------------------
-def build(dump, profile, lod=2):
+def build(dump, profile, lod=2, design=None):
+    """design: an AI0 design specification (design_spec.py); None = the defaults, identical to the pre-AI0 house."""
+    from . import design_spec as DS
     from .detailing import downlight, pendant
     from .furniture.spec import load_standards
     from .openings import door, window
@@ -303,7 +305,9 @@ def build(dump, profile, lod=2):
     a = load_standards("india")[0]["architecture"]
     H, SL = profile.get("wall_height", 2800), profile.get("slab_mm", 200)
     FIN = 12  # floor finish thickness
-    ops, report = [], {"storeys": [], "skipped": collections.Counter(), "placed": collections.Counter()}
+    spec = DS.complete(design)
+    ops, report = [], {"storeys": [], "skipped": collections.Counter(), "placed": collections.Counter(), "rooms": [], "unresolved": [],
+                       "cove_unsupported": []}
     storeys = []
     for st in profile["storeys"]:
         x0, x1 = st["x_range"]
@@ -417,27 +421,36 @@ def build(dump, profile, lod=2):
         if not i["path"].count("/") and i["path"].startswith(profile.get("root_block", "house.dwg")) and i["block"] not in blocks:
             report["skipped"][i["block"]] += 1
 
-    typed = {}
+    typed, decided = {}, {}
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
             n0 = len(ops)
             kinds = {it["kind"] for it in items if it["room"] is r}
             kind = ("bedroom" if kinds & {"bed", "bed_single"} else "bathroom" if "wc" in kinds else "garage" if "car" in kinds
                     else "dining" if "dining_table" in kinds else "living" if kinds & {"sofa", "loveseat"} else "study" if "desk" in kinds else "room")
+            source = "plan furniture" if kind != "room" else "unknown"
             for rt, pts in profile.get("room_types", {}).items():
                 if any(p[0] == s["name"] and inside((p[1], p[2]), r) for p in pts):
-                    kind = rt
-            typed[id(r)] = kind
+                    kind, source = rt, "drawing profile"
+            rid = f"{s['initial']}-R{ri + 1}"
+            dec = DS.room(spec, rid, kind)  # every interior decision for this room comes from the design specification
+            if dec["type"] != kind:
+                kind, source = dec["type"], "design"
+            typed[id(r)], decided[id(r)] = kind, dec
+            report["rooms"].append({"id": rid, "storey": s["name"], "type": kind, "type_source": source, "name": dec.get("name"),
+                                    "area_m2": round(abs(_area(r)) / 1e6, 2), "vertices": len(r)})
+            report["unresolved"] += [{"room": rid, "decision": f} for f in dec["unresolved"]]
             z = s["z"]
-            fin = {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete"}.get(kind, "parquet_oak")
-            ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
-                              qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
+            fin = dec["floor"]
+            if "floor" not in dec["unresolved"]:
+                ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
+                                  qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
             ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
             # skirting (80 x 12 mm) along every wall of the room, stopping at its openings; wall lining (6 mm paint /
             # plaster / marble) in the room's palette on every wall face, including above doors and below / above windows
             boxes, lining = [], []
             gaps = [(_gap_quad(o), o) for o in s["openings"]]
-            pal = PALETTE.get(kind)
+            pal = None if "walls" in dec["unresolved"] else dec["walls"]
             for i in range(len(r)):
                 p0, p1 = r[i], r[(i + 1) % len(r)]
                 L = math.dist(p0, p1)
@@ -462,12 +475,12 @@ def build(dump, profile, lod=2):
                         else profile.get("passage_head", 2400)
                     bands = [(z + head, z + H - 6)] + ([(z + FIN, z + profile.get("sill", 900))] if gap["kind"] == "window" else [])
                 for z0, z1 in bands:
-                    if isinstance(pal, tuple):  # bathroom: marble to 1200, paint above
-                        lo_m, hi_m = pal
-                        if z0 < z + 1200:
-                            lining.append((face(6, z0, min(z1, z + 1200)), lo_m))
-                        if z1 > z + 1200:
-                            lining.append((face(6, max(z0, z + 1200), z1), hi_m))
+                    if isinstance(pal, dict):  # e.g. bathroom: marble to 1200, paint above
+                        lo_m, hi_m, sp = pal["lower"], pal["upper"], z + pal["split_mm"]
+                        if z0 < sp:
+                            lining.append((face(6, z0, min(z1, sp)), lo_m))
+                        if z1 > sp:
+                            lining.append((face(6, max(z0, sp), z1), hi_m))
                     else:
                         lining.append((face(6, z0, z1), pal))
             if lining:
@@ -475,17 +488,21 @@ def build(dump, profile, lod=2):
                             "tree": P.node("Wall finish", children=[P.node("Wall lining", [(m, False)], role="wall finish", material=FINISHES[mat])
                                                                     for m, mat in lining], role="wall finish"),
                             "item": {"type": "part", "category": "Finish - wall lining", "kind": "finish"}})
-            cove = kind in ("living", "dining", "bedroom") and len(r) == 4
+            ceil = dec["ceiling"]
+            want = ceil["type"] == "cove" and "ceiling" not in dec["unresolved"]
+            cove = want and len(r) == 4
+            if want and not cove:  # shortcut: cove ring for rectangles only, polygon coves arrive in AI2 (Q7)
+                report["cove_unsupported"].append(rid)
             if cove:
-                ops.append(_cove(r, z + H, s["name"], kind))
-            if boxes and kind not in ("bathroom", "garage"):  # one part per run: runs meeting at a corner share an edge
+                ops.append(_cove(r, z + H, s["name"], kind, ceil["width_mm"], ceil["drop_mm"]))
+            if boxes and dec["skirting"] and "skirting" not in dec["unresolved"]:  # one part per run: runs meeting at a corner share an edge
                 ops.append({"op": "furniture", "name": f"Skirting - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Trim",
                             "tree": P.node("Skirting", children=[P.node("Skirting run", [(b, False)], role="skirting", material=FINISHES["oak"])
                                                                  for b in boxes], role="skirting"),
                             "item": {"type": "part", "category": "Skirting", "kind": "trim"}})
             # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); a pendant over a dining table
             xs, ys = [p[0] for p in r], [p[1] for p in r]
-            m = COVE_W + 400 if cove else 600  # under a cove ceiling the downlights stay in the raised centre
+            m = ceil["width_mm"] + 400 if cove else 600  # under a cove ceiling the downlights stay in the raised centre
             bx0, by0, bx1, by1 = min(xs) + m, min(ys) + m, max(xs) - m, max(ys) - m
             nx, ny = max(1, math.ceil((bx1 - bx0) / 1500) + 1), max(1, math.ceil((by1 - by0) / 1500) + 1)
             for ix in range(nx):
@@ -508,39 +525,40 @@ def build(dump, profile, lod=2):
         if room is None and k not in ("paving",):
             report["skipped"][f"{it['block']} (outside any room)"] += 1
             continue
+        sty = decided[id(room)]["style"] if room is not None else spec["style"]
         if k in ("bed", "bed_single"):
             r, item = _gen("bed", {"size": "single"} if k == "bed_single" else {"size": "custom", "mattress_width": round(short - 150),
                                                                                        "mattress_length": round(long_ - 190)}, lod)
             back = _nearest_wall(c, room, _axes(w, d))
         elif k in ("sofa", "loveseat"):
-            r, item = _gen("sofa_straight", {"width": round(long_), "depth": round(short), **({"seats": 2} if k == "loveseat" else {})}, lod)
+            r, item = _gen("sofa_straight", {"width": round(long_), "depth": round(short), **({"seats": 2} if k == "loveseat" else {})}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k == "armchair":
-            r, item = _gen("armchair", {"width": round(min(w, 950)), "depth": round(min(d, 950))}, lod)
+            r, item = _gen("armchair", {"width": round(min(w, 950)), "depth": round(min(d, 950))}, lod, sty)
             tgt = min(tables, key=lambda t: math.dist(t["c"], c)) if tables else None
             back = _unit((c[0] - tgt["c"][0], c[1] - tgt["c"][1])) if tgt and math.dist(tgt["c"], c) < 2500 else \
                 _nearest_wall(c, room, ((1, 0), (-1, 0), (0, 1), (0, -1)))
         elif k == "dining_table":
-            r, item = _gen("dining_table", {"seats": 8, "length": round(long_), "depth": round(short)}, lod)
+            r, item = _gen("dining_table", {"seats": 8, "length": round(long_), "depth": round(short)}, lod, sty)
             back = (0, 1) if w >= d else (1, 0)
         elif k in ("coffee_table", "side_table"):
-            r, item = _gen("coffee_table", {"length": round(long_), "depth": round(short), **({"height": 500} if k == "side_table" else {})}, lod)
+            r, item = _gen("coffee_table", {"length": round(long_), "depth": round(short), **({"height": 500} if k == "side_table" else {})}, lod, sty)
             back = (0, 1) if w >= d else (1, 0)
         elif k == "desk":
-            r, item = _gen("desk", {"width": round(long_), "depth": round(short)}, lod)
+            r, item = _gen("desk", {"width": round(long_), "depth": round(short)}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k in ("dining_chair", "office_chair"):
-            r, item = _gen("dining_chair" if k == "dining_chair" else "office_chair", {}, lod)
+            r, item = _gen("dining_chair" if k == "dining_chair" else "office_chair", {}, lod, sty)
             want = "dining_table" if k == "dining_chair" else "desk"
             tgt = min((t for t in tables if t["kind"] == want), key=lambda t: math.dist(t["c"], c), default=None)
             back = _unit((c[0] - tgt["c"][0], c[1] - tgt["c"][1])) if tgt else (0, 1)
             if tgt:  # axis-aligned facing (chairs stand square to the table / desk edge)
                 back = (math.copysign(1, back[0]), 0) if abs(back[0]) > abs(back[1]) else (0, math.copysign(1, back[1]))
         elif k == "bedside":
-            r, item = _gen("bedside", {"width": round(long_), "depth": round(short)}, lod)
+            r, item = _gen("bedside", {"width": round(long_), "depth": round(short)}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k == "shelves":
-            r, item = _gen("bookcase", {"width": round(long_), "depth": round(short), "height": 2000}, lod)
+            r, item = _gen("bookcase", {"width": round(long_), "depth": round(short), "height": 2000}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k == "wc":
             tree, back = FX.toilet(lod), _nearest_wall(c, room, ((1, 0), (-1, 0), (0, 1), (0, -1)))
@@ -611,7 +629,7 @@ def build(dump, profile, lod=2):
     for s in storeys:
         for r in s["rooms"]:
             if typed.get(id(r)) == "kitchen":
-                for op in _kitchen(r, s, FIN, lod, report):
+                for op in _kitchen(r, s, FIN, lod, report, decided[id(r)]["style"]):
                     op["_zone"] = _zone_of(storeys, s, r)
                     ops.append(op)
 
@@ -689,22 +707,17 @@ def build(dump, profile, lod=2):
             views.append({"name": f"{s['name']} {kind}", "eye": [eye[0], eye[1], s["z"] + 1500], "target": [tgt[0], tgt[1], s["z"] + 1400]})
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
-    report["organisation"] = _organise(ops, storeys, typed)
+    report["organisation"] = _organise(ops, storeys, typed, {k: d.get("name") for k, d in decided.items()})
     return {"operations": ops, "report": report, "views": views,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
 
 
-PALETTE = {"living": "microcement", "hall": "paint_warm_white", "landing": "paint_warm_white", "dining": "sage_paint", "bedroom": "warm_grey_paint",
-           "study": "sage_paint", "kitchen": "white_paint", "bathroom": ("marble_tile", "white_paint"), "room": "paint_warm_white"}
-COVE_W, COVE_DROP = 420, 220  # cove ring width and drop below the slab soffit
-
-
-def _cove(room, ceiling, storey, kind):
-    """Cove ceiling for a rectangular room: a 12 mm gypsum ring COVE_W wide, dropped COVE_DROP below the soffit, with a
+def _cove(room, ceiling, storey, kind, width=420, drop=220):
+    """Cove ceiling for a rectangular room: a 12 mm gypsum ring `width` wide, dropped `drop` below the soffit, with a
     lip on its inner edge and an LED strip behind the lip lighting the raised centre (emitter; light set in the renderer)."""
     xs, ys = [p[0] for p in room], [p[1] for p in room]
     x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-    w, zb = COVE_W, ceiling - COVE_DROP
+    w, zb = width, ceiling - drop
     ring = [(x0, y0, x1, y0 + w), (x0, y1 - w, x1, y1), (x0, y0 + w, x0 + w, y1 - w), (x1 - w, y0 + w, x1, y1 - w)]
     kids = [P.node("Cove board", [(g.box(a, b, zb, c, d, zb + 12), False)], role="ceiling", material=FINISHES["gypsum"]) for a, b, c, d in ring]
     lip = [(x0 + w - 12, y0 + w - 12, x1 - w + 12, y0 + w), (x0 + w - 12, y1 - w, x1 - w + 12, y1 - w + 12),
@@ -734,7 +747,7 @@ def _merge(meshes):
     return out
 
 
-def _kitchen(room, s, fin, lod, report):
+def _kitchen(room, s, fin, lod, report, style=None):
     """Base units (600 mm) and wall units along the longest side of the kitchen with no opening in front of it."""
     xs, ys = [p[0] for p in room], [p[1] for p in room]
     x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
@@ -756,14 +769,14 @@ def _kitchen(room, s, fin, lod, report):
     side = max(free, key=lambda sd: sides[sd][3])
     start, along, back, L = sides[side]
     n = int((L - 100) // 600)
+    from .furniture.catalog import tree_bounds
+
     out = []
     for k in range(n):
-        for tpl, z in (("kitchen_base", 0), ("kitchen_wall", 0)):
-            r, item = _gen(tpl, {}, lod)
-            lo, hi = None, None
+        for tpl in ("kitchen_base", "kitchen_wall"):
+            r, item = _gen(tpl, {}, lod, style)
             cx = start[0] + along[0] * (50 + 300 + k * 600) - back[0] * 300
             cy = start[1] + along[1] * (50 + 300 + k * 600) - back[1] * 300
-            from .furniture.catalog import tree_bounds
             blo, bhi = tree_bounds(r["tree"])
             depth = bhi[1] - blo[1]
             cx += back[0] * (300 - depth / 2)
@@ -812,16 +825,16 @@ def _system(op):
     return "AI Furniture"
 
 
-def _organise(ops, storeys, typed):
+def _organise(ops, storeys, typed, names=None):
     """Tag, place and name every operation (in place); returns the organisation report."""
     labels = []  # room labels per storey: Bedroom, Bedroom 2 ...
     for s in storeys:
         kinds = [typed[id(r)] for r in s["rooms"]]
         seen = collections.Counter()
         out = []
-        for kd in kinds:
+        for r, kd in zip(s["rooms"], kinds):
             seen[kd] += 1
-            out.append(kd.capitalize() + (f" {seen[kd]}" if kinds.count(kd) > 1 else ""))
+            out.append((names or {}).get(id(r)) or kd.capitalize() + (f" {seen[kd]}" if kinds.count(kd) > 1 else ""))
         labels.append(out)
     for op in ops:
         zone = op.pop("_zone", None)
