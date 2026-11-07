@@ -22,6 +22,11 @@ TEMPLATES = {
     "tv_unit": ("Living", "TV unit", casework.tv_unit, {}),
     "kitchen_base": ("Kitchen", "Base cabinet with countertop", casework.kitchen_base, {}),
     "kitchen_wall": ("Kitchen", "Wall cabinet", casework.kitchen_wall, {}),
+    # replace the last placeholder blocks (desk, coffee table, office chair, bookcase)
+    "desk": ("Office", "Desk", table.desk, {}),
+    "office_chair": ("Office", "Office chair", table.office_chair, {}),
+    "bookcase": ("Office", "Bookcase (open)", casework.bookcase, {}),
+    "coffee_table": ("Living", "Coffee table", table.coffee_table, {}),
 }
 FACE_BUDGET = {1: 6000, 2: 30000, 3: 90000}
 
@@ -95,6 +100,11 @@ FIELDS = {  # what the Studio form shows; empty fields use the style / standard 
     "kitchen_base": [("width", "Width", L, None), ("drawers", "Drawers (0 = shutter)", I, None), ("handle_style", "Handles", C, HANDLES)],
     "kitchen_wall": [("width", "Width", L, None), ("height", "Height", L, None), ("mount_height", "Mounted at", L, None),
                      ("handle_style", "Handles", C, HANDLES)],
+    "desk": [("width", "Width", L, None), ("depth", "Depth", L, None), ("height", "Height", L, None), ("leg_style", "Legs", C, LEGS[:-1])],
+    "office_chair": [("seat_height", "Seat height", L, None), ("height", "Height", L, None), ("leg_style", "Base", C, ["metal_round", "block", "tapered_round"])],
+    "bookcase": [("width", "Width", L, None), ("height", "Height", L, None), ("depth", "Depth", L, None), ("columns", "Columns", I, None),
+                 ("handle_style", "Handles (cupboard base)", C, HANDLES)],
+    "coffee_table": [("length", "Length", L, None), ("depth", "Depth", L, None), ("height", "Height", L, None), ("leg_style", "Legs", C, LEGS[:-1])],
 }
 ALT = {"leg_style": {"tapered_round": "tapered_square", "tapered_square": "tapered_round", "block": "tapered_square",
                      "metal_round": "block", "turned": "tapered_round", "pedestal": "turned"},
@@ -109,6 +119,7 @@ ROLES = {  # finish roles each template exposes (material_<role> params)
     "dresser": ["carcass", "shutter", "hardware"], "tv_unit": ["carcass", "shutter", "hardware"],
     "kitchen_base": ["carcass", "shutter", "hardware", "counter"], "kitchen_wall": ["carcass", "shutter", "hardware"],
     "dining_table": ["top", "legs"], "dining_chair": ["frame", "fabric"],
+    "desk": ["top", "legs", "hardware"], "office_chair": ["frame", "fabric"], "bookcase": ["carcass", "shutter", "hardware"], "coffee_table": ["top", "legs"],
 }
 
 

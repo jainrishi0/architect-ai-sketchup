@@ -1,0 +1,43 @@
+"""Build a whole house from a CAD plan: reads the SketchUp intake dump and the drawing profile (both private, in
+tests/fixtures/real/_reports/), writes <drawing>.house_ops.json for the SketchUp build step and prints the report.
+
+    engine\\.venv\\Scripts\\python tools\\house_from_plan.py tests\\fixtures\\real\\_reports\\house
+"""
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "engine"))
+
+from architect_engine import cad_house  # noqa: E402
+from architect_engine.furniture import geom as g  # noqa: E402
+from architect_engine.furniture.catalog import world_meshes  # noqa: E402
+
+
+def main(base):
+    dump = json.loads(Path(f"{base}.sketchup_import.json").read_text(encoding="utf-8"))
+    profile = json.loads(Path(f"{base}.profile.json").read_text(encoding="utf-8"))
+    out = cad_house.build(dump, profile)
+    bad = []  # every generated tree must be closed solids (walls / slabs are checked in SketchUp)
+    for op in out["operations"]:
+        if op["op"] == "furniture":
+            for n, vs, fs in world_meshes(op["tree"]):
+                m = g.Mesh()
+                m.v, m.f = vs, fs
+                if g.check(m) != (True, True):
+                    bad.append(f"{op['name']}/{n['name']}")
+        elif op["op"] == "solid" and not op["category"].startswith("Stairs"):
+            m = g.Mesh()
+            m.v, m.f = op["mesh"]["v"], op["mesh"]["f"]
+            if g.check(m) != (True, True):
+                bad.append(op["name"])
+    out["report"]["not_closed"] = bad
+    Path(f"{base}.house_ops.json").write_text(json.dumps(out), encoding="utf-8")
+    print(json.dumps(out["report"], indent=1))
+    print(len(out["operations"]), "operations")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

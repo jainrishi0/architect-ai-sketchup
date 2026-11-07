@@ -97,7 +97,7 @@ class DemoRoomTest(unittest.TestCase):
 
 
 SOFT = {"cushion", "seat cushion", "back cushion", "pillow", "mattress", "bedding", "upholstered frame", "arm", "back frame",
-        "rail", "back", "seat", "plan symbol"}
+        "rail", "back", "seat", "plan symbol", "rug"}  # rug (A5): furniture legs stand on it
 BASELINE = {  # bd6d44c furniture footprints (interior mm): must not move
     "bed": [898.0, 1879.0, 2502.0, 4000.0], "tv_unit": [800.0, 0, 2600.0, 418.0], "armchair": [3640.0, 200, 4540.0, 1120.0],
     "wardrobe": [0, 4906.0, 1800.0, 5540.0], "dresser": [2400.0, 5056.0, 3600.0, 5540.0]}

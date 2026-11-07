@@ -9,6 +9,19 @@ from .finishes import FINISHES, resolve
 
 TYPES = ("platform", "upholstered", "storage")
 HEADBOARDS = ("panel", "upholstered", "curved", "none")
+SEG_ARC = {1: 3, 2: 6, 3: 10}  # duvet edge-roll segments per LOD
+
+
+def duvet(mw, length, drop, dt, th, seg):
+    """Duvet cross-section (x across the bed, z from the mattress top) extruded along the bed (y): a th-thick layer on
+    the mattress (resting 5 mm into its soft top, as before), rolling over both edges with radius 40 and hanging
+    `drop` below the top as a dt-thick skirt just outside the mattress (x -dt-1 .. -1 and mw+1 .. mw+dt+1)."""
+    r = 40.0
+    x0, x1, zt, zi = -dt - 1, mw + dt + 1, th - 5, -5.0
+    left = g.arc_points(x0 + r, zt - r, r, 180, 90, seg)  # outer roll, left: from the side up to the top
+    right = g.arc_points(x1 - r, zt - r, r, 90, 0, seg)
+    prof = ([(x0, -drop)] + left + right + [(x1, -drop), (mw + 1, -drop), (mw + 1, zi), (-1, zi), (-1, -drop)])
+    return g.extrude(prof, length, "XZ")
 
 
 def bed(spec, std, lod):
@@ -136,16 +149,13 @@ def bed(spec, std, lod):
         kids.append(P.cushion(f"Pillow {i + 1}", pw, 400, 140, 70, lod, mats["bedding"], (x, hy - rail_t - gap - 430, top - 5),
                               rz=60, tilt=-12, role="pillow"))
         kids[-1]["bom"] = [{"type": "item", "item": "Pillow", "qty": 1, "basis": "fabrication"}]
+    # Duvet (milestone A, closes D11): ONE soft piece that lies on the mattress, rolls over both long edges and hangs in
+    # the mattress-to-rail gap (never through the rails); same envelope as the earlier slab + side drapes.
     duvet_l = ml * 0.72
-    kids.append(P.cushion("Duvet", mw + 60, duvet_l, 45, 22, lod, mats["bedding"], (rail_t + gap - 30, rail_t + gap - 20, top - 5),
-                          rz=20, role="bedding"))
-    kids[-1]["bom"] = [{"type": "item", "item": "Duvet / bedspread", "qty": 1, "basis": "fabrication"}]
-    # the drape hangs in the mattress-to-rail gap, never through the rails
     drop = min(230, top - deck - 10)
     dt = max(4.0, min(12.0, gap - 2))
-    for side, x in (("left", rail_t + gap - dt - 1), ("right", rail_t + gap + mw + 1)):
-        kids.append(P.cushion(f"Duvet drape - {side}", dt, duvet_l, drop, min(10.0, dt / 2 - 0.5), lod, mats["bedding"],
-                              (x, rail_t + gap - 20, top - drop), role="bedding"))
-        kids[-1]["bom"] = []
+    kids.append(P.node("Duvet", [(duvet(mw, duvet_l, drop, dt, 45, SEG_ARC[lod]), True)], at=(rail_t + gap, rail_t + gap - 20, top),
+                       role="bedding", material=mats["bedding"], k=P.key("duvet", mw, duvet_l, drop, dt, lod),
+                       bom=[{"type": "item", "item": "Duvet / bedspread", "qty": 1, "basis": "fabrication"}]))
     name = f"{size.capitalize()} bed - {kind}"
     return P.node(name, children=kids, role="bed"), (W, L)

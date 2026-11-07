@@ -342,6 +342,35 @@ def kitchen_wall(spec, std, lod):
     return P.node(f"Kitchen wall cabinet {round(W)} mm", children=[cab], role="kitchen wall"), (W, D)
 
 
+def bookcase(spec, std, lod):
+    """Open bookcase: carcass on a plinth, one column per ~800 mm with adjustable shelves every ~330 mm, full back."""
+    W = spec.number("width", design=900, lo=300, hi=6000)  # built-in runs, like wardrobes
+    H = spec.number("height", design=2000, lo=600, hi=2700)
+    D = spec.number("depth", design=350, lo=200, hi=600)
+    cols = int(spec.number("columns", design=max(1, round(W / 800)), lo=1, hi=6))
+    doors = spec.get("lower_doors", design=H >= 1400)  # cupboard base under the open shelves
+    handle = spec.choice("handle_style", P.HANDLE_STYLES, design="knob")
+    carcass = resolve(spec, "carcass", "laminate_oak")
+    kids, hb = [], 0.0
+    if doors:
+        hb = 800.0
+        kids.append(cabinet(spec, std, lod, W, hb, D, sections=[{"type": "shelves", "shelves": 1}] * cols, handle_style=handle,
+                            carcass_mat=carcass, name="Cupboard base"))
+    hu = H - hb
+    n_sh = max(1, int((hu - (0 if doors else 150)) // 330) - 1)
+    # on a cupboard base the open part stands back by the shutter thickness, flush with the base carcass
+    st = std["boards"]["shutter_mm"] if doors else 0.0
+    up = cabinet(spec, std, lod, W, hu, D - st, sections=[{"type": "shelves", "shelves": n_sh}] * cols, shutters=False, plinth=not doors,
+                 carcass_mat=carcass, name="Open shelves", z0=hb)
+    up["at"][1] = st
+    kids.append(up)
+    kids.append(P.node("Shelf supports", role="hardware",
+                       bom=[P.hardware("Shelf support pin", 4 * (n_sh + (1 if doors else 0)) * cols, note="not modelled; 32 mm system holes")]))
+    kids.append(P.node("Wall restraint", role="hardware",
+                       bom=[P.hardware("Anti-tip wall restraint", 1, basis="estimate", note="not modelled; required over 1200 mm tall")]))
+    return P.node(f"Bookcase {round(W)} mm", children=kids, role="bookcase"), (W, D)
+
+
 def wardrobe(spec, std, lod):
     W = spec.number("width", design=1800, lo=450, hi=6000)
     H = spec.number("height", "wardrobe.height_mm", lo=600, hi=3600)

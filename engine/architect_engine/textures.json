@@ -141,6 +141,55 @@
     3040.0,
     3000
    ]
+  },
+  "herringbone_parquet": {
+   "name": "Herringbone Parquet",
+   "tile_mm": [
+    3400.0,
+    3400.0
+   ]
+  },
+  "terrazzo_tiles": {
+   "name": "Terrazzo Tiles",
+   "tile_mm": [
+    2000,
+    2000
+   ]
+  },
+  "marble_tiles": {
+   "name": "Marble Tiles",
+   "tile_mm": [
+    2000,
+    2000
+   ]
+  },
+  "rosewood_veneer1": {
+   "name": "Rosewood Veneer1",
+   "tile_mm": [
+    2430.0,
+    2430.0
+   ]
+  },
+  "wool_boucle": {
+   "name": "Wool Boucle",
+   "tile_mm": [
+    314.8,
+    390.1
+   ]
+  },
+  "poly_wool_herringbone": {
+   "name": "Poly Wool Herringbone",
+   "tile_mm": [
+    270.1,
+    275.7
+   ]
+  },
+  "grey_plaster": {
+   "name": "Grey Plaster",
+   "tile_mm": [
+    1000,
+    1000
+   ]
   }
  },
  "files": [
@@ -623,6 +672,174 @@
    "md5": "bc98be015d4d59403ecf6e3736698bd6",
    "size": 271265,
    "file": "rough_block_wall/rough_block_wall_rough_1k.jpg"
+  },
+  {
+   "id": "herringbone_parquet",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/herringbone_parquet/herringbone_parquet_diff_1k.jpg",
+   "md5": "dae9d3dd6d8a2c2e387da22fd8228265",
+   "size": 829046,
+   "file": "herringbone_parquet/herringbone_parquet_diff_1k.jpg"
+  },
+  {
+   "id": "herringbone_parquet",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/herringbone_parquet/herringbone_parquet_nor_gl_1k.jpg",
+   "md5": "c0a64eb61ea44add715c6fe29b958adf",
+   "size": 373438,
+   "file": "herringbone_parquet/herringbone_parquet_nor_gl_1k.jpg"
+  },
+  {
+   "id": "herringbone_parquet",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/herringbone_parquet/herringbone_parquet_rough_1k.jpg",
+   "md5": "180a5e058fb9529fdd07245f8a0a7702",
+   "size": 515202,
+   "file": "herringbone_parquet/herringbone_parquet_rough_1k.jpg"
+  },
+  {
+   "id": "terrazzo_tiles",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terrazzo_tiles/terrazzo_tiles_diff_1k.jpg",
+   "md5": "12c27a579c2ed49de854b8a86e33647b",
+   "size": 1166107,
+   "file": "terrazzo_tiles/terrazzo_tiles_diff_1k.jpg"
+  },
+  {
+   "id": "terrazzo_tiles",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terrazzo_tiles/terrazzo_tiles_nor_gl_1k.jpg",
+   "md5": "a5f6d05f27db4151227535bdbc82c048",
+   "size": 77954,
+   "file": "terrazzo_tiles/terrazzo_tiles_nor_gl_1k.jpg"
+  },
+  {
+   "id": "terrazzo_tiles",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terrazzo_tiles/terrazzo_tiles_rough_1k.jpg",
+   "md5": "e34bfd2f4fee1b2b9f310a71588aad17",
+   "size": 459022,
+   "file": "terrazzo_tiles/terrazzo_tiles_rough_1k.jpg"
+  },
+  {
+   "id": "marble_tiles",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_tiles/marble_tiles_diff_1k.jpg",
+   "md5": "8a023d7399c685ab7b539b05a433bc89",
+   "size": 957660,
+   "file": "marble_tiles/marble_tiles_diff_1k.jpg"
+  },
+  {
+   "id": "marble_tiles",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_tiles/marble_tiles_nor_gl_1k.jpg",
+   "md5": "2514f9c3427e22a702338cdddff62349",
+   "size": 601407,
+   "file": "marble_tiles/marble_tiles_nor_gl_1k.jpg"
+  },
+  {
+   "id": "marble_tiles",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_tiles/marble_tiles_rough_1k.jpg",
+   "md5": "43b46a37ebac482492e633bf81842af4",
+   "size": 759292,
+   "file": "marble_tiles/marble_tiles_rough_1k.jpg"
+  },
+  {
+   "id": "rosewood_veneer1",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_diff_1k.jpg",
+   "md5": "dc521e4adac8d21b4439bb920fbe0682",
+   "size": 836142,
+   "file": "rosewood_veneer1/rosewood_veneer1_diff_1k.jpg"
+  },
+  {
+   "id": "rosewood_veneer1",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_nor_gl_1k.jpg",
+   "md5": "e5183b44a660e708bfcdfd9726c54c47",
+   "size": 327517,
+   "file": "rosewood_veneer1/rosewood_veneer1_nor_gl_1k.jpg"
+  },
+  {
+   "id": "rosewood_veneer1",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_rough_1k.jpg",
+   "md5": "b71bf78ab6ad4f98d8c08dc713a69e43",
+   "size": 234966,
+   "file": "rosewood_veneer1/rosewood_veneer1_rough_1k.jpg"
+  },
+  {
+   "id": "wool_boucle",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_diff_1k.jpg",
+   "md5": "e3d4b30b5f36d4763f9bd2f2e8d92f8e",
+   "size": 1284379,
+   "file": "wool_boucle/wool_boucle_diff_1k.jpg"
+  },
+  {
+   "id": "wool_boucle",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_nor_gl_1k.jpg",
+   "md5": "6a413f9a1aa70ab3bb4fede917cf8a64",
+   "size": 1266355,
+   "file": "wool_boucle/wool_boucle_nor_gl_1k.jpg"
+  },
+  {
+   "id": "wool_boucle",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_rough_1k.jpg",
+   "md5": "48bfe3aac53735ada81add2f1054a3f5",
+   "size": 1272361,
+   "file": "wool_boucle/wool_boucle_rough_1k.jpg"
+  },
+  {
+   "id": "poly_wool_herringbone",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/poly_wool_herringbone/poly_wool_herringbone_diff_1k.jpg",
+   "md5": "5c0981092ba0129d5951720ea23d50c2",
+   "size": 942966,
+   "file": "poly_wool_herringbone/poly_wool_herringbone_diff_1k.jpg"
+  },
+  {
+   "id": "poly_wool_herringbone",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/poly_wool_herringbone/poly_wool_herringbone_nor_gl_1k.jpg",
+   "md5": "a6371d03b033a1c20e1c2758136ac757",
+   "size": 1045151,
+   "file": "poly_wool_herringbone/poly_wool_herringbone_nor_gl_1k.jpg"
+  },
+  {
+   "id": "poly_wool_herringbone",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/poly_wool_herringbone/poly_wool_herringbone_rough_1k.jpg",
+   "md5": "9f85f667517ee9c7f3cc85214058a7d8",
+   "size": 857426,
+   "file": "poly_wool_herringbone/poly_wool_herringbone_rough_1k.jpg"
+  },
+  {
+   "id": "grey_plaster",
+   "map": "diff",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_diff_1k.jpg",
+   "md5": "42d2ffe5338fcc0065e28076cbe15eba",
+   "size": 704079,
+   "file": "grey_plaster/grey_plaster_diff_1k.jpg"
+  },
+  {
+   "id": "grey_plaster",
+   "map": "nor_gl",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_nor_gl_1k.jpg",
+   "md5": "add2064b193d083c892aead5eaf461d2",
+   "size": 355288,
+   "file": "grey_plaster/grey_plaster_nor_gl_1k.jpg"
+  },
+  {
+   "id": "grey_plaster",
+   "map": "rough",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_rough_1k.jpg",
+   "md5": "b97159bbbb4817965892ec7ab6efe46f",
+   "size": 635335,
+   "file": "grey_plaster/grey_plaster_rough_1k.jpg"
   }
  ]
 }

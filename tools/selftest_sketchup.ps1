@@ -3,7 +3,7 @@
 # screen, let the extension start the engine and test itself in the fresh startup model (never a saved or
 # edited one), then SketchUp discards that test model, quits, and must stop the engine it started.
 # Needs: SketchUp closed.
-param([int]$Runs = 2, [switch]$Review) # -Review: build the 16 furniture prototypes and render the review package only
+param([int]$Runs = 2, [switch]$Review, [string]$Intake, [string]$House) # -Review: render the review package only; -Intake <drawing>: import + dump a CAD drawing only
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $result = Join-Path $repo 'tmp\selftest_result.json'
@@ -28,15 +28,17 @@ foreach ($run in 1..$Runs) {
   $env:ARCHITECT_AI_FIXTURE_DXF = Join-Path $repo 'tests\fixtures\sample_plan.dxf'
   $env:ARCHITECT_ENGINE_TEST = '1' # inherited by the engine the extension starts: enables the test.slow job
   if ($Review) { $env:ARCHITECT_AI_REVIEW = '1' } else { Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue }
+  if ($Intake) { $env:ARCHITECT_AI_INTAKE = (Resolve-Path $Intake).Path } else { Remove-Item Env:ARCHITECT_AI_INTAKE -ErrorAction SilentlyContinue }
+  if ($House) { $env:ARCHITECT_AI_HOUSE = (Resolve-Path $House).Path } else { Remove-Item Env:ARCHITECT_AI_HOUSE -ErrorAction SilentlyContinue }
   $started = Get-Date
   & (Join-Path $PSScriptRoot 'launch_sketchup.ps1') # the real launcher a user runs
   Remove-Item Env:ARCHITECT_AI_SELFTEST, Env:ARCHITECT_AI_SELFTEST_QUIT, Env:ARCHITECT_AI_FIXTURE_DXF, Env:ARCHITECT_ENGINE_TEST
-  Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue
+  Remove-Item Env:ARCHITECT_AI_REVIEW, Env:ARCHITECT_AI_INTAKE, Env:ARCHITECT_AI_HOUSE -ErrorAction SilentlyContinue
 
   # SketchUp may use more than one process while starting, so watch every SketchUp started by this run.
   $ours = { Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object StartTime -ge $started }
   $titles = @{}
-  $deadline = (Get-Date).AddSeconds(900) # 37 base checks + 16 furniture builds with 48 renders + Studio flow
+  $deadline = (Get-Date).AddSeconds(1500) # 80 checks incl. PBR, eased edges and styling; a cold first launch ran just over 900 s
   do {
     Start-Sleep -Seconds 1
     & $ours | ForEach-Object { if ($_.MainWindowTitle) { $titles[$_.MainWindowTitle] = $true } }

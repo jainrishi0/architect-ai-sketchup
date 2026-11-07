@@ -145,7 +145,9 @@ module ArchitectAI
       interiors = room.entities.select { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && !e.get_attribute(DICT, 'type') }
       foot = interiors.flat_map do |ig|
         kids = ig.definition.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
-        (kids.empty? ? [[ig, IDENTITY]] : kids.map { |e| [e, ig.transformation] }).map do |e, tr|
+        pieces = kids.empty? ? [[ig, IDENTITY]] : kids.map { |e| [e, ig.transformation] }
+        # rugs and curtains (A5) are soft goods: skirting runs behind them, so they are not footprints
+        pieces.reject { |e, _| e.get_attribute(DICT, 'category').to_s.start_with?('Styling') }.map do |e, tr|
           bb = Geom::BoundingBox.new
           8.times { |i| bb.add(e.bounds.corner(i).transform(tr)) }
           [bb.min.to_a.map(&:to_mm), bb.max.to_a.map(&:to_mm)]
@@ -229,11 +231,10 @@ module ArchitectAI
         guard(done) do
           Builder.apply(model, d['operations'], name: "Interior - #{d['room_type'].capitalize}",
                                                 into: room, replace: 'Interior - ')
-          real = d['items'].select { |i| i['generated'] }.map { |i| i['name'] }
-          blocks = d['items'].reject { |i| i['generated'] }.map { |i| i['name'] }
-          msg = "#{d['room_type'].capitalize}: #{d['items'].size} pieces placed — #{real.size} built furniture"
+          real = d['items'].map { |i| i['name'] } # every piece is built by its generator (no placeholder blocks)
+          msg = "#{d['room_type'].capitalize}: #{real.size} pieces of built furniture"
           msg += " (#{real.tally.map { |n, c| c > 1 ? "#{c} × #{n}" : n }.join(', ')})" unless real.empty?
-          msg += ", #{blocks.size} placeholder block(s) with no generator yet (#{blocks.join(', ')})" unless blocks.empty?
+          msg += "; styling: #{d['styling'].join(', ')}" unless (d['styling'] || []).empty?
           msg += d['operations'].any? { |o| o['op'] == 'paint' } ? '; finishes applied' : "; the room's own finishes kept"
           msg += ". #{d['warnings'].join('. ')}" unless d['warnings'].empty?
           done.call(true, msg, d.merge('operations' => nil)) # trees are large; the panel needs only the summary
@@ -252,7 +253,7 @@ module ArchitectAI
         guard(done) do
           name = d['operations'].first['name']
           Builder.apply(model, d['operations'], name: name, into: room, at: room ? nil : free_origin)
-          done.call(true, "#{name} placeholder block inserted#{room ? ' in the selected room' : ''} (space planning only)")
+          done.call(true, "#{name} built#{room ? ' in the selected room' : ''} (real construction; edit it in Furniture Studio)")
         end
       end
     end

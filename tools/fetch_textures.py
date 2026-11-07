@@ -19,7 +19,10 @@ UA = {"User-Agent": "ArchitectAI-dev"}  # Poly Haven asks API clients to identif
 IDS = ["oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood", "rough_linen", "curly_teddy_natural",
        "velour_velvet", "brown_leather", "cotton_jersey", "granite_tile", "marble_01", "sandstone_blocks_05",
        "concrete_floor_02", "concrete_wall_003", "red_brick", "floor_tiles_06", "long_white_tiles", "white_plaster_02",
-       "rough_block_wall"]
+       "rough_block_wall",
+       # approved 2026-11-07 (house design pass): parquet, terrazzo, marble tiles, dark veneer, boucle, wool rug, plaster
+       "herringbone_parquet", "terrazzo_tiles", "marble_tiles", "rosewood_veneer1", "wool_boucle", "poly_wool_herringbone",
+       "grey_plaster"]
 MAPS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough"}
 HOST = "https://dl.polyhaven.org/"
 

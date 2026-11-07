@@ -1,0 +1,694 @@
+"""Milestone H (first cut): a whole house from a CAD plan imported by SketchUp's own DWG/DXF importer.
+
+Input: the intake dump written by the SketchUp harness (edges with layer and block path, block inserts with world
+bounds and rotation, wall-hatch faces) and a drawing profile (which plan is which storey, which block means what).
+Output: builder operations (walls, openings, slabs, finishes, stairs, furniture, styling, lights) and a report of
+what was recognised and what was not.
+
+Geometry rules (stated, nothing guessed beyond them):
+- Walls are the wall hatch of each storey: SketchUp imports it as triangles; their union is extruded to the wall height
+  (exact outline, diagonal walls included).
+- An opening is a gap between two wall ends that face each other: two short, antiparallel, equal boundary edges (the
+  wall thickness) on one line, 450-3500 mm apart, with no wall between them.
+- A door is an opening with door-layer lines or a door-handle block beside it; an opening in the outer wall without
+  one is a window; an interior one is an open passage.
+- With every opening closed, the outer loop of the wall union is the building outline and each inner loop is a room.
+"""
+
+import collections
+import math
+
+from .furniture import fixtures as FX
+from .furniture import geom as g
+from .furniture import parts as P
+from .furniture.finishes import FINISHES
+
+
+# ---- 2D helpers -----------------------------------------------------------------------------------------------
+def _area(poly):
+    return sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly))) / 2
+
+
+def _inside_tri(p, t):
+    def s(a, b, c):
+        return (a[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (a[1] - c[1])
+    d1, d2, d3 = s(p, t[0], t[1]), s(p, t[1], t[2]), s(p, t[2], t[0])
+    return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+
+
+def inside(p, poly):
+    """Point in polygon (even-odd)."""
+    c, n = False, len(poly)
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]:
+            c = not c
+    return c
+
+
+def _clip(poly, keep):
+    """Sutherland-Hodgman clip against a half-plane keep(p) -> signed distance (>= 0 kept)."""
+    out = []
+    for i in range(len(poly)):
+        a, b = poly[i - 1], poly[i]
+        da, db = keep(a), keep(b)
+        if db >= 0:
+            if da < 0:
+                t = da / (da - db)
+                out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+            out.append(b)
+        elif da >= 0:
+            t = da / (da - db)
+            out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+    return out
+
+
+def _simplify(loop):
+    """Drop collinear vertices."""
+    out = []
+    n = len(loop)
+    for i in range(n):
+        a, b, c = loop[i - 1], loop[i], loop[(i + 1) % n]
+        if abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 1e-3 * (math.dist(a, b) + math.dist(b, c)):
+            out.append(b)
+    return out
+
+
+# ---- walls, openings, loops -------------------------------------------------------------------------------------
+def triangles(dump, component, dx=0.0):
+    out = []
+    for f in dump["wall_faces"]:
+        if f["path"].split("/")[-1].rsplit("#", 1)[0] != component:  # path parts are "<block name>#<insert id>"
+            continue
+        for loop in f["loops"]:
+            pts = [(round(p[0] + dx, 2), round(p[1], 2)) for p in loop]
+            if len(pts) == 3 and abs(_area(pts)) >= 1:
+                out.append(pts if _area(pts) > 0 else pts[::-1])
+    return _split_t_junctions(out)
+
+
+def _split_t_junctions(tris):
+    """Hatch pieces that touch along a line where only one has a vertex leave a T-junction; split the triangle whose
+    edge carries that vertex, so shared edges match exactly (the union then has no false inner boundary)."""
+    verts = {p for t in tris for p in t}
+    todo, out = list(tris), []
+    while todo:
+        t = todo.pop()
+        for i in range(3):
+            a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
+            L = math.dist(a, b)
+            p = next((v for v in verts if v not in t and abs(math.dist(a, v) + math.dist(v, b) - L) < 0.05), None)
+            if p:
+                todo += [[a, p, c], [p, b, c]]
+                break
+        else:
+            out.append(t)
+    return out
+
+
+def boundary(tris):
+    """Directed boundary edges of the union (direction of the counter-clockwise polygon they belong to)."""
+    seen = collections.Counter(frozenset((t[i], t[(i + 1) % len(t)])) for t in tris for i in range(len(t)))
+    return [(t[i], t[(i + 1) % len(t)]) for t in tris for i in range(len(t)) if seen[frozenset((t[i], t[(i + 1) % len(t)]))] == 1]
+
+
+def loops(edges):
+    nxt = collections.defaultdict(list)
+    for a, b in edges:
+        nxt[a].append(b)
+    out, used = [], set()
+    for a, b in edges:
+        if (a, b) in used:
+            continue
+        loop, cur, prev = [a], b, a
+        used.add((a, b))
+        while cur != a and len(loop) < 100000:
+            loop.append(cur)
+            cands = [c for c in nxt[cur] if (cur, c) not in used]
+            if not cands:
+                break
+            prev, cur = cur, cands[0]
+            used.add((prev, cur))
+        if cur == a and len(loop) >= 3:
+            out.append(loop)
+    return out
+
+
+def in_wall(p, tris):
+    return any(_inside_tri(p, t) for t in tris)
+
+
+def openings(tris, gap=(450, 3500), thick=(80, 700)):
+    ends = [(a, b, math.dist(a, b)) for a, b in boundary(tris) if thick[0] <= math.dist(a, b) <= thick[1]]
+    found, used = [], set()
+    for i, (a, b, L) in enumerate(ends):
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        n = (u[1], -u[0])  # right of a->b: away from the wall material, into the gap
+        m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        best = None
+        for j, (c, d, L2) in enumerate(ends):
+            if j == i or abs(L2 - L) > 5:
+                continue
+            m2 = ((c[0] + d[0]) / 2, (c[1] + d[1]) / 2)
+            v = (m2[0] - m[0], m2[1] - m[1])
+            along, side = v[0] * n[0] + v[1] * n[1], v[0] * u[0] + v[1] * u[1]
+            u2 = ((d[0] - c[0]) / L2, (d[1] - c[1]) / L2)
+            if abs(side) > 5 or not gap[0] <= along <= gap[1] or abs(u[0] * u2[0] + u[1] * u2[1] + 1) > 0.01:
+                continue
+            if any(in_wall((m[0] + n[0] * along * f, m[1] + n[1] * along * f), tris) for f in (0.25, 0.5, 0.75)):
+                continue
+            if best is None or along < best[0]:
+                best = (along, j, c, d)
+        if best and frozenset((i, best[1])) not in used:
+            used.add(frozenset((i, best[1])))
+            found.append({"a": a, "b": b, "c": best[2], "d": best[3], "dir": n, "u": u, "width": round(best[0], 1),
+                          "thickness": round(L, 1), "centre": [round(m[0] + n[0] * best[0] / 2, 1), round(m[1] + n[1] * best[0] / 2, 1)]})
+    return found
+
+
+def _gap_quad(o):
+    q = [o["a"], o["b"], o["c"], o["d"]]
+    return q if _area(q) > 0 else q[::-1]
+
+
+def storey(dump, component, dx, door_points):
+    """Walls, openings (classified), building outline and room loops of one storey."""
+    tris = triangles(dump, component, dx)
+    ops = openings(tris)
+    closed = tris + [q for o in ops for q in (_gap_quad(o)[:3], [_gap_quad(o)[0]] + _gap_quad(o)[2:])]
+    lps = [_simplify(lp) for lp in loops(boundary(closed))]
+    lps = [lp for lp in lps if len(lp) >= 3]
+    outline = max(lps, key=lambda lp: abs(_area(lp)))
+    rooms = [lp for lp in lps if lp is not outline and abs(_area(lp)) > 1e6]
+    for o in ops:
+        mid, u, t = o["centre"], o["u"], o["thickness"]
+        probe = [(mid[0] + u[0] * s * (t / 2 + 300), mid[1] + u[1] * s * (t / 2 + 300)) for s in (-1, 1)]
+        out = [not inside(p, outline) for p in probe]
+        o["exterior"] = any(out) and not all(out)
+        o["inside_sign"] = (1 if out[0] else -1) if o["exterior"] else 0  # interior is towards +u (1) or -u (-1)
+        near = [p for p in door_points if abs((p[0] - mid[0]) * o["dir"][0] + (p[1] - mid[1]) * o["dir"][1]) <= o["width"] / 2 + 60
+                and abs((p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1]) <= t / 2 + o["width"] + 50]
+        o["kind"] = "door" if near and o["width"] <= 1300 else "window" if o["exterior"] else "passage"
+        if near:  # the door leaf swings to the side where the door-layer lines are
+            o["swing_sign"] = 1 if sum((p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1] for p in near) > 0 else -1
+    return {"triangles": tris, "openings": ops, "outline": outline, "rooms": rooms}
+
+
+# ---- meshes ----------------------------------------------------------------------------------------------------
+def prism(tris, z0, z1):
+    """Closed solid: the triangle union extruded from z0 to z1 (top/bottom triangles, side quads on the boundary)."""
+    m = g.Mesh()
+    for t in tris:
+        m.poly([(p[0], p[1], z1) for p in t])
+        m.poly([(p[0], p[1], z0) for p in t[::-1]])
+    for a, b in boundary(tris):
+        m.poly([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1)])
+    return m
+
+
+def slab(poly, z0, z1):
+    pts = list(poly) if _area(poly) > 0 else list(poly)[::-1]
+    return g.translate(g.extrude(pts, z1 - z0, "XY"), 0, 0, z0)
+
+
+def _solid(name, category, mesh, mat, note=None, qty=None):
+    op = {"op": "solid", "name": name, "category": category, "mesh": mesh.data(), "merge": True, "at": [0, 0, 0], "rot": 0,
+          "material": FINISHES[mat]}
+    if note:
+        op["note"] = note
+    if qty:
+        op["quantity"] = qty
+    return op
+
+
+# ---- placing generated trees --------------------------------------------------------------------------------------
+def place(tree, centre, back, z=0.0):
+    """Furniture op for a tree whose front faces -y: rotated so its back (+y) points along `back`, centred on `centre`."""
+    from .furniture.catalog import tree_bounds
+
+    rot = round(math.degrees(math.atan2(back[1], back[0])) - 90, 3)
+    lo, hi = tree_bounds(tree)
+    c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    at = [centre[0] - (cx * c - cy * s), centre[1] - (cx * s + cy * c), z]
+    return {"op": "furniture", "tree": tree, "name": tree["name"], "at": [round(v, 2) for v in at], "rot": rot}
+
+
+def _gen(template, params, lod):
+    from .furniture.catalog import generate
+
+    r = generate(template, params, lod)
+    return r, {"type": "furniture", "template": r["template"], "status": r["status"], "spec": r["spec"], "schedule": r["schedule"]}
+
+
+def _nearest_wall(p, room, dirs):
+    """The direction (from dirs) in which the room boundary is closest to p."""
+    return min(dirs, key=lambda d: _ray(p, room, d))
+
+
+def _ray(p, room, d):
+    """Distance from p along d to the room boundary."""
+    best = 1e9
+    n = len(room)
+    for i in range(n):
+        a, b = room[i], room[(i + 1) % n]
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        den = d[0] * ey - d[1] * ex
+        if abs(den) < 1e-9:
+            continue
+        t = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den
+        s = ((a[0] - p[0]) * d[1] - (a[1] - p[1]) * d[0]) / den
+        if t > 0 and 0 <= s <= 1:
+            best = min(best, t)
+    return best
+
+
+def _decorate(tree, kind, lod):
+    """Soft furnishing on a generated tree, in its own frame (front -y, back +y): beds get two scatter cushions and a
+    throw; sofas two cushions on the seat at the arms."""
+    from .furniture.catalog import tree_bounds, world_meshes
+
+    def bounds(pred):
+        pts = [p for n, vs, _ in world_meshes(tree) if pred(n) for p in vs]
+        return [min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]
+    if kind in ("bed", "bed_single"):
+        (mx0, my0, _), (mx1, my1, mtop) = bounds(lambda n: n["name"] == "Mattress")
+        mw = mx1 - mx0
+        n_c = 2 if mw > 1100 else 1
+        for k in range(n_c):
+            cx = mx0 + mw * (k + 0.5) / n_c - 225
+            tree["children"].append(P.node("Scatter cushion", children=[FX.scatter_cushion(450, 150, ("accent_terracotta", "accent_ochre")[k], lod)],
+                                           at=(cx, my1 - 700, mtop + 30), tilt=-14, role="cushion"))
+        tree["children"].append(P.node("Bed throw", children=[FX.throw(mw + 16, 550, "accent_sage", lod)], at=(mx0 - 8, my0 + 140, mtop + 45),
+                                       role="bedding"))
+    elif kind in ("sofa", "loveseat"):
+        (sx0, sy0, _), (sx1, sy1, stop) = bounds(lambda n: n.get("role") == "seat cushion")
+        for k, x in enumerate((sx0 + 40, sx1 - 440)):
+            tree["children"].append(P.node("Scatter cushion", children=[FX.scatter_cushion(400, 140, ("accent_terracotta", "accent_ochre")[k], lod)],
+                                           at=(x, sy1 - 260, stop - 20), tilt=-16, role="cushion"))
+    return tree
+
+
+def _axes(w, d):
+    return ((1, 0), (-1, 0)) if w >= d else ((0, 1), (0, -1))
+
+
+# ---- the house ---------------------------------------------------------------------------------------------------
+def build(dump, profile, lod=2):
+    from .detailing import downlight, pendant
+    from .furniture.spec import load_standards
+    from .openings import door, window
+    from . import styling as S
+
+    a = load_standards("india")[0]["architecture"]
+    H, SL = profile.get("wall_height", 2800), profile.get("slab_mm", 200)
+    FIN = 12  # floor finish thickness
+    ops, report = [], {"storeys": [], "skipped": collections.Counter(), "placed": collections.Counter()}
+    storeys = []
+    for st in profile["storeys"]:
+        x0, x1 = st["x_range"]
+        dx = st["dx"]
+        points = []
+        for i in dump["inserts"]:
+            lo, hi = i["world_mm"]
+            if i["block"] == "door-handle" and x0 <= lo[0] < x1:
+                points.append(((lo[0] + hi[0]) / 2 + dx, (lo[1] + hi[1]) / 2))
+        for tag, path, p, q in dump["edges"]:
+            if tag == "doors" and x0 <= p[0] < x1:
+                points += [(p[0] + dx, p[1]), (q[0] + dx, q[1])]
+        s = storey(dump, st["hatch"], dx, points)
+        s.update(st)
+        storeys.append(s)
+
+    # stairs (U-shaped dogleg in the stairs-layer rectangle of the lowest storey): flight 1 up the east half,
+    # landing at the far end, flight 2 back up the west half to the next floor
+    sr = profile.get("stairs")
+    void = None
+    if sr:
+        sx0, sy0, sx1, sy1 = sr["rect"]
+        land_y = sr["landing_y"]
+        rise_total = H + SL
+        n1 = int(round((land_y - sy0) / sr["going"]))
+        risers = 2 * (n1 + 1)
+        r = rise_total / risers
+        xm = (sx0 + sx1) / 2
+        pieces = []
+        for k in range(n1 + 1):  # flight 1 (east half, +y)
+            pieces.append(g.box(xm + 50, sy0 + k * sr["going"], 0, sx1, sy0 + (k + 1) * sr["going"] if k < n1 else land_y, (k + 1) * r))
+        pieces.append(g.box(sx0, land_y, (n1 + 1) * r - 180, sx1, sy1, (n1 + 1) * r))  # landing slab
+        for k in range(n1 + 1):  # flight 2 (west half, back towards -y)
+            yhi = land_y - k * sr["going"]
+            pieces.append(g.box(sx0, yhi - sr["going"], (n1 + 1 + k) * r - 180 - k * 0, xm - 50, yhi, (n1 + 2 + k) * r))
+        ops.append({"op": "solid", "name": "Staircase (U, dogleg)", "category": "Stairs (RCC, visual)", "mesh": _merge(pieces).data(),
+                    "merge": True, "at": [0, 0, storeys[0]["z"]], "rot": 0, "material": FINISHES["oak"],
+                    "note": f"{risers} risers of {r:.0f} mm, going {sr['going']} mm, flights {xm - sx0 - 50:.0f} mm wide (visual)"})
+        void = (sx0, sy0, sx1, land_y)
+        report["stairs"] = {"risers": risers, "riser_mm": round(r), "going_mm": sr["going"]}
+
+    for k, s in enumerate(storeys):
+        z, name = s["z"], s["name"]
+        ops.append(_solid(f"Walls - {name}", "Wall - Masonry (plastered, painted)", prism(s["triangles"], z, z + H), "paint_warm_white",
+                          "wall hatch of the plan extruded to the wall height"))
+        # slab under this storey: ground slab on grade, upper slabs the outline of the storey below (stair void cut)
+        base = storeys[k - 1]["outline"] if k else s["outline"]
+        parts = [base]
+        if k and void:
+            vx0, vy0, vx1, vy1 = void
+            parts = [_clip(base, lambda p: vy0 - p[1]), _clip(base, lambda p: p[1] - vy1),
+                     _clip(_clip(_clip(base, lambda p: p[1] - vy0), lambda p: vy1 - p[1]), lambda p: vx0 - p[0]),
+                     _clip(_clip(_clip(base, lambda p: p[1] - vy0), lambda p: vy1 - p[1]), lambda p: p[0] - vx1)]
+        for j, pg in enumerate(p for p in parts if len(p) >= 3 and abs(_area(p)) > 1e4):
+            ops.append(_solid(f"Slab - {name} {j + 1}", "Slab (RCC, visual)", slab(pg, z - SL, z), "rcc"))
+        # openings: infill above / below and the door or window
+        for o in s["openings"]:
+            q = _gap_quad(o)
+            if o["kind"] == "window":
+                sill, head = profile.get("sill", 900), profile.get("head", 2100)
+                ops.append(_solid(f"Sill wall {name}", "Wall - Masonry (plastered, painted)", slab(q, z, z + sill), "paint_warm_white"))
+            else:
+                head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("passage_head", 2400)
+            ops.append(_solid(f"Lintel {name}", "Lintel (RCC, visual)", slab(q, z + head, z + H), "paint_warm_white"))
+            # opening frame: x along the gap (dir), y across the wall (+90 deg of dir)
+            n, w, t = o["dir"], o["width"], o["thickness"]
+            yax = (-n[1], n[0])
+            org = o["a"] if (o["b"][0] - o["a"][0]) * yax[0] + (o["b"][1] - o["a"][1]) * yax[1] > 0 else o["b"]
+            rot = math.degrees(math.atan2(n[1], n[0]))
+            if o["kind"] == "door":
+                swing = "in" if o.get("swing_sign", 1) * ((o["u"][0] * yax[0] + o["u"][1] * yax[1])) > 0 else "out"
+                tree = door("flush", 0, w, profile.get("door_head", 2100), t, a, None, swing=swing)
+                ops.append({"op": "furniture", "tree": tree, "name": f"Door {name}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
+                            "item": {"type": "opening", "kind": "door", "template": "flush"}})
+            elif o["kind"] == "window":
+                tree = window("sliding" if w >= 1800 else "casement", 0, w, sill, head - sill, t, a, {"window_frame": "black_metal"})
+                ops.append({"op": "furniture", "tree": tree, "name": f"Window {name}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
+                            "item": {"type": "opening", "kind": "window", "template": "sliding" if w >= 1800 else "casement"}})
+        report["storeys"].append({"name": name, "openings": dict(collections.Counter(o["kind"] for o in s["openings"])),
+                                  "rooms": len(s["rooms"])})
+    # roof slab over the top storey
+    top = storeys[-1]
+    ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["outline"], top["z"] + H, top["z"] + H + SL), "rcc"))
+
+    # ---- rooms: type from the furniture in them, finishes, furniture, kitchen, styling, lights ----------------------
+    blocks = profile["blocks"]
+    items = []
+    for i in dump["inserts"]:
+        if i["path"].count("/") or i["block"] not in blocks:
+            continue
+        lo, hi = i["world_mm"]
+        st = next((s for s in storeys if s["x_range"][0] <= lo[0] < s["x_range"][1]), None)
+        if not st:
+            continue
+        c = ((lo[0] + hi[0]) / 2 + st["dx"], (lo[1] + hi[1]) / 2)
+        room = next((r for r in st["rooms"] if inside(c, r)), None)
+        items.append({"block": i["block"], "kind": blocks[i["block"]], "c": c, "w": hi[0] - lo[0], "d": hi[1] - lo[1], "storey": st,
+                      "room": room, "rot": i["rot_deg"]})
+    for i in dump["inserts"]:
+        if not i["path"].count("/") and i["path"].startswith(profile.get("root_block", "house.dwg")) and i["block"] not in blocks:
+            report["skipped"][i["block"]] += 1
+
+    typed = {}
+    for s in storeys:
+        for r in s["rooms"]:
+            kinds = {it["kind"] for it in items if it["room"] is r}
+            kind = ("bedroom" if kinds & {"bed", "bed_single"} else "bathroom" if "wc" in kinds else "garage" if "car" in kinds
+                    else "dining" if "dining_table" in kinds else "living" if kinds & {"sofa", "loveseat"} else "study" if "desk" in kinds else "room")
+            for rt, pts in profile.get("room_types", {}).items():
+                if any(p[0] == s["name"] and inside((p[1], p[2]), r) for p in pts):
+                    kind = rt
+            typed[id(r)] = kind
+            z = s["z"]
+            fin = {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete"}.get(kind, "parquet_oak")
+            ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
+                              qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
+            ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
+            # skirting (80 x 12 mm) along every wall of the room, stopping at its openings
+            boxes = []
+            gaps = [_gap_quad(o) for o in s["openings"]]
+            for i in range(len(r)):
+                p0, p1 = r[i], r[(i + 1) % len(r)]
+                L = math.dist(p0, p1)
+                mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+                if L < 120 or any(inside(mid, q) or min(math.dist(mid, v) for v in q) < 5 for q in gaps):
+                    continue
+                nrm = ((p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L)
+                if not inside((mid[0] + nrm[0] * 30, mid[1] + nrm[1] * 30), r):
+                    nrm = (-nrm[0], -nrm[1])
+                boxes.append(slab([p0, p1, (p1[0] + nrm[0] * 12, p1[1] + nrm[1] * 12), (p0[0] + nrm[0] * 12, p0[1] + nrm[1] * 12)],
+                                  z + FIN, z + FIN + 80))
+            if boxes and kind not in ("bathroom", "garage"):  # one part per run: runs meeting at a corner share an edge
+                ops.append({"op": "furniture", "name": f"Skirting - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Trim",
+                            "tree": P.node("Skirting", children=[P.node("Skirting run", [(b, False)], role="skirting", material=FINISHES["oak"])
+                                                                 for b in boxes], role="skirting"),
+                            "item": {"type": "part", "category": "Skirting", "kind": "trim"}})
+            # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); a pendant over a dining table
+            xs, ys = [p[0] for p in r], [p[1] for p in r]
+            bx0, by0, bx1, by1 = min(xs) + 600, min(ys) + 600, max(xs) - 600, max(ys) - 600
+            nx, ny = max(1, math.ceil((bx1 - bx0) / 1500) + 1), max(1, math.ceil((by1 - by0) / 1500) + 1)
+            for ix in range(nx):
+                for iy in range(ny):
+                    p = (bx0 + (bx1 - bx0) * (ix / (nx - 1) if nx > 1 else 0.5), by0 + (by1 - by0) * (iy / (ny - 1) if ny > 1 else 0.5))
+                    if inside(p, r) and not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300):
+                        ops.append({"op": "furniture", "tree": downlight(p[0], p[1], z + H - 6), "name": "Downlight", "at": [0, 0, 0], "rot": 0,
+                                    "tag": "AI Lighting & Electrical", "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
+            report["placed"][f"room:{kind}"] += 1
+
+    # furniture from the plan blocks, rebuilt by the generators
+    tables = [it for it in items if it["kind"] in ("dining_table", "coffee_table", "side_table", "desk")]
+    for it in items:
+        k, c, w, d, st, room = it["kind"], it["c"], it["w"], it["d"], it["storey"], it["room"]
+        z = st["z"] + FIN
+        long_, short = max(w, d), min(w, d)
+        tree, item = None, None
+        if room is None and k not in ("paving",):
+            report["skipped"][f"{it['block']} (outside any room)"] += 1
+            continue
+        if k in ("bed", "bed_single"):
+            r, item = _gen("bed", {"size": "single"} if k == "bed_single" else {"size": "custom", "mattress_width": round(short - 150),
+                                                                                       "mattress_length": round(long_ - 190)}, lod)
+            back = _nearest_wall(c, room, _axes(w, d))
+        elif k in ("sofa", "loveseat"):
+            r, item = _gen("sofa_straight", {"width": round(long_), "depth": round(short), **({"seats": 2} if k == "loveseat" else {})}, lod)
+            back = _nearest_wall(c, room, _axes(d, w))
+        elif k == "armchair":
+            r, item = _gen("armchair", {"width": round(min(w, 950)), "depth": round(min(d, 950))}, lod)
+            tgt = min(tables, key=lambda t: math.dist(t["c"], c)) if tables else None
+            back = _unit((c[0] - tgt["c"][0], c[1] - tgt["c"][1])) if tgt and math.dist(tgt["c"], c) < 2500 else \
+                _nearest_wall(c, room, ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        elif k == "dining_table":
+            r, item = _gen("dining_table", {"seats": 8, "length": round(long_), "depth": round(short)}, lod)
+            back = (0, 1) if w >= d else (1, 0)
+        elif k in ("coffee_table", "side_table"):
+            r, item = _gen("coffee_table", {"length": round(long_), "depth": round(short), **({"height": 500} if k == "side_table" else {})}, lod)
+            back = (0, 1) if w >= d else (1, 0)
+        elif k == "desk":
+            r, item = _gen("desk", {"width": round(long_), "depth": round(short)}, lod)
+            back = _nearest_wall(c, room, _axes(d, w))
+        elif k in ("dining_chair", "office_chair"):
+            r, item = _gen("dining_chair" if k == "dining_chair" else "office_chair", {}, lod)
+            want = "dining_table" if k == "dining_chair" else "desk"
+            tgt = min((t for t in tables if t["kind"] == want), key=lambda t: math.dist(t["c"], c), default=None)
+            back = _unit((c[0] - tgt["c"][0], c[1] - tgt["c"][1])) if tgt else (0, 1)
+            if tgt:  # axis-aligned facing (chairs stand square to the table / desk edge)
+                back = (math.copysign(1, back[0]), 0) if abs(back[0]) > abs(back[1]) else (0, math.copysign(1, back[1]))
+        elif k == "bedside":
+            r, item = _gen("bedside", {"width": round(long_), "depth": round(short)}, lod)
+            back = _nearest_wall(c, room, _axes(d, w))
+        elif k == "shelves":
+            r, item = _gen("bookcase", {"width": round(long_), "depth": round(short), "height": 2000}, lod)
+            back = _nearest_wall(c, room, _axes(d, w))
+        elif k == "wc":
+            tree, back = FX.toilet(lod), _nearest_wall(c, room, ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        elif k == "basin":
+            tree, back = FX.basin_vanity(round(long_), round(short), lod), _nearest_wall(c, room, _axes(d, w))
+        elif k == "table_lamp":
+            under = [o for o in items if o["kind"] in ("bedside", "desk") and abs(o["c"][0] - c[0]) < o["w"] / 2 + 150 and abs(o["c"][1] - c[1]) < o["d"] / 2 + 150]
+            z += 560 if under and under[0]["kind"] == "bedside" else 750 if under else 0
+            tree, back = FX.table_lamp(lod), (0, 1)
+        elif k == "floor_lamp":
+            tree, back = FX.floor_lamp(lod), (0, 1)
+        elif k == "plant":
+            tree, back = FX.plant(round(long_), lod), (0, 1)
+        else:
+            report["skipped"][it["block"]] += 1
+            continue
+        if tree is None:
+            tree = r["tree"]
+        if k in ("bed", "bed_single", "sofa", "loveseat"):
+            tree = _decorate(tree, k, lod)
+        extra = []
+        perp = (-back[1], back[0])
+        half = (long_ if k in ("bed", "bed_single") else short) / 2  # depth of the item along `back`
+        wall = _ray(c, room, back) if room else 1e9
+        if k in ("bed", "bed_single", "sofa") and wall - half < 150:
+            # feature wall: a fluted walnut panel on the wall behind, the item pulled forward to stand against it
+            wp = (c[0] + back[0] * wall, c[1] + back[1] * wall)
+            probe = (wp[0] - back[0] * 60, wp[1] - back[1] * 60)
+            room_w = 2 * min(_ray(probe, room, perp), _ray(probe, room, (-perp[0], -perp[1]))) - 20
+            pw = min((long_ if k == "sofa" else short) + 900, room_w)
+            if pw > 600:
+                extra.append(place(FX.slatted_panel(round(pw), 2400 if k != "sofa" else 1100, lod=lod, material="rosewood" if k != "sofa" else "walnut"),
+                                   (wp[0] - back[0] * 17, wp[1] - back[1] * 17),
+                                   back, st["z"] + FIN))
+                shift = 34 - (wall - half) if wall - half < 34 else 0
+                c = (c[0] - back[0] * shift, c[1] - back[1] * shift)
+            if k == "sofa":
+                extra.append(place(FX.art(round(min(1400, long_ * 0.6)), 800), (wp[0] - back[0] * 50, wp[1] - back[1] * 50), back, st["z"] + 1300))
+            if k in ("bed", "bed_single"):  # bench at the foot of the bed if there is floor for it
+                bc = (c[0] - back[0] * (half + 80 + 210), c[1] - back[1] * (half + 80 + 210))
+                if inside(bc, room) and _ray(bc, room, (-back[0], -back[1])) > 800:
+                    extra.append(place(FX.bench(round(min(1300, short - 200)), lod=lod), bc, back, st["z"] + FIN))
+        if k in ("coffee_table", "side_table", "dining_table"):  # styling on the table top
+            top = st["z"] + FIN + {"coffee_table": 420, "side_table": 500, "dining_table": 750}[k]
+            ax = (1, 0) if w >= d else (0, 1)
+            extra.append(place(FX.vase(260 if k != "dining_table" else 320, lod), (c[0] - ax[0] * long_ / 5 * (k != "dining_table"),
+                                                                                      c[1] - ax[1] * long_ / 5 * (k != "dining_table")), (0, 1), top))
+            if k == "coffee_table":
+                extra.append(place(FX.books(lod), (c[0] + ax[0] * long_ / 5, c[1] + ax[1] * long_ / 5), (0, 1), top))
+            if k == "dining_table":  # three pendants over the table, shade bottoms 1.5 m above the floor
+                for f in (-1 / 3, 0, 1 / 3):
+                    extra.append({"op": "furniture", "tree": pendant(c[0] + ax[0] * long_ * f, c[1] + ax[1] * long_ * f, st["z"] + H, H - 1500 + 250),
+                                  "name": "Pendant", "at": [0, 0, 0], "rot": 0, "tag": "AI Lighting & Electrical",
+                                  "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
+        op = place(tree, c, back, z)
+        op["item"] = item or {"type": "furniture", "template": k, "status": "fixture"}
+        ops.append(op)
+        for e in extra:
+            e.setdefault("item", {"type": "part", "category": "Styling - Decor", "kind": "styling"})
+            e.setdefault("tag", "AI Styling")
+        ops += extra
+        report["placed"][k] += 1
+        report["placed"]["decor"] += len(extra)
+
+    # kitchen: a base-unit run with wall units along the longest kitchen wall clear of openings
+    for s in storeys:
+        for r in s["rooms"]:
+            if typed.get(id(r)) == "kitchen":
+                ops += _kitchen(r, s, FIN, lod, report)
+
+    # styling: rugs under beds and seating groups, curtains at every window
+    rug_m, cur_m, rod_m = S.materials()
+    for it in items:
+        if it["kind"] in ("bed", "coffee_table", "dining_table") and it["room"]:
+            m = {"bed": 600, "coffee_table": 700, "dining_table": 700}[it["kind"]]
+            c, w, d, room = it["c"], it["w"], it["d"], it["room"]
+            xs, ys = [p[0] for p in room], [p[1] for p in room]
+            rx0, ry0 = max(c[0] - w / 2 - m, min(xs) + 300), max(c[1] - d / 2 - m, min(ys) + 300)
+            rx1, ry1 = min(c[0] + w / 2 + m, max(xs) - 300), min(c[1] + d / 2 + m, max(ys) - 300)
+            if rx1 - rx0 >= 1200 and ry1 - ry0 >= 900:
+                op = S.rug((rx0, ry0, rx1, ry1), (0, 0), rug_m)
+                op["at"][2] = it["storey"]["z"] + FIN
+                ops.append(op)
+                report["placed"]["rug"] += 1
+    for s in storeys:
+        for o in s["openings"]:
+            if o["kind"] != "window" or not o["inside_sign"]:
+                continue
+            w, t = o["width"], o["thickness"]
+            stack = 200
+            span = w + 2 * stack
+            n = o["dir"]
+            ins = (o["u"][0] * o["inside_sign"], o["u"][1] * o["inside_sign"])  # into the room
+            mid = o["centre"]
+            face = (mid[0] + ins[0] * (t / 2 + S.CURTAIN_OFF_MM), mid[1] + ins[1] * (t / 2 + S.CURTAIN_OFF_MM))
+            # curtain frame: x along the wall, y into the room
+            xdir = (ins[1], -ins[0])
+            org = (face[0] - xdir[0] * span / 2, face[1] - xdir[1] * span / 2)
+            # furniture standing in the curtain band (a desk under the window): hang the curtain clear above it, or not
+            band = [(org[0] + xdir[0] * a_ + ins[0] * b_, org[1] + xdir[1] * a_ + ins[1] * b_) for a_ in (0, span)
+                    for b_ in (0, S.CURTAIN_DEPTH_MM)]
+                    # four corners of the band in plan
+            bx0, by0 = min(p[0] for p in band), min(p[1] for p in band)
+            bx1, by1 = max(p[0] for p in band), max(p[1] for p in band)
+            under = [it for it in items if it["storey"] is s and it["kind"] not in ("table_lamp", "plant")
+                     and abs(it["c"][0] - (bx0 + bx1) / 2) < (it["w"] + bx1 - bx0) / 2 and abs(it["c"][1] - (by0 + by1) / 2) < (it["d"] + by1 - by0) / 2]
+            bottom = 15.0
+            if under:
+                tops = {"desk": 750, "bedside": 560, "bed": 1100, "sofa": 850, "loveseat": 850, "shelves": 2000, "basin": 1070, "wc": 780}
+                bottom = max(tops.get(it["kind"], 900) for it in under) + 40
+                if bottom > profile.get("sill", 900) + 20:
+                    report["skipped"]["curtains (tall furniture in front of the window)"] += 1
+                    continue
+            h = profile.get("head", 2100) + 150 - 40 - bottom
+            panel = S.pleats(span / 2, h)
+            kids = [P.node(f"Curtain - {sd}", [(panel, True)], at=(x, 0, bottom), role="curtain", material=cur_m, k=P.key("curtain", span / 2, h))
+                    for sd, x in (("left", 0), ("right", span / 2))]
+            kids.append(P.node("Curtain rod", [(g.frustum((0, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), (span, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), 12, 12, 16), True)],
+                               role="curtain rod", material=rod_m, k=P.key("rod", span)))
+            ops.append({"op": "furniture", "tree": P.node("Curtains", children=kids, role="curtains"), "name": "Curtains",
+                        "at": [round(org[0], 2), round(org[1], 2), s["z"] + FIN], "rot": round(math.degrees(math.atan2(xdir[1], xdir[0])), 3),
+                        "tag": "AI Styling", "item": {"type": "part", "category": "Styling - Curtains", "kind": "styling"}})
+            report["placed"]["curtains"] += 1
+    # eye-level views (1.5 m, level camera) of the first room of each main type: from the room's inner corner that
+    # sees the most of it, towards the opposite corner
+    views, seen = [], set()
+    for s in storeys:
+        for r in s["rooms"]:
+            kind = typed.get(id(r))
+            if kind in seen or kind in ("room", "garage", "landing") or abs(_area(r)) < 6e6:
+                continue
+            seen.add(kind)
+            xs, ys = [p[0] for p in r], [p[1] for p in r]
+            corners = [(x, y) for x in (min(xs) + 450, max(xs) - 450) for y in (min(ys) + 450, max(ys) - 450) if inside((x, y), r)]
+            if not corners:
+                continue
+            eye = max(corners, key=lambda p: math.dist(p, ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)))
+            tgt = (min(xs) + max(xs) - eye[0], min(ys) + max(ys) - eye[1])
+            views.append({"name": f"{s['name']} {kind}", "eye": [eye[0], eye[1], s["z"] + 1500], "target": [tgt[0], tgt[1], s["z"] + 1400]})
+    report["skipped"] = dict(report["skipped"])
+    report["placed"] = dict(report["placed"])
+    return {"operations": ops, "report": report, "views": views,
+            "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
+
+
+def _unit(v):
+    L = math.hypot(*v) or 1.0
+    return (v[0] / L, v[1] / L)
+
+
+def _merge(meshes):
+    out = g.Mesh()
+    for m in meshes:
+        for f in m.f:
+            out.poly([m.v[i] for i in f])
+    return out
+
+
+def _kitchen(room, s, fin, lod, report):
+    """Base units (600 mm) and wall units along the longest side of the kitchen with no opening in front of it."""
+    xs, ys = [p[0] for p in room], [p[1] for p in room]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    sides = {"S": ((x0, y0), (1, 0), (0, -1), x1 - x0), "N": ((x1, y1), (-1, 0), (0, 1), x1 - x0),
+             "W": ((x0, y1), (0, -1), (-1, 0), y1 - y0), "E": ((x1, y0), (0, 1), (1, 0), y1 - y0)}
+
+    def blocked(side):
+        start, along, back, L = sides[side]
+        for o in s["openings"]:
+            c = o["centre"]
+            v = (c[0] - start[0], c[1] - start[1])
+            if abs(v[0] * back[0] + v[1] * back[1]) < o["thickness"] / 2 + 400 and -300 < v[0] * along[0] + v[1] * along[1] < L + 300:
+                return True
+        return False
+    free = [sd for sd in sides if not blocked(sd)]
+    if not free:
+        report["skipped"]["kitchen (every wall has an opening)"] += 1
+        return []
+    side = max(free, key=lambda sd: sides[sd][3])
+    start, along, back, L = sides[side]
+    n = int((L - 100) // 600)
+    out = []
+    for k in range(n):
+        for tpl, z in (("kitchen_base", 0), ("kitchen_wall", 0)):
+            r, item = _gen(tpl, {}, lod)
+            lo, hi = None, None
+            cx = start[0] + along[0] * (50 + 300 + k * 600) - back[0] * 300
+            cy = start[1] + along[1] * (50 + 300 + k * 600) - back[1] * 300
+            from .furniture.catalog import tree_bounds
+            blo, bhi = tree_bounds(r["tree"])
+            depth = bhi[1] - blo[1]
+            cx += back[0] * (300 - depth / 2)
+            cy += back[1] * (300 - depth / 2)
+            op = place(r["tree"], (cx, cy), back, s["z"] + fin)
+            op["item"] = item
+            out.append(op)
+    report["placed"]["kitchen units"] += 2 * n
+    return out

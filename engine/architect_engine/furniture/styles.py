@@ -4,7 +4,8 @@ used by "variations" (your dimensions and functional choices always win over sty
 
 GROUP = {"sofa_straight": "sofa", "armchair": "sofa", "sofa_l": "sofa", "bed": "bed", "wardrobe": "casework",
          "bedside": "casework", "dresser": "casework", "tv_unit": "casework", "kitchen_base": "casework",
-         "kitchen_wall": "casework", "dining_table": "table", "dining_chair": "chair"}
+         "kitchen_wall": "casework", "dining_table": "table", "dining_chair": "chair",
+         "desk": "table", "coffee_table": "table", "bookcase": "casework", "office_chair": "chair"}
 
 STYLES = {
     "modern": {

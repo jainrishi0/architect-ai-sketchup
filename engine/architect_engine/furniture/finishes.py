@@ -35,6 +35,17 @@ FINISHES = dict([
 ])
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
 FINISHES["mesh_grey"] = {"id": "mesh_grey", "name": "AI Insect Mesh", "category": "Mesh", "color": [60, 62, 66], "alpha": 0.55}
+# milestone A5 soft furnishings
+FINISHES.update(dict([_f("rug_wool", "Wool Rug", "Fabric", [150, 138, 120]), _f("curtain_linen", "Linen Curtain", "Fabric", [226, 218, 202]),
+                      _f("foliage", "Plant Foliage", "Plant", [74, 110, 58]),
+                      # accents for soft furnishings and art (house design pass)
+                      _f("accent_terracotta", "Terracotta Linen", "Fabric", [170, 92, 66]),
+                      _f("accent_sage", "Sage Linen", "Fabric", [138, 152, 122]),
+                      _f("accent_ochre", "Ochre Linen", "Fabric", [196, 150, 82]),
+                      # design-pass surfaces (Poly Haven CC0, approved 2026-11-07)
+                      _f("parquet_oak", "Herringbone Oak Parquet", "Wood", [176, 136, 92]),
+                      _f("terrazzo", "Terrazzo", "Stone", [214, 210, 202]), _f("marble_tile", "Marble Floor Tile", "Stone", [224, 222, 218]),
+                      _f("microcement", "Microcement", "Plaster", [196, 192, 186]), _f("rosewood", "Rosewood Veneer", "Wood", [112, 66, 48])]))
 
 # ---- Milestone A: PBR (metallic / roughness) ------------------------------------------------------------------
 # finish -> (roughness, metallic, Poly Haven texture set or None, tint). tint: the texture is recoloured to the finish
@@ -43,7 +54,11 @@ FINISHES["mesh_grey"] = {"id": "mesh_grey", "name": "AI Insect Mesh", "category"
 PBR = {
     "fabric_beige": (1, 0, "rough_linen", True), "fabric_grey": (1, 0, "rough_linen", True),
     "fabric_charcoal": (1, 0, "rough_linen", True), "wallpaper_linen": (1, 0, "rough_linen", True),
-    "lampshade_linen": (1, 0, "rough_linen", True), "fabric_boucle": (1, 0, "curly_teddy_natural", False),
+    "lampshade_linen": (1, 0, "rough_linen", True), "curtain_linen": (1, 0, "rough_linen", True),
+    "rug_wool": (1, 0, "poly_wool_herringbone", False), "parquet_oak": (1, 0, "herringbone_parquet", False),
+    "terrazzo": (1, 0, "terrazzo_tiles", False), "marble_tile": (1, 0, "marble_tiles", False), "microcement": (1, 0, "grey_plaster", True),
+    "rosewood": (1, 0, "rosewood_veneer1", False), "accent_terracotta": (1, 0, "rough_linen", True),
+    "accent_sage": (1, 0, "rough_linen", True), "accent_ochre": (1, 0, "rough_linen", True), "fabric_boucle": (1, 0, "wool_boucle", False),
     "fabric_green": (1, 0, "velour_velvet", True), "leather_tan": (1, 0, "brown_leather", False),
     "mattress": (1, 0, "cotton_jersey", True), "bedding_white": (1, 0, "cotton_jersey", True),
     "bedding_sand": (1, 0, "cotton_jersey", True),
@@ -51,8 +66,10 @@ PBR = {
     "walnut": (1, 0, "walnut_veneer_02", False), "teak": (1, 0, "teak_veneer", False), "ply_raw": (1, 0, "plywood", False),
     "oak_floor": (1, 0, "wood_floor", False),
     "granite_black": (1, 0, "granite_tile", True), "marble_white": (1, 0, "marble_01", False),
-    "sandstone": (1, 0, "sandstone_blocks_05", False), "concrete": (1, 0, "concrete_floor_02", False),
-    "rcc": (1, 0, "concrete_wall_003", False), "brick_red": (1, 0, "red_brick", False),
+    # concrete: one fine, even concrete grain tinted to each finish's grey (concrete_wall_003, a stained and peeling
+    # wall, read as rust on beams and columns - corrected after the A visual review)
+    "sandstone": (1, 0, "sandstone_blocks_05", False), "concrete": (1, 0, "concrete_floor_02", True),
+    "rcc": (1, 0, "concrete_floor_02", True), "brick_red": (1, 0, "red_brick", False),
     "ceramic_tile": (1, 0, "floor_tiles_06", False), "tile_grey": (1, 0, "long_white_tiles", True),
     "plaster": (1, 0, "white_plaster_02", True), "aac_block": (1, 0, "rough_block_wall", True),
     # untextured: colour + factors
@@ -63,11 +80,11 @@ PBR = {
     "brass": (0.35, 1, None, False), "chrome": (0.05, 1, None, False), "brushed_steel": (0.35, 1, None, False),
     "aluminium": (0.3, 1, None, False), "gi_steel": (0.45, 1, None, False), "black_metal": (0.7, 0, None, False),
     "light_white": (0.5, 0, None, False), "led_emitter": (0.5, 0, None, False), "switch_white": (0.4, 0, None, False),
-    "clear_glass": (0.05, 0, None, False), "mesh_grey": (0.8, 0, None, False),
+    "clear_glass": (0.05, 0, None, False), "mesh_grey": (0.8, 0, None, False), "foliage": (0.7, 0, None, False),
 }
 
 
-GRAIN = {"oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood"}  # directional: grain along V
+GRAIN = {"oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood", "rosewood_veneer1"}  # directional: grain along V
 
 
 def _pbr():

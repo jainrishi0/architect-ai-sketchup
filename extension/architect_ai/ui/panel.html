@@ -53,7 +53,7 @@
 
       <section id="tab-interiors" class="tab">
         <h2>Interiors</h2>
-        <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out Furniture Studio furniture (real construction, editable with Edit / Update selected) against the walls with walkway clearances, and applies floor and wall finishes. Items with no generator yet (desk, office chair, bookcase, coffee table) are placed as labelled placeholder blocks. Running it again replaces the previous layout; one Ctrl+Z undoes it.</p>
+        <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out Furniture Studio furniture (real construction, editable with Edit / Update selected) against the walls with walkway clearances, and applies floor and wall finishes. Every piece is real Furniture Studio construction; rugs and curtains are added too. Running it again replaces the previous layout; one Ctrl+Z undoes it.</p>
         <label>Room type<select id="room_type"></select></label>
         <button class="primary" data-action="furnish_room" data-needs-engine>Furnish selected room</button>
       </section>
@@ -89,7 +89,7 @@
           <summary>Placeholder blocks (space planning only — not furniture)</summary>
           <p class="hint">Plain boxes at the size of each item, for quick layouts.</p>
           <label>Item<select id="item"></select></label>
-          <button data-action="insert_furniture" data-needs-engine>Insert placeholder block</button>
+          <button data-action="insert_furniture" data-needs-engine>Insert furniture</button>
         </details>
       </section>
 

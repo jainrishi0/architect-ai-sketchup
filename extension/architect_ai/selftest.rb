@@ -9,6 +9,8 @@ module ArchitectAI
     DXF = ENV['ARCHITECT_AI_FIXTURE_DXF']
     OUT_DIR = File.dirname(RESULT.to_s)
     @results = []
+    # errors raised in timer / HTTP callbacks never reach a check: keep SketchUp's Ruby error output in a file
+    $stderr = File.open(File.join(OUT_DIR, 'selftest_ruby_errors.log'), 'w').tap { |f| f.sync = true } if ENV['ARCHITECT_AI_SELFTEST']
 
     def self.write(extra = {})
       File.write(RESULT, JSON.pretty_generate({ sketchup: Sketchup.version, ruby: RUBY_VERSION, extension: VERSION,
@@ -162,7 +164,7 @@ module ArchitectAI
               interior = finished.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
               real = interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
               paint_after = plaster.entities.grep(Sketchup::Face).map { |f| f.material&.display_name }.compact.uniq.sort
-              check('finished_room_furnish', ok && real.size == 4 && paint_after == paint_before && !text.include?('skipped'),
+              check('finished_room_furnish', ok && real.size == 5 && paint_after == paint_before && !text.include?('skipped'),
                     "#{text} | built #{real.map { |g| g.get_attribute(DICT, 'template') }.tally}, wall paint kept=#{paint_after == paint_before}")
               undo_then(2) do
                 Sketchup.send_action('editUndo:')
@@ -267,12 +269,13 @@ module ArchitectAI
     def self.room_items = room_interior.flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| Actions.furniture?(g) } }
 
     # The room's layout uses the F0-F3 generators: expected templates as built furniture (solid parts, inside the walls)
-    # and only the listed placeholder blocks.
+    # and no placeholder blocks (blocks_want is [] since every layout item has a generator).
     def self.furnished_room_report(want, blocks_want)
       interior = room_interior
       return { ok: false, detail: "#{interior.size} Interior groups" } unless interior.size == 1
 
-      groups = interior.first.entities.grep(Sketchup::Group)
+      # rugs and curtains (A5 styling) are checked by the engine tests; here only furniture and placeholder blocks
+      groups = interior.first.entities.grep(Sketchup::Group).reject { |g| g.get_attribute(DICT, 'category').to_s.start_with?('Styling') }
       real = groups.select { |g| Actions.furniture?(g) }
       blocks = (groups - real).map(&:name).sort
       got = real.map { |g| g.get_attribute(DICT, 'template') }.tally
@@ -295,7 +298,7 @@ module ArchitectAI
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 49 &&
+          ok = Panel.visible? && tabs.size == 9 && off == ['AI Design'] && info['swatches'].to_i == 60 && # 49 + rug, curtain (A5) + foliage + 3 accents + 5 design-pass surfaces
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -374,7 +377,7 @@ module ArchitectAI
         end,
         act('furnish_room', 'room_type' => 'bedroom') do |_|
           floor = room.entities.grep(Sketchup::Group).find { |g| g.name == 'Floor' }
-          r = furnished_room_report({ 'bed' => 1, 'bedside' => 2, 'wardrobe' => 1 }, ['Furniture - Desk (placeholder block)'])
+          r = furnished_room_report({ 'bed' => 1, 'bedside' => 2, 'wardrobe' => 1, 'desk' => 1 }, [])
           @room_wardrobe = r[:real].find { |g| g.get_attribute(DICT, 'template') == 'wardrobe' }
           r[:ok] && floor.material&.display_name == 'AI Oak Flooring' ? true : "#{r[:detail]}; floor #{floor.material&.display_name}"
         end,
@@ -423,14 +426,15 @@ module ArchitectAI
           end
         end,
         act('furnish_room', 'room_type' => 'living') do |_|
-          r = furnished_room_report({ 'tv_unit' => 1, 'sofa_straight' => 1 }, ['Furniture - Coffee Table (placeholder block)'])
+          r = furnished_room_report({ 'tv_unit' => 1, 'sofa_straight' => 1, 'coffee_table' => 1 }, [])
           next r[:detail] unless r[:ok]
 
           n = room.entities.grep(Sketchup::Group).count { |g| g.name.start_with?('Interior - ') }
           n == 1 ? true : "#{n} interior groups after re-furnish (expected 1: replace)"
         end,
         act('insert_furniture', 'item' => 'desk') do |_|
-          room.entities.grep(Sketchup::Group).any? { |g| g.name == 'Furniture - Desk' } ? true : 'desk not in room'
+          desk = room.entities.grep(Sketchup::Group).find { |g| g.name.start_with?('Desk') }
+          desk && desk.entities.grep(Sketchup::Group).any? { |g| Actions.furniture?(g) && g.get_attribute(DICT, 'template') == 'desk' } ? true : 'built desk not in room'
         end,
         act('materials') { |d| @white = d['materials'].find { |m| m['id'] == 'white_paint' }; true },
         ->(nxt) { act('apply_material', 'material' => @white) { |_| room.material&.display_name == 'AI White Paint' ? true : 'room not painted' }.call(nxt) },
@@ -546,7 +550,7 @@ module ArchitectAI
               long = grain.reject { |_, r| r == :end }
               model.abort_operation
               grain_good = long.size == 4 && long.all? { |_, r| r }
-              check('pbr_materials', bad.empty? && textured == 27 && again,
+              check('pbr_materials', bad.empty? && textured == 37 && again,
                     "#{lib.size} materials, #{textured} textured (Poly Haven CC0), problems: #{bad.first(6)}")
               check('wood_grain', grain_good, "long faces with grain along the length at true scale: #{long.inspect}")
               nxt.call
@@ -721,7 +725,8 @@ module ArchitectAI
               end
               Actions::PUBLIC['catalog'].call({}) do |ok3, _t3, cat|
                 bed = ok3 && cat['items'].find { |i| i['id'] == 'bed_double' }
-                errors << "furniture label #{bed && bed['size_text']}" unless bed && bed['size_text'].include?(Units.length(1600))
+                # the label shows the real generated bed's width (not a fixed block size) in the project unit
+                errors << "furniture label #{bed && bed['size_text']}" unless bed && bed['size_text'].include?(Units.length(bed['size_mm'][0]))
                 UI.start_timer(1, false) do # let the panel re-render in the new unit
                   info = Panel.ui_info || {}
                   short = Units::SYSTEMS[key][:short]
@@ -827,7 +832,8 @@ module ArchitectAI
           # a separate, unique copy: re-saving over the file that is open raised a SketchUp CFileException
           path = File.join(OUT_DIR, "selftest_reopen_#{Time.now.strftime('%H%M%S')}.skp")
           saved = model.save_copy(path)
-          new_ok = Sketchup.file_new
+          # close the test model WITHOUT the "Save changes?" prompt (Sketchup.file_new could show it and block the run)
+          new_ok = model.close(true)
           UI.start_timer(2, false) do
             opened = Sketchup.open_file(path)
             UI.start_timer(3, false) do
@@ -947,7 +953,7 @@ module ArchitectAI
       [
         sync('studio_panel') do
           info = Panel.ui_info || {}
-          [info['studio_templates'].to_i == 12 && info['studio_fields'].to_i.positive?,
+          [info['studio_templates'].to_i == 16 && info['studio_fields'].to_i.positive?, # 12 F0-F3 + desk, office chair, bookcase, coffee table
            "Furniture Studio lists #{info['studio_templates']} furniture types; form fields #{info['studio_fields']}"]
         end,
         ->(nxt) do
@@ -1026,7 +1032,8 @@ module ArchitectAI
     DETAIL = { 'sofa_straight' => /Leg/, 'armchair' => /Arm - left/, 'sofa_l' => /Corner back/, 'bed' => /Headboard/,
                'wardrobe' => /S1 shutter 1/, 'bedside' => /drawer 1 front/, 'dresser' => /Handle/,
                'dining_table' => /Apron - front/, 'dining_chair' => /Back leg/, 'tv_unit' => /Handle/,
-               'kitchen_base' => /Countertop/, 'kitchen_wall' => /Handle/ }.freeze
+               'kitchen_base' => /Countertop/, 'kitchen_wall' => /Handle/, 'desk' => /Drawer front/,
+               'coffee_table' => /Lower shelf/, 'bookcase' => /shutter 1/, 'office_chair' => /Armrest/ }.freeze
 
     # leaf instances with their world transformations (for close-ups and material checks)
     def self.world_leaves(inst, tr = inst.transformation, out = [])
@@ -1113,6 +1120,8 @@ module ArchitectAI
       File.delete(File.join(dir, 'sketchup_facts.jsonl')) if File.exist?(File.join(dir, 'sketchup_facts.jsonl'))
       [sync('review_units') { set_units('mm'); [true, 'project units mm'] }] +
         FURNITURE_SET.each_with_index.map { |(t, p), i| review_item(t, p, format('%02d_%s', i + 1, t)) } +
+        # the generators that replaced the last placeholder blocks
+        [%w[desk 17], %w[coffee_table 18], %w[bookcase 19], %w[office_chair 20]].map { |t, n| review_item(t, {}, "#{n}_#{t}") } +
         [->(nxt) { Actions::PUBLIC['build_room'].call({}) { |ok, text| check('review_room', ok, text); nxt.call } },
          sync('review_architecture') { review_architecture }] +
         %w[bedroom living dining kitchen].map { |kind| review_room(kind) } +
@@ -1310,10 +1319,12 @@ module ArchitectAI
       want = sides.flat_map { |w| [names[w], "Beam #{w}"] + corners[w].map { |c| "Column #{c}" } } +
              ids.flat_map { |i| ["Lintel #{i}", "Chajja #{i}"] }
       layers = sides.flat_map { |w| [" #{w} inside", " #{w} outside"] } # plaster and finish layers of those walls (D1)
+      curtains = r.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('Interior - ') }
+                  .flat_map { |i| i.entities.grep(Sketchup::Group).select { |g| ids.any? { |id| g.name == "Curtains - #{id}" } } }
       r.entities.grep(Sketchup::Group).select do |g|
         want.include?(g.name) || ids.any? { |i| g.name.start_with?("#{i} - ", "Reveal plaster #{i} ") } ||
           layers.any? { |l| g.name.end_with?(l) }
-      end
+      end + curtains # the curtains of those windows go with their wall
     end
 
     # Empty room from outside (south-east and north-west) and each door / window close up from outside, plus the door
@@ -1378,7 +1389,143 @@ module ArchitectAI
       end
     end
 
-    def self.run(list = (ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))
+    # ---------- CAD intake (ARCHITECT_AI_INTAKE=<drawing>): import with SketchUp's own DWG/DXF importer and dump
+    # every edge (world mm, with its tag and block path), block insert, text and the extents to a private JSON
+    # report beside the drawing (tests/fixtures/real/_reports/), plus a top view. Read-only for the drawing file.
+    def self.intake_steps
+      src = ENV['ARCHITECT_AI_INTAKE']
+      out = File.join(File.dirname(src), '_reports')
+      Dir.mkdir(out) unless Dir.exist?(out)
+      base = File.join(out, File.basename(src, '.*'))
+      [sync('intake_units') { set_units('mm'); [true, 'project units mm'] },
+       ->(nxt) do
+         Actions::PUBLIC['import_cad'].call('path' => src, 'drawing_mm_per_unit' => 1.0, 'confirm' => true) do |ok, text, data|
+           safely('intake_import', nxt) do
+             check('intake_import', ok, text)
+             dump = intake_dump(model.entities)
+             dump['import'] = { 'message' => text, 'data' => data, 'drawing_unit_assumed' => 'millimetres (DWG stores no unit)' }
+             File.write("#{base}.sketchup_import.json", JSON.generate(dump))
+             b = model.bounds
+             cam = Sketchup::Camera.new(b.center.offset(Z_AXIS, 100_000.mm), b.center, Y_AXIS, false)
+             cam.height = [b.width, b.height].max * 1.05
+             model.active_view.camera = cam
+             model.active_view.write_image(filename: "#{base}.sketchup_top.png", width: 2400, height: 1800, antialias: true)
+             check('intake_dump', true, "#{dump['edges'].size} edges, #{dump['inserts'].size} block inserts, #{dump['texts'].size} texts, " \
+                                        "tags #{dump['tags'].keys.size}; bounds mm #{dump['bounds_mm'].inspect}")
+             nxt.call
+           end
+         end
+       end]
+    end
+
+    def self.intake_dump(entities, tr = IDENTITY, path = [], out = nil)
+      out ||= { 'edges' => [], 'inserts' => [], 'texts' => [], 'tags' => Hash.new(0), 'faces' => 0 }
+      mm = ->(p) { p.transform(tr).to_a.map { |v| v.to_mm.round(2) } }
+      inherited = path.last && path.last[:tag]
+      entities.each do |e|
+        tag = e.respond_to?(:layer) && e.layer && e.layer.name != 'Layer0' && e.layer.name != 'Untagged' ? e.layer.name : (inherited || 'Untagged')
+        case e
+        when Sketchup::Edge
+          out['edges'] << [tag, path.map { |s| s[:name] }.join('/'), mm.call(e.start.position), mm.call(e.end.position)]
+          out['tags'][tag] += 1
+        when Sketchup::Face
+          out['faces'] += 1
+          # faces of the wall layers (wall hatch / fill): their loops are the wall footprints with door and window gaps
+          if %w[HATCH wall].include?(tag)
+            (out['wall_faces'] ||= []) << { 'tag' => tag, 'path' => path.map { |s| s[:name] }.join('/'),
+                                            'loops' => e.loops.map { |l| l.vertices.map { |v| mm.call(v.position)[0, 2] } } }
+          end
+        when Sketchup::Text
+          out['texts'] << { 'text' => e.text, 'tag' => tag, 'at' => mm.call(e.point) }
+        when Sketchup::ComponentInstance, Sketchup::Group
+          d = e.definition
+          t = tr * e.transformation
+          id = out['inserts'].size
+          wb = Geom::BoundingBox.new # world bounds of this insert
+          8.times { |k| wb.add(d.bounds.corner(k).transform(t)) }
+          out['inserts'] << { 'id' => id, 'block' => d.name, 'tag' => tag, 'path' => path.map { |s| s[:name] }.join('/'),
+                              'origin' => mm.call(e.transformation.origin), 'bounds_mm' => [d.bounds.width.to_mm.round, d.bounds.height.to_mm.round],
+                              'world_mm' => [wb.min.to_a.map { |v| v.to_mm.round(1) }, wb.max.to_a.map { |v| v.to_mm.round(1) }],
+                              'rot_deg' => Math.atan2(t.xaxis.y, t.xaxis.x).radians.round(2), 'mirrored' => t.xaxis.cross(t.yaxis).z.negative? }
+          intake_dump(d.entities, t, path + [{ name: "#{d.name}##{id}", tag: tag }], out)
+        end
+      end
+      if path.empty?
+        b = model.bounds
+        out['bounds_mm'] = [b.min.to_a.map { |v| v.to_mm.round }, b.max.to_a.map { |v| v.to_mm.round }]
+      end
+      out
+    end
+
+    # ---------- House build (ARCHITECT_AI_HOUSE=<drawing>.house_ops.json from tools/house_from_plan.py): build the
+    # whole house as one undo step, render exterior, per-floor cutaways and eye-level room views, save the .skp.
+    def self.house_steps
+      src = ENV['ARCHITECT_AI_HOUSE']
+      base = src.sub(/\.house_ops\.json\z/, '')
+      d = JSON.parse(File.read(src))
+      [sync('house_units') { set_units('mm'); [true, 'project units mm'] },
+       sync('house_build') do
+         t = Time.now
+         house = Builder.apply(model, d['operations'], name: 'ARCHITECT AI House', attributes: { 'type' => 'house' })
+         groups = house.entities.grep(Sketchup::Group)
+         open = groups.reject(&:manifold?).map(&:name).uniq
+         [groups.size == d['operations'].size, "#{groups.size} parts built in #{(Time.now - t).round} s; not solid: #{open.first(6)}"]
+       end,
+       sync('house_renders') do
+         house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+         parts = house.entities.grep(Sketchup::Group)
+         ro, si = model.rendering_options, model.shadow_info
+         Actions::PREVIEW_RENDER.each { |k, v| ro[k] = v }
+         Actions::PREVIEW_SHADOW.each { |k, v| si[k] = v }
+         # presentation style: thin warm-grey edges, soft background, black section poche, no section plane icons
+         # EdgeColorMode 1 = every edge in ForegroundColor (0 drew them by material: white on white walls)
+         style = { 'EdgeColorMode' => 1, 'ForegroundColor' => Sketchup::Color.new(78, 72, 66), 'BackgroundColor' => Sketchup::Color.new(240, 238, 234),
+                   'DrawHorizon' => false, 'DrawGround' => false, 'DisplaySectionPlanes' => false, 'SectionCutFilled' => true,
+                   'SectionDefaultFillColor' => Sketchup::Color.new(28, 28, 30), 'SectionCutWidth' => 1, 'DrawSilhouettes' => false }
+         style.each { |k, v| ro[k] = v if ro.keys.include?(k) }
+         si['ShadowTime'] = Time.utc(2026, 3, 21, 10, 30) if si.keys.include?('ShadowTime')
+         files = []
+         shot = lambda do |file, eye, target, persp = true, fov = 60.0, height = nil|
+           down = (target - eye).parallel?(Z_AXIS) # only a straight-down plan needs Y as its up direction
+           cam = Sketchup::Camera.new(eye, target, down ? Y_AXIS : Z_AXIS, persp, fov)
+           cam.height = height if height
+           model.active_view.camera = cam
+           model.active_view.write_image(filename: "#{base}.#{file}.png", width: 1920, height: 1200, antialias: true, transparent: false)
+           files << file
+         end
+         b = house.bounds
+         c = b.center
+         r = b.diagonal / 2
+         shot.call('exterior_se', c.offset(Geom::Vector3d.new(1, -1.2, 0.7), r * 2.2), c)
+         shot.call('exterior_nw', c.offset(Geom::Vector3d.new(-1, 1.2, 0.7), r * 2.2), c)
+         d['storeys'].each do |st|
+           above = parts.select { |g| g.bounds.min.z.to_mm > st['top'] - 100 }
+           above.each { |g| g.hidden = true }
+           pl = parts.select { |g| g.bounds.min.z.to_mm >= st['z'] - 300 && !g.hidden? }
+           pb = Geom::BoundingBox.new
+           pl.each { |g| pb.add(g.bounds) }
+           shot.call("#{st['name'].downcase}_plan", pb.center.offset(Z_AXIS, 50_000.mm), pb.center, false, 60.0, [pb.width, pb.height * 1.6].max * 1.05)
+           shot.call("#{st['name'].downcase}_cutaway", pb.center.offset(Geom::Vector3d.new(0.9, -1.1, 1.3), pb.diagonal * 1.15), pb.center)
+           above.each { |g| g.hidden = false }
+           # dollhouse: everything cut 1.4 m above this floor (black poche), isometric from two corners
+           sp = model.entities.add_section_plane([Geom::Point3d.new(0, 0, (st['z'] + 1400).mm), Geom::Vector3d.new(0, 0, -1)])
+           model.entities.active_section_plane = sp
+           %w[se sw].each do |corner|
+             dir = corner == 'se' ? Geom::Vector3d.new(1, -1, 0.82) : Geom::Vector3d.new(-1, -1, 0.82) # true isometric, 30 deg
+             shot.call("#{st['name'].downcase}_dollhouse_#{corner}", pb.center.offset(dir, 60_000.mm), pb.center, false, 60.0, pb.diagonal * 0.78)
+           end
+           model.entities.active_section_plane = nil
+           sp.erase!
+         end
+         d['views'].each do |v|
+           shot.call("view_#{v['name'].downcase.tr(' ', '_')}", Geom::Point3d.new(*v['eye'].map(&:mm)), Geom::Point3d.new(*v['target'].map(&:mm)), true, 65.0)
+         end
+         model.save("#{base}.house_3d.skp") # the fresh test model becomes the saved house file
+         [true, "#{files.size} renders, model saved as #{File.basename(base)}.house_3d.skp: #{files.join(', ')}"]
+       end]
+    end
+
+    def self.run(list = (ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps))
       return finish if list.empty?
 
       list.first.call(-> { UI.start_timer(0.2, false) { run(list.drop(1)) } })
@@ -1388,7 +1535,17 @@ module ArchitectAI
     end
 
     def self.finish
-      write(done: true, passed: @results.count { |r| r[:ok] }, total: @results.size)
+      passed = @results.count { |r| r[:ok] }
+      # a passing run keeps its model (user's standing permission, 2026-11-07): tmp/saved_models/<mode>_<time>.skp
+      saved = nil
+      if passed == @results.size && !@results.empty? && model.path.empty?
+        dir = File.join(OUT_DIR, 'saved_models')
+        Dir.mkdir(dir) unless Dir.exist?(dir)
+        mode = ENV['ARCHITECT_AI_REVIEW'] ? 'review' : ENV['ARCHITECT_AI_INTAKE'] ? 'intake' : 'selftest'
+        saved = File.join(dir, "#{mode}_#{Time.now.strftime('%Y%m%d_%H%M%S')}.skp")
+        saved = nil unless (model.save(saved) rescue false)
+      end
+      write(done: true, passed: passed, total: @results.size, saved_model: saved)
       return unless ENV['ARCHITECT_AI_SELFTEST_QUIT']
 
       # Discard the test-only model, then exit cleanly (so the runner can test a restart).

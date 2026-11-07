@@ -87,18 +87,24 @@ class EngineTest(unittest.TestCase):
         return (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
 
     def test_room_layouts_use_real_furniture_inside_the_walls(self):
-        expect = {"bedroom": {"bed", "bedside", "wardrobe"}, "living": {"sofa_straight", "tv_unit"},
-                  "dining": {"dining_table", "dining_chair"}, "kitchen": {"kitchen_base", "kitchen_wall"}, "office": set()}
+        # every piece is a real generator now (desk, coffee table, office chair and bookcase replaced the blocks)
+        expect = {"bedroom": {"bed", "bedside", "wardrobe", "desk"}, "living": {"sofa_straight", "tv_unit", "coffee_table"},
+                  "dining": {"dining_table", "dining_chair"}, "kitchen": {"kitchen_base", "kitchen_wall"},
+                  "office": {"desk", "office_chair", "bookcase"}}
         for kind, templates in expect.items():
             status, data = self.call("/v1/interior/layout", {"room_type": kind, "room": self.ROOM})
             self.assertEqual(status, 200, data)
             self.assertFalse(data["warnings"], (kind, data["warnings"]))
-            built = [o for o in data["operations"] if o["op"] == "furniture"]
+            built = [o for o in data["operations"] if o["op"] == "furniture" and o["item"]["type"] == "furniture"]
             self.assertEqual({o["item"]["template"] for o in built}, templates, kind)  # the F0-F3 generators, not boxes
-            boxes = [o for o in data["operations"] if o["op"] == "box"]
-            self.assertTrue(all(o["name"].endswith("(placeholder block)") for o in boxes), kind)  # honest labels
-            self.assertEqual(sum(not i["generated"] for i in data["items"]), len(boxes))
-            rects = [(o.get("item", {}).get("template", "box"), self.footprint(o)) for o in built + boxes]
+            styled = [o for o in data["operations"] if o["op"] == "furniture" and o["item"].get("kind") == "styling"]
+            self.assertEqual(len(styled), len(data["styling"]), kind)  # A5 rugs / curtains, all inside the walls
+            for o in styled:
+                r = self.footprint(o)
+                self.assertTrue(r[0] >= 199.5 and r[1] >= 199.5 and r[2] <= 3800.5 and r[3] <= 4800.5, (kind, o["name"], r))
+            self.assertFalse([o for o in data["operations"] if o["op"] == "box"], kind)  # no placeholder blocks
+            self.assertTrue(all(i["generated"] for i in data["items"]), kind)
+            rects = [(o["item"]["template"], self.footprint(o)) for o in built]
             for name, r in rects:  # inside the 3600 x 4600 interior, offset by the 200 mm wall
                 self.assertTrue(r[0] >= 199.5 and r[1] >= 199.5 and r[2] <= 3800.5 and r[3] <= 4800.5, (kind, name, r))
             for i, (a, ra) in enumerate(rects):
@@ -107,10 +113,12 @@ class EngineTest(unittest.TestCase):
                         continue  # wall cabinets hang above the base run
                     overlap = min(ra[2], rb[2]) - max(ra[0], rb[0]), min(ra[3], rb[3]) - max(ra[1], rb[1])
                     self.assertFalse(overlap[0] > 0.5 and overlap[1] > 0.5, (kind, a, b))
-            self.assertEqual({o["target"] for o in data["operations"] if o["op"] == "paint"},
-                             {"Floor", "Wall South", "Wall North", "Wall West", "Wall East"})
+            painted = {o["target"] for o in data["operations"] if o["op"] == "paint"}
+            self.assertTrue({"Floor", "Wall South", "Wall North", "Wall West", "Wall East"} <= painted)
+            # the RCC frame is painted with the walls (no bare concrete band or lintel inside the room)
+            self.assertTrue({"Beam S", "Beam N", "Column SW", "Column NE"} <= painted, painted)
         _, bed = self.call("/v1/interior/layout", {"room_type": "bedroom", "room": self.ROOM})
-        rot = {o["item"]["template"]: o["rot"] for o in bed["operations"] if o["op"] == "furniture"}
+        rot = {o["item"]["template"]: o["rot"] for o in bed["operations"] if o["op"] == "furniture" and o["item"]["type"] == "furniture"}
         self.assertEqual((rot["bed"], rot["wardrobe"]), (0, 180))  # headboard on the north wall; wardrobe faces the room
         wr = self.footprint(next(o for o in bed["operations"] if o.get("item", {}).get("template") == "wardrobe"))
         self.assertAlmostEqual(wr[1], 200, delta=0.5)  # wardrobe back against the south wall
@@ -124,7 +132,8 @@ class EngineTest(unittest.TestCase):
     def test_furniture_item(self):
         _, data = self.call("/v1/furniture/item", {"item": "desk", "room": self.ROOM})
         op = data["operations"][0]
-        self.assertEqual(op["origin"], [200 + 1200, 200 + 2000, 0])
+        self.assertEqual((op["op"], op["item"]["template"]), ("furniture", "desk"))  # the real desk, not a block
+        self.assertEqual(self.footprint(op), (200 + 1200, 200 + 2000, 200 + 2400, 200 + 2600))  # centred in the 3600 x 4600 interior
         status, _ = self.call("/v1/furniture/item", {"item": "wardrobe", "room": {**self.ROOM, "width_mm": 1500}})
         self.assertEqual(status, 400)
         status, _ = self.call("/v1/furniture/item", {"item": "spaceship"})

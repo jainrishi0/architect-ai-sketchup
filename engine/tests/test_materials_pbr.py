@@ -23,7 +23,7 @@ class PbrRecordsTest(unittest.TestCase):
                 self.assertTrue(all(Path(p).is_file() for p in t["maps"].values()), fid)
             else:
                 self.assertNotIn("maps", t)
-        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 27)
+        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 37)  # 27 (A1) + rug, curtain (A5) + 3 accent linens + 5 design-pass surfaces
         self.assertEqual(FINISHES["chrome"]["metallic"], 1)
         self.assertNotIn("texture", FINISHES["white_paint"])
 
