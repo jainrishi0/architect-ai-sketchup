@@ -133,11 +133,14 @@ def books(lod=2):
 
 def art(width=1000, height=700, material="accent_ochre"):
     """Framed canvas: 25 mm black frame, linen canvas tinted to the accent colour (abstract, not a picture)."""
-    f = 25
-    frame = [g.box(0, 0, 0, width, 30, f), g.box(0, 0, height - f, width, 30, height), g.box(0, 0, f, f, 30, height - f),
-             g.box(width - f, 0, f, width, 30, height - f)]
+    f, w, h = 25, width, height
+    # four mitred rails, each its own solid (touching bars in one group merge into a non-solid in SketchUp)
+    rails = {"bottom": [(0, 0), (w, 0), (w - f, f), (f, f)], "top": [(f, h - f), (w - f, h - f), (w, h), (0, h)],
+             "left": [(0, 0), (f, f), (f, h - f), (0, h)], "right": [(w, 0), (w, h), (w - f, h - f), (w - f, f)]}
     canvas = g.box(f, 5, f, width - f, 25, height - f)
-    return P.node("Wall art", children=[P.node("Frame", [(m, False) for m in frame], role="frame", material=FINISHES["black_metal"]),
+    frame = [P.node(f"Frame rail - {k}", [(g.extrude(pts, 30, "XZ"), False)], role="frame", material=FINISHES["black_metal"])
+             for k, pts in rails.items()]
+    return P.node("Wall art", children=[P.node("Frame", children=frame, role="frame"),
                                         P.node("Canvas", [(canvas, False)], role="art", material=FINISHES[material])],
                   role="art", bom=[{"type": "item", "item": f"Framed art {width} x {height} mm", "qty": 1, "basis": "estimate"}])
 

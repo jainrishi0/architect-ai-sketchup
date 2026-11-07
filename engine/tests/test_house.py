@@ -15,22 +15,32 @@ from architect_engine.furniture.catalog import world_meshes
 from house_fixture import dump, profile
 from test_architecture import clashes, world_parts
 
-# open clash budget (normalised pair -> max count) and the roadmap milestone that must bring it to zero
-CLASH_BUDGET = {
-    ("Body", "Roof slab"): 45, ("Body", "Ceiling"): 80, ("Body", "Slab"): 35, ("Canopy", "Ceiling"): 3,  # Q7: false ceiling void
+# Open clashes (normalised pair -> max count), each with the roadmap milestone that must bring it to zero. NONE of these is
+# accepted quality. Two classes:
+# INTENTIONAL: one part is really built into the other in construction; still to be modelled with a cut-out / recess so
+#   the solids stop overlapping.
+INTENTIONAL = {
+    ("Body", "Ceiling"): 80,  # Q7: recessed downlight through the ceiling; needs the ceiling cut-out
+    ("Sill wall", "Window sill"): 8,  # Q2/Q4: stone sill seated 20 mm into the sill wall; needs the bed recess
+    ("Slab", "Staircase (U, dogleg)"): 1,  # Q8: flight monolithic with the landing slab; needs a modelled joint
+}
+# DEFECTS: genuine clashes, parts in the wrong place or missing a void.
+DEFECTS = {
+    ("Body", "Roof slab"): 45, ("Body", "Slab"): 35, ("Canopy", "Ceiling"): 3,  # Q7: no false-ceiling void, canopy on the slab not the finish
     ("Slats", "Window sill"): 30, ("Backing board", "Window sill"): 2,  # Q4/Q9: panels stop at reveals
     ("Cove board", "Wall lining"): 24,  # Q7: cove from the lining face
     ("Back", "Wall lining"): 12, ("Side - left", "Wall lining"): 12, ("Side - right", "Wall lining"): 12,
     ("Countertop", "Wall lining"): 6, ("Backing board", "Wall lining"): 3,  # Q9: furniture stands at the finish face
     ("Side - left", "Skirting run"): 6, ("Side - right", "Skirting run"): 6,  # Q4/Q9: skirting stops at casework
-    ("Skirting run", "Wall lining"): 8, ("Wall lining", "Window sill"): 8, ("Sill wall", "Window sill"): 8,  # Q2/Q4: layered walls
+    ("Skirting run", "Wall lining"): 8, ("Wall lining", "Window sill"): 8,  # Q2/Q4: layered walls
     ("Door handles", "Wall lining"): 6, ("Tower bolt", "Wall lining"): 6, ("Door stopper", "Floor finish"): 6,  # Q5: door families
     ("Backing board", "Skirting run"): 1,  # Q4/Q9
     ("Cove lip", "Staircase (U, dogleg)"): 1, ("LED strip", "Staircase (U, dogleg)"): 1,  # Q7/Q8: no cove over a stair well
     ("Dried stems", "Shade"): 3,  # Q9: decor placement
-    ("Slab", "Staircase (U, dogleg)"): 1, ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling", "Staircase (U, dogleg)"): 1,
-    ("Cove board", "Staircase (U, dogleg)"): 1,  # Q8: stair with stringers and a proper well
+    ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling", "Staircase (U, dogleg)"): 1,
+    ("Cove board", "Staircase (U, dogleg)"): 1,  # Q8: finishes must stop at the stair well
 }
+CLASH_BUDGET = {**INTENTIONAL, **DEFECTS}
 
 
 def _norm(name):
@@ -97,6 +107,7 @@ class HouseTest(unittest.TestCase):
         new = {k: v for k, v in got.items() if k not in CLASH_BUDGET}
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
+        self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
 
 
 if __name__ == "__main__":

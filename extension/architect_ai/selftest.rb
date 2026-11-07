@@ -1523,19 +1523,76 @@ module ArchitectAI
          model.save("#{base}.house_3d.skp") # the fresh test model becomes the saved house file
          [true, "#{files.size} renders, model saved as #{File.basename(base)}.house_3d.skp: #{files.join(', ')}"]
        end,
-       ->(nxt) do # save, close and reopen: the same parts, tags and materials come back
+       sync('house_vs_ops') do # the built model against the operations it was built from
          house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
-         before = [house.entities.grep(Sketchup::Group).size, model.layers.size, model.materials.size]
+         parts = house.entities.grep(Sketchup::Group)
+         names = parts.map(&:name).sort == d['operations'].map { |o| o['name'] }.sort
+         by = parts.group_by(&:name) # names repeat (one lintel per opening): each op takes its own matching group
+         off = d['operations'].select { |o| o['op'] == 'solid' }.reject do |o| # solid op bounds vs built group bounds, 0.5 mm
+           vs = o['mesh']['v']
+           lo = 3.times.map { |k| vs.map { |v| v[k] }.min }
+           hi = 3.times.map { |k| vs.map { |v| v[k] }.max }
+           g = (by[o['name']] || []).find { |c| 3.times.all? { |k| (c.bounds.min[k].to_mm - lo[k]).abs < 0.5 && (c.bounds.max[k].to_mm - hi[k]).abs < 0.5 } }
+           by[o['name']].delete(g) if g
+         end
+         leaves = []
+         inst = ->(ents) { ents.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) } } # trees nest component instances
+         walk = lambda do |ents, path|
+           inst.call(ents).each do |g|
+             n = g.name.empty? ? g.definition.name : g.name
+             inst.call(g.definition.entities).empty? ? leaves << [path + n, g] : walk.call(g.definition.entities, "#{path}#{n}/")
+           end
+         end
+         walk.call(house.entities, '')
+         symbols = leaves.count { |_, g| g.get_attribute(DICT, 'role') == 'plan symbol' } # door swings: edges only, by design
+         open = leaves.reject { |_, g| g.manifold? || g.get_attribute(DICT, 'role') == 'plan symbol' }.map(&:first)
+         known = open.select { |p| p.start_with?('Staircase') } # engine also exempts the stair: stacked treads (Q8 rebuilds it)
+         rooms = d['report']['storeys'].sum { |s| s['rooms'] }
+         floors = parts.count { |g| g.name.start_with?('Floor finish') }
+         [names && off.empty? && floors == rooms && (open - known).empty?,
+          "names match ops: #{names}; solid bounds off > 0.5 mm: #{off.map { |o| o['name'] }.first(6)}; rooms #{rooms}, floor finishes #{floors}; " \
+          "#{leaves.size - symbols} leaf solids (+#{symbols} plan symbols), not manifold: #{(open - known).first(6)} (+#{known.size} stair parts, known Q8)"]
+       end,
+       ->(nxt) do # save, close and reopen: every part comes back with the same geometry, hierarchy, tag and material
+         sig = lambda do # one row per entity in the house tree: path, definition, tag, material, faces, edges, area, bounds (mm)
+           h = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+           next nil unless h
+           rows = []
+           walk = lambda do |ents, tr, path|
+             ents.each do |e|
+               next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+               t = tr * e.transformation
+               df = e.definition
+               fs = df.entities.grep(Sketchup::Face)
+               wb = Geom::BoundingBox.new
+               8.times { |k| wb.add(df.bounds.corner(k).transform(t)) } unless df.bounds.empty?
+               p = "#{path}/#{e.name.empty? ? df.name : e.name}"
+               rows << [p, e.is_a?(Sketchup::Group) ? 'G' : df.name, e.layer.name, e.material&.name, fs.size, df.entities.grep(Sketchup::Edge).size,
+                        (fs.sum(&:area) * 645.16).round, fs.map { |f| f.material&.name }.compact.uniq.sort,
+                        wb.empty? ? nil : (wb.min.to_a + wb.max.to_a).map { |v| v.to_mm.round(1) }]
+               walk.call(df.entities, t, p)
+             end
+           end
+           walk.call(h.entities, h.transformation, h.name)
+           { 'rows' => rows.sort_by { |r| [r[0], r.inspect] }, 'tags' => model.layers.map(&:name).sort, 'materials' => model.materials.map(&:name).sort,
+             'definitions' => model.definitions.reject(&:image?).size, 'top' => h.entities.grep(Sketchup::Group).size }
+         end
+         before = sig.call
          path = model.path
          model.close(true)
          UI.start_timer(2, false) do
            Sketchup.open_file(path)
            UI.start_timer(3, false) do
              safely('house_reopen', nxt) do
-               h = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
-               after = h ? [h.entities.grep(Sketchup::Group).size, model.layers.size, model.materials.size] : nil
-               untagged = h ? h.entities.grep(Sketchup::Group).count { |g| g.layer.name == 'Untagged' || g.layer.name == 'Layer0' } : -1
-               check('house_reopen', after == before, "groups / tags / materials #{before} -> #{after.inspect}; untagged parts #{untagged}")
+               after = sig.call
+               File.write("#{base}.reopen_signature.json", JSON.generate('before' => before, 'after' => after))
+               diff = after ? (before['rows'] - after['rows']).first(5).map(&:first) + (after['rows'] - before['rows']).first(5).map(&:first) : ['house missing']
+               same = after && %w[tags materials definitions top].all? { |k| before[k] == after[k] } && diff.empty?
+               untagged = after ? after['rows'].count { |r| r[0].count('/') == 1 && %w[Untagged Layer0].include?(r[2]) } : -1
+               check('house_reopen', same,
+                     "#{before['rows'].size} entities, #{before['top']} parts, #{before['tags'].size} tags, #{before['materials'].size} materials, " \
+                     "#{before['definitions']} definitions; after reopen: #{after && after['rows'].size} entities, differences #{diff.inspect}; " \
+                     "untagged top-level parts #{untagged} (Q1)")
                nxt.call
              end
            end
