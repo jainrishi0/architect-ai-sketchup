@@ -258,3 +258,65 @@ Plan: `docs/AI_INTERIOR_DESIGN_AUDIT.md`. Nothing was installed and no AI model 
 - Analysing a plan needs a **drawing profile**: storeys, the hatch component, stairs and the block map. Today it is written per drawing. Automatic profile detection is CAD recognition and not part of AI1.
 - The panel table edits use, name, walls, floor and ceiling type. Cove size, wall split and style are in the spec and engine but not yet in the table (AI3 design studio).
 - I checked the panel table's code paths through the SketchUp test, but not by eye with real data in the dialog.
+
+## AI track - AI2a: ceilings for any room outline, housed downlights (roadmap Q7, part 1) (2026-11-07)
+
+### What changed (`cad_house.py`, `detailing.surface_downlight`, `design_spec.py`)
+- **Cove ceilings for any orthogonal or polygonal room**, built from the finished wall face (the lining), not the core wall:
+  - a mitred inward offset of the room outline (`_offset`), checked: an edge must not reverse and the outline must not cross itself;
+  - one mitred gypsum board per wall, a lip, and an LED strip in the pocket;
+  - a **raised centre board** 100 mm below the slab with a **76 mm cut-out per downlight**, decomposed into board solids (`_boards`).
+- **Recessed downlights now sit in a void** (cove centre or false ceiling), never in the slab. A **flat** ceiling (paint on the slab soffit) gets **surface-mounted** downlights, so no ceiling height is lost.
+- New ceiling type **`false`**: gypsum board `drop_mm` below the soffit, 100-600 mm; recessed lights need at least 100 mm.
+- The cove `drop_mm` minimum is now 180 mm: the ring must sit below the raised centre board.
+- **Pendants** hang from the finished ceiling of their room. The shade height is unchanged.
+- **Stair well**: the ceiling paint under it and the floor finish over it are now boards that stop at the well. The floor quantity excludes the well (clipped area).
+  - A room containing the stair gets no cove. This is reported as `cove_unsupported` with the note "stair well in the room".
+- **Light grid rule, now exact for any shape**: at most 1500 mm apart and at least 600 mm from every wall (the old grid met this only in rectangles).
+  - Narrow rooms step the margin down to 450 and then 300 mm, with one centred row when the usable width is under 600 mm.
+  - A room too small even for that gets one centre light.
+  - Each such case is reported in `report["ceiling_notes"]`.
+
+### Results
+- **Clash records: 328 at Q0 → 138.** Removed (190 records), now 0 and **out of the budget**, so any return fails the test:
+  - downlights not housed (160);
+  - pendant canopies (3);
+  - cove board into the lining (24);
+  - cove, lip and LED over the stair (3).
+
+  The 3 remaining stair records (Q8): the stair base sits below the floor finish, and its top step runs one going (300 mm) past the well.
+- **Engine**: 76 tests OK. New tests:
+  - `test_ceilings`: coves in Dining and Bedroom; recessed lights only there; Living reported for its stair well;
+  - `test_geometry_for_any_room_outline`:
+    - an L-shaped offset is valid with the exact area, and a ring too wide for the room is refused;
+    - boards cover the region minus holes exactly, and the L-shaped cove is made of closed solids;
+    - the light grid works in an L-shaped room, and a corridor gets one centred row.
+- **Synthetic house**: 205 parts (2 centre boards and 4 more living-room lights; the living cove is gone because of the stair well).
+- **Real house** (private): 454 parts; coves 5 → 7. The two non-rectangular bedrooms **F-R3 and F-R9 now have coves** (before, they were silently skipped). Lights 169 → 138:
+  - the hall goes 23 → 13 (the old grid ignored the inner walls of its L shape);
+  - small and narrow rooms follow the rule above, and are listed in `ceiling_notes`.
+- **SketchUp**: synthetic house 6/6, flow 8/8, standard 80/80. **Real house 6/6**: 2278 leaf solids all manifold, 0 untagged of 3121, hierarchy and visibility correct.
+- **Renders**:
+  - `view_first_bedroom`: cove ring, lip, and raised centre board with recessed downlights;
+  - `view_ground_living`: the ceiling now opens at the stair well, with surface downlights.
+  - The polygon coves in the real house are verified by solid and clash checks, not yet by an eye-level render, because no generated view looks at those bedrooms.
+
+### Still open (next slices)
+- AI2b (Q4): profiled, mitred skirting on the lining face; skirting stops at casework.
+- AI2c (Q2): layered walls with reveal returns; sill bedding; lining at openings.
+- Panels and casework at the finish face (Q9). Door hardware (Q5).
+
+### Real house check after AI2a (private plan, engine clash scan of ceiling and lighting parts against everything)
+- **0** downlights in a slab and **0** coves into a lining.
+- 7 coves: G-R6, G-R8, F-R1, F-R3, F-R5, F-R7, F-R9.
+- **20 records found that the synthetic plan cannot show.** They are open defects, added to the register:
+
+| Pair | Records | Cause | Fixed by |
+|------|--------:|-------|----------|
+| ceiling paint / lintel, wall end | 10 | the room outline runs across wide passage openings, so the soffit paint crosses the lintel footprint (pre-AI2a) | AI2c (Q2): room outlines stop at the wall line, lintels lined |
+| downlight body / lintel | 4 | lights placed over the same passage footprints (the old in-slab bodies hit them too) | AI2c, with the light grid kept clear of lintels |
+| pendant canopy / downlight trim | 1 | a pendant falls on a downlight grid point (both now on the same board) | AI2b: the downlight grid skips points within 300 mm of a pendant |
+| dried stems / lamp shade, curtain / floor-lamp shade | 4 | decor placement (pre-existing) | Q9 |
+| ceiling paint / stair | 1 | the stair's top step runs past the well | Q8 |
+
+A real-house clash ratchet is not in the automated tests because the plan is private. This scan is a local check (`scratchpad/real_ceiling_clash.py`, about 12 minutes).

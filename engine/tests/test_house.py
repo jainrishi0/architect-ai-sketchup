@@ -23,24 +23,21 @@ INTENTIONAL = {
     ("Sill wall", "Window sill"): 8,  # Q2/Q4: stone sill seated 20 mm into the sill wall; needs the bed recess
     ("Floor slab", "Staircase (U, dogleg)"): 1,  # Q8: flight monolithic with the landing slab; needs a modelled joint
 }
-# DEFECTS: genuine clashes, parts in the wrong place or missing a void. Each of the 80 downlights has TWO records here
-# (body through the ceiling layer, body inside the slab above): both belong to one defect per fitting, "downlight not
-# housed" (no false-ceiling void, no ceiling cut-out), fixed together in Q7.
+# DEFECTS: genuine clashes, parts in the wrong place or missing a void.
+# Fixed in AI2a (Q7, 2026-11-07), now 0 and therefore NOT in the budget (any return fails the test): downlights housed in
+# a board with cut-outs or surface-mounted (160 records), pendant canopies on the finished ceiling (3), coves from the
+# lining face (24), no cove over the stair well (3).
 DEFECTS = {
-    ("Body", "Ceiling"): 80, ("Body", "Roof slab"): 45, ("Body", "Floor slab"): 35,  # Q7: downlights not housed
-    ("Canopy", "Ceiling"): 3,  # Q7: pendant canopy sits on the slab, not on the ceiling finish
     ("Slats", "Window sill"): 30, ("Backing board", "Window sill"): 2,  # Q4/Q9: panels stop at reveals
-    ("Cove board", "Wall lining"): 24,  # Q7: cove from the lining face
     ("Back", "Wall lining"): 12, ("Side - left", "Wall lining"): 12, ("Side - right", "Wall lining"): 12,
     ("Countertop", "Wall lining"): 6, ("Backing board", "Wall lining"): 3,  # Q9: furniture stands at the finish face
     ("Side - left", "Skirting run"): 6, ("Side - right", "Skirting run"): 6,  # Q4/Q9: skirting stops at casework
     ("Skirting run", "Wall lining"): 8, ("Wall lining", "Window sill"): 8,  # Q2/Q4: layered walls
     ("Door handles", "Wall lining"): 6, ("Tower bolt", "Wall lining"): 6, ("Door stopper", "Floor finish"): 6,  # Q5: door families
     ("Backing board", "Skirting run"): 1,  # Q4/Q9
-    ("Cove lip", "Staircase (U, dogleg)"): 1, ("LED strip", "Staircase (U, dogleg)"): 1,  # Q7/Q8: no cove over a stair well
     ("Dried stems", "Shade"): 3,  # Q9: decor placement
-    ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling", "Staircase (U, dogleg)"): 1,
-    ("Cove board", "Staircase (U, dogleg)"): 1,  # Q8: finishes must stop at the stair well
+    ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling paint", "Staircase (U, dogleg)"): 1,  # Q8: the stair sits under the floor
+    # finish and its top step runs one going past the well (the ceiling and floor finish do stop at the well since AI2a)
 }
 CLASH_BUDGET = {**INTENTIONAL, **DEFECTS}
 
@@ -77,7 +74,7 @@ class HouseTest(unittest.TestCase):
         self.assertGreaterEqual(p.get("kitchen units", 0), 8)
         floors = [o for o in self.ops if o["name"].startswith("Floor finish")]
         self.assertEqual(len(floors), 6)
-        self.assertTrue(all(o["quantity"]["basis"] == "modelled" for o in floors))
+        self.assertTrue(all((o.get("quantity") or o["item"]["quantity"])["basis"] == "modelled" for o in floors))  # over the well: boards
         st = self.out["report"]["stairs"]
         self.assertTrue(st["riser_mm"] <= 190 and st["going_mm"] >= 250, st)
         self.assertGreater(sum(o["name"].startswith("Floor slab - First") for o in self.ops), 1)  # stair well cut in the upper slab
@@ -109,7 +106,23 @@ class HouseTest(unittest.TestCase):
         living = {o["name"]: o["tag"] for o in self.ops if o["path"][1]["name"] == "Living"}
         self.assertEqual((living["3-seat sofa"], living["Floor lamp"], living["Wall art"], living["Floor finish - Ground living"]),
                          ("AI Furniture", "AI Lighting", "AI Decor", "AI Floor finishes"))
-        self.assertEqual(tags["AI Lighting"], 85)  # 80 downlights, 3 pendants, a floor lamp and a table lamp
+        self.assertEqual(tags["AI Lighting"], 89)  # 84 downlights (AI2a grid), 3 pendants, a floor lamp and a table lamp
+
+    def test_ceilings(self):
+        """AI2a: cove rooms have a raised centre board with one cut-out per downlight; recessed downlights sit in a board,
+        never in the slab; flat ceilings get surface lights; the stair well is reported, not covered by a cove."""
+        rep = self.out["report"]
+        self.assertEqual(rep["cove_unsupported"], ["G-R3"])
+        self.assertEqual(rep["ceiling_notes"], {"G-R3": "stair well in the room"})
+        boards = [o for o in self.ops if o["name"].startswith("Cove centre board")]
+        self.assertEqual(len(boards), 2)
+        for o in self.ops:
+            if not o["name"].startswith("Downlight"):
+                continue
+            parts = {n["name"] for n in o["tree"]["children"]}
+            room = o["path"][1]["name"]
+            recessed = "Trim" in parts
+            self.assertEqual(recessed, room in ("Dining", "Bedroom"), (room, parts))
 
     def test_every_part_is_a_closed_solid(self):
         bad = []
@@ -140,7 +153,8 @@ class HouseTest(unittest.TestCase):
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
         self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
-        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (328, 328))  # Q1 renamed parts, moved nothing
+        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (138, 138))  # 328 at Q0; AI2a removed 190
+        self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k])
 
 
 if __name__ == "__main__":

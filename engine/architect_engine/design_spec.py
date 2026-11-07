@@ -68,14 +68,19 @@ def _decision(field, v, where):
         else:
             raise ValueError(f"{where}: a finish id, null, or {{lower, upper, split_mm}}")
     elif field == "ceiling":
-        if not isinstance(v, dict) or v.get("type") not in ("flat", "cove"):
-            raise ValueError(f"{where}: ceiling type must be flat or cove")
-        extra = set(v) - ({"type", "width_mm", "drop_mm"} if v["type"] == "cove" else {"type"})
+        # flat: paint on the slab soffit (surface lights); false: gypsum board drop_mm below it (recessed lights);
+        # cove: perimeter ring drop_mm below the soffit around a raised centre board (recessed lights)
+        if not isinstance(v, dict) or v.get("type") not in ("flat", "false", "cove"):
+            raise ValueError(f"{where}: ceiling type must be flat, false or cove")
+        keys = {"cove": {"type", "width_mm", "drop_mm"}, "false": {"type", "drop_mm"}, "flat": {"type"}}[v["type"]]
+        extra = set(v) - keys
         if extra:
             raise ValueError(f"{where}: unknown ceiling keys {sorted(extra)}")
         if v["type"] == "cove":
             _range(v.get("width_mm", 420), 200, 900, where + ".width_mm")
-            _range(v.get("drop_mm", 220), 100, 400, where + ".drop_mm")
+            _range(v.get("drop_mm", 220), 180, 400, where + ".drop_mm")  # below the raised centre board and its lip
+        if v["type"] == "false":
+            _range(v.get("drop_mm", 100), 100, 600, where + ".drop_mm")  # >= 100: void for a recessed downlight body
     elif field == "skirting":
         if not isinstance(v, bool):
             raise ValueError(f"{where}: skirting is true or false")

@@ -293,6 +293,17 @@ def downlight(x, y, z, square=False, label="Downlight"):
                     "to be specified")
 
 
+def surface_downlight(x, y, z, label="Downlight"):
+    """Surface-mounted downlight for a ceiling without a void (paint on the slab soffit): a shallow cylinder fixed to
+    the ceiling underside at z, emitter below. Nothing enters the slab."""
+    body = g.frustum((x, y, z - 55), (x, y, z), 45, 45, 24)
+    lens = g.frustum((x, y, z - 56), (x, y, z - 55), 38, 38, 24)
+    return _fitting(label, "downlight",
+                    [("Body", "light body", body, "light_white", True), ("Emitter", "emitter", lens, "led_emitter", True)],
+                    [P.hardware(f"{label} (surface-mounted, 90 mm)", 1, modelled=True, note="wattage / colour temperature to be specified")],
+                    "to be specified")
+
+
 def profile_light(x0, x1, y, z):
     """Linear profile light filling a 50 mm wide light pocket in the board; lens flush with the board underside."""
     body = g.box(x0, y - 25, z, x1, y + 25, z + 40)

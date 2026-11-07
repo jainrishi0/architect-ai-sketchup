@@ -1650,7 +1650,7 @@ module ArchitectAI
          st[:bed] = d['rooms'].find { |r| r['type'] == 'bedroom' }&.fetch('id')
          d['rooms'].size == 6 && st[:bed] && d['choices']['finishes'].size > 20 ? nil : "rooms #{d['rooms'].size}, bedroom #{st[:bed].inspect}"
        end,
-       ->(nxt) { act('house_build', { 'design' => st[:design] }, 'flow_build') { |d| d['parts'] == 200 ? nil : "parts #{d['parts']}" }.call(nxt) },
+       ->(nxt) { act('house_build', { 'design' => st[:design] }, 'flow_build') { |d| d['parts'] == house_parts(House.find).size && d['parts'] > 150 ? nil : "parts #{d['parts']}" }.call(nxt) },
        sync('flow_house') do
          h = House.find
          st[:before] = zone_sigs(h)

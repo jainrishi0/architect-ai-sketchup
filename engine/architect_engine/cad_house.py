@@ -74,6 +74,128 @@ def _simplify(loop):
     return out
 
 
+# ---- AI2a: ceilings for any room outline ----------------------------------------------------------------------------
+def _offset(poly, d):
+    """The polygon moved inward by d (mitred corners), or None when that is not a valid room outline any more (an edge
+    reversed or the outline crosses itself): the caller then reports the room instead of drawing a broken ceiling."""
+    n = len(poly)
+    ccw = _area(poly) > 0
+    lines = []
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        L = math.dist(a, b)
+        if L < 1e-6:
+            return None
+        nx, ny = (-(b[1] - a[1]) / L, (b[0] - a[0]) / L) if ccw else ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)  # inward normal
+        lines.append(((a[0] + nx * d, a[1] + ny * d), (b[0] - a[0], b[1] - a[1])))
+    out = []
+    for i in range(n):
+        (p1, d1), (p2, d2) = lines[i - 1], lines[i]
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) < 1e-9:  # collinear neighbours: the shared vertex just moves inward
+            out.append(p2)
+            continue
+        t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den
+        out.append((p1[0] + d1[0] * t, p1[1] + d1[1] * t))
+    for i in range(n):  # every edge keeps its direction
+        a0, b0 = poly[i], poly[(i + 1) % n]
+        a1, b1 = out[i], out[(i + 1) % n]
+        if (b1[0] - a1[0]) * (b0[0] - a0[0]) + (b1[1] - a1[1]) * (b0[1] - a0[1]) <= 0:
+            return None
+    if (_area(out) > 0) != ccw or abs(_area(out)) < 1e4 or _self_crossing(out):
+        return None
+    return out
+
+
+def _self_crossing(poly):
+    n = len(poly)
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            c, d = poly[j], poly[(j + 1) % n]
+            if cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0:
+                return True
+    return False
+
+
+def _orthogonal(poly):
+    return all(abs(poly[i][0] - poly[i - 1][0]) < 0.5 or abs(poly[i][1] - poly[i - 1][1]) < 0.5 for i in range(len(poly)))
+
+
+def _boards(poly, holes, z0, z1):
+    """An orthogonal region minus rectangular holes as few boxes as practical (grid cells merged into strips, equal
+    strips merged across rows). Each box becomes its own part: boxes touching inside one SketchUp group would merge."""
+    xs = sorted({round(p[0], 2) for p in poly} | {round(v, 2) for h in holes for v in (h[0], h[2])})
+    ys = sorted({round(p[1], 2) for p in poly} | {round(v, 2) for h in holes for v in (h[1], h[3])})
+    rows = []
+    for j in range(len(ys) - 1):
+        cy = (ys[j] + ys[j + 1]) / 2
+        runs, start = [], None
+        for i in range(len(xs) - 1):
+            cx = (xs[i] + xs[i + 1]) / 2
+            on = inside((cx, cy), poly) and not any(h[0] < cx < h[2] and h[1] < cy < h[3] for h in holes)
+            if on and start is None:
+                start = xs[i]
+            if not on and start is not None:
+                runs.append((start, xs[i]))
+                start = None
+        if start is not None:
+            runs.append((start, xs[-1]))
+        rows.append((ys[j], ys[j + 1], runs))
+    out, open_ = [], {}
+    for y0, y1, runs in rows:
+        nxt = {}
+        for r in runs:
+            nxt[r] = (open_.pop(r)[0], y1) if r in open_ else (y0, y1)
+        out += [(r[0], a, r[1], b) for r, (a, b) in open_.items()]
+        open_ = nxt
+    out += [(r[0], a, r[1], b) for r, (a, b) in open_.items()]
+    return [g.box(x0, y0, z0, x1, y1, z1) for x0, y0, x1, y1 in sorted(out)]
+
+
+def _band(outer, inner, z0, z1):
+    """Ring between two offset outlines of the same polygon as one mitred trapezoid prism per edge (closed solids)."""
+    n = len(outer)
+    return [slab([outer[i], outer[(i + 1) % n], inner[(i + 1) % n], inner[i]], z0, z1) for i in range(n)]
+
+
+def _light_points(poly, margin, step=1500):
+    """Downlight grid (<= step apart): points inside the outline and at least the margin from every wall (exact for any
+    shape). Narrow rooms (corridors) step the margin down to 450 / 300 mm, with one centred row across a span under
+    600 mm; a room too small even for that gets one light at its centre. Returns (points, note or None)."""
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    n = len(poly)
+
+    def clear(q, m):
+        for i in range(n):
+            a, b = poly[i], poly[(i + 1) % n]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            t = max(0.0, min(1.0, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / ((dx * dx + dy * dy) or 1.0)))
+            if math.dist(q, (a[0] + dx * t, a[1] + dy * t)) < m - 1:
+                return False
+        return True
+
+    def axis(lo, hi):
+        span = hi - lo
+        k = 1 if span < 600 else math.ceil(span / step) + 1
+        return [lo + span * (i / (k - 1)) if k > 1 else (lo + hi) / 2 for i in range(k)]
+    for m in sorted({margin, min(margin, 450), min(margin, 300)}, reverse=True):
+        pts = [(x, y) for x in axis(min(xs) + m, max(xs) - m) for y in axis(min(ys) + m, max(ys) - m)]
+        keep = [q for q in pts if inside(q, poly) and clear(q, m)]
+        if keep:
+            return keep, (None if m == margin else f"light grid {m} mm from the walls (narrow room)")
+    mid = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+    return ([mid] if inside(mid, poly) else []), "one centre light: room too small for the light grid"
+
+
+CENTRE_DROP = 100  # raised centre / false ceiling board underside below the slab soffit: room for an 80 mm downlight body
+
+
 # ---- walls, openings, loops -------------------------------------------------------------------------------------
 def triangles(dump, component, dx=0.0):
     out = []
@@ -297,7 +419,7 @@ def _axes(w, d):
 def build(dump, profile, lod=2, design=None):
     """design: an AI0 design specification (design_spec.py); None = the defaults, identical to the pre-AI0 house."""
     from . import design_spec as DS
-    from .detailing import downlight, pendant
+    from .detailing import downlight, pendant, surface_downlight
     from .furniture.spec import load_standards
     from .openings import door, window
     from . import styling as S
@@ -307,7 +429,7 @@ def build(dump, profile, lod=2, design=None):
     FIN = 12  # floor finish thickness
     spec = DS.complete(design)
     ops, report = [], {"storeys": [], "skipped": collections.Counter(), "placed": collections.Counter(), "rooms": [], "unresolved": [],
-                       "cove_unsupported": []}
+                       "cove_unsupported": [], "ceiling_notes": {}}
     storeys = []
     for st in profile["storeys"]:
         x0, x1 = st["x_range"]
@@ -421,7 +543,7 @@ def build(dump, profile, lod=2, design=None):
         if not i["path"].count("/") and i["path"].startswith(profile.get("root_block", "house.dwg")) and i["block"] not in blocks:
             report["skipped"][i["block"]] += 1
 
-    typed, decided = {}, {}
+    typed, decided, ceiling_z = {}, {}, {}
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
             n0 = len(ops)
@@ -445,7 +567,24 @@ def build(dump, profile, lod=2, design=None):
             if "floor" not in dec["unresolved"]:
                 ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
                                   qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
-            ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
+            # the stair well: the ceiling under it (lowest storey) and the floor finish over it (next storey) stop at it
+            well = [void] if void and si <= 1 and _overlap(void, r) else []
+            if well and si == 1 and ops[-1]["name"].startswith("Floor finish"):  # floor finish over the well: rebuilt with the hole
+                ff = ops.pop()
+                ops.append({"op": "furniture", "name": ff["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Floor finishes",
+                            "tree": P.node("Floor finish", children=[P.node("Floor board", [(b, False)], role="floor finish", material=FINISHES[fin])
+                                                                     for b in _boards(r, well, z, z + FIN)], role="floor finish"),
+                            "item": {"type": "part", "category": ff["category"], "kind": "finish",
+                                     "quantity": {**ff["quantity"], "value": round((abs(_area(r)) - abs(_area(_clip(_clip(_clip(_clip(r, lambda q: q[0] - void[0]), lambda q: void[2] - q[0]),
+                                                                                         lambda q: q[1] - void[1]), lambda q: void[3] - q[1]) or [(0, 0)] * 3))) / 1e6, 2),
+                                                  "note": ff["quantity"]["note"] + ", less the stair well"}}})
+            if well and si == 0:
+                ops.append({"op": "furniture", "name": f"Ceiling - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
+                            "tree": P.node("Ceiling", children=[P.node("Ceiling paint", [(b, False)], role="ceiling", material=FINISHES["white_paint"])
+                                                                for b in _boards(r, well, z + H - 6, z + H)], role="ceiling"),
+                            "item": {"type": "part", "category": "Ceiling (paint on slab soffit)", "kind": "ceiling"}})
+            else:
+                ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
             # skirting (80 x 12 mm) along every wall of the room, stopping at its openings; wall lining (6 mm paint /
             # plaster / marble) in the room's palette on every wall face, including above doors and below / above windows
             boxes, lining = [], []
@@ -489,28 +628,58 @@ def build(dump, profile, lod=2, design=None):
                                                                     for m, mat in lining], role="wall finish"),
                             "item": {"type": "part", "category": "Finish - wall lining", "kind": "finish"}})
             ceil = dec["ceiling"]
-            want = ceil["type"] == "cove" and "ceiling" not in dec["unresolved"]
-            cove = want and len(r) == 4
-            if want and not cove:  # shortcut: cove ring for rectangles only, polygon coves arrive in AI2 (Q7)
+            ctype = "flat" if "ceiling" in dec["unresolved"] else ceil["type"]
+            wall_face = (_offset(r, 6) if pal else r) or r  # the finished wall face: ceilings start at the lining
+            if ctype in ("cove", "false") and (well or not _orthogonal(r)):
                 report["cove_unsupported"].append(rid)
-            if cove:
-                ops.append(_cove(r, z + H, s["name"], kind, ceil["width_mm"], ceil["drop_mm"]))
+                report["ceiling_notes"][rid] = "stair well in the room" if well else "room outline not orthogonal"
+                ctype = "flat"
+            if ctype == "cove":
+                cv = _cove(wall_face, z + H, s["name"], kind, ceil["width_mm"], ceil["drop_mm"])
+                if cv is None:
+                    report["cove_unsupported"].append(rid)
+                    report["ceiling_notes"][rid] = f"room too small or narrow for a {ceil['width_mm']} mm cove"
+                    ctype = "flat"
+                else:
+                    ops.append(cv)
+                    centre, lights_in = _offset(wall_face, ceil["width_mm"] - 100), (wall_face, ceil["width_mm"] + 400)
+                    if centre is None:  # ring fits but the raised centre board does not: no cove
+                        ops.pop()
+                        report["cove_unsupported"].append(rid)
+                        report["ceiling_notes"][rid] = "raised centre does not fit the room outline"
+                        ctype = "flat"
+            if ctype == "false":
+                centre, lights_in = wall_face, (wall_face, 600)
+            if ctype == "flat":
+                centre, lights_in = None, (r, 600)
+            cdrop = ceil.get("drop_mm", 100) if ctype == "false" else CENTRE_DROP
+            ceiling_z[id(r)] = z + H - cdrop if centre else z + H - 6
             if boxes and dec["skirting"] and "skirting" not in dec["unresolved"]:  # one part per run: runs meeting at a corner share an edge
                 ops.append({"op": "furniture", "name": f"Skirting - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Trim",
                             "tree": P.node("Skirting", children=[P.node("Skirting run", [(b, False)], role="skirting", material=FINISHES["oak"])
                                                                  for b in boxes], role="skirting"),
                             "item": {"type": "part", "category": "Skirting", "kind": "trim"}})
-            # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); a pendant over a dining table
-            xs, ys = [p[0] for p in r], [p[1] for p in r]
-            m = ceil["width_mm"] + 400 if cove else 600  # under a cove ceiling the downlights stay in the raised centre
-            bx0, by0, bx1, by1 = min(xs) + m, min(ys) + m, max(xs) - m, max(ys) - m
-            nx, ny = max(1, math.ceil((bx1 - bx0) / 1500) + 1), max(1, math.ceil((by1 - by0) / 1500) + 1)
-            for ix in range(nx):
-                for iy in range(ny):
-                    p = (bx0 + (bx1 - bx0) * (ix / (nx - 1) if nx > 1 else 0.5), by0 + (by1 - by0) * (iy / (ny - 1) if ny > 1 else 0.5))
-                    if inside(p, r) and not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300):
-                        ops.append({"op": "furniture", "tree": downlight(p[0], p[1], z + H - 6), "name": "Downlight", "at": [0, 0, 0], "rot": 0,
-                                    "tag": "AI Lighting & Electrical", "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
+            # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); recessed into a gypsum board with a
+            # void above it (cove centre / false ceiling, cut-outs in the board), surface-mounted on a painted slab soffit
+            grid, note = _light_points(*lights_in)
+            if note:
+                report["ceiling_notes"].setdefault(rid, note)
+            pts = [p for p in grid
+                   if not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
+            if centre:
+                zc = z + H - cdrop
+                cut = [(p[0] - 38, p[1] - 38, p[0] + 38, p[1] + 38) for p in pts]  # 76 mm square cut-outs
+                ops.append({"op": "furniture", "name": f"{'Cove centre board' if ctype == 'cove' else 'False ceiling'} - {s['name']} {kind}",
+                            "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
+                            "tree": P.node("Ceiling board", children=[P.node("Gypsum board", [(b, False)], role="ceiling", material=FINISHES["gypsum"])
+                                                                      for b in _boards(centre, cut, zc, zc + 12)], role="ceiling",
+                                           bom=[{"type": "item", "item": f"Gypsum board ceiling {round(abs(_area(centre)) / 1e6, 2)} m2, 12.5 mm, "
+                                                 f"{len(cut)} downlight cut-outs, GI framing to be detailed", "qty": 1, "basis": "estimate"}]),
+                            "item": {"type": "part", "category": "Ceiling - board", "kind": "ceiling"}})
+            for p in pts:
+                tree = downlight(p[0], p[1], z + H - cdrop) if centre else surface_downlight(p[0], p[1], z + H - 6)
+                ops.append({"op": "furniture", "tree": tree, "name": "Downlight", "at": [0, 0, 0], "rot": 0,
+                            "tag": "AI Lighting & Electrical", "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
             report["placed"][f"room:{kind}"] += 1
             for op in ops[n0:]:
                 op["_zone"] = (si, ri)
@@ -610,7 +779,8 @@ def build(dump, profile, lod=2, design=None):
                 extra.append(place(FX.books(lod), (c[0] + ax[0] * long_ / 5, c[1] + ax[1] * long_ / 5), (0, 1), top))
             if k == "dining_table":  # three pendants over the table, shade bottoms 1.5 m above the floor
                 for f in (-1 / 3, 0, 1 / 3):
-                    extra.append({"op": "furniture", "tree": pendant(c[0] + ax[0] * long_ * f, c[1] + ax[1] * long_ * f, st["z"] + H, H - 1500 + 250),
+                    cz = ceiling_z.get(id(room), st["z"] + H - 6)  # the finished ceiling (board or painted soffit)
+                    extra.append({"op": "furniture", "tree": pendant(c[0] + ax[0] * long_ * f, c[1] + ax[1] * long_ * f, cz, H - 1500 + 250 - (st["z"] + H - cz)),
                                   "name": "Pendant", "at": [0, 0, 0], "rot": 0, "tag": "AI Lighting & Electrical",
                                   "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
         op = place(tree, c, back, z)
@@ -712,24 +882,24 @@ def build(dump, profile, lod=2, design=None):
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
 
 
-def _cove(room, ceiling, storey, kind, width=420, drop=220):
-    """Cove ceiling for a rectangular room: a 12 mm gypsum ring `width` wide, dropped `drop` below the soffit, with a
-    lip on its inner edge and an LED strip behind the lip lighting the raised centre (emitter; light set in the renderer)."""
-    xs, ys = [p[0] for p in room], [p[1] for p in room]
-    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-    w, zb = width, ceiling - drop
-    ring = [(x0, y0, x1, y0 + w), (x0, y1 - w, x1, y1), (x0, y0 + w, x0 + w, y1 - w), (x1 - w, y0 + w, x1, y1 - w)]
-    kids = [P.node("Cove board", [(g.box(a, b, zb, c, d, zb + 12), False)], role="ceiling", material=FINISHES["gypsum"]) for a, b, c, d in ring]
-    lip = [(x0 + w - 12, y0 + w - 12, x1 - w + 12, y0 + w), (x0 + w - 12, y1 - w, x1 - w + 12, y1 - w + 12),
-           (x0 + w - 12, y0 + w, x0 + w, y1 - w), (x1 - w, y0 + w, x1 - w + 12, y1 - w)]
-    kids += [P.node("Cove lip", [(g.box(a, b, zb + 12, c, d, zb + 90), False)], role="ceiling", material=FINISHES["gypsum"]) for a, b, c, d in lip]
-    led = [(x0 + w - 60, y0 + w - 50, x1 - w + 60, y0 + w - 30), (x0 + w - 60, y1 - w + 30, x1 - w + 60, y1 - w + 50),
-           (x0 + w - 50, y0 + w - 30, x0 + w - 30, y1 - w + 30), (x1 - w + 30, y0 + w - 30, x1 - w + 50, y1 - w + 30)]
-    kids += [P.node("LED strip", [(g.box(a, b, zb + 12, c, d, zb + 22), False)], role="emitter", material=FINISHES["led_emitter"]) for a, b, c, d in led]
-    perim = round(2 * ((x1 - x0 - 2 * w) + (y1 - y0 - 2 * w)) / 1000, 2)
+def _cove(face, ceiling, storey, kind, width=420, drop=220):
+    """Cove ceiling for any orthogonal or polygonal room outline `face` (the finished wall face): a 12 mm gypsum ring
+    `width` wide dropped `drop` below the soffit (one mitred board per wall), an upturned lip on its inner edge and an
+    LED strip in the pocket behind the lip washing the raised centre board (built separately, CENTRE_DROP below the
+    soffit). None when the outline cannot take a ring of this width."""
+    inner = _offset(face, width)
+    lip_in = _offset(face, width + 12)
+    led_out, led_in = _offset(face, width - 60), _offset(face, width - 30)
+    if not all((inner, lip_in, led_out, led_in)):
+        return None
+    zb = ceiling - drop
+    kids = [P.node("Cove board", [(m, False)], role="ceiling", material=FINISHES["gypsum"]) for m in _band(face, inner, zb, zb + 12)]
+    kids += [P.node("Cove lip", [(m, False)], role="ceiling", material=FINISHES["gypsum"]) for m in _band(inner, lip_in, zb + 12, zb + 90)]
+    kids += [P.node("LED strip", [(m, False)], role="emitter", material=FINISHES["led_emitter"]) for m in _band(led_out, led_in, zb + 12, zb + 22)]
+    perim = round(sum(math.dist(inner[i], inner[(i + 1) % len(inner)]) for i in range(len(inner))) / 1000, 2)
     return {"op": "furniture", "name": f"Cove ceiling - {storey} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceiling",
             "tree": P.node("Cove ceiling", children=kids, role="ceiling",
-                           bom=[{"type": "item", "item": f"Cove ceiling ring {w} mm, LED strip {perim} m (warm white, light set in renderer)",
+                           bom=[{"type": "item", "item": f"Cove ceiling ring {width} mm, LED strip {perim} m (warm white, light set in renderer)",
                                  "qty": 1, "basis": "estimate"}]),
             "item": {"type": "part", "category": "Ceiling - cove", "kind": "ceiling"}}
 
@@ -809,7 +979,7 @@ def _system(op):
     tpl = str(item.get("template", ""))
     rules = (("Walls - ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
              ("Roof slab", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
-             ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"),
+             ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
              ("Skirting ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
     for prefix, tag in rules:
         if n.startswith(prefix):
@@ -905,3 +1075,11 @@ def job(params, report=lambda p, m: None):
     if params.get("inventory_only"):
         out.pop("operations")
     return out
+
+
+def _overlap(rect, poly):
+    """True when the rectangle (x0, y0, x1, y1) and the polygon share area (sampled: rect corners / centre in the polygon,
+    or a polygon vertex in the rectangle)."""
+    x0, y0, x1, y1 = rect
+    probe = [(x0 + 1, y0 + 1), (x1 - 1, y0 + 1), (x1 - 1, y1 - 1), (x0 + 1, y1 - 1), ((x0 + x1) / 2, (y0 + y1) / 2)]
+    return any(inside(q, poly) for q in probe) or any(x0 < p[0] < x1 and y0 < p[1] < y1 for p in poly)

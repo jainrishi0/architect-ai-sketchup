@@ -75,7 +75,8 @@ module ArchitectAI
       unknown = rooms.count { |r| r['type_source'] == 'unknown' }
       text = "#{rooms.size} rooms on #{rooms.map { |r| r['storey'] }.uniq.size} storeys"
       text += "; #{unknown} of unknown type: choose their use" if unknown.positive?
-      text += "; cove needs a rectangular room (coming in AI2): #{rep['cove_unsupported'].join(', ')}" if rep['cove_unsupported'].any?
+      notes = rep['ceiling_notes'] || {}
+      text += "; no cove: #{rep['cove_unsupported'].map { |r| notes[r] ? "#{r} (#{notes[r]})" : r }.join(', ')}" if rep['cove_unsupported'].any?
       text += "; unresolved: #{rep['unresolved'].map { |u| "#{u['room']} #{u['decision']}" }.join(', ')}" if rep['unresolved'].any?
       text
     end

@@ -35,8 +35,8 @@ class DesignSpecTest(unittest.TestCase):
         h = lambda o: hashlib.sha256(json.dumps(o["operations"], sort_keys=True).encode()).hexdigest()  # noqa: E731
         self.assertEqual(h(explicit), h(self.base))
         # pre-AI0 output (commit 0fa69ab, synthetic house): same op count, the same 6 floor finishes and 3 coves
-        self.assertEqual(len(self.base["operations"]), 200)
-        self.assertEqual(sum(o["name"].startswith("Cove ceiling") for o in self.base["operations"]), 3)
+        self.assertEqual(len(self.base["operations"]), 205)  # AI2a: 200 + 2 cove centre boards + 4 living lights - 1 living cove
+        self.assertEqual(sum(o["name"].startswith("Cove ceiling") for o in self.base["operations"]), 2)  # living: stair well (AI2a)
 
     def test_room_inventory(self):
         rooms = self.base["report"]["rooms"]
@@ -119,9 +119,35 @@ class DesignSpecTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     H.job(bad)
 
-    def test_cove_needs_a_rectangle_until_ai2(self):
-        """Polygon coves arrive in AI2 (Q7): a cove asked for a non-rectangular room is reported, not faked."""
-        self.assertIn("cove_unsupported", self.base["report"])
+    def test_geometry_for_any_room_outline(self):
+        """AI2a: inward offsets of L-shaped rooms stay valid; a ring too wide for the room is refused; boards cover the
+        region exactly minus their holes; a polygon cove builds closed solids for an L-shaped room."""
+        from architect_engine.furniture import geom as g
+        from architect_engine.furniture.catalog import world_meshes
+
+        L = [(0, 0), (6000, 0), (6000, 3000), (3000, 3000), (3000, 5000), (0, 5000)]
+        inner = H._offset(L, 420)
+        self.assertEqual(len(inner), 6)
+        self.assertAlmostEqual(abs(H._area(inner)), (6000 - 840) * (3000 - 840) + (3000 - 840) * (5000 - 3000), delta=1)
+        self.assertIsNone(H._offset([(0, 0), (1000, 0), (1000, 800), (0, 800)], 420))  # ring wider than the room
+        holes = [(1000, 1000, 1076, 1076), (4000, 1500, 4076, 1576)]
+        boxes = H._boards(L, holes, 0, 12)
+        area = sum((max(v[0] for v in b.v) - min(v[0] for v in b.v)) * (max(v[1] for v in b.v) - min(v[1] for v in b.v)) for b in boxes)
+        self.assertAlmostEqual(area, abs(H._area(L)) - 2 * 76 * 76, delta=1)
+        cove = H._cove(L, 2800, "Ground", "living")
+        self.assertIsNotNone(cove)
+        for n, vs, fs in world_meshes(cove["tree"]):
+            m = g.Mesh()
+            m.v, m.f = vs, fs
+            self.assertEqual(g.check(m), (True, True), n["name"])
+        pts, note = H._light_points(L, 600)
+        self.assertIsNone(note)
+        self.assertTrue(all(H.inside(p, L) for p in pts) and len(pts) >= 6)
+        corridor = [(0, 0), (8000, 0), (8000, 1100), (0, 1100)]
+        pts, note = H._light_points(corridor, 600)
+        self.assertEqual({round(p[1]) for p in pts}, {550})  # one centred row along a 1100 mm corridor
+        self.assertIn("narrow", note)
+        self.assertEqual(len(pts), 6)
 
 
 if __name__ == "__main__":
