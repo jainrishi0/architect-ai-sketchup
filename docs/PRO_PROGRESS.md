@@ -348,3 +348,61 @@ A real-house clash ratchet is not in the automated tests because the plan is pri
   - `view_ground_kitchen`: the skirting along the wall stops at the units;
   - `view_ground_dining`: pendants hang from the cove centre board, the downlights stay clear of them, and a mitred corner is visible.
 - **Open**: in `view_ground_dining`, the vase stems still reach into the middle pendant shade (registered, Q9).
+
+## AI track - AI2c: wall layers at openings, external render, ceilings stop at lintels (roadmap Q2, part 1) (2026-11-08)
+
+### What changed (`cad_house.py`)
+- **Each wall edge is split at the openings on it** (`_edge_gaps`, `_cut_spans`). This fixes an old bug: an edge counted as "all opening" when its midpoint fell in one, so the solid wall either side of a window got no lining.
+  - The lining is now full height on solid wall, above doors, and above and below windows.
+  - Skirting runs stop at the door and passage spans on an edge, and continue under windows.
+- **Window reveal returns**: room-side lining on both jambs and on the head soffit, from the window frame to the room face. The depth is measured from the generated frame: every frame node, not the last of a name.
+- **Window sill**: the stone sill is **bedded on** the sill wall, which now stops at the stone's underside (880 mm). The lining below the window also stops there.
+- **External render**: a 12 mm cement plaster coat, painted, on every outside face of each storey.
+  - It is mitred at the corners and open at the openings.
+  - It sits in the storey's Shell zone with tag `AI Wall finishes`.
+  - Its bill-of-quantities area is gross, with openings not deducted, and labelled as an estimate.
+- **Ceilings at lintels**: where a passage lintel lies inside a room outline (real house), the ceiling paint stops at it. Lights keep 300 mm clear of it, and such a room gets no cove (reported: "passage lintel inside the room outline").
+
+### Results
+- **Clash records 117 → 91.** Removed and out of the budget:
+  - sill bedding (8, an intentional pair now modelled properly);
+  - lining through window sills (8);
+  - door handles and tower bolts against the lining (12; the lining no longer spans the door opening).
+- One pair grew: **backing board / wall lining, 3 → 5**. The wall beside the living-room window is now lined, so the slatted panel that always stood there is measured against it. The overlap was revealed, not introduced; it is a Q9 item (panels at the finish face).
+- **Engine**: 78 tests OK. New `test_wall_layers`:
+  - 8 sill walls stop at 880 mm;
+  - 2 external renders sit in the Shell zones;
+  - the living room has 9 reveal returns (3 windows × 2 jambs + head);
+  - the west wall is lined either side of its window.
+- **SketchUp**: house 6/6 (1019 leaf solids, all manifold), flow 8/8.
+- **Renders**:
+  - `view_first_study`: walls lined beside the windows, a reveal visible at the window;
+  - `exterior_se`: render on all faces, with windows and doors in their openings.
+
+### Not done in AI2c (honest)
+- No door reveal linings (the door frame covers most of the jamb; it belongs to the Q5 door families).
+- No external reveals.
+- No separate core / plaster solids per wall segment (the core is still one solid per storey). The finish layers are separate parts, so the model is layered by finish, not by masonry element.
+
+### AI2c: real-house verification and two further fixes
+The scan now covers **ceiling, lighting, wall finish and trim parts against everything**. Compared with the committed AI2b code:
+- **AI2b: 229 records. First AI2c version: 231** (46 removed; 48 added in five pairs).
+- **Cause 1: opening zones.** Four "rooms" (G-R9, G-R10, G-R11, F-R11) are strips **inside thick walls** around passage openings: their outlines are 76-132 % opening footprint. They received lining, skirting, ceiling paint and lights, partly inside wall cores and lintels; this was already true before AI2c.
+  - Now a room outline at least 50 % covered by opening footprints is an **opening zone**. It gets its floor finish only, and is reported in `report["opening_zones"]` and marked in the room inventory.
+- **Cause 2: render normal.** The external render took its outward normal from the mitred offset edge, which tilts it at corners, so windows on corner-adjacent edges were missed. The normal is now perpendicular to the edge.
+- **After the fixes: 148 records** (AI2b baseline 229). Zero records remain in:
+  - lining against walls or lintels;
+  - skirting against walls;
+  - ceiling paint against walls or lintels;
+  - render against window sills;
+  - downlights against lintels;
+  - door hardware against the lining.
+- **Remaining real-house records** (all registered):
+  - casework, shelving, the WC cistern and panels into the 6 mm lining: about 130 (Q9: furniture at the finish face);
+  - stair against the lining and ceiling paint: 3 (Q8);
+  - decor through shades: 4;
+  - one table leg through the external render (Q9). The leg crosses the exterior wall in the plan placement; the render only makes it measurable.
+- The synthetic house is unchanged by these two fixes: 91 records, and engine 78 OK.
+- **SketchUp** (final): synthetic house 6/6 (1019 leaf solids), flow 8/8, **real house 6/6** (2482 leaf solids all manifold; 0 untagged of 3303; visibility correct), standard **80/80 when run alone**.
+  - The standard suite stalled a third time while another session was rendering in Blender. AI2c changes no Ruby.
+  - **Harness weakness registered:** under heavy load, a timer-driven step can wait forever. The harness should fail that step cleanly instead of hanging, and close its SketchUp and engine.

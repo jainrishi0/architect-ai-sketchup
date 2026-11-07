@@ -35,7 +35,7 @@ class DesignSpecTest(unittest.TestCase):
         h = lambda o: hashlib.sha256(json.dumps(o["operations"], sort_keys=True).encode()).hexdigest()  # noqa: E731
         self.assertEqual(h(explicit), h(self.base))
         # pre-AI0 output (commit 0fa69ab, synthetic house): same op count, the same 6 floor finishes and 3 coves
-        self.assertEqual(len(self.base["operations"]), 205)  # AI2a: 200 + 2 cove centre boards + 4 living lights - 1 living cove
+        self.assertEqual(len(self.base["operations"]), 207)  # AI2a: 200 + 2 centre boards + 4 lights - 1 cove; AI2c: + 2 external renders
         self.assertEqual(sum(o["name"].startswith("Cove ceiling") for o in self.base["operations"]), 2)  # living: stair well (AI2a)
 
     def test_room_inventory(self):

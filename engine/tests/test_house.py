@@ -20,7 +20,6 @@ from test_architecture import clashes, world_parts
 # INTENTIONAL: one part is really built into the other in construction; still to be modelled with a cut-out / recess so
 #   the solids stop overlapping. Intentional is NOT accepted.
 INTENTIONAL = {
-    ("Sill wall", "Window sill"): 8,  # Q2/Q4: stone sill seated 20 mm into the sill wall; needs the bed recess
     ("Floor slab", "Staircase (U, dogleg)"): 1,  # Q8: flight monolithic with the landing slab; needs a modelled joint
 }
 # DEFECTS: genuine clashes, parts in the wrong place or missing a void.
@@ -30,9 +29,11 @@ INTENTIONAL = {
 DEFECTS = {
     ("Slats", "Window sill"): 30, ("Backing board", "Window sill"): 2,  # Q4/Q9: panels stop at reveals
     ("Back", "Wall lining"): 12, ("Side - left", "Wall lining"): 12, ("Side - right", "Wall lining"): 12,
-    ("Countertop", "Wall lining"): 6, ("Backing board", "Wall lining"): 3,  # Q9: furniture stands at the finish face
-    ("Wall lining", "Window sill"): 8,  # Q2/Q4: layered walls
-    ("Door handles", "Wall lining"): 6, ("Tower bolt", "Wall lining"): 6, ("Door stopper", "Floor finish"): 6,  # Q5: door families
+    ("Countertop", "Wall lining"): 6,  # Q9: furniture stands at the finish face
+    # 3 -> 5 at AI2c: the wall beside the living-room window is now lined (it was left bare by the midpoint rule), so the
+    # slatted panel that always stood in the lining's place is now measured against it (revealed, not introduced)
+    ("Backing board", "Wall lining"): 5,
+    ("Door stopper", "Floor finish"): 6,  # Q5: door families
     ("Dried stems", "Shade"): 3,  # Q9: decor placement
     ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling paint", "Staircase (U, dogleg)"): 1,  # Q8: the stair sits under the floor
     # finish and its top step runs one going past the well (the ceiling and floor finish do stop at the well since AI2a)
@@ -101,7 +102,7 @@ class HouseTest(unittest.TestCase):
             self.assertEqual(st["tag"], "AI Storey - " + st["name"].replace(" floor", ""))
             self.assertNotRegex(o["name"], r"^(Group|Component)#?\d*$")
         shell = {o["name"]: o["tag"] for o in self.ops if o["path"][1]["name"] == "Shell"}
-        self.assertEqual({t for t in shell.values()}, {"AI Walls", "AI Structure", "AI Doors", "AI Windows", "AI Stairs"})
+        self.assertEqual({t for t in shell.values()}, {"AI Walls", "AI Structure", "AI Doors", "AI Windows", "AI Stairs", "AI Wall finishes"})  # + render (AI2c)
         self.assertIn("Lintel over G-D1", shell)
         self.assertIn("Sill wall under F-W4", shell)
         self.assertEqual(sorted(n for n in shell if n.startswith(("Door ", "Window "))),
@@ -157,6 +158,26 @@ class HouseTest(unittest.TestCase):
             for lt in lights:
                 self.assertGreaterEqual(math.dist(_centre(pd), _centre(lt)), 299)
 
+    def test_wall_layers(self):
+        """AI2c: the stone sill sits on the sill wall; every window has its reveal returns; the solid wall either side of an
+        opening is lined; each storey has an external render open at the openings."""
+        sills = [o for o in self.ops if o["name"].startswith("Sill wall under")]
+        self.assertEqual(len(sills), 8)
+        for o in sills:
+            self.assertEqual(max(v[2] for v in o["mesh"]["v"]) % 3000, 880)  # 900 sill - 20 mm stone
+        renders = {o["name"]: o for o in self.ops if o["name"].startswith("External render")}
+        self.assertEqual(set(renders), {"External render - Ground", "External render - First"})
+        for o in renders.values():
+            self.assertEqual(o["tag"], "AI Wall finishes")
+            self.assertEqual(o["path"][1]["name"], "Shell")
+        living = next(o for o in self.ops if o["name"] == "Wall finish - Ground living")
+        reveals = [vs for n, vs, fs in world_meshes(living["tree"])
+                   if round(max(v[2] for v in vs) - min(v[2] for v in vs)) in (6, 1194)]  # head soffits and jambs (900 .. 2094)
+        self.assertEqual(len(reveals), 3 * 3)  # three living-room windows (west, south, north), three returns each
+        west = [vs for n, vs, fs in world_meshes(living["tree"]) if max(v[0] for v in vs) <= 306 + 0.5 and min(v[2] for v in vs) <= 12]
+        spans = sorted((min(v[1] for v in vs), max(v[1] for v in vs)) for vs in west if max(v[2] for v in vs) > 2000)
+        self.assertTrue(any(lo <= 300.5 for lo, hi in spans) and any(hi >= 7699.5 for lo, hi in spans), spans)  # wall either side of the window
+
     def test_every_part_is_a_closed_solid(self):
         bad = []
         for op in self.ops:
@@ -186,7 +207,7 @@ class HouseTest(unittest.TestCase):
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
         self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
-        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (117, 117))  # 328 at Q0; AI2a -190; AI2b -21 (skirting)
+        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (91, 91))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26
         self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k
                           or "Skirting run" in k])
 

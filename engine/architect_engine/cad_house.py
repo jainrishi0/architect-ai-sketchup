@@ -420,6 +420,7 @@ def build(dump, profile, lod=2, design=None):
     """design: an AI0 design specification (design_spec.py); None = the defaults, identical to the pre-AI0 house."""
     from . import design_spec as DS
     from .detailing import downlight, pendant, surface_downlight
+    from .furniture.catalog import world_meshes
     from .furniture.spec import load_standards
     from .openings import door, window
     from . import styling as S
@@ -429,7 +430,7 @@ def build(dump, profile, lod=2, design=None):
     FIN = 12  # floor finish thickness
     spec = DS.complete(design)
     ops, report = [], {"storeys": [], "skipped": collections.Counter(), "placed": collections.Counter(), "rooms": [], "unresolved": [],
-                       "cove_unsupported": [], "ceiling_notes": {}}
+                       "cove_unsupported": [], "ceiling_notes": {}, "opening_zones": []}
     storeys = []
     for st in profile["storeys"]:
         x0, x1 = st["x_range"]
@@ -499,7 +500,16 @@ def build(dump, profile, lod=2, design=None):
             o["ref"] = ref = f"{s['initial']}-{o['kind'][0].upper()}{refs[o['kind']]}"
             if o["kind"] == "window":
                 sill, head = profile.get("sill", 900), profile.get("head", 2100)
-                ops.append(_solid(f"Sill wall under {ref}", "Wall - Masonry (plastered, painted)", slab(q, z, z + sill), "paint_warm_white"))
+                wtree = window("sliding" if o["width"] >= 1800 else "casement", 0, o["width"], sill, head - sill, o["thickness"], a,
+                               {"window_frame": "black_metal"})
+                parts = collections.defaultdict(list)  # every node of a name (frame and sash jambs share names)
+                for n, vs, _ in world_meshes(wtree):
+                    parts[n["name"]] += vs
+                # the stone sill is bedded ON the sill wall (not sunk into it); the frame sits mid-wall: the inner reveal
+                # runs from the frame to the room face (AI2c)
+                o["sill_bottom"] = min(v[2] for v in parts["Window sill"])
+                o["frame_inner"] = max(v[1] for k in ("Jamb left", "Jamb right") for v in parts[k])
+                ops.append(_solid(f"Sill wall under {ref}", "Wall - Masonry (plastered, painted)", slab(q, z, z + o["sill_bottom"]), "paint_warm_white"))
             else:
                 head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("passage_head", 2400)
             ops.append(_solid(f"Lintel over {ref}", "Lintel (RCC, visual)", slab(q, z + head, z + H), "paint_warm_white"))
@@ -514,9 +524,12 @@ def build(dump, profile, lod=2, design=None):
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "door", "template": "flush"}})
             elif o["kind"] == "window":
-                tree = window("sliding" if w >= 1800 else "casement", 0, w, sill, head - sill, t, a, {"window_frame": "black_metal"})
+                tree = wtree
                 ops.append({"op": "furniture", "tree": tree, "name": f"Window {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "window", "template": "sliding" if w >= 1800 else "casement"}})
+        render = _render(s, z, H, profile)
+        if render:
+            ops.append(render)
         report["storeys"].append({"name": name, "openings": dict(collections.Counter(o["kind"] for o in s["openings"])),
                                   "rooms": len(s["rooms"])})
         for op in ops[n0:]:
@@ -571,6 +584,12 @@ def build(dump, profile, lod=2, design=None):
             if "floor" not in dec["unresolved"]:
                 ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
                                   qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
+            if _opening_cover(r, s["openings"]) >= 0.5:  # a passage zone inside a thick wall, not a room: floor finish only
+                report["opening_zones"].append(rid)
+                report["rooms"][-1]["opening_zone"] = True
+                for op in ops[n0:]:
+                    op["_zone"] = (si, ri)
+                continue
             # the stair well: the ceiling under it (lowest storey) and the floor finish over it (next storey) stop at it
             well = [void] if void and si <= 1 and _overlap(void, r) else []
             if well and si == 1 and ops[-1]["name"].startswith("Floor finish"):  # floor finish over the well: rebuilt with the hole
@@ -582,15 +601,19 @@ def build(dump, profile, lod=2, design=None):
                                      "quantity": {**ff["quantity"], "value": round((abs(_area(r)) - abs(_area(_clip(_clip(_clip(_clip(r, lambda q: q[0] - void[0]), lambda q: void[2] - q[0]),
                                                                                          lambda q: q[1] - void[1]), lambda q: void[3] - q[1]) or [(0, 0)] * 3))) / 1e6, 2),
                                                   "note": ff["quantity"]["note"] + ", less the stair well"}}})
-            if well and si == 0:
+            lintels = [lb for lb in (_bbox(_gap_quad(o)) for o in s["openings"]) if _overlap(lb, r)]  # passages crossing the outline
+            holes = (well if si == 0 else []) + lintels
+            if holes and _orthogonal(r):
                 ops.append({"op": "furniture", "name": f"Ceiling - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
                             "tree": P.node("Ceiling", children=[P.node("Ceiling paint", [(b, False)], role="ceiling", material=FINISHES["white_paint"])
-                                                                for b in _boards(r, well, z + H - 6, z + H)], role="ceiling"),
+                                                                for b in _boards(r, holes, z + H - 6, z + H)], role="ceiling"),
                             "item": {"type": "part", "category": "Ceiling (paint on slab soffit)", "kind": "ceiling"}})
             else:
                 ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
-            # skirting (80 x 12 mm) along every wall of the room, stopping at its openings; wall lining (6 mm paint /
-            # plaster / marble) in the room's palette on every wall face, including above doors and below / above windows
+            # wall lining (6 mm paint / plaster / marble) in the room's palette on every wall face: full height on the solid
+            # wall, above doors, above and below windows, and returned into each window reveal (jambs and head) from the
+            # frame to the room face. Each edge is split at the openings that lie on it (AI2c: an edge is not "all
+            # opening" because its midpoint is). Skirting runs are recorded with the door / passage spans they stop at.
             skirt_edges, lining = [], []
             gaps = [(_gap_quad(o), o) for o in s["openings"]]
             pal = None if "walls" in dec["unresolved"] else dec["walls"]
@@ -599,33 +622,42 @@ def build(dump, profile, lod=2, design=None):
                 L = math.dist(p0, p1)
                 mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
                 if L < 20:
-                    skirt_edges.append(False)
+                    skirt_edges.append(None)
                     continue
                 nrm = ((p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L)
                 if not inside((mid[0] + nrm[0] * 30, mid[1] + nrm[1] * 30), r):
                     nrm = (-nrm[0], -nrm[1])
+                u_ = ((p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L)
+                at = lambda t: (p0[0] + u_[0] * t, p0[1] + u_[1] * t)  # noqa: E731
 
-                def face(t, z0, z1):
-                    return slab([p0, p1, (p1[0] + nrm[0] * t, p1[1] + nrm[1] * t), (p0[0] + nrm[0] * t, p0[1] + nrm[1] * t)], z0, z1)
-                gap = next((o for q, o in gaps if inside(mid, q) or min(math.dist(mid, v) for v in q) < 5), None)
-                skirt_edges.append(L >= 120 and (gap is None or gap["kind"] == "window"))  # skirting runs on under a window
+                def strip(t0, t1, d, z0, z1):  # the face from t0 to t1, d thick (d < 0: into the wall)
+                    q0, q1 = at(t0), at(t1)
+                    return slab([q0, q1, (q1[0] + nrm[0] * d, q1[1] + nrm[1] * d), (q0[0] + nrm[0] * d, q0[1] + nrm[1] * d)], z0, z1)
+                spans = _edge_gaps(p0, u_, nrm, L, gaps)
+                skirt_edges.append(None if L < 120 else [(t0, t1) for t0, t1, o in spans if o["kind"] != "window"])  # on under windows
                 if not pal:
                     continue
-                if gap is None:
-                    bands = [(z + FIN, z + H - 6)]  # the lining runs down behind the skirting (skirting fixed on the finished wall)
-                else:  # the opening itself stays open: lining only on the lintel (and on the sill wall of a window)
-                    head = profile.get("door_head", 2100) if gap["kind"] == "door" else profile.get("head", 2100) if gap["kind"] == "window" \
+                pieces = [(t0, t1, [(z + FIN, z + H - 6)]) for t0, t1 in _cut_spans(L, spans)]
+                for t0, t1, o in spans:
+                    head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window" \
                         else profile.get("passage_head", 2400)
-                    bands = [(z + head, z + H - 6)] + ([(z + FIN, z + profile.get("sill", 900))] if gap["kind"] == "window" else [])
-                for z0, z1 in bands:
-                    if isinstance(pal, dict):  # e.g. bathroom: marble to 1200, paint above
-                        lo_m, hi_m, sp = pal["lower"], pal["upper"], z + pal["split_mm"]
-                        if z0 < sp:
-                            lining.append((face(6, z0, min(z1, sp)), lo_m))
-                        if z1 > sp:
-                            lining.append((face(6, max(z0, sp), z1), hi_m))
-                    else:
-                        lining.append((face(6, z0, z1), pal))
+                    pieces.append((t0, t1, [(z + head, z + H - 6)] + ([(z + FIN, z + o["sill_bottom"])] if o["kind"] == "window" else [])))
+                    if o["kind"] == "window" and t1 - t0 > 20:  # reveal returns from the frame to the room face
+                        dep = -(o["thickness"] - o["frame_inner"])
+                        rmat = pal["upper"] if isinstance(pal, dict) else pal
+                        lining.append((strip(t0, t0 + 6, dep, z + profile.get("sill", 900), z + head - 6), rmat))
+                        lining.append((strip(t1 - 6, t1, dep, z + profile.get("sill", 900), z + head - 6), rmat))
+                        lining.append((strip(t0, t1, dep, z + head - 6, z + head), rmat))
+                for t0, t1, bands in pieces:
+                    for z0, z1 in bands:
+                        if isinstance(pal, dict):  # e.g. bathroom: marble to 1200, paint above
+                            lo_m, hi_m, sp = pal["lower"], pal["upper"], z + pal["split_mm"]
+                            if z0 < sp:
+                                lining.append((strip(t0, t1, 6, z0, min(z1, sp)), lo_m))
+                            if z1 > sp:
+                                lining.append((strip(t0, t1, 6, max(z0, sp), z1), hi_m))
+                        else:
+                            lining.append((strip(t0, t1, 6, z0, z1), pal))
             if lining:
                 ops.append({"op": "furniture", "name": f"Wall finish - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Finishes",
                             "tree": P.node("Wall finish", children=[P.node("Wall lining", [(m, False)], role="wall finish", material=FINISHES[mat])
@@ -634,9 +666,10 @@ def build(dump, profile, lod=2, design=None):
             ceil = dec["ceiling"]
             ctype = "flat" if "ceiling" in dec["unresolved"] else ceil["type"]
             wall_face = (_offset(r, 6) if pal else r) or r  # the finished wall face: ceilings start at the lining
-            if ctype in ("cove", "false") and (well or not _orthogonal(r)):
+            if ctype in ("cove", "false") and (well or lintels or not _orthogonal(r)):
                 report["cove_unsupported"].append(rid)
-                report["ceiling_notes"][rid] = "stair well in the room" if well else "room outline not orthogonal"
+                report["ceiling_notes"][rid] = ("stair well in the room" if well else "passage lintel inside the room outline" if lintels
+                                                else "room outline not orthogonal")
                 ctype = "flat"
             if ctype == "cove":
                 cv = _cove(wall_face, z + H, s["name"], kind, ceil["width_mm"], ceil["drop_mm"])
@@ -658,7 +691,7 @@ def build(dump, profile, lod=2, design=None):
                 centre, lights_in = None, (r, 600)
             cdrop = ceil.get("drop_mm", 100) if ctype == "false" else CENTRE_DROP
             ceiling_z[id(r)] = z + H - cdrop if centre else z + H - 6
-            if any(skirt_edges) and dec["skirting"] and "skirting" not in dec["unresolved"]:  # built once the furniture stands
+            if any(e is not None for e in skirt_edges) and dec["skirting"] and "skirting" not in dec["unresolved"]:  # built once the furniture stands
                 sk = dec["skirting"] if isinstance(dec["skirting"], dict) else {}
                 skirt_jobs.append({"zone": (si, ri), "name": f"Skirting - {s['name']} {kind}", "z": z + FIN, "edges": skirt_edges,
                                    "face": (_offset(r, 6) if pal else r) or r, "profile": sk.get("profile", "bevel"), "height": sk.get("height_mm", 80)})
@@ -668,6 +701,7 @@ def build(dump, profile, lod=2, design=None):
             if note:
                 report["ceiling_notes"].setdefault(rid, note)
             pts = [p for p in grid if all(math.dist(p, q) >= 300 for q in pendant_at[id(r)])
+                   if not any(lb[0] - 300 < p[0] < lb[2] + 300 and lb[1] - 300 < p[1] < lb[3] + 300 for lb in lintels)
                    if not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
             if centre:
                 zc = z + H - cdrop
@@ -990,7 +1024,7 @@ def _system(op):
     tpl = str(item.get("template", ""))
     rules = (("Walls - ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
              ("Roof slab", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
-             ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
+             ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
              ("Skirting ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
     for prefix, tag in rules:
         if n.startswith(prefix):
@@ -1146,13 +1180,13 @@ def _skirting(job, obstacles):
     offs = {d: (face if d == 0 else _offset(face, d)) for d in {u for u, _ in prof}}
     runs = {}
     for i in range(n):
-        if not job["edges"][i]:
+        if job["edges"][i] is None:
             continue
         a, b = face[i], face[(i + 1) % n]
         L = math.dist(a, b)
         u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         nrm = (-u[1], u[0]) if ccw else (u[1], -u[0])  # into the room
-        blocked = []
+        blocked = list(job["edges"][i])  # door and passage spans on this edge
         for corners, zmin in obstacles:
             if zmin > zf + h:
                 continue
@@ -1187,3 +1221,85 @@ def _skirting(job, obstacles):
                            role="skirting", bom=[{"type": "item", "item": f"Skirting {h} x 12 mm oak, {job['profile']} profile, mitred corners",
                                                   "qty": round(length / 1000, 2), "unit": "m", "basis": "modelled"}]),
             "item": {"type": "part", "category": "Skirting", "kind": "trim"}}
+
+
+# ---- AI2c: wall layers ---------------------------------------------------------------------------------------------
+def _bbox(q):
+    xs, ys = [p[0] for p in q], [p[1] for p in q]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _render(s, z, H, profile):
+    """External render: 12 mm cement plaster (painted) on every outside face of a storey, one mitred piece per wall
+    band, open at the openings (above a door, above and below a window). None when the outline cannot be offset."""
+    out = _offset(s["outline"], -12)  # outward
+    if out is None:
+        return None
+    gaps = [(_gap_quad(o), o) for o in s["openings"]]
+    n = len(out)
+    ol = s["outline"]
+    pieces = []
+    for i in range(n):
+        p0, p1 = ol[i], ol[(i + 1) % n]
+        L = math.dist(p0, p1)
+        if L < 1:
+            continue
+        u = ((p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L)
+        nrm = (u[1], -u[0]) if _area(ol) > 0 else (-u[1], u[0])  # outward, perpendicular to the edge (not via the mitred offset)
+        spans = _edge_gaps(p0, u, nrm, L, gaps)
+        parts = [(t0, t1, [(z, z + H)]) for t0, t1 in _cut_spans(L, spans)]
+        for t0, t1, o in spans:
+            head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window" \
+                else profile.get("passage_head", 2400)
+            parts.append((t0, t1, [(z + head, z + H)] + ([(z, z + o["sill_bottom"])] if o["kind"] == "window" else [])))
+        for t0, t1, bands in parts:
+            q0, q1 = (p0[0] + u[0] * t0, p0[1] + u[1] * t0), (p0[0] + u[0] * t1, p0[1] + u[1] * t1)
+            o0 = out[i] if t0 <= 0.5 else (q0[0] + nrm[0] * 12, q0[1] + nrm[1] * 12)  # mitred at the corners, square at openings
+            o1 = out[(i + 1) % n] if t1 >= L - 0.5 else (q1[0] + nrm[0] * 12, q1[1] + nrm[1] * 12)
+            for z0, z1 in bands:
+                pieces.append(slab([q0, q1, o1, o0], z0, z1))
+    area = sum(math.dist(s["outline"][i], s["outline"][(i + 1) % n]) for i in range(n)) * H / 1e6
+    return {"op": "furniture", "name": f"External render - {s['name']}", "at": [0, 0, 0], "rot": 0, "tag": "AI Wall finishes",
+            "tree": P.node("External render", children=[P.node("Render", [(m, False)], role="wall finish", material=FINISHES["paint_warm_white"])
+                                                         for m in pieces], role="wall finish",
+                           bom=[{"type": "item", "item": "External render, 12 mm cement plaster, painted (gross face area, openings not deducted)",
+                                 "qty": round(area, 2), "unit": "m2", "basis": "estimate"}]),
+            "item": {"type": "part", "category": "Finish - external render", "kind": "finish"}}
+
+
+def _edge_gaps(p0, u, nrm, L, gaps):
+    """Openings lying on a wall edge: (t0, t1, opening) along the edge from p0, sorted. An opening's quad lies in the
+    wall behind the face line (nrm points away from the wall); passages drawn inside a room outline also count."""
+    out = []
+    for q, o in gaps:
+        ts = [(v[0] - p0[0]) * u[0] + (v[1] - p0[1]) * u[1] for v in q]
+        ds = [(v[0] - p0[0]) * nrm[0] + (v[1] - p0[1]) * nrm[1] for v in q]
+        if min(ds) > 5 or max(ds) < -5:
+            continue
+        t0, t1 = max(0.0, min(ts)), min(L, max(ts))
+        if t1 - t0 > 20:
+            out.append((t0, t1, o))
+    return sorted(out, key=lambda x: x[0])
+
+
+def _cut_spans(L, spans):
+    """[0, L] minus the opening spans: the solid-wall intervals of an edge."""
+    out, t = [], 0.0
+    for t0, t1, _ in spans:
+        if t0 - t > 1:
+            out.append((t, t0))
+        t = max(t, t1)
+    if L - t > 1:
+        out.append((t, L))
+    return out
+
+
+def _opening_cover(room, openings):
+    """Share of a room outline's area covered by opening footprints (passage zones in thick walls score >= 0.5)."""
+    area = abs(_area(room)) or 1.0
+    cov = 0.0
+    for o in openings:
+        x0, y0, x1, y1 = _bbox(_gap_quad(o))
+        c = _clip(_clip(_clip(_clip(room, lambda p: p[0] - x0), lambda p: x1 - p[0]), lambda p: p[1] - y0), lambda p: y1 - p[1])
+        cov += abs(_area(c)) if len(c) >= 3 else 0.0
+    return cov / area
