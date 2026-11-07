@@ -1459,6 +1459,22 @@ module ArchitectAI
 
     # ---------- House build (ARCHITECT_AI_HOUSE=<drawing>.house_ops.json from tools/house_from_plan.py): build the
     # whole house as one undo step, render exterior, per-floor cutaways and eye-level room views, save the .skp.
+    # The parts of a house: every group below the storey / zone containers (Q1 hierarchy House / Storey / Zone / part).
+    def self.house_parts(g)
+      g.entities.grep(Sketchup::Group).flat_map { |c| %w[storey zone].include?(c.get_attribute(DICT, 'type')) ? house_parts(c) : [c] }
+    end
+
+    # Every group / component instance below `ents` with its ancestors: [entity, [ancestors outermost first]].
+    def self.house_tree(ents, up = [])
+      ents.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+          .flat_map { |e| [[e, up]] + house_tree(e.definition.entities, up + [e]) }
+    end
+
+    # Drawn on screen: the entity and every ancestor visible, on visible tags.
+    def self.shown?(e, up)
+      (up + [e]).all? { |x| x.visible? && x.layer.visible? }
+    end
+
     def self.house_steps
       src = ENV['ARCHITECT_AI_HOUSE']
       base = src.sub(/\.house_ops\.json\z/, '')
@@ -1467,7 +1483,8 @@ module ArchitectAI
        sync('house_build') do
          t = Time.now
          house = Builder.apply(model, d['operations'], name: 'ARCHITECT AI House', attributes: { 'type' => 'house' })
-         groups = house.entities.grep(Sketchup::Group)
+         house.layer = Builder.tag(model, 'AI House')
+         groups = house_parts(house)
          open = groups.reject(&:manifold?).map(&:name).uniq
          [groups.size == d['operations'].size, "#{groups.size} parts built in #{(Time.now - t).round} s; not solid: #{open.first(6)}"]
        end,
@@ -1525,7 +1542,7 @@ module ArchitectAI
        end,
        sync('house_vs_ops') do # the built model against the operations it was built from
          house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
-         parts = house.entities.grep(Sketchup::Group)
+         parts = house_parts(house)
          names = parts.map(&:name).sort == d['operations'].map { |o| o['name'] }.sort
          by = parts.group_by(&:name) # names repeat (one lintel per opening): each op takes its own matching group
          off = d['operations'].select { |o| o['op'] == 'solid' }.reject do |o| # solid op bounds vs built group bounds, 0.5 mm
@@ -1546,12 +1563,53 @@ module ArchitectAI
          walk.call(house.entities, '')
          symbols = leaves.count { |_, g| g.get_attribute(DICT, 'role') == 'plan symbol' } # door swings: edges only, by design
          open = leaves.reject { |_, g| g.manifold? || g.get_attribute(DICT, 'role') == 'plan symbol' }.map(&:first)
-         known = open.select { |p| p.start_with?('Staircase') } # engine also exempts the stair: stacked treads (Q8 rebuilds it)
+         known = open.select { |p| p.split('/').any? { |s| s.start_with?('Staircase') } } # engine also exempts the stair: stacked treads (Q8 rebuilds it)
          rooms = d['report']['storeys'].sum { |s| s['rooms'] }
          floors = parts.count { |g| g.name.start_with?('Floor finish') }
          [names && off.empty? && floors == rooms && (open - known).empty?,
           "names match ops: #{names}; solid bounds off > 0.5 mm: #{off.map { |o| o['name'] }.first(6)}; rooms #{rooms}, floor finishes #{floors}; " \
           "#{leaves.size - symbols} leaf solids (+#{symbols} plan symbols), not manifold: #{(open - known).first(6)} (+#{known.size} stair parts, known Q8)"]
+       end,
+       sync('house_hierarchy') do # Q1: every group / instance tagged, House / Storey / Zone / part, visibility by system / storey / room
+         house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+         tree = house_tree(house.entities)
+         untagged = tree.count { |e, _| %w[Untagged Layer0].include?(e.layer.name) } + (%w[Untagged Layer0].include?(house.layer.name) ? 1 : 0)
+         default = tree.count { |e, _| e.is_a?(Sketchup::Group) && (e.name.empty? || e.name =~ /\A(Group|Component)#?\d*\z/) }
+         storeys = house.entities.grep(Sketchup::Group)
+         shape = storeys.all? { |st| st.get_attribute(DICT, 'type') == 'storey' && st.entities.grep(Sketchup::Group).all? { |z| z.get_attribute(DICT, 'type') == 'zone' } }
+         parts = house_parts(house)
+         partsets = tree.select { |e, _| parts.include?(e) }
+         by_place = d['operations'].to_h { |o| [o['path'].map { |p| p['name'] } + [o['name']], o['tag']] }
+         misplaced = partsets.reject { |e, up| by_place[up.map(&:name) + [e.name]] == e.layer.name }.map { |e, up| (up + [e]).map(&:name).join('/') }
+         ok_place = misplaced.empty? && partsets.size == d['operations'].size
+         folders = model.layers.respond_to?(:folders) ? model.layers.folders.map { |f| [f.name, f.layers.size] }.to_h : {}
+         # visibility: hide one system, one storey, one room; count what is still drawn
+         vis = {}
+         { 'AI Lighting' => ->(e, up) { e.layer.name == 'AI Lighting' }, 'AI Storey - First' => ->(e, up) { up.any? { |a| a.layer.name == 'AI Storey - First' } },
+           'AI Room - Ground living' => ->(e, up) { up.any? { |a| a.layer.name == 'AI Room - Ground living' } } }.each do |t, hit|
+           layer = model.layers[t]
+           layer.visible = false
+           hidden_ok = partsets.none? { |e, up| hit.call(e, up) && shown?(e, up) }
+           others_ok = partsets.all? { |e, up| hit.call(e, up) || shown?(e, up) }
+           vis[t] = [partsets.count { |e, up| hit.call(e, up) }, hidden_ok && others_ok]
+           layer.visible = true
+         end
+         # proof images: lighting off / first floor off / only the ground floor living room
+         b = house.bounds
+         cam = Sketchup::Camera.new(b.center.offset(Geom::Vector3d.new(1, -1, 0.82), 60_000.mm), b.center, Z_AXIS, false, 60.0)
+         cam.height = b.diagonal * 0.8
+         model.active_view.camera = cam
+         shots = { 'vis_no_first_floor' => ['AI Storey - First', 'AI Roof structure'], 'vis_ground_living_only' => model.layers.map(&:name).grep(/\AAI (Room|Shell) - /).reject { |n| n == 'AI Room - Ground living' } + ['AI Storey - First', 'AI Roof structure'] }
+         shots.each do |file, off|
+           off.each { |n| model.layers[n].visible = false if model.layers[n] }
+           model.active_view.write_image(filename: "#{base}.#{file}.png", width: 1600, height: 1000, antialias: true, transparent: false)
+           off.each { |n| model.layers[n].visible = true if model.layers[n] }
+         end
+         File.write("#{base}.hierarchy.txt", storeys.map { |st| "#{st.name} [#{st.layer.name}]
+" + st.entities.grep(Sketchup::Group).map { |z| "  #{z.name} [#{z.layer.name}]: #{house_parts(z).size} parts
+" }.join }.join)
+         [untagged.zero? && default.zero? && shape && ok_place && vis.values.all?(&:last),
+          "#{tree.size} groups / instances, untagged #{untagged}, default names #{default}; #{storeys.size} storeys, #{storeys.sum { |st| st.entities.grep(Sketchup::Group).size }} zones, "           "#{parts.size} parts each in its zone with its system tag: #{ok_place} #{misplaced.first(3)}; tag folders #{folders}; visibility (parts affected, correct) #{vis}"]
        end,
        ->(nxt) do # save, close and reopen: every part comes back with the same geometry, hierarchy, tag and material
          sig = lambda do # one row per entity in the house tree: path, definition, tag, material, faces, edges, area, bounds (mm)
@@ -1575,7 +1633,8 @@ module ArchitectAI
            end
            walk.call(h.entities, h.transformation, h.name)
            { 'rows' => rows.sort_by { |r| [r[0], r.inspect] }, 'tags' => model.layers.map(&:name).sort, 'materials' => model.materials.map(&:name).sort,
-             'definitions' => model.definitions.reject(&:image?).size, 'top' => h.entities.grep(Sketchup::Group).size }
+             'definitions' => model.definitions.reject(&:image?).size, 'top' => h.entities.grep(Sketchup::Group).size,
+             'folders' => model.layers.map { |l| [l.name, l.respond_to?(:folder) ? l.folder&.name : nil] }.sort }
          end
          before = sig.call
          path = model.path
@@ -1587,12 +1646,12 @@ module ArchitectAI
                after = sig.call
                File.write("#{base}.reopen_signature.json", JSON.generate('before' => before, 'after' => after))
                diff = after ? (before['rows'] - after['rows']).first(5).map(&:first) + (after['rows'] - before['rows']).first(5).map(&:first) : ['house missing']
-               same = after && %w[tags materials definitions top].all? { |k| before[k] == after[k] } && diff.empty?
-               untagged = after ? after['rows'].count { |r| r[0].count('/') == 1 && %w[Untagged Layer0].include?(r[2]) } : -1
-               check('house_reopen', same,
-                     "#{before['rows'].size} entities, #{before['top']} parts, #{before['tags'].size} tags, #{before['materials'].size} materials, " \
+               same = after && %w[tags materials definitions top folders].all? { |k| before[k] == after[k] } && diff.empty?
+               untagged = after ? after['rows'].count { |r| %w[Untagged Layer0].include?(r[2]) } : -1
+               check('house_reopen', same && untagged.zero?,
+                     "#{before['rows'].size} entities, #{before['top']} storey containers, #{before['tags'].size} tags, #{before['materials'].size} materials, " \
                      "#{before['definitions']} definitions; after reopen: #{after && after['rows'].size} entities, differences #{diff.inspect}; " \
-                     "untagged top-level parts #{untagged} (Q1)")
+                     "untagged groups / instances after reopen #{untagged}")
                nxt.call
              end
            end

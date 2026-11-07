@@ -18,9 +18,10 @@ module ArchitectAI
       root.name = name
       root.transform!(at.is_a?(Geom::Transformation) ? at : Geom::Transformation.translation(at)) if at
       attributes.each { |k, v| root.set_attribute(DICT, k.to_s, v) }
+      containers = {}
       operations.each do |op|
         handler = OPS[op['op']] or raise ArgumentError, "unknown operation: #{op['op'].inspect}"
-        handler.call(model, root, into, op)
+        handler.call(model, op['path'] ? container(model, root, op['path'], containers) : root, into, op)
       end
       model.selection.add(selected.select(&:valid?)) if model.selection.empty? && !selected.empty?
       model.commit_operation
@@ -28,6 +29,33 @@ module ArchitectAI
     rescue StandardError
       model.abort_operation
       raise
+    end
+
+    # op['path'] = [{name, tag, folder, type, ...}, ...]: nested container groups (storey, room) created once per build,
+    # each with its own tag, so the Tags panel can show / hide a storey or a room as well as a system.
+    def self.container(model, root, path, cache)
+      parent = root
+      path.each_with_index do |c, i|
+        key = path[0..i].map { |p| p['name'] }.join('/')
+        parent = cache[key] ||= begin
+          g = parent.entities.add_group
+          g.name = c['name']
+          g.layer = tag(model, c['tag'], c['folder']) if c['tag']
+          c.each { |k, v| g.set_attribute(DICT, k, v.to_s) unless %w[name tag folder].include?(k) }
+          g
+        end
+      end
+      parent
+    end
+
+    # A tag, created on first use and filed in its tag folder (SketchUp 2021+; older versions keep a flat list).
+    def self.tag(model, name, folder = nil)
+      layer = node_tag(model, name)
+      if folder && model.layers.respond_to?(:add_folder)
+        f = model.layers.folders.find { |x| x.name == folder } || model.layers.add_folder(folder)
+        f.add_layer(layer) unless layer.folder == f
+      end
+      layer
     end
 
     def self.material(model, spec)
@@ -83,6 +111,7 @@ module ArchitectAI
       group.material = material(model, op['material']) if op['material']
       group.set_attribute(DICT, 'type', 'part')
       group.set_attribute(DICT, 'category', op['category'].to_s)
+      group.layer = tag(model, op['tag'], op['tag_folder']) if op['tag']
       part_extras(model, group, op)
     end
 
@@ -111,16 +140,17 @@ module ArchitectAI
     # With op['item'] (room layouts) each piece gets its own furniture group, placed by translation(at) *
     # rotation(rot), carrying the same attributes as a Studio item, so it can be edited, updated and scheduled.
     def self.furniture(model, root, _into, op)
-      tag = model.layers.add(op['tag'] || 'AI Furniture')
+      layer = tag(model, op['tag'] || 'AI Furniture', op['tag_folder'])
       target = root
       if (item = op['item'])
         target = root.entities.add_group
         target.name = op['name'].to_s
+        target.layer = layer # the item group is tagged like its parts (it was left on Untagged)
         target.transformation = Geom::Transformation.translation(Geom::Vector3d.new(*op['at'].map(&:mm))) *
                                 Geom::Transformation.rotation(ORIGIN, Z_AXIS, op['rot'].to_f.degrees)
         item.each { |k, v| target.set_attribute(DICT, k, v.is_a?(String) ? v : JSON.generate(v)) }
       end
-      build_node(model, target.entities, op['tree'], {}, tag)
+      build_node(model, target.entities, op['tree'], {}, layer)
     end
 
     # Plan symbols (door swings) belong to plan views only: their tag starts hidden in the model; the drawing scenes
@@ -176,6 +206,7 @@ module ArchitectAI
       group.set_attribute(DICT, 'type', 'part')
       group.set_attribute(DICT, 'category', op['category'].to_s)
       group.set_attribute(DICT, 'note', op['note'].to_s) if op['note']
+      group.layer = tag(model, op['tag'], op['tag_folder']) if op['tag']
       part_extras(model, group, op)
     end
 

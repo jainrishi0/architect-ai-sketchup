@@ -318,7 +318,11 @@ def build(dump, profile, lod=2):
                 points += [(p[0] + dx, p[1]), (q[0] + dx, q[1])]
         s = storey(dump, st["hatch"], dx, points)
         s.update(st)
+        s["initial"] = st["name"][0].upper()
         storeys.append(s)
+    if len({s["initial"] for s in storeys}) < len(storeys):  # two storeys with the same initial: number them
+        for k, s in enumerate(storeys):
+            s["initial"] = f"L{k}"
 
     # stairs (U-shaped dogleg in the stairs-layer rectangle of the lowest storey): flight 1 up the east half,
     # landing at the far end, flight 2 back up the west half to the next floor
@@ -341,12 +345,15 @@ def build(dump, profile, lod=2):
             pieces.append(g.box(sx0, yhi - sr["going"], (n1 + 1 + k) * r - 180 - k * 0, xm - 50, yhi, (n1 + 2 + k) * r))
         ops.append({"op": "solid", "name": "Staircase (U, dogleg)", "category": "Stairs (RCC, visual)", "mesh": _merge(pieces).data(),
                     "merge": True, "at": [0, 0, storeys[0]["z"]], "rot": 0, "material": FINISHES["oak"],
-                    "note": f"{risers} risers of {r:.0f} mm, going {sr['going']} mm, flights {xm - sx0 - 50:.0f} mm wide (visual)"})
+                    "note": f"{risers} risers of {r:.0f} mm, going {sr['going']} mm, flights {xm - sx0 - 50:.0f} mm wide (visual)",
+                    "_zone": (0, None)})
         void = (sx0, sy0, sx1, land_y)
         report["stairs"] = {"risers": risers, "riser_mm": round(r), "going_mm": sr["going"]}
 
     for k, s in enumerate(storeys):
         z, name = s["z"], s["name"]
+        n0 = len(ops)
+        refs = collections.Counter()
         ops.append(_solid(f"Walls - {name}", "Wall - Masonry (plastered, painted)", prism(s["triangles"], z, z + H), "paint_warm_white",
                           "wall hatch of the plan extruded to the wall height"))
         # slab under this storey: ground slab on grade, upper slabs the outline of the storey below (stair void cut)
@@ -358,16 +365,18 @@ def build(dump, profile, lod=2):
                      _clip(_clip(_clip(base, lambda p: p[1] - vy0), lambda p: vy1 - p[1]), lambda p: vx0 - p[0]),
                      _clip(_clip(_clip(base, lambda p: p[1] - vy0), lambda p: vy1 - p[1]), lambda p: p[0] - vx1)]
         for j, pg in enumerate(p for p in parts if len(p) >= 3 and abs(_area(p)) > 1e4):
-            ops.append(_solid(f"Slab - {name} {j + 1}", "Slab (RCC, visual)", slab(pg, z - SL, z), "rcc"))
+            ops.append(_solid(f"Floor slab - {name} {j + 1}", "Slab (RCC, visual)", slab(pg, z - SL, z), "rcc"))
         # openings: infill above / below and the door or window
         for o in s["openings"]:
             q = _gap_quad(o)
+            refs[o["kind"]] += 1  # opening reference for schedules: G-D1 = ground floor, door 1
+            o["ref"] = ref = f"{s['initial']}-{o['kind'][0].upper()}{refs[o['kind']]}"
             if o["kind"] == "window":
                 sill, head = profile.get("sill", 900), profile.get("head", 2100)
-                ops.append(_solid(f"Sill wall {name}", "Wall - Masonry (plastered, painted)", slab(q, z, z + sill), "paint_warm_white"))
+                ops.append(_solid(f"Sill wall under {ref}", "Wall - Masonry (plastered, painted)", slab(q, z, z + sill), "paint_warm_white"))
             else:
                 head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("passage_head", 2400)
-            ops.append(_solid(f"Lintel {name}", "Lintel (RCC, visual)", slab(q, z + head, z + H), "paint_warm_white"))
+            ops.append(_solid(f"Lintel over {ref}", "Lintel (RCC, visual)", slab(q, z + head, z + H), "paint_warm_white"))
             # opening frame: x along the gap (dir), y across the wall (+90 deg of dir)
             n, w, t = o["dir"], o["width"], o["thickness"]
             yax = (-n[1], n[0])
@@ -376,14 +385,16 @@ def build(dump, profile, lod=2):
             if o["kind"] == "door":
                 swing = "in" if o.get("swing_sign", 1) * ((o["u"][0] * yax[0] + o["u"][1] * yax[1])) > 0 else "out"
                 tree = door("flush", 0, w, profile.get("door_head", 2100), t, a, None, swing=swing)
-                ops.append({"op": "furniture", "tree": tree, "name": f"Door {name}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
+                ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "door", "template": "flush"}})
             elif o["kind"] == "window":
                 tree = window("sliding" if w >= 1800 else "casement", 0, w, sill, head - sill, t, a, {"window_frame": "black_metal"})
-                ops.append({"op": "furniture", "tree": tree, "name": f"Window {name}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
+                ops.append({"op": "furniture", "tree": tree, "name": f"Window {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "window", "template": "sliding" if w >= 1800 else "casement"}})
         report["storeys"].append({"name": name, "openings": dict(collections.Counter(o["kind"] for o in s["openings"])),
                                   "rooms": len(s["rooms"])})
+        for op in ops[n0:]:
+            op["_zone"] = (k, None)
     # roof slab over the top storey
     top = storeys[-1]
     ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["outline"], top["z"] + H, top["z"] + H + SL), "rcc"))
@@ -407,8 +418,9 @@ def build(dump, profile, lod=2):
             report["skipped"][i["block"]] += 1
 
     typed = {}
-    for s in storeys:
-        for r in s["rooms"]:
+    for si, s in enumerate(storeys):
+        for ri, r in enumerate(s["rooms"]):
+            n0 = len(ops)
             kinds = {it["kind"] for it in items if it["room"] is r}
             kind = ("bedroom" if kinds & {"bed", "bed_single"} else "bathroom" if "wc" in kinds else "garage" if "car" in kinds
                     else "dining" if "dining_table" in kinds else "living" if kinds & {"sofa", "loveseat"} else "study" if "desk" in kinds else "room")
@@ -483,6 +495,8 @@ def build(dump, profile, lod=2):
                         ops.append({"op": "furniture", "tree": downlight(p[0], p[1], z + H - 6), "name": "Downlight", "at": [0, 0, 0], "rot": 0,
                                     "tag": "AI Lighting & Electrical", "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
             report["placed"][f"room:{kind}"] += 1
+            for op in ops[n0:]:
+                op["_zone"] = (si, ri)
 
     # furniture from the plan blocks, rebuilt by the generators
     tables = [it for it in items if it["kind"] in ("dining_table", "coffee_table", "side_table", "desk")]
@@ -583,8 +597,10 @@ def build(dump, profile, lod=2):
                                   "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
         op = place(tree, c, back, z)
         op["item"] = item or {"type": "furniture", "template": k, "status": "fixture"}
+        op["_zone"] = _zone_of(storeys, st, room)
         ops.append(op)
         for e in extra:
+            e["_zone"] = op["_zone"]
             e.setdefault("item", {"type": "part", "category": "Styling - Decor", "kind": "styling"})
             e.setdefault("tag", "AI Styling")
         ops += extra
@@ -595,7 +611,9 @@ def build(dump, profile, lod=2):
     for s in storeys:
         for r in s["rooms"]:
             if typed.get(id(r)) == "kitchen":
-                ops += _kitchen(r, s, FIN, lod, report)
+                for op in _kitchen(r, s, FIN, lod, report):
+                    op["_zone"] = _zone_of(storeys, s, r)
+                    ops.append(op)
 
     # styling: rugs under beds and seating groups, curtains at every window
     rug_m, cur_m, rod_m = S.materials()
@@ -609,6 +627,7 @@ def build(dump, profile, lod=2):
             if rx1 - rx0 >= 1200 and ry1 - ry0 >= 900:
                 op = S.rug((rx0, ry0, rx1, ry1), (0, 0), rug_m)
                 op["at"][2] = it["storey"]["z"] + FIN
+                op["_zone"] = _zone_of(storeys, it["storey"], room)
                 ops.append(op)
                 report["placed"]["rug"] += 1
     for s in storeys:
@@ -646,7 +665,9 @@ def build(dump, profile, lod=2):
                     for sd, x in (("left", 0), ("right", span / 2))]
             kids.append(P.node("Curtain rod", [(g.frustum((0, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), (span, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), 12, 12, 16), True)],
                                role="curtain rod", material=rod_m, k=P.key("rod", span)))
-            ops.append({"op": "furniture", "tree": P.node("Curtains", children=kids, role="curtains"), "name": "Curtains",
+            room = next((rm for rm in s["rooms"] if inside(face, rm)), None)
+            ops.append({"op": "furniture", "tree": P.node("Curtains", children=kids, role="curtains"), "name": f"Curtains - {o['ref']}",
+                        "_zone": _zone_of(storeys, s, room),
                         "at": [round(org[0], 2), round(org[1], 2), s["z"] + FIN], "rot": round(math.degrees(math.atan2(xdir[1], xdir[0])), 3),
                         "tag": "AI Styling", "item": {"type": "part", "category": "Styling - Curtains", "kind": "styling"}})
             report["placed"]["curtains"] += 1
@@ -668,6 +689,7 @@ def build(dump, profile, lod=2):
             views.append({"name": f"{s['name']} {kind}", "eye": [eye[0], eye[1], s["z"] + 1500], "target": [tgt[0], tgt[1], s["z"] + 1400]})
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
+    report["organisation"] = _organise(ops, storeys, typed)
     return {"operations": ops, "report": report, "views": views,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
 
@@ -751,3 +773,83 @@ def _kitchen(room, s, fin, lod, report):
             out.append(op)
     report["placed"]["kitchen units"] += 2 * n
     return out
+
+
+# ---- Q1: model organisation -----------------------------------------------------------------------------------------
+# Every part gets one system tag (what it is) and a place in the hierarchy  House / <Storey> / <Room or Shell> / part
+# (where it is). The storey and zone containers carry their own tags, so a part is shown only when its system, storey
+# and zone tags are all visible: category, storey and room visibility all work from the Tags panel.
+SYSTEMS = "ARCHITECT AI - Systems"
+STOREYS = "ARCHITECT AI - Storeys"
+ZONES = "ARCHITECT AI - Rooms"
+SYSTEM_TAGS = ("AI Walls", "AI Structure", "AI Stairs", "AI Doors", "AI Windows", "AI Floor finishes", "AI Wall finishes",
+               "AI Ceilings", "AI Trim", "AI Lighting", "AI Furniture", "AI Joinery", "AI Sanitary", "AI Soft furnishings", "AI Decor")
+
+
+def _zone_of(storeys, s, room):
+    k = storeys.index(s)
+    return (k, next((j for j, r in enumerate(s["rooms"]) if r is room), None) if room is not None else None)
+
+
+def _system(op):
+    n, item = op["name"], op.get("item") or {}
+    tpl = str(item.get("template", ""))
+    rules = (("Walls - ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
+             ("Roof slab", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
+             ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"),
+             ("Skirting ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
+    for prefix, tag in rules:
+        if n.startswith(prefix):
+            return tag
+    if tpl in ("table_lamp", "floor_lamp"):
+        return "AI Lighting"
+    if tpl.startswith("kitchen") or tpl == "basin" or n.startswith("Kitchen") or n.startswith("Basin vanity"):
+        return "AI Joinery"
+    if tpl == "wc":
+        return "AI Sanitary"
+    if item.get("kind") == "styling" or tpl == "plant":
+        return "AI Decor"
+    return "AI Furniture"
+
+
+def _organise(ops, storeys, typed):
+    """Tag, place and name every operation (in place); returns the organisation report."""
+    labels = []  # room labels per storey: Bedroom, Bedroom 2 ...
+    for s in storeys:
+        kinds = [typed[id(r)] for r in s["rooms"]]
+        seen = collections.Counter()
+        out = []
+        for kd in kinds:
+            seen[kd] += 1
+            out.append(kd.capitalize() + (f" {seen[kd]}" if kinds.count(kd) > 1 else ""))
+        labels.append(out)
+    for op in ops:
+        zone = op.pop("_zone", None)
+        tag = _system(op)
+        op["tag"], op["tag_folder"] = tag, SYSTEMS
+        if zone is None:  # above the top storey: the roof
+            st_name, z_name, z_tag, kind = "Roof", "Roof structure", "AI Roof structure", "roof"
+        else:
+            k, j = zone
+            s = storeys[k]
+            st_name = s["name"] if "floor" in s["name"].lower() else f"{s['name']} floor"
+            if j is None:
+                z_name, z_tag, kind = "Shell", f"AI Shell - {s['name']}", "shell"
+            else:
+                z_name, z_tag, kind = labels[k][j], f"AI Room - {s['name']} {labels[k][j].lower()}", "room"
+                room_kind = typed[id(s["rooms"][j])]
+                if op["name"].endswith(f"{s['name']} {room_kind}"):  # Floor finish - Ground bedroom -> ... Ground bedroom 2
+                    op["name"] = op["name"][: -len(room_kind)] + labels[k][j].lower()
+        op["path"] = [{"name": st_name, "tag": f"AI Storey - {st_name.replace(' floor', '')}", "folder": STOREYS, "type": "storey"},
+                      {"name": z_name, "tag": z_tag, "folder": ZONES, "type": "zone", "zone": kind}]
+    # unique names inside each zone: repeated names are numbered in build order (Dining chair 1 .. 4)
+    by = collections.defaultdict(list)
+    for op in ops:
+        by[(op["path"][0]["name"], op["path"][1]["name"], op["name"])].append(op)
+    for (_, _, name), group in by.items():
+        if len(group) > 1:
+            for i, op in enumerate(group, 1):
+                op["name"] = f"{name} {i:02d}" if len(group) > 9 else f"{name} {i}"
+    return {"parts": len(ops), "storeys": sorted({o["path"][0]["name"] for o in ops}),
+            "zones": len({(o["path"][0]["name"], o["path"][1]["name"]) for o in ops}),
+            "tags": dict(sorted(collections.Counter(o["tag"] for o in ops).items()))}
