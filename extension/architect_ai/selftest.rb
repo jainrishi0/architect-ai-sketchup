@@ -835,7 +835,7 @@ module ArchitectAI
           # close the test model WITHOUT the "Save changes?" prompt (Sketchup.file_new could show it and block the run)
           new_ok = model.close(true)
           UI.start_timer(2, false) do
-            opened = Sketchup.open_file(path)
+            opened = open_model(path)
             UI.start_timer(3, false) do
               m = model
               same_file = File.expand_path(m.path).casecmp?(File.expand_path(path)) # SketchUp reports \ separators
@@ -1475,6 +1475,11 @@ module ArchitectAI
       (up + [e]).all? { |x| x.visible? && x.layer.visible? }
     end
 
+    # SketchUp 2024+ deprecates the plain overload (a Ruby warning on every run); its status form returns a load status.
+    def self.open_model(path)
+      Sketchup.version.to_i >= 24 ? Sketchup.open_file(path, with_status: true) : Sketchup.open_file(path)
+    end
+
     def self.house_steps
       src = ENV['ARCHITECT_AI_HOUSE']
       base = src.sub(/\.house_ops\.json\z/, '')
@@ -1640,7 +1645,7 @@ module ArchitectAI
          path = model.path
          model.close(true)
          UI.start_timer(2, false) do
-           Sketchup.open_file(path)
+           open_model(path)
            UI.start_timer(3, false) do
              safely('house_reopen', nxt) do
                after = sig.call
