@@ -320,3 +320,31 @@ Plan: `docs/AI_INTERIOR_DESIGN_AUDIT.md`. Nothing was installed and no AI model 
 | ceiling paint / stair | 1 | the stair's top step runs past the well | Q8 |
 
 A real-house clash ratchet is not in the automated tests because the plan is private. This scan is a local check (`scratchpad/real_ceiling_clash.py`, about 12 minutes).
+
+## AI track - AI2b: profiled, mitred skirting; downlights clear of pendants (roadmap Q4, part 1) (2026-11-07)
+
+### What changed (`cad_house.py`, `design_spec.py`)
+- **Skirting is a swept profile** (bevel by default; flat and rounded also available; 60-200 mm high, 12 mm oak) **on the finished wall face**: the lining offset, not the core wall.
+  - It is **mitred at every corner** where two runs meet: each profile point follows the outline offset by its own depth, so inner and outer corners meet exactly.
+  - It ends square at doors and wherever something blocks it.
+- **The lining now runs down behind the skirting**, as it is built.
+- **Skirting is built after the furniture.** It stops behind anything standing against the wall (casework, panels, benches), measured from the placed parts. Furniture positions are never moved for it. It continues **under windows** (the sill wall is below).
+- Spec: `skirting` accepts `true`, `false`, or `{profile, height_mm}`.
+- **Downlights keep at least 300 mm from dining pendants.** Both use the same pendant points (`_pendant_points`).
+- The bill of quantities carries the skirting length in metres (basis: modelled).
+
+### Results
+- **Clash records 138 → 117.** All skirting records are gone and out of the budget:
+  - casework sides into the skirting (12);
+  - backing board into the skirting (1);
+  - skirting into the lining (8).
+- **Mitre check**: 39 run pairs in the same skirting do not overlap. 72 vertices are shared exactly: 18 mitre joints of 4 profile points each.
+- **Engine**: 77 tests OK. New `test_skirting`:
+  - a profile, not a box, and 80 mm high;
+  - no skirting vertex inside any kitchen base unit;
+  - every dining downlight at least 300 mm from every pendant.
+- **SketchUp**: house 6/6 (909 leaf solids, all manifold), flow 8/8, standard 80/80 (when run alone). Known harness weakness: twice today, under heavy load from other work, a timer-driven step in the standard suite stalled; the run timed out and left the test SketchUp and engine open. Each time the same code passed 80/80 when rerun alone.
+- **Renders**:
+  - `view_ground_kitchen`: the skirting along the wall stops at the units;
+  - `view_ground_dining`: pendants hang from the cove centre board, the downlights stay clear of them, and a mitred corner is visible.
+- **Open**: in `view_ground_dining`, the vase stems still reach into the middle pendant shade (registered, Q9).

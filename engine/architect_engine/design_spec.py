@@ -81,9 +81,13 @@ def _decision(field, v, where):
             _range(v.get("drop_mm", 220), 180, 400, where + ".drop_mm")  # below the raised centre board and its lip
         if v["type"] == "false":
             _range(v.get("drop_mm", 100), 100, 600, where + ".drop_mm")  # >= 100: void for a recessed downlight body
-    elif field == "skirting":
-        if not isinstance(v, bool):
-            raise ValueError(f"{where}: skirting is true or false")
+    elif field == "skirting":  # true (oak, bevel, 80 mm), false, or {profile, height_mm}
+        if isinstance(v, dict):
+            if set(v) - {"profile", "height_mm"} or v.get("profile", "bevel") not in ("flat", "bevel", "rounded"):
+                raise ValueError(f"{where}: skirting profile must be flat, bevel or rounded")
+            _range(v.get("height_mm", 80), 60, 200, where + ".height_mm")
+        elif not isinstance(v, bool):
+            raise ValueError(f"{where}: skirting is true, false or {{profile, height_mm}}")
     elif field == "style":
         if v is not None and v not in STYLES:
             raise ValueError(f"{where}: style must be one of {', '.join(sorted(STYLES))} or null")

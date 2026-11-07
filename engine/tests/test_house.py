@@ -31,10 +31,8 @@ DEFECTS = {
     ("Slats", "Window sill"): 30, ("Backing board", "Window sill"): 2,  # Q4/Q9: panels stop at reveals
     ("Back", "Wall lining"): 12, ("Side - left", "Wall lining"): 12, ("Side - right", "Wall lining"): 12,
     ("Countertop", "Wall lining"): 6, ("Backing board", "Wall lining"): 3,  # Q9: furniture stands at the finish face
-    ("Side - left", "Skirting run"): 6, ("Side - right", "Skirting run"): 6,  # Q4/Q9: skirting stops at casework
-    ("Skirting run", "Wall lining"): 8, ("Wall lining", "Window sill"): 8,  # Q2/Q4: layered walls
+    ("Wall lining", "Window sill"): 8,  # Q2/Q4: layered walls
     ("Door handles", "Wall lining"): 6, ("Tower bolt", "Wall lining"): 6, ("Door stopper", "Floor finish"): 6,  # Q5: door families
-    ("Backing board", "Skirting run"): 1,  # Q4/Q9
     ("Dried stems", "Shade"): 3,  # Q9: decor placement
     ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling paint", "Staircase (U, dogleg)"): 1,  # Q8: the stair sits under the floor
     # finish and its top step runs one going past the well (the ceiling and floor finish do stop at the well since AI2a)
@@ -46,6 +44,12 @@ def _norm(name):
     name = re.sub(r" (over|under) [A-Z0-9]+-[A-Z]\d+$", "", name)  # Lintel over G-D1, Sill wall under G-W2
     name = re.sub(r"( - | )(Ground|First)\b.*$", "", name)
     return re.sub(r"\s+\d+$", "", name)
+
+
+def _centre(op):
+    """Plan centre of a fitting op (trees are in world coordinates for lights)."""
+    vs = [v for n, vv, ff in world_meshes(op["tree"]) for v in vv]
+    return ((min(v[0] for v in vs) + max(v[0] for v in vs)) / 2, (min(v[1] for v in vs) + max(v[1] for v in vs)) / 2)
 
 
 class HouseTest(unittest.TestCase):
@@ -124,6 +128,35 @@ class HouseTest(unittest.TestCase):
             recessed = "Trim" in parts
             self.assertEqual(recessed, room in ("Dining", "Bedroom"), (room, parts))
 
+    def test_skirting(self):
+        """AI2b: profiled skirting on the finished wall face, mitred where two runs meet, stopped behind the kitchen
+        units, continued under windows; downlights keep 300 mm from the dining pendants."""
+        import math
+
+        sk = {o["name"]: o for o in self.ops if o["name"].startswith("Skirting")}
+        self.assertEqual(set(sk), {"Skirting - Ground dining", "Skirting - Ground kitchen", "Skirting - Ground living",
+                                   "Skirting - First bedroom", "Skirting - First study"})
+        for o in sk.values():
+            for n, vs, fs in world_meshes(o["tree"]):
+                self.assertGreaterEqual(len(vs), 8)  # a profile, not a box: the bevel has 4 points per section
+                self.assertAlmostEqual(max(v[2] for v in vs) - min(v[2] for v in vs), 80)
+        units = [o for o in self.ops if o["name"].startswith("Kitchen base cabinet")]
+        from architect_engine.furniture.catalog import tree_bounds
+        kitchen = sk["Skirting - Ground kitchen"]
+        for u in units:  # no skirting run passes behind a base unit
+            lo, hi = tree_bounds(u["tree"])
+            c, s_ = math.cos(math.radians(u["rot"])), math.sin(math.radians(u["rot"]))
+            pts = [(x * c - y * s_ + u["at"][0], x * s_ + y * c + u["at"][1]) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
+            bx = (min(p[0] for p in pts) + 1, max(p[0] for p in pts) - 1, min(p[1] for p in pts) + 1, max(p[1] for p in pts) - 1)
+            for n, vs, fs in world_meshes(kitchen["tree"]):
+                inside_unit = [v for v in vs if bx[0] < v[0] < bx[1] and bx[2] < v[1] < bx[3]]
+                self.assertEqual(inside_unit, [], u["name"])
+        pend = [o for o in self.ops if o["name"].startswith("Pendant")]
+        lights = [o for o in self.ops if o["name"].startswith("Downlight") and o["path"][1]["name"] == "Dining"]
+        for pd in pend:
+            for lt in lights:
+                self.assertGreaterEqual(math.dist(_centre(pd), _centre(lt)), 299)
+
     def test_every_part_is_a_closed_solid(self):
         bad = []
         for op in self.ops:
@@ -153,8 +186,9 @@ class HouseTest(unittest.TestCase):
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
         self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
-        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (138, 138))  # 328 at Q0; AI2a removed 190
-        self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k])
+        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (117, 117))  # 328 at Q0; AI2a -190; AI2b -21 (skirting)
+        self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k
+                          or "Skirting run" in k])
 
 
 if __name__ == "__main__":

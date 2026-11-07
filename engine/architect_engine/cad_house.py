@@ -543,7 +543,11 @@ def build(dump, profile, lod=2, design=None):
         if not i["path"].count("/") and i["path"].startswith(profile.get("root_block", "house.dwg")) and i["block"] not in blocks:
             report["skipped"][i["block"]] += 1
 
-    typed, decided, ceiling_z = {}, {}, {}
+    typed, decided, ceiling_z, skirt_jobs = {}, {}, {}, []
+    pendant_at = collections.defaultdict(list)  # pendants over dining tables (same points as built below): the downlight grid keeps clear
+    for it in items:
+        if it["kind"] == "dining_table" and it["room"] is not None:
+            pendant_at[id(it["room"])] += _pendant_points(it)
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
             n0 = len(ops)
@@ -587,7 +591,7 @@ def build(dump, profile, lod=2, design=None):
                 ops.append(_solid(f"Ceiling - {s['name']} {kind}", "Ceiling (paint on slab soffit)", slab(r, z + H - 6, z + H), "white_paint"))
             # skirting (80 x 12 mm) along every wall of the room, stopping at its openings; wall lining (6 mm paint /
             # plaster / marble) in the room's palette on every wall face, including above doors and below / above windows
-            boxes, lining = [], []
+            skirt_edges, lining = [], []
             gaps = [(_gap_quad(o), o) for o in s["openings"]]
             pal = None if "walls" in dec["unresolved"] else dec["walls"]
             for i in range(len(r)):
@@ -595,6 +599,7 @@ def build(dump, profile, lod=2, design=None):
                 L = math.dist(p0, p1)
                 mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
                 if L < 20:
+                    skirt_edges.append(False)
                     continue
                 nrm = ((p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L)
                 if not inside((mid[0] + nrm[0] * 30, mid[1] + nrm[1] * 30), r):
@@ -603,12 +608,11 @@ def build(dump, profile, lod=2, design=None):
                 def face(t, z0, z1):
                     return slab([p0, p1, (p1[0] + nrm[0] * t, p1[1] + nrm[1] * t), (p0[0] + nrm[0] * t, p0[1] + nrm[1] * t)], z0, z1)
                 gap = next((o for q, o in gaps if inside(mid, q) or min(math.dist(mid, v) for v in q) < 5), None)
-                if gap is None and L >= 120:
-                    boxes.append(face(12, z + FIN, z + FIN + 80))
+                skirt_edges.append(L >= 120 and (gap is None or gap["kind"] == "window"))  # skirting runs on under a window
                 if not pal:
                     continue
                 if gap is None:
-                    bands = [(z + FIN + 80, z + H - 6)]
+                    bands = [(z + FIN, z + H - 6)]  # the lining runs down behind the skirting (skirting fixed on the finished wall)
                 else:  # the opening itself stays open: lining only on the lintel (and on the sill wall of a window)
                     head = profile.get("door_head", 2100) if gap["kind"] == "door" else profile.get("head", 2100) if gap["kind"] == "window" \
                         else profile.get("passage_head", 2400)
@@ -654,17 +658,16 @@ def build(dump, profile, lod=2, design=None):
                 centre, lights_in = None, (r, 600)
             cdrop = ceil.get("drop_mm", 100) if ctype == "false" else CENTRE_DROP
             ceiling_z[id(r)] = z + H - cdrop if centre else z + H - 6
-            if boxes and dec["skirting"] and "skirting" not in dec["unresolved"]:  # one part per run: runs meeting at a corner share an edge
-                ops.append({"op": "furniture", "name": f"Skirting - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Trim",
-                            "tree": P.node("Skirting", children=[P.node("Skirting run", [(b, False)], role="skirting", material=FINISHES["oak"])
-                                                                 for b in boxes], role="skirting"),
-                            "item": {"type": "part", "category": "Skirting", "kind": "trim"}})
+            if any(skirt_edges) and dec["skirting"] and "skirting" not in dec["unresolved"]:  # built once the furniture stands
+                sk = dec["skirting"] if isinstance(dec["skirting"], dict) else {}
+                skirt_jobs.append({"zone": (si, ri), "name": f"Skirting - {s['name']} {kind}", "z": z + FIN, "edges": skirt_edges,
+                                   "face": (_offset(r, 6) if pal else r) or r, "profile": sk.get("profile", "bevel"), "height": sk.get("height_mm", 80)})
             # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); recessed into a gypsum board with a
             # void above it (cove centre / false ceiling, cut-outs in the board), surface-mounted on a painted slab soffit
             grid, note = _light_points(*lights_in)
             if note:
                 report["ceiling_notes"].setdefault(rid, note)
-            pts = [p for p in grid
+            pts = [p for p in grid if all(math.dist(p, q) >= 300 for q in pendant_at[id(r)])
                    if not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
             if centre:
                 zc = z + H - cdrop
@@ -778,9 +781,9 @@ def build(dump, profile, lod=2, design=None):
             if k == "coffee_table":
                 extra.append(place(FX.books(lod), (c[0] + ax[0] * long_ / 5, c[1] + ax[1] * long_ / 5), (0, 1), top))
             if k == "dining_table":  # three pendants over the table, shade bottoms 1.5 m above the floor
-                for f in (-1 / 3, 0, 1 / 3):
+                for px, py in _pendant_points(it):
                     cz = ceiling_z.get(id(room), st["z"] + H - 6)  # the finished ceiling (board or painted soffit)
-                    extra.append({"op": "furniture", "tree": pendant(c[0] + ax[0] * long_ * f, c[1] + ax[1] * long_ * f, cz, H - 1500 + 250 - (st["z"] + H - cz)),
+                    extra.append({"op": "furniture", "tree": pendant(px, py, cz, H - 1500 + 250 - (st["z"] + H - cz)),
                                   "name": "Pendant", "at": [0, 0, 0], "rot": 0, "tag": "AI Lighting & Electrical",
                                   "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
         op = place(tree, c, back, z)
@@ -859,6 +862,14 @@ def build(dump, profile, lod=2, design=None):
                         "at": [round(org[0], 2), round(org[1], 2), s["z"] + FIN], "rot": round(math.degrees(math.atan2(xdir[1], xdir[0])), 3),
                         "tag": "AI Styling", "item": {"type": "part", "category": "Styling - Curtains", "kind": "styling"}})
             report["placed"]["curtains"] += 1
+    # skirting: profiled, mitred at corners, on the finished wall face; stops at door openings and behind anything
+    # standing against the wall (casework, panels) - furniture positions are never moved for it
+    obstacles = _floor_obstacles(ops)
+    for job in skirt_jobs:
+        op = _skirting(job, obstacles)
+        if op:
+            ops.append(op)
+
     # eye-level views (1.5 m, level camera) of the first room of each main type: from the room's inner corner that
     # sees the most of it, towards the opposite corner
     views, seen = [], set()
@@ -1083,3 +1094,96 @@ def _overlap(rect, poly):
     x0, y0, x1, y1 = rect
     probe = [(x0 + 1, y0 + 1), (x1 - 1, y0 + 1), (x1 - 1, y1 - 1), (x0 + 1, y1 - 1), ((x0 + x1) / 2, (y0 + y1) / 2)]
     return any(inside(q, poly) for q in probe) or any(x0 < p[0] < x1 and y0 < p[1] < y1 for p in poly)
+
+
+# ---- AI2b: profiled skirting -----------------------------------------------------------------------------------------
+def _pendant_points(it):
+    """The three pendant points over a dining table item (shared by the pendants and the downlight grid)."""
+    c, w, d = it["c"], it["w"], it["d"]
+    ax, long_ = ((1, 0) if w >= d else (0, 1)), max(w, d)
+    return [(c[0] + ax[0] * long_ * f, c[1] + ax[1] * long_ * f) for f in (-1 / 3, 0, 1 / 3)]
+
+
+def _loft(start, end):
+    """Closed prism between two sections with the same point order (a mitred or square-ended profile run)."""
+    m = g.Mesh()
+    k = len(start)
+    m.poly(start)
+    m.poly(list(reversed(end)))
+    for i in range(k):
+        j = (i + 1) % k
+        m.poly([start[j], start[i], end[i], end[j]])
+    if g.check(m) == (True, False):  # wound inward: flip every face
+        m.f = [list(reversed(f)) for f in m.f]
+    return m
+
+
+def _floor_obstacles(ops):
+    """Plan footprints (4 corners) and lowest level of everything standing on the floor that is not a finish, light,
+    ceiling, rug or curtain: the skirting stops behind these."""
+    from .furniture.catalog import tree_bounds
+
+    out = []
+    for op in ops:
+        if op["op"] != "furniture" or (op.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim", "opening") \
+                or op["name"].startswith(("Rug", "Curtains", "Door", "Window", "Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling")):
+            continue
+        lo, hi = tree_bounds(op["tree"])
+        c, sn = math.cos(math.radians(op["rot"])), math.sin(math.radians(op["rot"]))
+        corners = [(x * c - y * sn + op["at"][0], x * sn + y * c + op["at"][1]) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
+        out.append((corners, lo[2] + op["at"][2]))
+    return out
+
+
+def _skirting(job, obstacles):
+    """One skirting op for a room: one mitred profile run per wall segment."""
+    from .detailing import _cut, _skirting_profile
+
+    face, zf, h = job["face"], job["z"], job["height"]
+    prof = _skirting_profile(job["profile"], 12, h)
+    n = len(face)
+    ccw = _area(face) > 0
+    offs = {d: (face if d == 0 else _offset(face, d)) for d in {u for u, _ in prof}}
+    runs = {}
+    for i in range(n):
+        if not job["edges"][i]:
+            continue
+        a, b = face[i], face[(i + 1) % n]
+        L = math.dist(a, b)
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        nrm = (-u[1], u[0]) if ccw else (u[1], -u[0])  # into the room
+        blocked = []
+        for corners, zmin in obstacles:
+            if zmin > zf + h:
+                continue
+            ts = [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] for q in corners]
+            ds = [(q[0] - a[0]) * nrm[0] + (q[1] - a[1]) * nrm[1] for q in corners]
+            if min(ds) < 12 + 2 and max(ds) > -2 and max(ts) > 0 and min(ts) < L:  # stands on the skirting line
+                blocked.append((min(ts) - 2, max(ts) + 2))
+        runs[i] = (a, u, nrm, L, _cut(0, L, blocked))
+    meshes, length = [], 0.0
+    for i, (a, u, nrm, L, segs) in runs.items():
+        prev_ok = (i - 1) % n in runs and runs[(i - 1) % n][4] and runs[(i - 1) % n][4][-1][1] >= runs[(i - 1) % n][3] - 0.5
+        next_ok = (i + 1) % n in runs and runs[(i + 1) % n][4] and runs[(i + 1) % n][4][0][0] <= 0.5
+        for s0, e0 in segs:
+            def section(t, corner):
+                pts = []
+                for d, zz in prof:
+                    o = offs[d]
+                    if corner is not None and o is not None:  # mitre: the corner of the outline offset by this depth
+                        q = o[corner]
+                    else:
+                        q = (a[0] + u[0] * t + nrm[0] * d, a[1] + u[1] * t + nrm[1] * d)
+                    pts.append((q[0], q[1], zf + zz))
+                return pts
+            start = section(s0, i if s0 <= 0.5 and prev_ok else None)
+            end = section(e0, (i + 1) % n if e0 >= L - 0.5 and next_ok else None)
+            meshes.append(_loft(start, end))
+            length += e0 - s0
+    if not meshes:
+        return None
+    return {"op": "furniture", "name": job["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Trim", "_zone": job["zone"],
+            "tree": P.node("Skirting", children=[P.node("Skirting run", [(m, False)], role="skirting", material=FINISHES["oak"]) for m in meshes],
+                           role="skirting", bom=[{"type": "item", "item": f"Skirting {h} x 12 mm oak, {job['profile']} profile, mitred corners",
+                                                  "qty": round(length / 1000, 2), "unit": "m", "basis": "modelled"}]),
+            "item": {"type": "part", "category": "Skirting", "kind": "trim"}}
