@@ -1522,6 +1522,24 @@ module ArchitectAI
          end
          model.save("#{base}.house_3d.skp") # the fresh test model becomes the saved house file
          [true, "#{files.size} renders, model saved as #{File.basename(base)}.house_3d.skp: #{files.join(', ')}"]
+       end,
+       ->(nxt) do # save, close and reopen: the same parts, tags and materials come back
+         house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+         before = [house.entities.grep(Sketchup::Group).size, model.layers.size, model.materials.size]
+         path = model.path
+         model.close(true)
+         UI.start_timer(2, false) do
+           Sketchup.open_file(path)
+           UI.start_timer(3, false) do
+             safely('house_reopen', nxt) do
+               h = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+               after = h ? [h.entities.grep(Sketchup::Group).size, model.layers.size, model.materials.size] : nil
+               untagged = h ? h.entities.grep(Sketchup::Group).count { |g| g.layer.name == 'Untagged' || g.layer.name == 'Layer0' } : -1
+               check('house_reopen', after == before, "groups / tags / materials #{before} -> #{after.inspect}; untagged parts #{untagged}")
+               nxt.call
+             end
+           end
+         end
        end]
     end
 

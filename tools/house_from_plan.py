@@ -17,8 +17,16 @@ from architect_engine.furniture.catalog import world_meshes  # noqa: E402
 
 
 def main(base):
-    dump = json.loads(Path(f"{base}.sketchup_import.json").read_text(encoding="utf-8"))
-    profile = json.loads(Path(f"{base}.profile.json").read_text(encoding="utf-8"))
+    if base == "--synthetic":  # the Q0 test house (engine/tests/house_fixture.py): no private drawing involved
+        sys.path.insert(0, str(ROOT / "engine" / "tests"))
+        import house_fixture as F
+
+        dump, profile = F.dump(), F.profile()
+        base = str(ROOT / "tmp" / "synthetic" / "house")
+        Path(base).parent.mkdir(parents=True, exist_ok=True)
+    else:
+        dump = json.loads(Path(f"{base}.sketchup_import.json").read_text(encoding="utf-8"))
+        profile = json.loads(Path(f"{base}.profile.json").read_text(encoding="utf-8"))
     out = cad_house.build(dump, profile)
     bad = []  # every generated tree must be closed solids (walls / slabs are checked in SketchUp)
     for op in out["operations"]:
