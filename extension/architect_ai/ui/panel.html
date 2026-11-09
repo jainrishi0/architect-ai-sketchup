@@ -182,8 +182,14 @@
 
       <section id="tab-render" class="tab">
         <h2>Rendering</h2>
-        <p class="hint">Exports the current SketchUp view as a 3840 × 2160 anti-aliased PNG. Blender Cycles and AI rendering arrive in Phase 9.</p>
+        <p class="hint">Exports the current SketchUp view as a 3840 × 2160 anti-aliased PNG (viewport quality).</p>
         <button class="primary" data-action="render">Export 4K image…</button>
+        <h2 class="sub">Photoreal render (Blender Cycles)</h2>
+        <p class="hint">Renders the current view and every scene with real light, using the Blender already installed
+          on this computer. It runs in the background (a few minutes per view); the images are saved next to the model.
+          The geometry is exactly this model; lighting is daylight plus the model's LED lights. For D5 Render, use its
+          own LiveSync plugin: ARCHITECT AI materials and scenes are ready for it.</p>
+        <button data-action="render_photoreal">Photoreal render</button>
       </section>
     </main>
   </div>

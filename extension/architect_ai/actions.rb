@@ -593,6 +593,10 @@ module ArchitectAI
       end
     end
 
+    def self.render_photoreal(args, &done)
+      guard(done) { RenderExport.photoreal(model, dry_run: args['dry_run'] == true, &done) }
+    end
+
     def self.cancel_job(args, &done)
       Jobs.cancel(args['id']) ? done.call(true, 'Cancel requested') : done.call(false, 'That job already finished')
     end
@@ -677,7 +681,7 @@ module ArchitectAI
 
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
-                furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render cancel_job restart_engine
+                furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct]

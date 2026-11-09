@@ -32,10 +32,17 @@ def main():
     a = ap.parse_args()
     base = str(Path(a.base).resolve())
     w, h = a.size.lower().split("x")
-    p = subprocess.run([blender(), "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(HERE / "blender_cycles.py"),
+    try:
+        exe = blender()
+    except SystemExit as e:  # the SketchUp button waits for the report: say why there is none
+        Path(base + ".cycles_report.json").write_text(json.dumps({"error": str(e), "renders": []}), encoding="utf-8")
+        raise
+    p = subprocess.run([exe, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(HERE / "blender_cycles.py"),
                         "--", base, str(a.samples), w, h, *a.camera], capture_output=True, text=True)
     if p.returncode:
         print(p.stdout[-3000:], p.stderr[-3000:])
+        # the SketchUp button waits for this report: an error must end the wait too
+        Path(base + ".cycles_report.json").write_text(json.dumps({"error": f"Blender failed ({p.returncode})", "renders": []}), encoding="utf-8")
         raise SystemExit(f"Blender failed ({p.returncode})")
     rep = json.loads(Path(base + ".cycles_report.json").read_text(encoding="utf-8"))
     bad = []

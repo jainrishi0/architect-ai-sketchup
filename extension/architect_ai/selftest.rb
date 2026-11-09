@@ -1586,6 +1586,10 @@ module ArchitectAI
           "D5 LiveSync readiness: #{d5['materials']} AI materials, #{d5['textured']} textured at real size with normal maps, " \
           "#{d5['emitters'].size} emitter(s), problems #{d5['problems'].first(5)}"]
        end,
+       act('render_photoreal', { 'dry_run' => true }, 'house_photoreal_button') do |d| # the Rendering tab button: export done, Blender started
+         rj = "#{base}.house_3d.photoreal.render.json"
+         File.exist?(rj) && JSON.parse(File.read(rj))['cameras'].size == d['views'].size && d['views'].include?('current_view') ? nil : "views #{d['views']}"
+       end,
        sync('house_vs_ops') do # the built model against the operations it was built from
          house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
          parts = house_parts(house)
