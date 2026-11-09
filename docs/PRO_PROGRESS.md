@@ -429,3 +429,17 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
   - house 6/6, flow 8/8, real house 6/6;
   - review 32/32.
 - **Standard 80/80 again under load**: three full engine test suites ran in parallel. They finished during the first part of the SketchUp run, where the earlier stalls happened.
+
+## AI track - AI3a: design concepts and room alternatives, engine (2026-11-09)
+- **`concepts.py`**: 6 design concepts as data: Warm contemporary, Japandi calm, Modern Indian, Scandinavian light, Industrial loft and Classic elegance.
+  - Each sets the furniture construction style plus, per room type, walls, floor, ceiling (flat, false or cove) and skirting.
+  - Kitchens and bathrooms are varied too.
+- **`apply(concept, design)`**: keeps each room's type, name and every **user**-sourced decision, and replaces recommended values. The design records `concept`.
+- **`room_alternatives`**: up to 3 per room. Each differs from the room as designed and from the other alternatives in **at least 2** of: furniture style, ceiling type, floor material family, wall material family.
+  - A colour change alone is not a difference.
+  - Furniture style does not count in bathrooms, whose fittings are fixtures.
+  - The synthetic house gets 3 alternatives per room, except the bathroom, which gets 1. The finish palette has too few wet-room material families for 3 genuinely different bathrooms, and none are padded.
+- **Engine jobs**: `design.concepts`, `design.concept`, `design.alternatives`.
+- **Bug found and fixed**: since AI0 the bed generator never received the room's furniture style. Its call spans two lines and was missed. Every generated piece now carries the concept's style (tested).
+- **Engine**: 83 tests, 82 OK in the full run. `test_job_progress_and_cancel` errored once under load and passes when run alone; it is timing-sensitive and pre-existing. The new `test_concepts` has 5 tests.
+- **Not yet**: the panel part (concept picker, alternative cards, try / keep, history and restore) is AI3b.

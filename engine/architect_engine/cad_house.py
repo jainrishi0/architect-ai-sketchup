@@ -734,7 +734,7 @@ def build(dump, profile, lod=2, design=None):
         sty = decided[id(room)]["style"] if room is not None else spec["style"]
         if k in ("bed", "bed_single"):
             r, item = _gen("bed", {"size": "single"} if k == "bed_single" else {"size": "custom", "mattress_width": round(short - 150),
-                                                                                       "mattress_length": round(long_ - 190)}, lod)
+                                                                                       "mattress_length": round(long_ - 190)}, lod, sty)
             back = _nearest_wall(c, room, _axes(w, d))
         elif k in ("sofa", "loveseat"):
             r, item = _gen("sofa_straight", {"width": round(long_), "depth": round(short), **({"seats": 2} if k == "loveseat" else {})}, lod, sty)

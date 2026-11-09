@@ -81,8 +81,26 @@ def _house(params, job):
     return cad_house.job(params, job.report)
 
 
+def _design(action):
+    def run(params, job):
+        from . import concepts  # imported on first use
+
+        if action == "concepts":
+            return {"concepts": concepts.catalog()}
+        if action == "apply":
+            return {"design": concepts.apply(params.get("concept"), params.get("design"))}
+        room = params.get("room") or {}
+        if not isinstance(room, dict) or not isinstance(room.get("id"), str) or not isinstance(room.get("type"), str):
+            raise ValueError("room: {id, type} from the room inventory")
+        return {"alternatives": concepts.room_alternatives(params.get("design"), room["id"], room["type"], int(params.get("count", 3)))}
+    return run
+
+
 KINDS = {
     "house.build": _house,
+    "design.concepts": _design("concepts"),
+    "design.concept": _design("apply"),
+    "design.alternatives": _design("alternatives"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

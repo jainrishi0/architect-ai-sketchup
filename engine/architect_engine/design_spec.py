@@ -98,12 +98,14 @@ def validate(design):
     a misspelt decision must never be ignored silently."""
     if not isinstance(design, dict):
         raise ValueError("design: an object")
-    extra = set(design) - {"version", "style", "room_types", "rooms"}
+    extra = set(design) - {"version", "style", "room_types", "rooms", "concept"}
     if extra:
         raise ValueError(f"design: unknown keys {sorted(extra)}")
     if design.get("version", 1) != 1:
         raise ValueError("design.version: only version 1 is supported")
     _decision("style", design.get("style"), "design.style")
+    if "concept" in design and not (isinstance(design["concept"], str) and re.match(r"^[a-z_]{1,40}$", design["concept"])):
+        raise ValueError("design.concept: a concept id")
     for k, d in (design.get("room_types") or {}).items():
         if k not in ROOM_TYPES:
             raise ValueError(f"design.room_types: unknown room type {k!r}")
@@ -134,6 +136,8 @@ def complete(design=None):
         validate(design)
         d["version"] = design.get("version", 1)
         d["style"] = design.get("style", d["style"])
+        if design.get("concept"):
+            d["concept"] = design["concept"]
         for k, v in (design.get("room_types") or {}).items():
             d["room_types"][k].update(copy.deepcopy(v))
         d["rooms"] = copy.deepcopy(design.get("rooms") or {})
