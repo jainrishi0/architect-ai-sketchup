@@ -511,3 +511,33 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
     - Japandi renders: living, dining, master bedroom.
   - Standard 80/80; one-click on house.dwg 4/4.
 - **Seen in the renders**: the Japandi floor used the dark `oak_floor` texture, too dark for Japandi. It is fixed by the new light oak planks (next commit).
+
+## More materials: ambientCG (2026-11-09)
+- **Sources reviewed** (licences in `docs/ASSET_SOURCES.md`):
+  - **ambientCG integrated** (CC0, official API).
+  - cgbookcase, ShareTextures, 3DTextures.me and TextureCan are CC0 candidates, but have no API (manual pinning).
+  - Poly Haven models: a candidate for decor props.
+  - Quaternius, Kenney and FreePBR are not used: game style, per-asset licences, and non-commercial respectively.
+- **`tools/fetch_textures.py`**: a second source with its own manifest (`textures_acg.json`).
+  - One ZIP per set from `ambientcg.com/get?file=` only, with a 20 MB cap.
+  - **Only the three map images are taken out of each ZIP, by exact name** (never a path, never anything else); each MD5 is pinned.
+  - `--pin-acg` rebuilds the manifest. 14 sets, 42 files, 28.6 MB; with Poly Haven, **123/123 files verified**. The images are git-ignored.
+- **14 new finishes** (74 in total, 51 textured), each with its real tile size and its source and licence recorded:
+  - floors: light oak planks, dark parquet, white and beige porcelain;
+  - stone: statuario, black and beige marble, travertine, beige terrazzo, polished concrete;
+  - walls: limewash, walnut panelling (photo tinted to walnut after the visual check), exposed brick;
+  - fabric: woven fabric.
+- **Concepts use them**:
+  - Japandi: light oak, limewash, travertine (fixes the dark Japandi floor);
+  - Modern Indian: beige marble;
+  - Industrial: brick and polished concrete;
+  - Classic: statuario;
+  - Scandinavian: porcelain;
+  - **new 7th concept, Modern luxury**: walnut panelling, beige marble, dark parquet, black marble.
+- **Alternatives**: a material with its own photo texture is now its own material family (marble, travertine, terrazzo; planks vs parquet). Untextured or tinted finishes (paints, tinted weaves) stay one family, so colour alone never counts. **Every room in the synthetic house now gets 3 alternatives, the bathroom included** (it had 1).
+- **Tests**:
+  - engine 92 OK (both manifests checked);
+  - SketchUp standard 80/80 (74 materials, 51 textured, 0 problems);
+  - flow 17/17 (Modern luxury applied, all four new materials in use, renders);
+  - renders: the black-marble bath wainscot and walnut panelling look right. Floors look darker in the viewport than the textures are (the textures were checked and are light beige); that is viewport shading, and true tone needs the renderer.
+- **Runner**: the engine-stopped check now waits up to 15 s for the engine to exit; it was a fixed 2 s. Flow runs 3 and 4 passed; one run had the engine still exiting at 2 s.

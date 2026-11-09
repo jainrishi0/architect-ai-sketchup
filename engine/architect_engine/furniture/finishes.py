@@ -45,7 +45,17 @@ FINISHES.update(dict([_f("rug_wool", "Wool Rug", "Fabric", [150, 138, 120]), _f(
                       # design-pass surfaces (Poly Haven CC0, approved 2026-11-07)
                       _f("parquet_oak", "Herringbone Oak Parquet", "Wood", [176, 136, 92]),
                       _f("terrazzo", "Terrazzo", "Stone", [214, 210, 202]), _f("marble_tile", "Marble Floor Tile", "Stone", [224, 222, 218]),
-                      _f("microcement", "Microcement", "Plaster", [196, 192, 186]), _f("rosewood", "Rosewood Veneer", "Wood", [112, 66, 48])]))
+                      _f("microcement", "Microcement", "Plaster", [196, 192, 186]), _f("rosewood", "Rosewood Veneer", "Wood", [112, 66, 48]),
+                      # ambientCG CC0 sets (approved 2026-11-09): floors, stone, tiles, plaster, panelling, fabric
+                      _f("oak_plank_light", "Light Oak Planks", "Wood", [196, 164, 124]), _f("parquet_dark", "Dark Parquet", "Wood", [96, 64, 44]),
+                      _f("porcelain_white", "White Porcelain Tile", "Tile", [232, 230, 226]),
+                      _f("porcelain_beige", "Beige Porcelain Tile", "Tile", [206, 190, 166]),
+                      _f("marble_statuario", "Statuario Marble", "Stone", [236, 234, 230]), _f("marble_black", "Black Marble", "Stone", [40, 40, 42]),
+                      _f("marble_beige", "Beige Marble", "Stone", [214, 196, 170]), _f("travertine", "Travertine", "Stone", [210, 190, 160]),
+                      _f("limewash", "Limewash Plaster", "Plaster", [222, 214, 200]), _f("fabric_weave", "Woven Fabric", "Fabric", [184, 170, 150]),
+                      _f("polished_concrete", "Polished Concrete", "Concrete", [170, 168, 164]),
+                      _f("terrazzo_beige", "Beige Terrazzo", "Stone", [216, 204, 184]),
+                      _f("walnut_panel", "Walnut Wall Panelling", "Wood", [92, 60, 40]), _f("brick_exposed", "Exposed Brick", "Masonry", [176, 120, 96])]))
 
 # ---- Milestone A: PBR (metallic / roughness) ------------------------------------------------------------------
 # finish -> (roughness, metallic, Poly Haven texture set or None, tint). tint: the texture is recoloured to the finish
@@ -72,6 +82,14 @@ PBR = {
     "rcc": (1, 0, "concrete_floor_02", True), "brick_red": (1, 0, "red_brick", False),
     "ceramic_tile": (1, 0, "floor_tiles_06", False), "tile_grey": (1, 0, "long_white_tiles", True),
     "plaster": (1, 0, "white_plaster_02", True), "aac_block": (1, 0, "rough_block_wall", True),
+    # ambientCG CC0 sets (textures_acg.json)
+    "oak_plank_light": (0.6, 0, "WoodFloor051", False), "parquet_dark": (0.55, 0, "WoodFloor064", False),
+    "porcelain_white": (0.35, 0, "Tiles107", False), "porcelain_beige": (0.4, 0, "Tiles143", False),
+    "marble_statuario": (0.25, 0, "Marble012", False), "marble_black": (0.2, 0, "Marble016", False),
+    "marble_beige": (0.3, 0, "Marble014", False), "travertine": (0.6, 0, "Travertine009", False),
+    "limewash": (0.95, 0, "Plaster001", True), "fabric_weave": (1, 0, "Fabric061", True),
+    "polished_concrete": (0.45, 0, "Concrete034", False), "terrazzo_beige": (0.45, 0, "Terrazzo019L", False),
+    "walnut_panel": (0.6, 0, "Wood092", True), "brick_exposed": (0.9, 0, "Bricks105", False),
     # untextured: colour + factors
     "white_paint": (0.85, 0, None, False), "warm_grey_paint": (0.85, 0, None, False), "sage_paint": (0.85, 0, None, False),
     "navy_paint": (0.85, 0, None, False), "paint_warm_white": (0.85, 0, None, False), "paint_ext_cream": (0.9, 0, None, False),
@@ -84,18 +102,25 @@ PBR = {
 }
 
 
-GRAIN = {"oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood", "rosewood_veneer1"}  # directional: grain along V
+GRAIN = {"oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywood", "rosewood_veneer1",  # directional: grain along V
+         "WoodFloor051", "Wood092"}
 
 
 def _pbr():
     import json
     from pathlib import Path
 
-    man = json.loads(Path(__file__).resolve().parents[1].joinpath("textures.json").read_text(encoding="utf-8"))
+    here = Path(__file__).resolve().parents[1]
     store = Path(__file__).resolve().parents[3] / "assets" / "textures"  # filled by tools/fetch_textures.py
-    maps = {}
-    for f in man["files"]:
-        maps.setdefault(f["id"], {})[f["map"]] = store / f["file"]
+    maps, sets = {}, {}
+    for name in ("textures.json", "textures_acg.json"):  # Poly Haven, ambientCG (each set keeps its own source / licence)
+        if not here.joinpath(name).exists():
+            continue
+        man = json.loads(here.joinpath(name).read_text(encoding="utf-8"))
+        for sid, meta in man["sets"].items():
+            sets[sid] = {**meta, "source": man["source"], "license": man["license"]}
+        for f in man["files"]:
+            maps.setdefault(f["id"], {})[f["map"]] = store / f["file"]
     for fid, (rough, metal, tset, tint) in PBR.items():
         m = FINISHES[fid]
         m.update({"roughness": rough, "metallic": metal})
@@ -103,9 +128,9 @@ def _pbr():
             files = maps[tset]
             # textures not downloaded: the finish stays colour-only (stated in the record, never silently)
             ok = all(p.exists() for p in files.values())
-            m["texture"] = {"set": tset, "tile_mm": man["sets"][tset]["tile_mm"], "tint": tint, "grain": tset in GRAIN,
-                            "source": man["source"],
-                            "license": man["license"], "available": ok,
+            m["texture"] = {"set": tset, "tile_mm": sets[tset]["tile_mm"], "tint": tint, "grain": tset in GRAIN,
+                            "source": sets[tset]["source"],
+                            "license": sets[tset]["license"], "available": ok,
                             **({"maps": {k: str(p) for k, p in files.items()}} if ok else {})}
 
 

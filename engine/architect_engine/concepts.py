@@ -43,30 +43,36 @@ CONCEPTS = {
         "room_types": _rt("microcement", "warm_grey_paint", "parquet_oak", "parquet_oak", _COVE, _COVE, {"profile": "bevel", "height_mm": 80})},  # kitchen / bath: the defaults
     "japandi_calm": {
         "name": "Japandi calm", "style": "japandi",
-        "description": "Quiet warm-white walls and linen wallpaper, plank oak, flat recessed ceilings, low flat skirting.",
-        "room_types": _rt("paint_warm_white", "wallpaper_linen", "oak_floor", "oak_floor", _FALSE, _FALSE, {"profile": "flat", "height_mm": 60},
-                          kitchen=("paint_warm_white", "laminate_oak"), bath=(_wet("tile_grey", "paint_warm_white"), "tile_grey", _FLAT))},
+        "description": "Limewash and linen-wallpaper walls, light oak planks, travertine bathrooms, flat recessed ceilings.",
+        "room_types": _rt("limewash", "wallpaper_linen", "oak_plank_light", "oak_plank_light", _FALSE, _FALSE, {"profile": "flat", "height_mm": 60},
+                          kitchen=("limewash", "porcelain_beige"), bath=(_wet("travertine", "limewash"), "travertine", _FLAT))},
     "modern_indian": {
         "name": "Modern Indian", "style": "modern",
-        "description": "Sage plaster tones, polished marble floors in the living spaces, cove ceilings, rounded skirting.",
-        "room_types": _rt("sage_paint", "warm_grey_paint", "marble_tile", "parquet_oak", _COVE, _COVE, {"profile": "rounded", "height_mm": 100},
-                          kitchen=(_wet("ceramic_tile", "white_paint"), "marble_tile"), bath=(_wet("marble_tile", "sage_paint"), "marble_tile", _FALSE))},
+        "description": "Sage walls, polished beige marble in the living spaces and bathrooms, cove ceilings, rounded skirting.",
+        "room_types": _rt("sage_paint", "warm_grey_paint", "marble_beige", "parquet_oak", _COVE, _COVE, {"profile": "rounded", "height_mm": 100},
+                          kitchen=(_wet("porcelain_white", "white_paint"), "marble_beige"), bath=(_wet("marble_beige", "sage_paint"), "marble_beige", _FALSE))},
     "scandinavian_light": {
         "name": "Scandinavian light", "style": "scandinavian",
         "description": "Bright white walls, pale oak laminate, simple flat ceilings, tall flat skirting.",
         "room_types": _rt("white_paint", "white_paint", "laminate_oak", "laminate_oak", _FLAT, _FLAT, {"profile": "flat", "height_mm": 100},
-                          kitchen=("white_paint", "ceramic_tile"), bath=(_wet("ceramic_tile", "white_paint"), "ceramic_tile", _FLAT))},
+                          kitchen=("white_paint", "porcelain_white"), bath=(_wet("porcelain_white", "white_paint"), "porcelain_white", _FLAT))},
     "industrial_loft": {
         "name": "Industrial loft", "style": "industrial",
-        "description": "Raw plaster and microcement walls, polished concrete floors, exposed flat ceilings, slim skirting.",
-        "room_types": _rt("plaster", "microcement", "concrete", "oak_floor", _FLAT, _FLAT, {"profile": "flat", "height_mm": 60},
-                          kitchen=("microcement", "concrete"), bath=(_wet("tile_grey", "microcement"), "concrete", _FLAT))},
+        "description": "Exposed brick and microcement walls, polished concrete floors, exposed flat ceilings, slim skirting.",
+        "room_types": _rt("brick_exposed", "microcement", "polished_concrete", "oak_floor", _FLAT, _FLAT, {"profile": "flat", "height_mm": 60},
+                          kitchen=("microcement", "polished_concrete"), bath=(_wet("tile_grey", "microcement"), "polished_concrete", _FLAT))},
     "classic_elegance": {
         "name": "Classic elegance", "style": "neoclassical",
         "description": "Linen wallpaper, white marble floors, deep cove ceilings, tall rounded skirting.",
-        "room_types": _rt("wallpaper_linen", "wallpaper_linen", "marble_white", "parquet_oak",
+        "room_types": _rt("wallpaper_linen", "wallpaper_linen", "marble_statuario", "parquet_oak",
                           {"type": "cove", "width_mm": 500, "drop_mm": 260}, _COVE, {"profile": "rounded", "height_mm": 120},
-                          kitchen=(_wet("ceramic_tile", "warm_grey_paint"), "marble_white"), bath=(_wet("marble_white", "white_paint"), "marble_white", _FALSE))},
+                          kitchen=(_wet("ceramic_tile", "warm_grey_paint"), "marble_statuario"), bath=(_wet("marble_statuario", "white_paint"), "marble_statuario", _FALSE))},
+    "modern_luxury": {
+        "name": "Modern luxury", "style": "contemporary",
+        "description": "Walnut-panelled living walls, beige marble floors, dark parquet bedrooms, black marble bathrooms, deep coves.",
+        "room_types": _rt("walnut_panel", "warm_grey_paint", "marble_beige", "parquet_dark",
+                          {"type": "cove", "width_mm": 500, "drop_mm": 260}, _COVE, {"profile": "bevel", "height_mm": 100},
+                          kitchen=(_wet("marble_black", "white_paint"), "marble_beige"), bath=(_wet("marble_black", "warm_grey_paint"), "terrazzo_beige", _FALSE))},
 }
 
 
@@ -97,11 +103,15 @@ def apply(concept_id, design=None):
 
 
 def _family(finish):
+    """What a surface is made of. A textured finish with its own photo texture is its own material (marble vs
+    travertine vs terrazzo, planks vs parquet); untextured or tinted finishes (paints, a weave in several colours) are
+    their category, so a colour change alone is never a difference."""
     if finish is None:
         return "none"
     if isinstance(finish, dict):  # split wall: the lower material leads (marble wainscot vs paint)
         finish = finish["lower"]
-    return FINISHES[finish]["category"]
+    tex = FINISHES[finish].get("texture")
+    return tex["set"] if tex and not tex["tint"] else FINISHES[finish]["category"]
 
 
 UNSTYLED = ("bathroom", "garage")  # their fittings (WC, vanity) are fixtures: furniture style changes nothing there
@@ -114,8 +124,8 @@ def difference(a, b, kind=None):
         dims.append("furniture style")
     if a["ceiling"]["type"] != b["ceiling"]["type"]:
         dims.append("ceiling")
-    if _family(a["floor"]) != _family(b["floor"]) or (FINISHES[a["floor"]]["category"] == "Wood" and a["floor"] != b["floor"]):
-        dims.append("floor")  # wood species / pattern (herringbone vs plank) counts within wood
+    if _family(a["floor"]) != _family(b["floor"]):
+        dims.append("floor")
     if _family(a["walls"]) != _family(b["walls"]):
         dims.append("walls")
     return dims

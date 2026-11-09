@@ -1,15 +1,23 @@
-"""Download the approved Poly Haven textures (CC0, 1k JPG) into assets/textures/ and verify each file's MD5.
+"""Download the approved CC0 textures (1k JPG) into assets/textures/ and verify each file's MD5.
 
-The file list is pinned in engine/architect_engine/textures.json (committed); the images themselves are not in Git.
-  py tools/fetch_textures.py          download missing files, verify all (re-run safe)
-  py tools/fetch_textures.py --pin    (maintainer) rebuild the manifest from the Poly Haven API for IDS below
-Approved by the user on 2026-11-05: 20 sets x 3 maps (colour, normal GL, roughness), 33.3 MB.
+Two sources, each with its own pinned manifest (committed); the images themselves are not in Git:
+  Poly Haven  -> engine/architect_engine/textures.json      (single map files from dl.polyhaven.org)
+  ambientCG   -> engine/architect_engine/textures_acg.json  (one ZIP per set from ambientcg.com; only the three map
+                                                              images are taken out of it, by exact name, never a path)
+  py tools/fetch_textures.py              download missing files, verify all (re-run safe)
+  py tools/fetch_textures.py --pin        (maintainer) rebuild the Poly Haven manifest for IDS below
+  py tools/fetch_textures.py --pin-acg    (maintainer) rebuild the ambientCG manifest for ACG_IDS below
+Approved by the user: Poly Haven on 2026-11-05 / 2026-11-07; ambientCG on 2026-11-09 ("find more sites like these
+and materials use those also"; licences checked in docs/ASSET_SOURCES.md). Both sources are CC0 1.0.
 """
 
 import hashlib
+import io
 import json
 import sys
+import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +33,16 @@ IDS = ["oak_veneer_01", "wood_floor", "walnut_veneer_02", "teak_veneer", "plywoo
        "grey_plaster"]
 MAPS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough"}
 HOST = "https://dl.polyhaven.org/"
+
+# ambientCG (approved 2026-11-09): floors, stone, tiles, plaster, panelling and fabric the palette was missing
+ACG_MANIFEST = ROOT / "engine" / "architect_engine" / "textures_acg.json"
+ACG_HOST = "https://ambientcg.com/get?file="
+ACG_IDS = {  # set -> tile size in mm when the API gives none (dimension 0)
+    "WoodFloor051": None, "WoodFloor064": 1200, "Tiles107": None, "Tiles143": None, "Marble012": 1200, "Marble016": 1200,
+    "Marble014": 1200, "Travertine009": None, "Plaster001": 1500, "Fabric061": None, "Concrete034": None,
+    "Terrazzo019L": None, "Wood092": None, "Bricks105": None}
+ACG_MAPS = {"Color": "diff", "NormalGL": "nor_gl", "Roughness": "rough"}
+MAX_BYTES = 20 * 2**20  # per download (docs/ASSET_SOURCES.md rule 3)
 
 
 def get(url):
@@ -47,9 +65,59 @@ def pin():
     print(f"pinned {len(files)} files, {sum(f['size'] for f in files) / 2**20:.1f} MB")
 
 
+def pin_acg():
+    files, sets = [], {}
+    for aid, fallback in ACG_IDS.items():
+        q = urllib.parse.urlencode({"id": aid, "include": "downloadData,dimensionsData"})
+        a = json.loads(get(f"https://ambientcg.com/api/v2/full_json?{q}"))["foundAssets"][0]
+        zips = a["downloadFolders"]["default"]["downloadFiletypeCategories"]["zip"]["downloads"]
+        z = next(d for d in zips if d["attribute"] == "1K-JPG")
+        if not z["downloadLink"].startswith(ACG_HOST) or z["size"] > MAX_BYTES:
+            raise SystemExit(f"refusing {aid}: {z['downloadLink']} ({z['size']} bytes)")
+        data = get(z["downloadLink"])
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            for key, short in ACG_MAPS.items():
+                member = f"{aid}_1K-JPG_{key}.jpg"
+                body = zf.read(member)  # exact name: a missing map is an error, nothing else is ever taken
+                files.append({"id": aid, "map": short, "url": z["downloadLink"], "member": member, "md5": hashlib.md5(body).hexdigest(),
+                              "size": len(body), "file": f"{aid}/{member}"})
+        cm = [a.get("dimensionX") or 0, a.get("dimensionY") or 0]
+        tile = [v * 10.0 for v in cm] if all(cm) else [float(fallback or 1000)] * 2
+        sets[aid] = {"name": a.get("displayName", aid), "tile_mm": tile}
+    ACG_MANIFEST.write_text(json.dumps({"source": "ambientCG (ambientcg.com)", "license": "CC0 1.0", "sets": sets, "files": files}, indent=1) + "\n",
+                            encoding="utf-8")
+    print(f"pinned {len(files)} files from {len(sets)} ambientCG sets, {sum(f['size'] for f in files) / 2**20:.1f} MB")
+
+
+def fetch_acg():
+    if not ACG_MANIFEST.exists():
+        return 0, []
+    files = json.loads(ACG_MANIFEST.read_text(encoding="utf-8"))["files"]
+    bad, zips = [], {}
+    for f in files:
+        if not f["url"].startswith(ACG_HOST):
+            raise SystemExit(f"refusing {f['url']}: not on {ACG_HOST}")
+        p = OUT / f["file"]
+        if p.exists() and hashlib.md5(p.read_bytes()).hexdigest() == f["md5"]:
+            continue
+        if f["url"] not in zips:
+            data = get(f["url"])
+            if len(data) > MAX_BYTES:
+                raise SystemExit(f"refusing {f['url']}: larger than {MAX_BYTES} bytes")
+            zips[f["url"]] = zipfile.ZipFile(io.BytesIO(data))
+        body = zips[f["url"]].read(f["member"])
+        if hashlib.md5(body).hexdigest() != f["md5"]:
+            bad.append(f["file"])
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(body)
+    return len(files), bad
+
+
 def fetch():
+    n_acg, bad_acg = fetch_acg()
     files = json.loads(MANIFEST.read_text(encoding="utf-8"))["files"]
-    bad = []
+    bad = list(bad_acg)
     for f in files:
         if not f["url"].startswith(HOST):  # only the approved host
             raise SystemExit(f"refusing {f['url']}: not on {HOST}")
@@ -61,11 +129,11 @@ def fetch():
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
-    ok = len(files) - len(bad)
-    print(f"{ok}/{len(files)} files present and verified in {OUT}")
+    ok = len(files) + n_acg - len(bad)
+    print(f"{ok}/{len(files) + n_acg} files present and verified in {OUT}")
     if bad:
         raise SystemExit(f"checksum mismatch, not saved: {bad}")
 
 
 if __name__ == "__main__":
-    pin() if "--pin" in sys.argv else fetch()
+    pin() if "--pin" in sys.argv else pin_acg() if "--pin-acg" in sys.argv else fetch()

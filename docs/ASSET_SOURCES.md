@@ -16,3 +16,18 @@ checked for licence and safety before anything is fetched. Nothing has been down
 2. **Sources**: only from the source's official domain or API. **File types**: images (PNG, JPG, EXR), never executables or scripts.
 3. **Checks**: a size cap per file (default 20 MB) and per session (default 200 MB), and a checksum recorded on first download.
 4. **Storage**: a git-ignored cache folder, never committed. A model that uses an asset records the asset's source and licence.
+
+## More sources reviewed (2026-11-09, second pass)
+| Source | What | Licence (as reported; confirm on the site) | Status |
+|--------|------|--------------------------------------------|--------|
+| **ambientCG** | 2,000+ PBR sets, HDRIs | CC0 1.0 | **In use**: 14 sets pinned in `textures_acg.json` (ZIP per set, only the three map images extracted by exact name, MD5 pinned, 20 MB per-file cap) |
+| **cgbookcase** (cgbookcase.com) | ~550 tileable PBR textures, 1K-8K | CC0 | candidate: no public API, one-at-a-time downloads, so it would be manual pinning |
+| **ShareTextures** (sharetextures.com) | 1,600+ textures, 250+ models | CC0 (community uploads, uneven quality) | candidate, manual pinning |
+| **3DTextures.me** | 1,300+ texture sets | CC0 | candidate, manual pinning |
+| **TextureCan** (texturecan.com) | 650+ PBR textures in architectural categories | CC0 | candidate, manual pinning (ad-supported site) |
+| **Poly Haven models** | photoreal CC0 models | CC0 | candidate for decor props (glTF; would need conversion and an import path) |
+| **Quaternius** | ~1,150 stylised models, including furniture packs | CC0 | not a fit: low-poly game style |
+| **Kenney** | game assets | mixed (CC0 / CC-BY per asset) | not used: licence per asset |
+| **FreePBR** | textures | free for non-commercial use only | **excluded** (commercial use needs a paid licence) |
+
+Sources for these licence claims: [cinevva roundup](https://app.cinevva.com/guides/free-textures-hdris-materials), [BlenderNation on ShareTextures](https://www.blendernation.com/2021/07/08/1000-pbr-textures-by-sharetextures/), [BlenderNation on cgbookcase](https://www.blendernation.com/2019/12/08/new-free-cc0-pbr-textures-website/), [cinevva models guide](https://app.cinevva.com/guides/free-3d-model-sites), [ambientCG API notes](https://leadwerks.com/community/topic/62446-ambientcg-web-api). Most come from secondary roundups, so each site's own licence page is checked before a set is pinned.

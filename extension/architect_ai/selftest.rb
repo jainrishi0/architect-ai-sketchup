@@ -313,7 +313,7 @@ module ArchitectAI
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
           ok = Panel.visible? && tabs.size == 9 && off.empty? && # AI1: the AI Design tab has the house workspace (no model needed)
-               info['swatches'].to_i == 60 && # 49 + rug, curtain (A5) + foliage + 3 accents + 5 design-pass surfaces
+               info['swatches'].to_i == 74 && # 60 + 14 ambientCG finishes (2026-11-09)
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -565,8 +565,8 @@ module ArchitectAI
               long = grain.reject { |_, r| r == :end }
               model.abort_operation
               grain_good = long.size == 4 && long.all? { |_, r| r }
-              check('pbr_materials', bad.empty? && textured == 37 && again,
-                    "#{lib.size} materials, #{textured} textured (Poly Haven CC0), problems: #{bad.first(6)}")
+              check('pbr_materials', bad.empty? && textured == 51 && again,
+                    "#{lib.size} materials, #{textured} textured (Poly Haven + ambientCG, CC0), problems: #{bad.first(6)}")
               check('wood_grain', grain_good, "long faces with grain along the length at true scale: #{long.inspect}")
               nxt.call
             end
@@ -1722,7 +1722,7 @@ module ArchitectAI
          end
        end,
        # AI3 design studio, through the panel actions: concepts, apply one, room ideas, try + keep, restore version 1
-       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 6 ? nil : "#{d['concepts'].size} concepts" },
+       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 7 ? nil : "#{d['concepts'].size} concepts" },
        act('house_apply_concept', { 'concept' => 'japandi_calm', 'name' => 'Japandi calm' }, 'studio_apply_concept') do |_d|
          h = House.find
          styles = house_parts(h).filter_map { |g| JSON.parse(g.get_attribute(DICT, 'spec')).fetch('style', nil) rescue nil if g.get_attribute(DICT, 'type') == 'furniture' }
@@ -1764,6 +1764,21 @@ module ArchitectAI
            hist = JSON.parse(h.get_attribute(DICT, 'history')).map { |x| x['label'] }
            same && hist.size == 4 && hist.last == 'Restored: Built' ? nil : "zones equal the first build #{same}; history #{hist}"
          end.call(nxt)
+       end,
+       act('house_apply_concept', { 'concept' => 'modern_luxury', 'name' => 'Modern luxury' }, 'studio_luxury') { |_d| nil },
+       sync('studio_luxury_renders') do # the ambientCG materials in place: walnut panelling, marble, dark parquet
+         h = House.find
+         used = house_parts(h).flat_map { |g| house_tree(g.entities).map { |e, _| e.material&.name } + [g.material&.name] }.compact.uniq
+         want = ['AI Walnut Wall Panelling', 'AI Beige Marble', 'AI Dark Parquet', 'AI Black Marble']
+         shots = House.zones(h).select { |z| %w[Living Bathroom Master\ bedroom].include?(z.name) }.map do |z|
+           b = z.bounds
+           eye = Geom::Point3d.new(b.min.x + 400.mm, b.min.y + 400.mm, b.min.z + 1650.mm)
+           model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(b.max.x - 400.mm, b.max.y - 400.mm, b.min.z + 1300.mm), Z_AXIS, true, 70.0)
+           f = "#{base}.studio_luxury_#{z.name.downcase.tr(' ', '_')}.png"
+           model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
+           File.basename(f)
+         end
+         [(want - used).empty? && shots.size >= 2, "materials in use #{want - used == [] ? 'all four' : "missing #{want - used}"}; renders #{shots.join(', ')}"]
        end]
     end
 

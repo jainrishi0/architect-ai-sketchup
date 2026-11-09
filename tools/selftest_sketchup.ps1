@@ -79,7 +79,8 @@ foreach ($run in 1..$Runs) {
     break
   }
   'PASS SketchUp quit cleanly'
-  Start-Sleep 2
+  $engineBy = (Get-Date).AddSeconds(15) # the extension stops its engine on quit; allow it to finish exiting
+  while ((Get-EngineProcess) -and (Get-Date) -lt $engineBy) { Start-Sleep 1 }
   if (Get-EngineProcess) { Write-Host 'FAIL engine started by the extension is still running after quit' -ForegroundColor Red; $failed++ }
   else { 'PASS engine stopped with SketchUp' }
 }

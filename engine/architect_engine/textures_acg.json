@@ -1,0 +1,484 @@
+{
+ "source": "ambientCG (ambientcg.com)",
+ "license": "CC0 1.0",
+ "sets": {
+  "WoodFloor051": {
+   "name": "Wood Floor 051",
+   "tile_mm": [
+    1800.0,
+    1800.0
+   ]
+  },
+  "WoodFloor064": {
+   "name": "Wood Floor 064",
+   "tile_mm": [
+    1200.0,
+    1200.0
+   ]
+  },
+  "Tiles107": {
+   "name": "Tiles 107",
+   "tile_mm": [
+    1000.0,
+    1000.0
+   ]
+  },
+  "Tiles143": {
+   "name": "Tiles 143",
+   "tile_mm": [
+    2000.0,
+    2000.0
+   ]
+  },
+  "Marble012": {
+   "name": "Marble 012",
+   "tile_mm": [
+    1200.0,
+    1200.0
+   ]
+  },
+  "Marble016": {
+   "name": "Marble 016",
+   "tile_mm": [
+    1200.0,
+    1200.0
+   ]
+  },
+  "Marble014": {
+   "name": "Marble 014",
+   "tile_mm": [
+    1200.0,
+    1200.0
+   ]
+  },
+  "Travertine009": {
+   "name": "Travertine 009",
+   "tile_mm": [
+    1200.0,
+    1200.0
+   ]
+  },
+  "Plaster001": {
+   "name": "Plaster 001",
+   "tile_mm": [
+    1500.0,
+    1500.0
+   ]
+  },
+  "Fabric061": {
+   "name": "Fabric 061",
+   "tile_mm": [
+    400.0,
+    400.0
+   ]
+  },
+  "Concrete034": {
+   "name": "Concrete 034",
+   "tile_mm": [
+    1100.0,
+    550.0
+   ]
+  },
+  "Terrazzo019L": {
+   "name": "Terrazzo 019 L",
+   "tile_mm": [
+    800.0,
+    800.0
+   ]
+  },
+  "Wood092": {
+   "name": "Wood 092",
+   "tile_mm": [
+    800.0,
+    800.0
+   ]
+  },
+  "Bricks105": {
+   "name": "Bricks 105",
+   "tile_mm": [
+    2400.0,
+    1200.0
+   ]
+  }
+ },
+ "files": [
+  {
+   "id": "WoodFloor051",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip",
+   "member": "WoodFloor051_1K-JPG_Color.jpg",
+   "md5": "05a67bb8bc7edf2e9b6e148696f9e6df",
+   "size": 1047153,
+   "file": "WoodFloor051/WoodFloor051_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "WoodFloor051",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip",
+   "member": "WoodFloor051_1K-JPG_NormalGL.jpg",
+   "md5": "c3d8ed8c12af2d68f59216848e4556a5",
+   "size": 784277,
+   "file": "WoodFloor051/WoodFloor051_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "WoodFloor051",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip",
+   "member": "WoodFloor051_1K-JPG_Roughness.jpg",
+   "md5": "224f17e1116046c188fcc00feb4bd9c7",
+   "size": 455503,
+   "file": "WoodFloor051/WoodFloor051_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "WoodFloor064",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=WoodFloor064_1K-JPG.zip",
+   "member": "WoodFloor064_1K-JPG_Color.jpg",
+   "md5": "998628e5ca19cd1fceb265b66033de1d",
+   "size": 879562,
+   "file": "WoodFloor064/WoodFloor064_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "WoodFloor064",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=WoodFloor064_1K-JPG.zip",
+   "member": "WoodFloor064_1K-JPG_NormalGL.jpg",
+   "md5": "396b7c3a29f9a50ce8a4b8acbeded139",
+   "size": 467188,
+   "file": "WoodFloor064/WoodFloor064_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "WoodFloor064",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=WoodFloor064_1K-JPG.zip",
+   "member": "WoodFloor064_1K-JPG_Roughness.jpg",
+   "md5": "405ae16350ce89b1ad34e62a3704c084",
+   "size": 392051,
+   "file": "WoodFloor064/WoodFloor064_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Tiles107",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Tiles107_1K-JPG.zip",
+   "member": "Tiles107_1K-JPG_Color.jpg",
+   "md5": "277fcfdacdb4821db96ca673d6d0149d",
+   "size": 271201,
+   "file": "Tiles107/Tiles107_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Tiles107",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Tiles107_1K-JPG.zip",
+   "member": "Tiles107_1K-JPG_NormalGL.jpg",
+   "md5": "6fc7c4542eb72024e4e1c5d1c161a8c1",
+   "size": 560108,
+   "file": "Tiles107/Tiles107_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Tiles107",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Tiles107_1K-JPG.zip",
+   "member": "Tiles107_1K-JPG_Roughness.jpg",
+   "md5": "a9741a2952288f75e6511ee6eda6508d",
+   "size": 208620,
+   "file": "Tiles107/Tiles107_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Tiles143",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Tiles143_1K-JPG.zip",
+   "member": "Tiles143_1K-JPG_Color.jpg",
+   "md5": "913f0260152b20602bece7c9d084e37d",
+   "size": 1308964,
+   "file": "Tiles143/Tiles143_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Tiles143",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Tiles143_1K-JPG.zip",
+   "member": "Tiles143_1K-JPG_NormalGL.jpg",
+   "md5": "696d019875c5a20a1237a50893911f48",
+   "size": 500845,
+   "file": "Tiles143/Tiles143_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Tiles143",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Tiles143_1K-JPG.zip",
+   "member": "Tiles143_1K-JPG_Roughness.jpg",
+   "md5": "61944fdfc87f8c9a5fb6ac97c743e194",
+   "size": 550105,
+   "file": "Tiles143/Tiles143_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Marble012",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Marble012_1K-JPG.zip",
+   "member": "Marble012_1K-JPG_Color.jpg",
+   "md5": "805a32d69cd83da7f280e0becd4ed9db",
+   "size": 1220876,
+   "file": "Marble012/Marble012_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Marble012",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Marble012_1K-JPG.zip",
+   "member": "Marble012_1K-JPG_NormalGL.jpg",
+   "md5": "7899d19090e6c78165e4a89f7cbb2706",
+   "size": 342955,
+   "file": "Marble012/Marble012_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Marble012",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Marble012_1K-JPG.zip",
+   "member": "Marble012_1K-JPG_Roughness.jpg",
+   "md5": "41124e18d47823656e5ef47dce2f8a59",
+   "size": 535814,
+   "file": "Marble012/Marble012_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Marble016",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Marble016_1K-JPG.zip",
+   "member": "Marble016_1K-JPG_Color.jpg",
+   "md5": "20ea81dc5cd19cc7fff615d1fb0331dd",
+   "size": 1115823,
+   "file": "Marble016/Marble016_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Marble016",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Marble016_1K-JPG.zip",
+   "member": "Marble016_1K-JPG_NormalGL.jpg",
+   "md5": "7e50a046b29d35ef6682720d725f36fd",
+   "size": 340229,
+   "file": "Marble016/Marble016_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Marble016",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Marble016_1K-JPG.zip",
+   "member": "Marble016_1K-JPG_Roughness.jpg",
+   "md5": "8ee285c52e98eb5d51766efb4c77b048",
+   "size": 337203,
+   "file": "Marble016/Marble016_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Marble014",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Marble014_1K-JPG.zip",
+   "member": "Marble014_1K-JPG_Color.jpg",
+   "md5": "aafab7f41c0124761d4ae5aa29d64d0a",
+   "size": 1212351,
+   "file": "Marble014/Marble014_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Marble014",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Marble014_1K-JPG.zip",
+   "member": "Marble014_1K-JPG_NormalGL.jpg",
+   "md5": "9708b542eba2da2b7adcee9599843b7e",
+   "size": 343124,
+   "file": "Marble014/Marble014_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Marble014",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Marble014_1K-JPG.zip",
+   "member": "Marble014_1K-JPG_Roughness.jpg",
+   "md5": "e568791ec17aeb8300b891e6d2dfb7dc",
+   "size": 549274,
+   "file": "Marble014/Marble014_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Travertine009",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Travertine009_1K-JPG.zip",
+   "member": "Travertine009_1K-JPG_Color.jpg",
+   "md5": "1c56f72de1c89ee6d95c098f3f32eeec",
+   "size": 922573,
+   "file": "Travertine009/Travertine009_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Travertine009",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Travertine009_1K-JPG.zip",
+   "member": "Travertine009_1K-JPG_NormalGL.jpg",
+   "md5": "343d86319e857e362b030aaa26c388af",
+   "size": 332407,
+   "file": "Travertine009/Travertine009_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Travertine009",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Travertine009_1K-JPG.zip",
+   "member": "Travertine009_1K-JPG_Roughness.jpg",
+   "md5": "b379579dd77ce69cc7cc971fba35e8fd",
+   "size": 298778,
+   "file": "Travertine009/Travertine009_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Plaster001",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+   "member": "Plaster001_1K-JPG_Color.jpg",
+   "md5": "33fb82bd68d8a016bf84f9522c5fe92e",
+   "size": 828790,
+   "file": "Plaster001/Plaster001_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Plaster001",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+   "member": "Plaster001_1K-JPG_NormalGL.jpg",
+   "md5": "b80a86121092320a7a41ebe5bbef4c70",
+   "size": 2091491,
+   "file": "Plaster001/Plaster001_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Plaster001",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+   "member": "Plaster001_1K-JPG_Roughness.jpg",
+   "md5": "434fbf8026873c3e0d79ea3f43ecb64a",
+   "size": 367391,
+   "file": "Plaster001/Plaster001_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Fabric061",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Fabric061_1K-JPG.zip",
+   "member": "Fabric061_1K-JPG_Color.jpg",
+   "md5": "ea7251ebe9959ff338ddb3a620810c5a",
+   "size": 1408869,
+   "file": "Fabric061/Fabric061_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Fabric061",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Fabric061_1K-JPG.zip",
+   "member": "Fabric061_1K-JPG_NormalGL.jpg",
+   "md5": "ebaf030549864978e0792ad6db2adb22",
+   "size": 1984910,
+   "file": "Fabric061/Fabric061_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Fabric061",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Fabric061_1K-JPG.zip",
+   "member": "Fabric061_1K-JPG_Roughness.jpg",
+   "md5": "3682cf8b0638c625cd69d5f12076a7a2",
+   "size": 533228,
+   "file": "Fabric061/Fabric061_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Concrete034",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+   "member": "Concrete034_1K-JPG_Color.jpg",
+   "md5": "20c8e5acca91cf7df35073a41761e49b",
+   "size": 269501,
+   "file": "Concrete034/Concrete034_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Concrete034",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+   "member": "Concrete034_1K-JPG_NormalGL.jpg",
+   "md5": "ec2834a531a0b3320eddf1beb9899b2d",
+   "size": 821681,
+   "file": "Concrete034/Concrete034_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Concrete034",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+   "member": "Concrete034_1K-JPG_Roughness.jpg",
+   "md5": "75dc921efe95d1968d844cf0a1005b66",
+   "size": 217708,
+   "file": "Concrete034/Concrete034_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Terrazzo019L",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Terrazzo019L_1K-JPG.zip",
+   "member": "Terrazzo019L_1K-JPG_Color.jpg",
+   "md5": "ff3a34e4635bd80ef4acb86fad986a8a",
+   "size": 1320535,
+   "file": "Terrazzo019L/Terrazzo019L_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Terrazzo019L",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Terrazzo019L_1K-JPG.zip",
+   "member": "Terrazzo019L_1K-JPG_NormalGL.jpg",
+   "md5": "5fb94b636e317d4373db3d935650f951",
+   "size": 543051,
+   "file": "Terrazzo019L/Terrazzo019L_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Terrazzo019L",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Terrazzo019L_1K-JPG.zip",
+   "member": "Terrazzo019L_1K-JPG_Roughness.jpg",
+   "md5": "e8abe7429c0ce54d6aeec90aa1803e67",
+   "size": 558631,
+   "file": "Terrazzo019L/Terrazzo019L_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Wood092",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Wood092_1K-JPG.zip",
+   "member": "Wood092_1K-JPG_Color.jpg",
+   "md5": "449fbe4f99ded8b0ac081cb4370712db",
+   "size": 877470,
+   "file": "Wood092/Wood092_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Wood092",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Wood092_1K-JPG.zip",
+   "member": "Wood092_1K-JPG_NormalGL.jpg",
+   "md5": "69dbe2bae2483d7277b7b1c7997ff5d5",
+   "size": 989523,
+   "file": "Wood092/Wood092_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Wood092",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Wood092_1K-JPG.zip",
+   "member": "Wood092_1K-JPG_Roughness.jpg",
+   "md5": "e4790bd721f017f9825e4b74573a95d5",
+   "size": 433083,
+   "file": "Wood092/Wood092_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Bricks105",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Bricks105_1K-JPG.zip",
+   "member": "Bricks105_1K-JPG_Color.jpg",
+   "md5": "a4c6e574569525ffd421da0836a5a0f8",
+   "size": 667060,
+   "file": "Bricks105/Bricks105_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Bricks105",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Bricks105_1K-JPG.zip",
+   "member": "Bricks105_1K-JPG_NormalGL.jpg",
+   "md5": "8d7ed8219b6f745c9cb8a76e268b69c7",
+   "size": 768706,
+   "file": "Bricks105/Bricks105_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Bricks105",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Bricks105_1K-JPG.zip",
+   "member": "Bricks105_1K-JPG_Roughness.jpg",
+   "md5": "038618ae7ba1171ea7d4ba78d9978ab9",
+   "size": 347315,
+   "file": "Bricks105/Bricks105_1K-JPG_Roughness.jpg"
+  }
+ ]
+}
