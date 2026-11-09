@@ -198,6 +198,9 @@ def _light_points(poly, margin, step=1500):
 LUX = {"kitchen": 300, "study": 200, "bathroom": 200, "living": 150, "dining": 150, "bedroom": 100, "hall": 100, "landing": 100, "room": 150}
 DL_LUMENS, UF, MF = 850, 0.5, 0.8
 
+# Plaster (owner, 2026-11-09: walls are built "+ plaster"): internal cement plaster on every room face, external render
+PLASTER_IN, PLASTER_EXT = 12, 18  # mm: 12 mm internal (incl. putty / paint), 18 mm external sand-faced render
+
 CENTRE_DROP = 100  # raised centre / false ceiling board underside below the slab soffit: room for an 80 mm downlight body
 
 
@@ -951,7 +954,7 @@ def build(dump, profile, lod=2, design=None):
                 faces = [f for f in ("t", "0") if not o["exterior"] or (f == "t") != ext_t]
                 fam = "panelled" if o["exterior"] else "flush"  # Q5: a panelled entrance door, flush doors inside
                 tree = door(fam, 0, w, profile.get("door_head", 2100), t, a, None, swing=swing,
-                            architraves=[(f, 6) for f in faces], base=FIN)
+                            architraves=[(f, PLASTER_IN) for f in faces], base=FIN)
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "door", "template": fam}})
             # Q5: opening schedule (door / window / passage), per storey, in plan order
@@ -975,13 +978,13 @@ def build(dump, profile, lod=2, design=None):
                 continue
             e = (-o["inside_sign"] * o["u"][0], -o["inside_sign"] * o["u"][1])
             c, d_, hw = o["centre"], o["dir"], o["width"] / 2 + 150
-            f = (c[0] + e[0] * (o["thickness"] / 2 + 12), c[1] + e[1] * (o["thickness"] / 2 + 12))
+            f = (c[0] + e[0] * (o["thickness"] / 2 + PLASTER_EXT), c[1] + e[1] * (o["thickness"] / 2 + PLASTER_EXT))
             quad = [(f[0] + d_[0] * a + e[0] * b, f[1] + d_[1] * a + e[1] * b) for a, b in ((-hw, 0), (hw, 0), (hw, 588), (-hw, 588))]
             hz = z + profile.get("head", 2100)
             ops.append(_solid(f"Chajja over {o['ref']}", "Chajja (RCC sunshade, visual)", slab(quad, hz, hz + 100), "rcc",
                               "600 mm projection over the window, 150 mm past each side; visual, not structural design"))
         if k == 0:  # plinth: 450 mm exposed band, 50 mm proud of the render line
-            outer, inner = _offset(s["outline"], -62), list(s["outline"])
+            outer, inner = _offset(s["outline"], -(50 + PLASTER_EXT)), list(s["outline"])
             if outer and inner:
                 ops.append({"op": "furniture", "name": "Plinth", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
                             "tree": P.node("Plinth", children=[P.node("Plinth band", [(m, False)], role="structure", material=FINISHES["rcc"])
@@ -1102,7 +1105,7 @@ def build(dump, profile, lod=2, design=None):
                     return slab([q0, q1, (q1[0] + nrm[0] * d, q1[1] + nrm[1] * d), (q0[0] + nrm[0] * d, q0[1] + nrm[1] * d)], z0, z1)
                 spans = _edge_gaps(p0, u_, nrm, L, gaps)
                 # on under windows; Q4: stops at a door's architrave (70 mm wide, lapping the frame by 10)
-                skirt_edges.append(None if L < 120 else [(t0 - 30, t1 + 30) if o["kind"] == "door" else (t0, t1)
+                skirt_edges.append(None if L < 120 else [(t0 - 25 - PLASTER_IN, t1 + 25 + PLASTER_IN) if o["kind"] == "door" else (t0, t1)
                                                          for t0, t1, o in spans if o["kind"] != "window"])
                 if not pal:
                     continue
@@ -1114,19 +1117,19 @@ def build(dump, profile, lod=2, design=None):
                     if o["kind"] == "window" and t1 - t0 > 20:  # reveal returns from the frame to the room face
                         dep = -(o["thickness"] - o["frame_inner"])
                         rmat = pal["upper"] if isinstance(pal, dict) else pal
-                        lining.append((strip(t0, t0 + 6, dep, z + profile.get("sill", 900), z + head - 6), rmat))
-                        lining.append((strip(t1 - 6, t1, dep, z + profile.get("sill", 900), z + head - 6), rmat))
-                        lining.append((strip(t0, t1, dep, z + head - 6, z + head), rmat))
+                        lining.append((strip(t0, t0 + PLASTER_IN, dep, z + profile.get("sill", 900), z + head - PLASTER_IN), rmat))
+                        lining.append((strip(t1 - PLASTER_IN, t1, dep, z + profile.get("sill", 900), z + head - PLASTER_IN), rmat))
+                        lining.append((strip(t0, t1, dep, z + head - PLASTER_IN, z + head), rmat))
                 for t0, t1, bands in pieces:
                     for z0, z1 in bands:
                         if isinstance(pal, dict):  # e.g. bathroom: marble to 1200, paint above
                             lo_m, hi_m, sp = pal["lower"], pal["upper"], z + pal["split_mm"]
                             if z0 < sp:
-                                lining.append((strip(t0, t1, 6, z0, min(z1, sp)), lo_m))
+                                lining.append((strip(t0, t1, PLASTER_IN, z0, min(z1, sp)), lo_m))
                             if z1 > sp:
-                                lining.append((strip(t0, t1, 6, max(z0, sp), z1), hi_m))
+                                lining.append((strip(t0, t1, PLASTER_IN, max(z0, sp), z1), hi_m))
                         else:
-                            lining.append((strip(t0, t1, 6, z0, z1), pal))
+                            lining.append((strip(t0, t1, PLASTER_IN, z0, z1), pal))
             if lining:
                 ops.append({"op": "furniture", "name": f"Wall finish - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Finishes",
                             "tree": P.node("Wall finish", children=[P.node("Wall lining", [(m, False)], role="wall finish", material=FINISHES[mat])
@@ -1134,7 +1137,7 @@ def build(dump, profile, lod=2, design=None):
                             "item": {"type": "part", "category": "Finish - wall lining", "kind": "finish"}})
             ceil = dec["ceiling"]
             ctype = "flat" if "ceiling" in dec["unresolved"] else ceil["type"]
-            wall_face = (_offset(r, 6) if pal else r) or r  # the finished wall face: ceilings start at the lining
+            wall_face = (_offset(r, PLASTER_IN) if pal else r) or r  # the finished wall face: ceilings start at the lining
             if ctype in ("cove", "false") and (well or lintels or not _orthogonal(r)):
                 report["cove_unsupported"].append(rid)
                 report["ceiling_notes"][rid] = ("stair well in the room" if well else "passage lintel inside the room outline" if lintels
@@ -1163,13 +1166,13 @@ def build(dump, profile, lod=2, design=None):
             if any(e is not None for e in skirt_edges) and dec["skirting"] and "skirting" not in dec["unresolved"]:  # built once the furniture stands
                 sk = dec["skirting"] if isinstance(dec["skirting"], dict) else {}
                 skirt_jobs.append({"zone": (si, ri), "name": f"Skirting - {s['name']} {kind}", "z": z + FIN, "edges": skirt_edges,
-                                   "face": (_offset(r, 6) if pal else r) or r, "profile": sk.get("profile", "bevel"), "height": sk.get("height_mm", 80)})
+                                   "face": (_offset(r, PLASTER_IN) if pal else r) or r, "profile": sk.get("profile", "bevel"), "height": sk.get("height_mm", 80)})
             if ctype in ("flat", "false") and kind not in ("bathroom", "garage") and any(e is not None for e in skirt_edges):
                 # Q4: 90 mm cove cornice where the lined wall meets a flat or false ceiling, mitred at every corner
                 from .detailing import _cornice_profile
                 cz = ceiling_z[id(r)] - z
                 skirt_jobs.append({"zone": (si, ri), "name": f"Cornice - {s['name']} {kind}", "z": z, "kind": "Cornice", "height": 90,
-                                   "edges": [None if e is None else [] for e in skirt_edges], "face": (_offset(r, 6) if pal else r) or r,
+                                   "edges": [None if e is None else [] for e in skirt_edges], "face": (_offset(r, PLASTER_IN) if pal else r) or r,
                                    "prof": _cornice_profile("cove", 90, cz), "material": "gypsum", "profile": "cove",
                                    "bom_item": "Cornice 90 x 90 mm gypsum cove, mitred corners", "no_obstacles": True})
             # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); recessed into a gypsum board with a
@@ -1304,22 +1307,22 @@ def build(dump, profile, lod=2, design=None):
         perp = (-back[1], back[0])
         half = (long_ if k in ("bed", "bed_single") else short) / 2  # depth of the item along `back`
         wall = _ray(c, room, back) if room else 1e9
-        if room is not None and id(room) in lined and wall - half < 7:  # Q9: off the 6 mm lining (1 mm clear)
-            c = (c[0] - back[0] * (7 - (wall - half)), c[1] - back[1] * (7 - (wall - half)))
-            wall = 7 + half
+        if room is not None and id(room) in lined and wall - half < PLASTER_IN + 1:  # Q9: off the 6 mm lining (1 mm clear)
+            c = (c[0] - back[0] * (PLASTER_IN + 1 - (wall - half)), c[1] - back[1] * (PLASTER_IN + 1 - (wall - half)))
+            wall = PLASTER_IN + 1 + half
         if room is not None and id(room) in lined:  # Q9: and off the side walls' linings
             side = (short if k in ("bed", "bed_single") else long_) / 2
             for dvec in (perp, (-perp[0], -perp[1])):
                 gap_ = _ray(c, room, dvec) - side
-                if gap_ < 7:
-                    c = (c[0] - dvec[0] * (7 - gap_), c[1] - dvec[1] * (7 - gap_))
+                if gap_ < PLASTER_IN + 1:
+                    c = (c[0] - dvec[0] * (PLASTER_IN + 1 - gap_), c[1] - dvec[1] * (PLASTER_IN + 1 - gap_))
         if k in ("bed", "bed_single", "sofa") and wall - half < 150:
             # feature wall: a fluted walnut panel on the wall behind, the item pulled forward to stand against it
             wp = (c[0] + back[0] * wall, c[1] + back[1] * wall)
             probe = (wp[0] - back[0] * 60, wp[1] - back[1] * 60)
             lo_s = -_ray(probe, room, (-perp[0], -perp[1])) + 10  # free span along the wall, from the probe
             hi_s = _ray(probe, room, perp) - 10
-            off = 7 if id(room) in lined else 0  # Q9: the panel stands on the 6 mm lining, not in it
+            off = PLASTER_IN + 1 if id(room) in lined else 0  # Q9: the panel stands on the 6 mm lining, not in it
             ph = 2400 if k != "sofa" else 1100
             for o in st["openings"]:  # Q9: a feature panel stops short of a window (its stone sill projects into the room)
                 if o["kind"] != "window" or ph <= o.get("sill_bottom", 880) - 20:
@@ -1616,8 +1619,8 @@ def _kitchen(room, s, fin, lod, report, style=None, H=2800):
     for k in range(n):
         for tpl in ("kitchen_base", "kitchen_wall"):
             r, item = _gen(tpl, {}, lod, style)
-            cx = start[0] + along[0] * (50 + 300 + k * 600) - back[0] * 307  # Q9: 7 mm off the wall (6 mm lining + 1)
-            cy = start[1] + along[1] * (50 + 300 + k * 600) - back[1] * 307
+            cx = start[0] + along[0] * (50 + 300 + k * 600) - back[0] * (300 + PLASTER_IN + 1)  # Q9: off the plaster (1 mm clear)
+            cy = start[1] + along[1] * (50 + 300 + k * 600) - back[1] * (300 + PLASTER_IN + 1)
             blo, bhi = tree_bounds(r["tree"])
             depth = bhi[1] - blo[1]
             cx += back[0] * (300 - depth / 2)
@@ -1881,7 +1884,7 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
             if not want:
                 continue
             room = Polygon(r)
-            inset = 7 if id(r) in lined else 1
+            inset = PLASTER_IN + 1 if id(r) in lined else 1
             mine = [footprint(o) for o in ops if o["op"] == "furniture" and o.get("_zone") == (si, storeys[si]["rooms"].index(r)) and "tree" in o
                     and (o.get("item") or {}).get("kind") not in ("lighting", "finish", "ceiling", "trim")
                     and not o["name"].startswith(("Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling", "Skirting", "Cornice", "Rug", "Downlight", "Pendant"))]
@@ -2094,10 +2097,10 @@ def _bbox(q):
 
 
 def _render(s, z, H, profile):
-    """External render: 12 mm cement plaster (painted) on every outside face of a storey, one mitred piece per wall
+    """External render: PLASTER_EXT (18 mm) cement plaster (painted) on every outside face of a storey, one mitred piece per wall
     band, open at the openings (above a door, above and below a window), returned into every window reveal (both jambs
     and the head, from the outer face to the frame). None when the outline cannot be offset."""
-    out = _offset(s["outline"], -12)  # outward
+    out = _offset(s["outline"], -PLASTER_EXT)  # outward
     if out is None:
         return None
     gaps = [(_gap_quad(o), o) for o in s["openings"]]
@@ -2124,18 +2127,19 @@ def _render(s, z, H, profile):
                 def plate(a, b, z0, z1):
                     c = [(p0[0] + u[0] * t - nrm[0] * d, p0[1] + u[1] * t - nrm[1] * d) for t, d in ((a, 0), (b, 0), (b, dep), (a, dep))]
                     return slab(c, z0, z1)
-                pieces += [plate(t0, t0 + 12, sill, z + head - 12), plate(t1 - 12, t1, sill, z + head - 12), plate(t0, t1, z + head - 12, z + head)]
+                pieces += [plate(t0, t0 + PLASTER_EXT, sill, z + head - PLASTER_EXT), plate(t1 - PLASTER_EXT, t1, sill, z + head - PLASTER_EXT),
+                           plate(t0, t1, z + head - PLASTER_EXT, z + head)]
         for t0, t1, bands in parts:
             q0, q1 = (p0[0] + u[0] * t0, p0[1] + u[1] * t0), (p0[0] + u[0] * t1, p0[1] + u[1] * t1)
-            o0 = out[i] if t0 <= 0.5 else (q0[0] + nrm[0] * 12, q0[1] + nrm[1] * 12)  # mitred at the corners, square at openings
-            o1 = out[(i + 1) % n] if t1 >= L - 0.5 else (q1[0] + nrm[0] * 12, q1[1] + nrm[1] * 12)
+            o0 = out[i] if t0 <= 0.5 else (q0[0] + nrm[0] * PLASTER_EXT, q0[1] + nrm[1] * PLASTER_EXT)  # mitred at the corners, square at openings
+            o1 = out[(i + 1) % n] if t1 >= L - 0.5 else (q1[0] + nrm[0] * PLASTER_EXT, q1[1] + nrm[1] * PLASTER_EXT)
             for z0, z1 in bands:
                 pieces.append(slab([q0, q1, o1, o0], z0, z1))
     area = sum(math.dist(s["outline"][i], s["outline"][(i + 1) % n]) for i in range(n)) * H / 1e6
     return {"op": "furniture", "name": f"External render - {s['name']}", "at": [0, 0, 0], "rot": 0, "tag": "AI Wall finishes",
             "tree": P.node("External render", children=[P.node("Render", [(m, False)], role="wall finish", material=FINISHES["paint_warm_white"])
                                                          for m in pieces], role="wall finish",
-                           bom=[{"type": "item", "item": "External render, 12 mm cement plaster, painted (gross face area, openings not deducted)",
+                           bom=[{"type": "item", "item": "External render, " + str(PLASTER_EXT) + " mm cement plaster, painted (gross face area, openings not deducted)",
                                  "qty": round(area, 2), "unit": "m2", "basis": "estimate"}]),
             "item": {"type": "part", "category": "Finish - external render", "kind": "finish"}}
 

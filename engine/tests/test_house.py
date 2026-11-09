@@ -313,15 +313,15 @@ class HouseTest(unittest.TestCase):
             self.assertEqual(o["path"][1]["name"], "Shell")
         living = next(o for o in self.ops if o["name"] == "Wall finish - Ground living")
         reveals = [vs for n, vs, fs in world_meshes(living["tree"])
-                   if round(max(v[2] for v in vs) - min(v[2] for v in vs)) in (6, 1194)]  # head soffits and jambs (900 .. 2094)
+                   if round(max(v[2] for v in vs) - min(v[2] for v in vs)) in (H.PLASTER_IN, 1200 - H.PLASTER_IN)]  # head soffits and jambs
         self.assertEqual(len(reveals), 3 * 3)  # three living-room windows (west, south, north), three returns each
-        west = [vs for n, vs, fs in world_meshes(living["tree"]) if max(v[0] for v in vs) <= 306 + 0.5 and min(v[2] for v in vs) <= 12]
+        west = [vs for n, vs, fs in world_meshes(living["tree"]) if max(v[0] for v in vs) <= 300 + H.PLASTER_IN + 0.5 and min(v[2] for v in vs) <= 12]
         spans = sorted((min(v[1] for v in vs), max(v[1] for v in vs)) for vs in west if max(v[2] for v in vs) > 2000)
         self.assertTrue(any(lo <= 300.5 for lo, hi in spans) and any(hi >= 7699.5 for lo, hi in spans), spans)  # wall either side of the window
         # Q2: 100 % of windows have external reveal returns too (2 jambs + head, outer face to the frame)
         for o in renders.values():
             ext = [vs for n, vs, fs in world_meshes(o["tree"])
-                   if round(max(v[2] for v in vs) - min(v[2] for v in vs)) in (12, 1188)]  # head soffit, jamb 900 .. 2088
+                   if round(max(v[2] for v in vs) - min(v[2] for v in vs)) in (H.PLASTER_EXT, 1200 - H.PLASTER_EXT)]  # head soffit, jambs
             self.assertEqual(len(ext), 4 * 3, o["name"])  # 4 windows per storey
             for vs in ext:  # each return stays inside the wall thickness, never out past the face
                 span = min(max(v[0] for v in vs) - min(v[0] for v in vs), max(v[1] for v in vs) - min(v[1] for v in vs))
