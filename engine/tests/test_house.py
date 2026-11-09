@@ -223,7 +223,10 @@ class HouseTest(unittest.TestCase):
         self.assertTrue(all((o.get("quantity") or o["item"]["quantity"])["basis"] == "modelled" for o in floors))  # over the well: boards
         st = self.out["report"]["stairs"]
         self.assertTrue(st["riser_mm"] <= 190 and st["going_mm"] >= 250, st)
-        self.assertGreater(sum(o["name"].startswith("Floor slab - First") for o in self.ops), 1)  # stair well cut in the upper slab
+        slabs = [o for o in self.ops if o["name"].startswith("Floor slab - First")]  # one seamless slab with the stair well as a hole
+        self.assertEqual(len(slabs), 1)
+        vs = slabs[0]["mesh"]["v"] if isinstance(slabs[0]["mesh"], dict) else slabs[0]["mesh"][0]["v"]
+        self.assertTrue(any(abs(v[0] - 600) < 1 and abs(v[1] - 4100) < 1 for v in vs))  # a corner of the well (fixture STAIRS)
 
     def test_organisation(self):
         """Q1: every part has one system tag and a place House / Storey / Zone, a unique meaningful name in its zone; rooms,

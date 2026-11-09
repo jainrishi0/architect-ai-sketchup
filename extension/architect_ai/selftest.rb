@@ -1607,6 +1607,7 @@ module ArchitectAI
                    'DrawHorizon' => false, 'DrawGround' => false, 'DisplaySectionPlanes' => false, 'SectionCutFilled' => true,
                    'SectionDefaultFillColor' => Sketchup::Color.new(28, 28, 30), 'SectionCutWidth' => 1, 'DrawSilhouettes' => false }
          style.each { |k, v| ro[k] = v if ro.keys.include?(k) }
+         Style.apply(model) # the presentation style of the build (light poche, shadows) over the older test style
          si['ShadowTime'] = Time.utc(2026, 3, 21, 10, 30) if si.keys.include?('ShadowTime')
          files = []
          shot = lambda do |file, eye, target, persp = true, fov = 60.0, height = nil|
@@ -2062,6 +2063,7 @@ module ArchitectAI
          h = House.find
          ro = model.rendering_options
          Actions::PREVIEW_RENDER.each { |k, v| ro[k] = v }
+         st_res = Style.apply(model) # the same presentation style the build applies
          b = h.bounds
          shots = []
          cam = Sketchup::Camera.new(b.center.offset(Geom::Vector3d.new(1, -1.2, 0.8), b.diagonal * 1.1), b.center, Z_AXIS, true, 55.0)
@@ -2083,7 +2085,7 @@ module ArchitectAI
          model.entities.active_section_plane = nil
          sp.erase!
          model.save("#{base}.skp")
-         [true, "#{shots.size} renders, model saved as #{File.basename(base)}.skp"]
+         [st_res['set'].include?('DisplayShadows'), "#{shots.size} renders, model saved as #{File.basename(base)}.skp; style set #{st_res['set'].size} keys, not in this SketchUp: #{st_res['missing']}"]
        end,
        sync('oneclick_render_export') do # the real house handed to Blender Cycles: exterior + every eye-level room view
          h = House.find

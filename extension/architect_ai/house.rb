@@ -193,6 +193,7 @@ module ArchitectAI
                                           'validation' => JSON.generate(d['report']['validation'] || {}),
                                           'coohom' => JSON.generate(d['coohom'] || {}) }) # I1: Coohom-schema plan
       Builder.operation(model, 'tag house', transparent: true) do # merged into the build step: one undo
+        @style = Style.apply(model) # the house's presentation style (thin edges, shadows, light poche, sky and ground)
         house.layer = Builder.tag(model, 'AI House')
         source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
         model.entities.each { |e| e.layer = source if (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && !e.get_attribute(DICT, 'type') }

@@ -387,6 +387,7 @@ def storey(dump, component, dx, door_points, std=None):
         mid, u, t = o["centre"], o["u"], o["thickness"]
         probe = [(mid[0] + u[0] * s * (t / 2 + 300), mid[1] + u[1] * s * (t / 2 + 300)) for s in (-1, 1)]
         out = [not inside(p, outline) for p in probe]
+        o["detached"] = all(out)  # outside on both sides: a gap between detached hatch pieces (a garden wall), not in the house
         o["exterior"] = any(out) and not all(out)
         o["inside_sign"] = (1 if out[0] else -1) if o["exterior"] else 0  # interior is towards +u (1) or -u (-1)
         near = [p for p in door_points if abs((p[0] - mid[0]) * o["dir"][0] + (p[1] - mid[1]) * o["dir"][1]) <= o["width"] / 2 + 60
@@ -394,6 +395,9 @@ def storey(dump, component, dx, door_points, std=None):
         o["kind"] = "door" if near and o["width"] <= 1300 else "window" if o["exterior"] else "passage"
         if near:  # the door leaf swings to the side where the door-layer lines are
             o["swing_sign"] = 1 if sum((p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1] for p in near) > 0 else -1
+    ops = [o for o in ops if not o["detached"]]
+    from shapely.geometry import Polygon as _P
+    rooms = [r for r in rooms if inside(tuple(_P(r).representative_point().coords[0]), outline)]  # loops outside the house are not rooms
     if std:  # the project wall standard: detection above stays on the drawing; solids, openings and rooms follow the new walls
         tris, outline, rooms = _apply_standard(tris, ops, outline, rooms, std)
     return {"triangles": tris, "openings": ops, "outline": outline, "rooms": rooms}
@@ -882,6 +886,7 @@ def build(dump, profile, lod=2, design=None):
         s = storey(dump, st["hatch"], dx, points, profile.get("wall_standard"))
         s.update(st)
         s["initial"] = st["name"][0].upper()
+        s["footprint"] = _footprint(s)
         storeys.append(s)
     if len({s["initial"] for s in storeys}) < len(storeys):  # two storeys with the same initial: number them
         for k, s in enumerate(storeys):
@@ -917,15 +922,17 @@ def build(dump, profile, lod=2, design=None):
             ops.append(_solid(f"Walls - {name} W{i:02d}", "Wall - Masonry (plastered, painted)", prism(wt, z, z + H), "paint_warm_white",
                               "wall hatch of the plan extruded to the wall height, split into walls at their faces"))
         # slab under this storey: ground slab on grade, upper slabs the outline of the storey below (stair void cut)
-        base = storeys[k - 1]["outline"] if k else s["outline"]
-        parts = [base]
-        if k and void:
-            vx0, vy0, vx1, vy1 = void
-            parts = [_clip(base, lambda p: vy0 - p[1]), _clip(base, lambda p: p[1] - vy1),
-                     _clip(_clip(_clip(base, lambda p: p[1] - vy0), lambda p: vy1 - p[1]), lambda p: vx0 - p[0]),
-                     _clip(_clip(_clip(base, lambda p: p[1] - vy0), lambda p: vy1 - p[1]), lambda p: p[0] - vx1)]
-        for j, pg in enumerate(p for p in parts if len(p) >= 3 and abs(_area(p)) > 1e4):
-            ops.append(_solid(f"Floor slab - {name} {j + 1}", "Slab (RCC, visual)", slab(pg, z - SL, z), "rcc"))
+        base = storeys[k - 1]["footprint"] if k else s["footprint"]
+        if k and void:  # one slab with the stair well as a real hole (four clipped pieces left seams across the slab)
+            import shapely
+            from shapely.geometry import Polygon as _SP, box as _box
+            body = _SP(base).buffer(0).difference(_box(*void))
+            tris_ = [[tuple(q) for q in t.exterior.coords[:3]] for pg in (getattr(body, "geoms", None) or [body])
+                     if pg.geom_type == "Polygon" for t in shapely.constrained_delaunay_triangles(pg).geoms]
+            tris_ = [t if _area(t) > 0 else t[::-1] for t in tris_ if abs(_area(t)) > 1]
+            ops.append(_solid(f"Floor slab - {name} 1", "Slab (RCC, visual)", prism(tris_, z - SL, z), "rcc"))
+        elif len(base) >= 3 and abs(_area(base)) > 1e4:
+            ops.append(_solid(f"Floor slab - {name} 1", "Slab (RCC, visual)", slab(base, z - SL, z), "rcc"))
         # openings: infill above / below and the door or window
         for o in s["openings"]:
             q = _gap_quad(o)
@@ -1001,14 +1008,14 @@ def build(dump, profile, lod=2, design=None):
             op["_zone"] = (k, None)
     # roof slab over the top storey
     top = storeys[-1]
-    ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["outline"], top["z"] + H, top["z"] + H + SL), "rcc"))
+    ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["footprint"], top["z"] + H, top["z"] + H + SL), "rcc"))
     # Q3: parapet (115 mm, 900 high) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
     rz = top["z"] + H + SL
-    pin, cout, cin = _offset(top["outline"], 115), _offset(top["outline"], -25), _offset(top["outline"], 140)
+    pin, cout, cin = _offset(top["footprint"], 115), _offset(top["footprint"], -25), _offset(top["footprint"], 140)
     if pin and cout and cin:
         ops.append({"op": "furniture", "name": "Parapet", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
                     "tree": P.node("Parapet", children=[P.node("Parapet wall", [(m, False)], role="structure", material=FINISHES["paint_warm_white"])
-                                                        for m in _band(top["outline"], pin, rz, rz + 900)]
+                                                        for m in _band(top["footprint"], pin, rz, rz + 900)]
                                    + [P.node("Coping", [(m, False)], role="structure", material=FINISHES["rcc"]) for m in _band(cout, cin, rz + 900, rz + 950)],
                                    role="structure"),
                     "item": {"type": "part", "category": "Parapet and coping (visual)", "kind": "structure"}})
@@ -2172,16 +2179,30 @@ def _bbox(q):
     return (min(xs), min(ys), max(xs), max(ys))
 
 
+def _footprint(s):
+    """The storey's whole footprint: wall hatch + every opening gap + every room, closed and filled. The outline (the
+    largest boundary loop) can stop short where an opening splits the outer wall ring, which left half a roof missing
+    on the owner's first floor; slabs, the roof, the parapet and the external render use this instead. Same winding as
+    the outline (the offsets depend on it)."""
+    from shapely.geometry import Polygon as _SP
+    from shapely.ops import unary_union
+    parts = [_SP(t) for t in s["triangles"] if abs(_area(t)) > 1] + [_SP(_gap_quad(o)) for o in s["openings"]]         + [_SP(r).buffer(2) for r in s["rooms"]] + [_SP(s["outline"])]
+    u = unary_union([q.buffer(0) for q in parts]).buffer(5, join_style=2).buffer(-5, join_style=2)
+    big = max(getattr(u, "geoms", [u]), key=lambda g_: g_.area)
+    fp = [tuple(round(c, 1) for c in q) for q in _SP(big.exterior).simplify(1.0).exterior.coords[:-1]]
+    return fp if (_area(fp) > 0) == (_area(s["outline"]) > 0) else fp[::-1]
+
+
 def _render(s, z, H, profile):
     """External render: PLASTER_EXT (18 mm) cement plaster (painted) on every outside face of a storey, one mitred piece per wall
     band, open at the openings (above a door, above and below a window), returned into every window reveal (both jambs
     and the head, from the outer face to the frame). None when the outline cannot be offset."""
-    out = _offset(s["outline"], -PLASTER_EXT)  # outward
+    out = _offset(s["footprint"], -PLASTER_EXT)  # outward
     if out is None:
         return None
     gaps = [(_gap_quad(o), o) for o in s["openings"]]
     n = len(out)
-    ol = s["outline"]
+    ol = s["footprint"]
     pieces = []
     for i in range(n):
         p0, p1 = ol[i], ol[(i + 1) % n]
@@ -2211,7 +2232,7 @@ def _render(s, z, H, profile):
             o1 = out[(i + 1) % n] if t1 >= L - 0.5 else (q1[0] + nrm[0] * PLASTER_EXT, q1[1] + nrm[1] * PLASTER_EXT)
             for z0, z1 in bands:
                 pieces.append(slab([q0, q1, o1, o0], z0, z1))
-    area = sum(math.dist(s["outline"][i], s["outline"][(i + 1) % n]) for i in range(n)) * H / 1e6
+    area = sum(math.dist(ol[i], ol[(i + 1) % n]) for i in range(n)) * H / 1e6
     return {"op": "furniture", "name": f"External render - {s['name']}", "at": [0, 0, 0], "rot": 0, "tag": "AI Wall finishes",
             "tree": P.node("External render", children=[P.node("Render", [(m, False)], role="wall finish", material=FINISHES["paint_warm_white"])
                                                          for m in pieces], role="wall finish",
