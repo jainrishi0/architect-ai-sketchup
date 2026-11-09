@@ -14,7 +14,7 @@ from .furniture.finishes import FINISHES
 from .furniture.styles import STYLES
 
 SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
-ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "room")
+ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room")
 FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style")
 ROOM_ID = re.compile(r"^[A-Z0-9]{1,3}-R\d{1,3}$")  # G-R1 = ground floor, room 1 (plan order)
 
@@ -22,16 +22,16 @@ _COVE = {"type": "cove", "width_mm": 420, "drop_mm": 220}
 _FLAT = {"type": "flat"}
 _WALL_TYPES = {  # the pre-AI0 PALETTE, floor map, cove rule and skirting rule, as data
     "living": "microcement", "hall": "paint_warm_white", "landing": "paint_warm_white", "dining": "sage_paint",
-    "bedroom": "warm_grey_paint", "study": "sage_paint", "kitchen": "white_paint", "room": "paint_warm_white", "garage": None,
+    "bedroom": "warm_grey_paint", "study": "sage_paint", "kitchen": "white_paint", "room": "paint_warm_white", "garage": None, "shaft": None,
     "bathroom": {"lower": "marble_tile", "upper": "white_paint", "split_mm": 1200},
 }
 DEFAULT = {
     "version": 1,
     "style": None,  # furniture construction style for the whole house (furniture/styles.py); None = template defaults
-    "room_types": {k: {"floor": {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete"}.get(k, "parquet_oak"),
+    "room_types": {k: {"floor": {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete", "shaft": "concrete"}.get(k, "parquet_oak"),
                        "walls": _WALL_TYPES[k],
                        "ceiling": dict(_COVE) if k in ("living", "dining", "bedroom") else dict(_FLAT),
-                       "skirting": k not in ("bathroom", "garage"),
+                       "skirting": k not in ("bathroom", "garage", "shaft"),
                        "style": None} for k in ROOM_TYPES},
     "rooms": {},  # per room id: any of FIELDS, plus "sources": {field: one of SOURCES}
 }

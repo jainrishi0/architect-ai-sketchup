@@ -98,15 +98,22 @@ def _wal1(ctx):
     return _fail(bad) if bad else _pass(f"{sum(w.values())} walls")
 
 
-@rule("WAL-002", "walls", "warn", "Wall thickness within 60-700 mm", "every wall solid's thinner plan side in 60..700 mm",
+@rule("WAL-002", "walls", "warn", "Wall thickness within 60-700 mm", "every wall element's strip width (from its plan area and perimeter) in 60..700 mm",
       "check the hatch: a wall outside this range is likely a drafting error")
 def _wal2(ctx):
     """engine: plan extent of each wall solid"""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
     bad = []
     for o in ctx["ops"]:
         if o["op"] == "solid" and o["name"].startswith("Walls - "):
-            xs, ys = [v[0] for v in o["mesh"]["v"]], [v[1] for v in o["mesh"]["v"]]
-            t = min(max(xs) - min(xs), max(ys) - min(ys))
+            v, top = o["mesh"]["v"], max(p[2] for p in o["mesh"]["v"])
+            faces = [Polygon([v[i][:2] for i in f]) for f in o["mesh"]["f"] if len(f) >= 3 and all(abs(v[i][2] - top) < 0.01 for i in f)]
+            plan = unary_union([f for f in faces if f.is_valid and f.area > 0])
+            A, P = plan.area, plan.length
+            # the strip width of an element with this area and perimeter (exact for a rectangle; an L or T junction
+            # piece gives its arm width, not its bounding box)
+            t = (P - math.sqrt(max(P * P - 16 * A, 0.0))) / 4  # t*L = A, 2(t + L) = P
             if not 59 <= t <= 701:
                 bad.append(f"{o['name']}: {round(t)} mm")
     return _fail(bad) if bad else _pass()
@@ -121,10 +128,10 @@ def _rom1(ctx):
     return _fail(bad) if bad else _pass()
 
 
-@rule("ROM-002", "rooms", "warn", "Room areas are plausible (>= 2 m2)", "area_m2 >= 2", "check the drawing for a sliver loop")
+@rule("ROM-002", "rooms", "warn", "Room areas are plausible (>= 2 m2; shafts excepted)", "area_m2 >= 2 unless a shaft", "check the drawing for a sliver loop")
 def _rom2(ctx):
     """engine: report.rooms[].area_m2"""
-    bad = [f"{r['id']}: {r['area_m2']} m2" for r in ctx["report"]["rooms"] if r["area_m2"] < 2]
+    bad = [f"{r['id']}: {r['area_m2']} m2" for r in ctx["report"]["rooms"] if r["area_m2"] < 2 and r["type"] != "shaft" and not r.get("opening_zone")]
     return _fail(bad) if bad else _pass()
 
 
@@ -132,7 +139,7 @@ def _rom2(ctx):
       "name the room in the AI Design room table or add a room text to the drawing")
 def _rom3(ctx):
     """engine: report.rooms[].type"""
-    bad = [r["id"] for r in ctx["report"]["rooms"] if r["type"] == "room"]
+    bad = [r["id"] for r in ctx["report"]["rooms"] if r["type"] == "room" and not r.get("opening_zone")]
     return _fail(bad) if bad else _pass()
 
 
@@ -195,17 +202,19 @@ def _lgt1(ctx):
     """engine: report.lighting (lumen method)"""
     bad = []
     for rid, L in ctx["report"].get("lighting", {}).items():
+        if L["type"] == "shaft":
+            continue
         need = L["target_lux"] * 0.8 * (0.7 if L.get("plus") else 1.0)
         if L["design_lux"] < need:
             bad.append(f"{rid} {L['type']}: {L['design_lux']} of {L['target_lux']} lux")
     return _fail(bad) if bad else _pass()
 
 
-@rule("LGT-002", "lighting", "error", "Every room has ceiling lighting", "downlights >= 1 per room", "check the ceiling build for this room")
+@rule("LGT-002", "lighting", "error", "Every room has ceiling lighting (shafts and passage zones excepted)", "downlights >= 1 per room", "check the ceiling build for this room")
 def _lgt2(ctx):
     """engine: report.lighting"""
     lit = ctx["report"].get("lighting", {})
-    bad = [r["id"] for r in ctx["report"]["rooms"] if not lit.get(r["id"], {}).get("downlights")]
+    bad = [r["id"] for r in ctx["report"]["rooms"] if r["type"] != "shaft" and not r.get("opening_zone") and not lit.get(r["id"], {}).get("downlights")]
     return _fail(bad) if bad else _pass()
 
 

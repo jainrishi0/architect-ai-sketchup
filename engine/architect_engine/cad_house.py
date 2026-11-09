@@ -123,8 +123,8 @@ def _self_crossing(poly):
     return False
 
 
-def _orthogonal(poly):
-    return all(abs(poly[i][0] - poly[i - 1][0]) < 0.5 or abs(poly[i][1] - poly[i - 1][1]) < 0.5 for i in range(len(poly)))
+def _orthogonal(poly, tol=1.5):  # drawings carry half-millimetre jitter; 1.5 mm still rejects any real skew
+    return all(abs(poly[i][0] - poly[i - 1][0]) < tol or abs(poly[i][1] - poly[i - 1][1]) < tol for i in range(len(poly)))
 
 
 def _boards(poly, holes, z0, z1):
@@ -298,7 +298,76 @@ def _gap_quad(o):
     return q if _area(q) > 0 else q[::-1]
 
 
-def storey(dump, component, dx, door_points):
+def standardise_walls(tris, std):
+    """The project's wall standard applied to the drawn wall hatch (owner, 2026-11-09: exterior 9" = 230 mm, interior
+    6" = 150 mm, plaster extra). Exterior walls keep their ROOM-side face (rooms stay as drawn) and become `exterior_mm`
+    thick, the extra drawn thickness coming off the outside; interior partitions drawn thinner than `keep_above_mm`
+    become `interior_mm` about their centreline; thicker interior walls (shafts, structure) stay as drawn. Openings are
+    cut back through the new walls. Returns the new hatch as triangles (the rest of the pipeline is unchanged)."""
+    import shapely
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+
+    ext_t, int_t, keep = std.get("exterior_mm", 230), std.get("interior_mm", 150), std.get("keep_above_mm", 200)
+    U = unary_union([Polygon(t) for t in tris if abs(_area(t)) > 1e-6]).buffer(0)
+    ops_ = openings(tris)
+    gaps = [Polygon(_gap_quad(o)) for o in ops_]
+    closed = unary_union([U] + gaps).buffer(0)
+    parts = [closed] if closed.geom_type == "Polygon" else sorted(closed.geoms, key=lambda p_: -p_.area)
+    out = []
+    for part in parts:
+        outline = Polygon(part.exterior)
+        walls, cols = wall_segments([[tuple(p) for p in t.exterior.coords[:3]] for t in shapely.constrained_delaunay_triangles(part).geoms])
+        pieces = [unary_union([Polygon(t) for t in w]).buffer(0) for w in walls + cols]
+        on_edge = lambda pc: pc.boundary.intersection(outline.exterior.buffer(2)).length > 50  # noqa: E731
+        ext = [pc for pc in pieces if on_edge(pc)]
+        # exterior walls: trim the OUTER slice so each is ext_t thick from its room-side face; rooms, shafts, thick inner
+        # walls and doorways are never touched (only material beyond ext_t from the inside is removed)
+        tks = sorted(round((pc.length - math.sqrt(max(pc.length ** 2 - 16 * pc.area, 0.0))) / 4) for pc in ext)
+        d_mode = max(0.0, (tks[len(tks) // 2] if tks else ext_t) - ext_t)  # typical excess, for corner / junction pieces
+        ring = outline.difference(outline.buffer(-d_mode, join_style=2, mitre_limit=10)) if d_mode > 1 else None
+        new = []
+        for pc in ext:
+            t = (pc.length - math.sqrt(max(pc.length ** 2 - 16 * pc.area, 0.0))) / 4
+            box = pc.minimum_rotated_rectangle
+            if pc.area > 0.9 * box.area and t > ext_t + 1:  # a straight strip: its outer face moves in by its own excess
+                cut = pc.intersection(outline.difference(outline.buffer(-(t - ext_t), join_style=2, mitre_limit=10)))
+                new.append(pc.difference(cut))
+            elif ring is not None and t > ext_t + 1:
+                new.append(pc.difference(ring))
+            else:
+                new.append(pc)
+        band = unary_union(new)
+        for pc in pieces:
+            if on_edge(pc):
+                continue
+            t = (pc.length - math.sqrt(max(pc.length ** 2 - 16 * pc.area, 0.0))) / 4
+            if t < keep:  # a partition (straight or a junction piece): thickened evenly to the standard on both faces
+                grow = round((int_t - round(t / 5) * 5) / 2)  # drawn thickness to the nearest 5 mm: every face lands on a whole mm
+                new.append(pc.buffer(grow, join_style=2, mitre_limit=5) if grow > 0 else pc)
+            else:
+                new.append(pc)  # shafts, structure and thick interior walls as drawn
+        body = unary_union(new).buffer(0)
+        # openings in the exterior walls: cut back through the new band, exactly as deep as the drawn wall (interior
+        # openings keep their gaps: partitions are thickened across, never along)
+        for o in ops_:  # every opening keeps its drawn width: exterior ones through the band, interior ones through the partition
+            mid, uu, t0 = o["centre"], o["u"], o["thickness"]
+            reach = t0 / 2 + 2 if Polygon(_gap_quad(o)).intersection(band).area >= 1 else max(t0, int_t) / 2 + 40  # covers thickened ends
+            dvec = o["dir"]
+            hw = o["width"] / 2
+            cut = Polygon([(mid[0] + dvec[0] * s1 * hw + uu[0] * s2 * reach, mid[1] + dvec[1] * s1 * hw + uu[1] * s2 * reach)
+                           for s1, s2 in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            body = body.difference(cut)
+        body = shapely.set_precision(body.buffer(0), 1.0)  # whole millimetres: faces of different pieces line up exactly
+        body = body.simplify(0.5, preserve_topology=True)  # collinear vertices out: an end face stays ONE edge
+        for pg in ([body] if body.geom_type == "Polygon" else [g_ for g_ in body.geoms if g_.geom_type == "Polygon"]):
+            for t in shapely.constrained_delaunay_triangles(pg).geoms:
+                tri = [tuple(p) for p in t.exterior.coords[:3]]
+                out.append(tri if _area(tri) > 0 else tri[::-1])
+    return out
+
+
+def storey(dump, component, dx, door_points, std=None):
     """Walls, openings (classified), building outline and room loops of one storey."""
     tris = triangles(dump, component, dx)
     ops = openings(tris)
@@ -318,7 +387,63 @@ def storey(dump, component, dx, door_points):
         o["kind"] = "door" if near and o["width"] <= 1300 else "window" if o["exterior"] else "passage"
         if near:  # the door leaf swings to the side where the door-layer lines are
             o["swing_sign"] = 1 if sum((p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1] for p in near) > 0 else -1
+    if std:  # the project wall standard: detection above stays on the drawing; solids, openings and rooms follow the new walls
+        tris, outline, rooms = _apply_standard(tris, ops, outline, rooms, std)
     return {"triangles": tris, "openings": ops, "outline": outline, "rooms": rooms}
+
+
+def _apply_standard(tris, ops, outline, rooms, std):
+    """Rebuild the walls to the wall standard and carry the drawing's openings, rooms and outline over to them.
+    Each opening's end faces are re-measured on the new walls (an exterior wall keeps its room-side face, a partition
+    grows evenly), so frames, lintels, sills and reveals are built to the real thickness."""
+    import shapely
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import unary_union
+
+    new = standardise_walls(tris, std)
+    body = unary_union([Polygon(t) for t in new if abs(_area(t)) > 1e-6]).buffer(0.5)
+
+    def clip(a, b):  # the end face a-b on the new walls (extended 60 mm: partitions grow up to 15 mm a side)
+        L = math.dist(a, b)
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        seg = LineString([(a[0] - u[0] * 60, a[1] - u[1] * 60), (b[0] + u[0] * 60, b[1] + u[1] * 60)]).intersection(body)
+        if seg.is_empty:
+            return a, b
+        parts = [seg] if seg.geom_type == "LineString" else [g_ for g_ in getattr(seg, "geoms", []) if g_.geom_type == "LineString"]
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        best = min(parts, key=lambda g_: g_.distance(LineString([a, b]).interpolate(0.5, normalized=True)))
+        c = list(best.coords)
+        p0, p1 = (c[0], c[-1]) if math.dist(c[0], a) <= math.dist(c[-1], a) else (c[-1], c[0])
+        return (round(p0[0], 2), round(p0[1], 2)), (round(p1[0], 2), round(p1[1], 2))
+    keep = std.get("keep_above_mm", 200)
+    ring = Polygon(outline).exterior.buffer(5)
+    changed = []  # openings re-measured on the new walls: rooms are trimmed by these (passage zones in thick walls stay)
+    for o in ops:
+        if o["thickness"] >= keep and not Polygon(_gap_quad(o)).buffer(0).intersects(ring):
+            continue  # an opening in a thick interior wall: that wall is kept as drawn, and so is the opening
+        a, b = clip(tuple(o["a"]), tuple(o["b"]))
+        t = math.dist(a, b)
+        if t < 40:
+            continue
+        w, n = o["width"], o["dir"]  # the far face parallel to the near one: lintel, sill and frame stay true boxes
+        c, d = (b[0] + n[0] * w, b[1] + n[1] * w), (a[0] + n[0] * w, a[1] + n[1] * w)
+        o["a"], o["b"], o["c"], o["d"] = list(a), list(b), list(c), list(d)
+        o["u"] = [(b[0] - a[0]) / t, (b[1] - a[1]) / t]
+        o["thickness"] = round(t, 1)
+        changed.append(Polygon(_gap_quad(o)).buffer(0))
+        o["centre"] = [round((a[0] + b[0] + c[0] + d[0]) / 4, 1), round((a[1] + b[1] + c[1] + d[1]) / 4, 1)]
+    walls_poly = unary_union([Polygon(t) for t in new if abs(_area(t)) > 1e-6]).buffer(0)
+    gaps = unary_union([Polygon(_gap_quad(o)).buffer(0) for o in ops]).buffer(0)
+    fp = unary_union([walls_poly, gaps]).buffer(0)
+    fp = max(fp.geoms, key=lambda g_: g_.area) if fp.geom_type == "MultiPolygon" else fp
+    new_outline = [tuple(p) for p in fp.exterior.coords[:-1]]
+    new_rooms = []
+    for r in rooms:  # each drawn room trimmed to the new wall faces (its largest remaining piece)
+        rp = shapely.set_precision(Polygon(r).difference(walls_poly).difference(unary_union(changed) if changed else Polygon()).buffer(0), 1.0)
+        rp = max(rp.geoms, key=lambda g_: g_.area) if rp.geom_type == "MultiPolygon" else rp
+        if rp.area > 1e6:
+            new_rooms.append([tuple(p) for p in rp.simplify(3).exterior.coords[:-1]])  # 3 mm: slivers from the trim out
+    return new, (new_outline if _area(new_outline) else outline), new_rooms
 
 
 # ---- Q2: the wall union split into wall elements ------------------------------------------------------------------
@@ -370,7 +495,12 @@ def wall_segments(tris, thick=(60, 700), min_len=100):
     for _, _, rect in strips:
         piece = rect if taken is None else rect.difference(taken)
         if piece.area > 0.2 * rect.area:
-            segs.append(piece.intersection(P))
+            seg_ = piece.intersection(P)
+            if seg_.geom_type == "GeometryCollection":  # lines / points from touching edges: keep the area
+                seg_ = unary_union([g_ for g_ in seg_.geoms if g_.geom_type in ("Polygon", "MultiPolygon")])
+            if seg_.is_empty:
+                continue
+            segs.append(seg_)
             taken = piece if taken is None else unary_union([taken, piece])
     if not segs:
         return whole
@@ -742,7 +872,7 @@ def build(dump, profile, lod=2, design=None):
         for tag, path, p, q in dump["edges"]:
             if tag == "doors" and x0 <= p[0] < x1:
                 points += [(p[0] + dx, p[1]), (q[0] + dx, q[1])]
-        s = storey(dump, st["hatch"], dx, points)
+        s = storey(dump, st["hatch"], dx, points, profile.get("wall_standard"))
         s.update(st)
         s["initial"] = st["name"][0].upper()
         storeys.append(s)
@@ -1050,8 +1180,10 @@ def build(dump, profile, lod=2, design=None):
             area_m2 = abs(_area(r)) / 1e6
             lux = LUX.get(kind, 150)
             need = max(1, math.ceil(lux * area_m2 / (DL_LUMENS * UF * MF) * (0.7 if ctype == "cove" and centre else 1.0)))
-            options = [_light_points(*lights_in, step=st_) for st_ in range(1500, 4001, 100)]
+            options = [_light_points(*lights_in, step=st_) for st_ in range(900, 4001, 100)]  # 900: small rooms can reach their lux
             grid, note = min(options, key=lambda gn: (abs(len(gn[0]) - need), -len(gn[0])))  # nearest to N, ties: brighter
+            if kind == "shaft":
+                grid, note = [], None  # a service shaft gets no lighting
             report.setdefault("lighting", {})[rid] = {"type": kind, "area_m2": round(area_m2, 1), "target_lux": lux, "downlights": len(grid),
                                                      "lumens_each": DL_LUMENS, "design_lux": round(len(grid) * DL_LUMENS * UF * MF / max(area_m2, 0.1)),
                                                      "plus": "cove LED" if ctype == "cove" and centre else None}
@@ -1215,7 +1347,8 @@ def build(dump, profile, lod=2, design=None):
                 extra.append(place(FX.art(round(min(1400, long_ * 0.6)), 800), (wp[0] - back[0] * 50, wp[1] - back[1] * 50), back, st["z"] + 1300))
             if k in ("bed", "bed_single"):  # bench at the foot of the bed if there is floor for it
                 bc = (c[0] - back[0] * (half + 80 + 210), c[1] - back[1] * (half + 80 + 210))
-                if inside(bc, room) and _ray(bc, room, (-back[0], -back[1])) > 800:
+                doors_ = [o_["centre"] for o_ in st["openings"] if o_["kind"] in ("door", "passage")]
+                if inside(bc, room) and _ray(bc, room, (-back[0], -back[1])) > 800 and all(math.dist(bc, d_) > 1700 for d_ in doors_):  # door clear: 1.2 m + half the bench
                     extra.append(place(FX.bench(round(min(1300, short - 200)), lod=lod), bc, back, st["z"] + FIN))
         if k in ("coffee_table", "side_table", "dining_table"):  # styling on the table top
             top = st["z"] + FIN + {"coffee_table": 420, "side_table": 500, "dining_table": 750}[k]
@@ -2079,4 +2212,7 @@ def _room_kinds(storeys, items, profile, sr, void):
             if near:
                 ri = max(near, key=lambda i: abs(_area(rooms[i])))
                 pre[(si, ri)] = ("kitchen", "inferred: next to the dining room")
+        for ri in unknown:  # a small enclosed space nobody walks into: a service shaft / duct (to confirm in AI Design)
+            if pre[(si, ri)][0] == "room" and abs(_area(rooms[ri])) < 2.5e6:
+                pre[(si, ri)] = ("shaft", "inferred: enclosed space under 2.5 m2 (service shaft / duct)")
     return pre

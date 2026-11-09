@@ -179,6 +179,9 @@ def _classify(inserts):
     return blocks, rows
 
 
+WALL_STANDARD = {"exterior_mm": 230, "interior_mm": 150, "keep_above_mm": 200}
+
+
 def auto_profile(dump):
     """(profile, report) for cad_house.build from an intake dump alone."""
     report = {"storeys": [], "small_wall_hatches": [], "stairs": None, "room_types": [], "blocks": [], "warnings": []}
@@ -216,4 +219,7 @@ def auto_profile(dump):
             "note": "worked out from the drawing by cad_profile.auto_profile"}
     if stairs:
         prof["stairs"] = stairs
+    # the owner's wall standard (2026-11-09): exterior 9" (230 mm), interior 6" (150 mm) cores; plaster is built on top
+    prof["wall_standard"] = WALL_STANDARD
+    report["wall_standard"] = WALL_STANDARD
     return prof, report

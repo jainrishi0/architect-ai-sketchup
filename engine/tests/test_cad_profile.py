@@ -35,7 +35,8 @@ class AutoProfileTest(unittest.TestCase):
         auto_house = H.build(dump(), self.auto)
         hand = profile()
         hand.pop("stairs")  # the synthetic plan draws no stair lines, so a stair can only come from a hand profile
-        hand_house = H.build(dump(), {**hand, "room_types": {}})  # and no room-name texts
+        hand_house = H.build(dump(), {**hand, "room_types": {}, "wall_standard": self.auto["wall_standard"]})  # no room texts; same wall standard
+        self.assertEqual(self.auto["wall_standard"], {"exterior_mm": 230, "interior_mm": 150, "keep_above_mm": 200})  # the owner's standard
         self.assertEqual(auto_house["report"]["placed"], hand_house["report"]["placed"])
         self.assertEqual(len(auto_house["operations"]), len(hand_house["operations"]))
 
