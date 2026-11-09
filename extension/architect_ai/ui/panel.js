@@ -173,6 +173,7 @@ const App = {
       $("#house-summary").textContent = res.text;
       $("#house-build").disabled = false;
       HouseUI.render();
+      DesignStudio.show();
     }
     if (action === "furniture_schedule" && res.ok) Studio.showSchedule(res.data.rows);
   },
@@ -258,7 +259,8 @@ const HouseUI = {
         <td><select data-f="walls" aria-label="Walls of ${esc(r.id)}">${opt(wallOpts, split ? "__split" : walls || "__none")}</select></td>
         <td><select data-f="floor" aria-label="Floor of ${esc(r.id)}">${opt(c.finishes, this.eff(r, "floor"))}</select></td>
         <td><select data-f="ceiling" aria-label="Ceiling of ${esc(r.id)}">${opt([["flat", "flat"], ["cove", "cove"]], this.eff(r, "ceiling").type)}</select></td>
-        <td><button data-rebuild ${this.built ? "" : "disabled"} title="Rebuild only this room">Rebuild</button></td></tr>`;
+        <td><button data-rebuild ${this.built ? "" : "disabled"} title="Rebuild only this room">Rebuild</button>
+          <button data-ideas ${this.built ? "" : "disabled"} title="Design alternatives for this room">Ideas</button></td></tr>`;
     }).join("");
     $("#house-rooms").innerHTML = `<div class="wrap"><table><thead><tr><th>Room</th><th>Use</th><th>Name</th><th class="num">m²</th>` +
       `<th>Walls</th><th>Floor</th><th>Ceiling</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -272,6 +274,7 @@ const HouseUI = {
           : f === "ceiling" ? (v === "cove" ? { type: "cove", width_mm: 420, drop_mm: 220 } : { type: "flat" }) : v;
         this.set(rid, f, value);
       }));
+      tr.querySelector("[data-ideas]").addEventListener("click", () => DesignStudio.ideas(rid));
       tr.querySelector("[data-rebuild]").addEventListener("click", async (e) => {
         const b = e.currentTarget;
         b.disabled = true;
@@ -303,9 +306,113 @@ const HouseUI = {
     button.classList.remove("busy");
     button.disabled = false;
     log(res.ok, res.text);
-    if (res.ok) { this.built = true; this.edited.clear(); this.render(); }
+    if (res.ok) { this.built = true; this.edited.clear(); this.render(); DesignStudio.show(); }
   },
 };
+// ---------- AI3: design studio (concepts, room alternatives, versions) ----------
+const DesignStudio = {
+  concepts: [], tried: null,
+
+  async show() {
+    $("#studio").hidden = !HouseUI.built;
+    if (!HouseUI.built) return;
+    if (!this.concepts.length) {
+      const res = await App.call("house_concepts", {});
+      if (res.ok) {
+        this.concepts = res.data.concepts;
+        fill($("#concept"), this.concepts.map((c) => [c.id, `${c.name} (${c.style})`]));
+        this.describe();
+      }
+    }
+    this.history();
+  },
+
+  describe() {
+    const c = this.concepts.find((x) => x.id === $("#concept").value);
+    $("#concept-desc").textContent = c ? c.description : "";
+  },
+
+  refresh(res) { // a whole-house rebuild returned the new rooms and design
+    if (!res.ok || !res.data || !res.data.rooms) return;
+    Object.assign(HouseUI, { design: res.data.design, rooms: res.data.rooms, choices: res.data.choices || HouseUI.choices, edited: new Set() });
+    HouseUI.render();
+    $("#ideas").innerHTML = "";
+    this.history();
+  },
+
+  async apply(button) {
+    const c = this.concepts.find((x) => x.id === $("#concept").value);
+    if (!c) return;
+    button.disabled = true;
+    button.classList.add("busy");
+    const res = await App.call("house_apply_concept", { concept: c.id, name: c.name });
+    button.classList.remove("busy");
+    button.disabled = false;
+    log(res.ok, res.text);
+    this.refresh(res);
+  },
+
+  async ideas(rid) {
+    const res = await App.call("house_alternatives", { room_id: rid });
+    log(res.ok, res.text);
+    if (!res.ok) return;
+    const name = (f) => (f === null ? "none" : typeof f === "object" ? `${f.lower} / ${f.upper}` : f).replace(/_/g, " ");
+    $("#ideas").innerHTML = res.data.alternatives.map((a, i) => `<div class="card" data-i="${i}">
+      <h3>${esc(rid)}: ${esc(a.name)}</h3><p>${esc(a.description)}</p>
+      <div class="tags">${a.differs.map((d) => `<span>${esc(d)}</span>`).join("")}</div>
+      <dl><dt>Style</dt><dd>${esc(a.changes.style || "default")}</dd><dt>Walls</dt><dd>${esc(name(a.changes.walls))}</dd>
+        <dt>Floor</dt><dd>${esc(name(a.changes.floor))}</dd><dt>Ceiling</dt><dd>${esc(a.changes.ceiling.type)}</dd></dl>
+      <div class="row"><button data-try>Try</button><button data-keep hidden>Keep</button><button data-undo hidden>Undo</button></div></div>`).join("")
+      || `<p class="hint">${esc(res.text)}</p>`;
+    $$("#ideas .card").forEach((card) => {
+      const a = res.data.alternatives[+card.dataset.i];
+      const btn = (k) => card.querySelector(`[data-${k}]`);
+      btn("try").addEventListener("click", async () => {
+        btn("try").disabled = true;
+        const r = await App.call("house_rebuild_room", { room_id: rid, changes: a.changes });
+        log(r.ok, r.text);
+        btn("try").disabled = false;
+        if (!r.ok) return;
+        $$("#ideas .card").forEach((c) => c.classList.remove("tried"));
+        card.classList.add("tried");
+        btn("keep").hidden = btn("undo").hidden = false;
+        btn("try").hidden = true;
+        HouseUI.design.rooms[rid] = Object.assign(HouseUI.design.rooms[rid] || {}, a.changes);
+        HouseUI.render();
+      });
+      btn("keep").addEventListener("click", async () => {
+        const r = await App.call("house_keep", { label: `${rid}: ${a.name}` });
+        log(r.ok, r.text);
+        if (r.ok) { btn("keep").hidden = btn("undo").hidden = true; this.history(); }
+      });
+      btn("undo").addEventListener("click", async () => {
+        const r = await App.call("house_undo", {});
+        log(r.ok, r.text);
+        btn("keep").hidden = btn("undo").hidden = true;
+        btn("try").hidden = false;
+        card.classList.remove("tried");
+      });
+    });
+  },
+
+  async history() {
+    const res = await App.call("house_history", {});
+    if (!res.ok) return;
+    const rows = res.data.history.slice().reverse();
+    $("#history").innerHTML = `<table><tbody>${rows.map((h) => `<tr><td>${h.index + 1}</td><td>${esc(h.label)}</td><td>${esc(h.time)}</td>
+      <td><button data-restore="${h.index}">Restore</button></td></tr>`).join("")}</tbody></table>`;
+    $$("#history [data-restore]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      const r = await App.call("house_restore", { index: +b.dataset.restore });
+      log(r.ok, r.text);
+      b.disabled = false;
+      this.refresh(r);
+    }));
+  },
+};
+$("#concept").addEventListener("change", () => DesignStudio.describe());
+$("#concept-apply").addEventListener("click", (e) => DesignStudio.apply(e.currentTarget));
+window.DesignStudio = DesignStudio;
 $("#house-analyse").addEventListener("click", (e) => HouseUI.analyse(e.currentTarget));
 $("#house-build").addEventListener("click", (e) => HouseUI.build(e.currentTarget));
 window.HouseUI = HouseUI;

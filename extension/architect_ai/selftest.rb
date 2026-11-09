@@ -1720,6 +1720,50 @@ module ArchitectAI
              end
            end
          end
+       end,
+       # AI3 design studio, through the panel actions: concepts, apply one, room ideas, try + keep, restore version 1
+       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 6 ? nil : "#{d['concepts'].size} concepts" },
+       act('house_apply_concept', { 'concept' => 'japandi_calm', 'name' => 'Japandi calm' }, 'studio_apply_concept') do |_d|
+         h = House.find
+         styles = house_parts(h).filter_map { |g| JSON.parse(g.get_attribute(DICT, 'spec')).fetch('style', nil) rescue nil if g.get_attribute(DICT, 'type') == 'furniture' }
+         hist = JSON.parse(h.get_attribute(DICT, 'history')).map { |x| x['label'] }
+         styles.uniq == ['japandi'] && styles.size >= 10 && hist == ['Built', 'Concept: Japandi calm'] ? nil : "styles #{styles.tally}, history #{hist}"
+       end,
+       sync('studio_concept_renders') do
+         h = House.find
+         ro = model.rendering_options
+         Actions::PREVIEW_RENDER.each { |k, v| ro[k] = v }
+         shots = House.zones(h).select { |z| %w[Living Master\ bedroom Bedroom Dining].include?(z.name) }.map do |z|
+           b = z.bounds
+           eye = Geom::Point3d.new(b.min.x + 450.mm, b.min.y + 450.mm, b.min.z + 1650.mm)
+           model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(b.max.x - 450.mm, b.max.y - 450.mm, b.min.z + 1400.mm), Z_AXIS, true, 65.0)
+           f = "#{base}.studio_japandi_#{z.name.downcase.tr(' ', '_')}.png"
+           model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
+           File.basename(f)
+         end
+         [shots.size >= 2, "renders: #{shots.join(', ')}"]
+       end,
+       ->(nxt) do
+         act('house_alternatives', { 'room_id' => st[:bed] }, 'studio_ideas') do |d|
+           st[:alts] = d['alternatives']
+           st[:alts].size >= 2 && st[:alts].all? { |a| a['differs'].size >= 2 } ? nil : "#{st[:alts].size} alternatives"
+         end.call(nxt)
+       end,
+       ->(nxt) do
+         act('house_rebuild_room', { 'room_id' => st[:bed], 'changes' => st[:alts][0]['changes'] }, 'studio_try') { |_d| nil }.call(nxt)
+       end,
+       ->(nxt) do
+         act('house_keep', { 'label' => "#{st[:bed]}: #{st[:alts][0]['name']}" }, 'studio_keep') do |d|
+           d['history'].size == 3 ? nil : "history #{d['history'].map { |x| x['label'] }}"
+         end.call(nxt)
+       end,
+       ->(nxt) do
+         act('house_restore', { 'index' => 0 }, 'studio_restore_first') do |_d|
+           h = House.find
+           same = zone_sigs(h) == st[:before]
+           hist = JSON.parse(h.get_attribute(DICT, 'history')).map { |x| x['label'] }
+           same && hist.size == 4 && hist.last == 'Restored: Built' ? nil : "zones equal the first build #{same}; history #{hist}"
+         end.call(nxt)
        end]
     end
 

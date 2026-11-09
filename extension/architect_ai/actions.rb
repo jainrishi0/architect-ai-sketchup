@@ -614,6 +614,34 @@ module ArchitectAI
       guard(done) { House.import_and_build(args, &done) }
     end
 
+    def self.house_concepts(args, &done)
+      guard(done) { House.concepts(args, &done) }
+    end
+
+    def self.house_apply_concept(args, &done)
+      guard(done) { House.apply_concept(args, &done) }
+    end
+
+    def self.house_alternatives(args, &done)
+      guard(done) { House.alternatives(args, &done) }
+    end
+
+    def self.house_keep(args, &done)
+      guard(done) { House.keep(args, &done) }
+    end
+
+    def self.house_history(args, &done)
+      guard(done) { House.history(args, &done) }
+    end
+
+    def self.house_restore(args, &done)
+      guard(done) { House.restore(args, &done) }
+    end
+
+    def self.house_undo(args, &done)
+      guard(done) { House.undo(args, &done) }
+    end
+
     def self.house_rebuild_room(args, &done)
       guard(done) { House.rebuild_room(args, &done) }
     end
@@ -626,7 +654,8 @@ module ArchitectAI
     # These create geometry, drawings or quantities: refused until the project's units are chosen.
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
-                     house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build].freeze
+                     house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
+                     house_apply_concept house_keep house_restore house_undo].freeze
 
     def self.gated(name)
       m = method(name)
@@ -641,7 +670,8 @@ module ArchitectAI
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render cancel_job restart_engine
-                house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build]
+                house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
+                house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

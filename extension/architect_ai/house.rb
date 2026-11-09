@@ -113,12 +113,7 @@ module ArchitectAI
       Jobs.run('house.build', plan.merge('design' => args['design']), label: 'Build house') do |ok, d|
         next done.call(false, d) unless ok
 
-        house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
-                              attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => plan['dump_path'],
-                                            'profile_path' => plan['profile_path'] })
-        model.start_operation('ARCHITECT AI: tag house', true, false, true) # merged into the build step: one undo
-        house.layer = Builder.tag(model, 'AI House')
-        model.commit_operation
+        place(d, plan, 'Built', [])
         done.call(true, "House built: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)", 'parts' => d['operations'].size)
       end
     end
@@ -138,16 +133,7 @@ module ArchitectAI
         next done.call(false, d) unless ok
 
         @plan = { 'dump_path' => path, 'profile_path' => d['profile_path'] }
-        house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
-                              attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => path,
-                                            'profile_path' => d['profile_path'] })
-        model.start_operation('ARCHITECT AI: tag house', true, false, true) # merged into the build step: one undo
-        house.layer = Builder.tag(model, 'AI House')
-        # the imported drawing stays in the model as the source (rebuilds read it), on its own hidden tag
-        source = Builder.tag(model, 'AI Source drawing')
-        model.entities.each { |e| e.layer = source if (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && !e.get_attribute(DICT, 'type') }
-        source.visible = false
-        model.commit_operation
+        place(d, @plan, 'Built from the drawing', [])
         pr = d['profile_report']
         unknown = pr['blocks'].select { |b| b['kind'] == 'unknown' }.map { |b| b['block'] }
         recognised = pr['blocks'].count { |b| !%w[unknown skip].include?(b['kind']) }
@@ -160,6 +146,114 @@ module ArchitectAI
                   'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'],
                   'profile_report' => pr)
       end
+    end
+
+    # The house from a build result, in one undo step: tagged, its design, plan files, room inventory and version history
+    # stored on it; an imported drawing (anything in the model that is not ARCHITECT AI geometry) goes to a hidden tag.
+    HISTORY_MAX = 30
+
+    def self.place(d, plan, label, history)
+      hist = (history + [{ 'label' => label, 'time' => Time.now.strftime('%Y-%m-%d %H:%M'), 'design' => d['design'] }]).last(HISTORY_MAX)
+      house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
+                            attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => plan['dump_path'],
+                                          'profile_path' => plan['profile_path'], 'rooms' => JSON.generate(d['report']['rooms']),
+                                          'history' => JSON.generate(hist) })
+      model.start_operation('ARCHITECT AI: tag house', true, false, true) # merged into the build step: one undo
+      house.layer = Builder.tag(model, 'AI House')
+      source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
+      model.entities.each { |e| e.layer = source if (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && !e.get_attribute(DICT, 'type') }
+      source.visible = false
+      model.commit_operation
+      house
+    end
+
+    def self.read(house, key, default)
+      v = house.get_attribute(DICT, key)
+      v ? JSON.parse(v) : default
+    end
+
+    def self.plan_of(house)
+      plan = { 'dump_path' => house.get_attribute(DICT, 'dump_path'), 'profile_path' => house.get_attribute(DICT, 'profile_path') }
+      plan.values.all? { |p| p && File.file?(p) } ? plan : nil
+    end
+
+    def self.history_rows(history)
+      history.each_with_index.map { |h, i| { 'index' => i, 'label' => h['label'], 'time' => h['time'] } }
+    end
+
+    # The whole house again from a design (concept applied, version restored): replaces the house in one undo step.
+    def self.rebuild_all(house, design, label, &done)
+      plan = plan_of(house) or return done.call(false, 'The plan files of this house are missing; build it again from the drawing')
+      history = read(house, 'history', [])
+      Jobs.run('house.build', plan.merge('design' => design), label: label) do |ok, d|
+        next done.call(false, d) unless ok
+
+        place(d, plan, label, history)
+        done.call(true, "#{label}: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)",
+                  'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'],
+                  'history' => history_rows(history + [{ 'label' => label, 'time' => Time.now.strftime('%Y-%m-%d %H:%M') }]))
+      end
+    end
+
+    # ---- AI3: design studio --------------------------------------------------------------------------------------------
+    def self.concepts(_args, &done)
+      Jobs.run('design.concepts', {}, label: 'Design concepts') do |ok, d|
+        ok ? done.call(true, "#{d['concepts'].size} design concepts", 'concepts' => d['concepts']) : done.call(false, d)
+      end
+    end
+
+    def self.apply_concept(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      Jobs.run('design.concept', { 'concept' => args['concept'].to_s, 'design' => read(house, 'design', nil) }, label: 'Apply concept') do |ok, d|
+        next done.call(false, d) unless ok
+
+        name = args['name'] || args['concept']
+        rebuild_all(house, d['design'], "Concept: #{name}", &done)
+      end
+    end
+
+    def self.alternatives(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      design = read(house, 'design', nil)
+      rid = args['room_id'].to_s
+      room = read(house, 'rooms', []).find { |r| r['id'] == rid } or return done.call(false, "No room #{rid} in this house")
+      type = (design && design.dig('rooms', rid, 'type')) || room['type']
+      Jobs.run('design.alternatives', { 'design' => design, 'room' => { 'id' => rid, 'type' => type } }, label: "Ideas for #{rid}") do |ok, d|
+        next done.call(false, d) unless ok
+
+        n = d['alternatives'].size
+        done.call(true, n.zero? ? "No meaningfully different alternative for #{rid} with the current finishes" : "#{n} alternative(s) for #{rid}",
+                  'room_id' => rid, 'alternatives' => d['alternatives'])
+      end
+    end
+
+    # Keep: the house as it is now becomes a version in the history (restorable later).
+    def self.keep(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      history = read(house, 'history', [])
+      history << { 'label' => (args['label'] || 'Kept').to_s[0, 60], 'time' => Time.now.strftime('%Y-%m-%d %H:%M'), 'design' => read(house, 'design', nil) }
+      history = history.last(HISTORY_MAX)
+      model.start_operation('ARCHITECT AI: keep version', true)
+      house.set_attribute(DICT, 'history', JSON.generate(history))
+      model.commit_operation
+      done.call(true, "Kept as version #{history.size}: #{history.last['label']}", 'history' => history_rows(history))
+    end
+
+    def self.history(_args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      rows = history_rows(read(house, 'history', []))
+      done.call(true, "#{rows.size} version(s)", 'history' => rows)
+    end
+
+    def self.restore(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      entry = read(house, 'history', [])[args['index'].to_i] or return done.call(false, 'No such version')
+      rebuild_all(house, entry['design'], "Restored: #{entry['label']}", &done)
+    end
+
+    def self.undo(_args, &done)
+      Sketchup.undo
+      done.call(true, 'Undone (one step)')
     end
 
     # Upload DWG: import the drawing (units asked when the file has none), then build the house from it.

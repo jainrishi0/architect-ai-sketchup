@@ -495,3 +495,19 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
   - **SketchUp one-click on house.dwg 4/4**: 436 parts; source drawing hidden; joinery present;
   - flow 8/8; standard 80/80 in 2 of 2 fresh launches.
   - **Known intermittent**: `upgrade_cleanup` reported 4 → 5 entities once, run right after the one-click run. It passed in the next two launches. Its undo chain is timing-driven; to be investigated.
+
+## AI track - AI3b: design studio in the panel (2026-11-09)
+- **AI Design tab → Design studio** (shown once a house is built):
+  - **concept picker** with "Apply concept to house": a whole-house restyle in one undo step. Room names, types and the user's own choices are kept.
+  - **"Ideas"** on each room row: alternative cards showing which dimensions differ, plus style, walls, floor and ceiling. **Try** rebuilds that room only; **Keep** saves it as a version; **Undo** reverses it.
+  - **Versions**: every build, applied concept and kept alternative, with **Restore**, one undo step each.
+- **Ruby** (`house.rb`): a shared `place` stores the design, plan files, room inventory and history (last 30) on the house group, and hides the imported drawing. Functions: `rebuild_all`, `concepts`, `apply_concept`, `alternatives`, `keep`, `history`, `restore`, `undo`. Actions: `house_concepts`, `house_apply_concept`, `house_alternatives`, `house_keep`, `house_history`, `house_restore`, `house_undo`.
+- **Tests**:
+  - SketchUp flow **15/15**, through the panel actions:
+    - the 6 concepts load;
+    - applying Japandi gives every generated furniture piece the `japandi` construction, with history Built → Concept;
+    - the bedroom gets 3 alternatives, each differing in at least 2 dimensions; try and keep make version 3;
+    - **restoring version 1 rebuilds every zone identical to the original build** (zone signatures equal);
+    - Japandi renders: living, dining, master bedroom.
+  - Standard 80/80; one-click on house.dwg 4/4.
+- **Seen in the renders**: the Japandi floor used the dark `oak_floor` texture, too dark for Japandi. It is fixed by the new light oak planks (next commit).

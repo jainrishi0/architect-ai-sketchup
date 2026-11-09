@@ -153,3 +153,16 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 8
 .rooms tr.changed td { background: var(--accent-soft); }
 .rooms button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
 .rooms .wrap { overflow-x: auto; }
+
+/* AI3 design studio */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.card { border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; background: var(--raised); display: flex; flex-direction: column; gap: 6px; }
+.card h3 { margin: 0; font-size: 13px; }
+.card p { margin: 0; color: var(--muted); font-size: 12px; }
+.card .tags span { display: inline-block; font-size: 11px; padding: 1px 7px; margin: 0 4px 4px 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 11.5px; }
+.card dt { color: var(--muted); }
+.card dd { margin: 0; }
+.card .row { margin: 4px 0 0; }
+.card.tried { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+#history table td:last-child { text-align: right; }

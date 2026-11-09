@@ -120,6 +120,18 @@
         </div>
         <div id="house-summary" class="hint"></div>
         <div id="house-rooms" class="rooms"></div>
+        <div id="studio" hidden>
+          <h2 class="sub">Design studio</h2>
+          <p class="hint">A concept restyles the whole house: furniture construction, walls, floors, ceilings and skirting.
+            Your own choices in the room table are kept. "Ideas" on a room offers alternatives that differ in at least two
+            of style, ceiling, floor material and wall material, never colour alone. Try one, then keep it or undo it.</p>
+          <div class="row wrap"><select id="concept" aria-label="Design concept"></select>
+            <button id="concept-apply" data-needs-engine>Apply concept to house</button></div>
+          <p class="hint" id="concept-desc"></p>
+          <div id="ideas" class="cards"></div>
+          <h2 class="sub">Versions</h2>
+          <div id="history"></div>
+        </div>
         <div class="notice"><strong>Conversational design is not available yet.</strong>
           Talking to the assistant ("make the living room warmer") needs a local AI model, installed only after you
           approve it (see AI Design audit, milestone AI4). Everything above works without one.</div>
