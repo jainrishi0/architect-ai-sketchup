@@ -137,6 +137,30 @@ def _pbr():
 _pbr()
 
 
+# ---- OpenCutList interoperability (data only; OpenCutList is GPL-3.0, no code is used) -------------------------------
+# OpenCutList reads a material's "ladb_opencutlist" attributes: type 1 solid wood, 2 sheet good, 5 hardware, plus
+# thickness lists. Furniture finishes carry them, so OpenCutList lists our generated parts with the right raw material.
+# Sheet thicknesses: the India preset's board sizes (carcass / shutter / shelf 18, back 8, drawer side 12 and bottom
+# 6, heavy 25). Floors, walls, stone and fabric are not cut-list materials and get no record.
+OCL_SHEET = {"laminate_white", "laminate_grey", "laminate_oak", "ply_raw"}
+OCL_SOLID = {"oak", "walnut", "teak", "rosewood"}
+OCL_HARDWARE = {"brass", "black_metal", "chrome", "brushed_steel", "aluminium"}
+
+
+def _ocl():
+    for fid in OCL_SHEET:
+        FINISHES[fid]["ocl"] = {"type": 2, "std_thicknesses": "6mm;8mm;12mm;18mm;25mm", "grained": fid == "laminate_oak",
+                                "description": f"ARCHITECT AI: {FINISHES[fid]['name'][3:]} (BWR plywood board, India preset)"}
+    for fid in OCL_SOLID:
+        FINISHES[fid]["ocl"] = {"type": 1, "std_thicknesses": "18mm;25mm;32mm;45mm", "grained": True,
+                                "description": f"ARCHITECT AI: {FINISHES[fid]['name'][3:]} (solid wood)"}
+    for fid in OCL_HARDWARE:
+        FINISHES[fid]["ocl"] = {"type": 5, "description": f"ARCHITECT AI: {FINISHES[fid]['name'][3:]} (hardware)"}
+
+
+_ocl()
+
+
 def resolve(spec, role, default):
     """Material for a role: user choice (by id) or the style/template default. Recorded in the spec."""
     fid = spec.get(f"material_{role}", design=default)

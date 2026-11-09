@@ -31,6 +31,19 @@ class PbrRecordsTest(unittest.TestCase):
         self.assertEqual(FINISHES["chrome"]["metallic"], 1)
         self.assertNotIn("texture", FINISHES["white_paint"])
 
+    def test_opencutlist_records(self):
+        # OpenCutList material types: 1 solid wood, 2 sheet good, 5 hardware; floors / walls / stone carry none
+        types = {fid: m["ocl"]["type"] for fid, m in FINISHES.items() if "ocl" in m}
+        self.assertEqual(types["laminate_white"], 2)
+        self.assertEqual(types["oak"], 1)
+        self.assertEqual(types["brass"], 5)
+        self.assertNotIn("white_paint", types)
+        for fid, t in types.items():
+            o = FINISHES[fid]["ocl"]
+            self.assertTrue(o["description"].startswith("ARCHITECT AI: "), fid)
+            if t in (1, 2):  # board / timber: thickness list in OpenCutList's "a;b;c" format, 18 mm (India carcass) present
+                self.assertIn("18mm", o["std_thicknesses"].split(";"), fid)
+
 
 if __name__ == "__main__":
     unittest.main()

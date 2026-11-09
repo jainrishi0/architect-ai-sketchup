@@ -1551,6 +1551,29 @@ module ArchitectAI
           "names match ops: #{names}; solid bounds off > 0.5 mm: #{off.map { |o| o['name'] }.first(6)}; rooms #{rooms}, floor finishes #{floors}; " \
           "#{leaves.size - symbols} leaf solids (+#{symbols} plan symbols), not manifold: #{(open - known).first(6)} (+#{known.size} stair parts, known Q8)"]
        end,
+       sync('house_opencutlist') do # Stage 1: materials carry OpenCutList's own attributes, read the way OpenCutList reads them
+         want = {}
+         scan = lambda do |o|
+           case o
+           when Hash then o['ocl'] && o['name'] ? want[o['name']] = o['ocl'] : o.each_value { |v| scan.call(v) }
+           when Array then o.each { |v| scan.call(v) }
+           end
+         end
+         scan.call(d['operations'])
+         got = model.materials.select { |m| m.get_attribute(Builder::OCL, 'type') }
+         bad = want.reject { |n, o| (m = model.materials[n]) && o.all? { |k, v| m.get_attribute(Builder::OCL, k) == v } }
+         stray = got.map(&:name) - want.keys
+         # a value set in OpenCutList (here: type 3 dimensional) survives a rebuild
+         m = model.materials[want.keys.first]
+         old = m.get_attribute(Builder::OCL, 'type')
+         m.set_attribute(Builder::OCL, 'type', 3)
+         Builder.opencutlist(m, want.values.first)
+         kept = m.get_attribute(Builder::OCL, 'type') == 3
+         m.set_attribute(Builder::OCL, 'type', old)
+         [!want.empty? && bad.empty? && stray.empty? && kept,
+          "#{want.size} cut-list materials (#{want.map { |n, o| "#{n}=#{o['type']}" }.first(5).join(', ')}); wrong #{bad.keys}; " \
+          "unexpected #{stray}; user value kept #{kept}"]
+       end,
        sync('house_hierarchy') do # Q1: every group / instance tagged, House / Storey / Zone / part, visibility by system / storey / room
          house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
          tree = house_tree(house.entities)

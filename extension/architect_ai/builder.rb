@@ -76,10 +76,21 @@ module ArchitectAI
       layer
     end
 
+    # OpenCutList interoperability: its own attribute dictionary on the material, in the format it reads
+    # (type, std_thicknesses, grained, description). Values a user already set in OpenCutList are never overwritten.
+    OCL = 'ladb_opencutlist'.freeze
+
+    def self.opencutlist(mat, ocl)
+      return if mat.get_attribute(OCL, 'type') # already defined (by OpenCutList or an earlier build): the user's choice
+
+      ocl.each { |k, v| mat.set_attribute(OCL, k, v) }
+    end
+
     def self.material(model, spec)
       return nil unless spec
 
       mat = model.materials[spec['name']] || model.materials.add(spec['name'])
+      opencutlist(mat, spec['ocl']) if spec['ocl']
       # a material is (re)built only when its record changed: textures are files, loading them per part is slow
       sig = JSON.generate(spec.slice('color', 'alpha', 'roughness', 'metallic', 'texture'))
       return mat if mat.get_attribute(DICT, 'spec') == sig
