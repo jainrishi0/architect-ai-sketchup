@@ -541,3 +541,37 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
   - flow 17/17 (Modern luxury applied, all four new materials in use, renders);
   - renders: the black-marble bath wainscot and walnut panelling look right. Floors look darker in the viewport than the textures are (the textures were checked and are light beige); that is viewport shading, and true tone needs the renderer.
 - **Runner**: the engine-stopped check now waits up to 15 s for the engine to exit; it was a fixed 2 s. Flow runs 3 and 4 passed; one run had the engine still exiting at 2 s.
+
+## Stages 1-3 of the master execution instruction (2026-11-09)
+Details: `docs/STAGE1_INTEGRATIONS.md`.
+
+**Stage 1, reverse-engineering and integration.** Each item is listed with its commit:
+- OpenCutList data interoperability: 7dcfe8a.
+- ARCHITECT AI MCP bridge, with whitelisted actions and no eval: fa39cf5.
+- Ruby API tutorials conformance: every undo step now aborts on an error (9d7abab).
+- OpenPlan3D and REA: **blocked**, waiting for the exact links from the owner.
+
+**Stage 2, rendering and visual workflow:**
+- D5 LiveSync readiness and the Blender Cycles renderer: bf97e27.
+- Reference-photo palette and plain-language instructions: 5ac4196.
+- Photoreal button: 1d03a6e.
+
+**Stage 3, verification (all fresh SketchUp 2026 launches):**
+
+| Suite | Result |
+|-------|--------|
+| Engine | 105/105 |
+| Standard | 82/82 |
+| House | 9/9 (twice) |
+| Flow | 19/19 |
+| One-click real house | 4/4 |
+| Review | 32/32 |
+| Cycles | 7/7 renders pass the image checks; the button render was checked end to end once |
+
+**Seen once, not reproduced in 2 reruns.** SketchUp closed during `house_reopen` while a real (non-dry-run) Blender render it had started was still running.
+
+**Honest limits:**
+- Renders use generic daylight plus the model's emitters; they are not a lighting simulation.
+- Photos give colours only, never geometry.
+- Instructions understand fixed phrasing only; free conversation still needs the AI4 model approval.
+- The stair still has no railing (Q8).
