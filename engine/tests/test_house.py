@@ -66,10 +66,16 @@ class HouseTest(unittest.TestCase):
             self.assertEqual(s["openings"], {"door": 3, "window": 4}, s["name"])
         kinds = {k.split(":")[1] for k in rep["placed"] if k.startswith("room:")}
         self.assertEqual(kinds, {"living", "kitchen", "dining", "study", "bedroom", "bathroom"})
-        walls = {o["name"]: o for o in self.ops if o["name"].startswith("Walls - ")}
-        for name, z0 in (("Walls - Ground", 0), ("Walls - First", 3000)):
-            zs = [v[2] for v in walls[name]["mesh"]["v"]]
+        for name, z0 in (("Walls - Ground W", 0), ("Walls - First W", 3000)):
+            walls = [o for o in self.ops if o["name"].startswith(name)]
+            # Q2: one solid per drawn wall piece (13 per storey in the fixture), each a straight strip 150 or 300 thick
+            self.assertEqual(len(walls), 13, name)
+            zs = [v[2] for o in walls for v in o["mesh"]["v"]]
             self.assertEqual((min(zs), max(zs)), (z0, z0 + 2800))
+            for o in walls:
+                xs, ys = [v[0] for v in o["mesh"]["v"]], [v[1] for v in o["mesh"]["v"]]
+                self.assertIn(round(min(max(xs) - min(xs), max(ys) - min(ys))), (150, 300), o["name"])
+        self.assertEqual(rep["walls"], {"Ground": 13, "First": 13})
 
     def test_furniture_finishes_stairs(self):
         p = self.out["report"]["placed"]
@@ -177,6 +183,14 @@ class HouseTest(unittest.TestCase):
         west = [vs for n, vs, fs in world_meshes(living["tree"]) if max(v[0] for v in vs) <= 306 + 0.5 and min(v[2] for v in vs) <= 12]
         spans = sorted((min(v[1] for v in vs), max(v[1] for v in vs)) for vs in west if max(v[2] for v in vs) > 2000)
         self.assertTrue(any(lo <= 300.5 for lo, hi in spans) and any(hi >= 7699.5 for lo, hi in spans), spans)  # wall either side of the window
+        # Q2: 100 % of windows have external reveal returns too (2 jambs + head, outer face to the frame)
+        for o in renders.values():
+            ext = [vs for n, vs, fs in world_meshes(o["tree"])
+                   if round(max(v[2] for v in vs) - min(v[2] for v in vs)) in (12, 1188)]  # head soffit, jamb 900 .. 2088
+            self.assertEqual(len(ext), 4 * 3, o["name"])  # 4 windows per storey
+            for vs in ext:  # each return stays inside the wall thickness, never out past the face
+                span = min(max(v[0] for v in vs) - min(v[0] for v in vs), max(v[1] for v in vs) - min(v[1] for v in vs))
+                self.assertLessEqual(span, 300, o["name"])
 
     def test_every_part_is_a_closed_solid(self):
         bad = []

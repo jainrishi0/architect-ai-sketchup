@@ -7,7 +7,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 |---|-----------|--------|----------|
 | Q0 | House integration test | done | engine 65 tests OK; SketchUp 5/5 incl. save-close-reopen; 328 clashes open (see below) |
 | Q1 | Model organisation | done | engine 66 tests OK; SketchUp house 6/6, standard 80/80; 0 untagged of 1312 groups / instances |
-| Q2 | Layered walls, reveals | pending | |
+| Q2 | Layered walls, reveals | done | per-wall solids (synthetic 13 + 13 = drawn pieces; real house 48 + 41, area exact); external + internal reveals at 100 % of windows; engine house tests 9/9, SketchUp house 9/9, one-click 4/4 |
 | Q3 | Structure | pending | |
 | Q4 | Profiled trims | pending | |
 | Q5 | Door / window families | pending | |
@@ -575,3 +575,24 @@ Details: `docs/STAGE1_INTEGRATIONS.md`.
 - Photos give colours only, never geometry.
 - Instructions understand fixed phrasing only; free conversation still needs the AI4 model approval.
 - The stair still has no railing (Q8).
+
+## Q2: walls per element, external reveals (2026-11-09)
+
+**Walls per element.** `wall_segments` splits each storey's wall hatch into separate walls:
+- Opposite parallel faces 60-700 mm apart, at any angle, bound a strip.
+- Junction squares join the neighbour they share most edge with.
+- Pieces in line through a T junction merge back into one wall.
+- The union must equal the hatch to within 0.1 % of its area; otherwise the storey keeps one solid, so nothing is ever distorted.
+
+The ops are named `Walls - <storey> Wnn` and are counted in `report.walls`. Results:
+
+| Plan | Walls | Area |
+|------|-------|------|
+| Synthetic | 13 per storey, exactly the pieces drawn, each 150 or 300 mm thick | exact |
+| Real house | 48 ground + 41 first | exact (1.00000) |
+
+**External reveals.** The 12 mm render returns into every window: both jambs and the head soffit, from the outer face to the window frame. The test checks 100 % of windows: 4 per storey, 3 returns each, all within the wall thickness.
+
+**Not done (honest):**
+- Separate plaster and core solids per wall: finish layers remain room-side linings plus the external render.
+- Doors and passages have no plaster reveal returns: the door frame and lining cover the jamb.

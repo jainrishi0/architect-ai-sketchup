@@ -316,6 +316,98 @@ def storey(dump, component, dx, door_points):
     return {"triangles": tris, "openings": ops, "outline": outline, "rooms": rooms}
 
 
+# ---- Q2: the wall union split into wall elements ------------------------------------------------------------------
+def wall_segments(tris, thick=(60, 700), min_len=100):
+    """The storey's wall hatch as separate walls: each pair of opposite, parallel faces 60-700 mm apart (any angle)
+    bounds one wall strip; junction squares and wall ends join the neighbour they share most edge with. Returns a list
+    of triangle lists (one per wall), longest first. Exact: the walls' union must equal the hatch (0.1 % area), else
+    the whole hatch is returned as one wall, so a plan this cannot split is never distorted."""
+    import shapely
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import unary_union
+
+    P = unary_union([Polygon(t) for t in tris if abs(_area(t)) > 1e-6]).buffer(0)
+    whole = [tris]
+    if P.is_empty:
+        return whole
+    rings = [P] if P.geom_type == "Polygon" else list(P.geoms)
+    edges = []
+    for poly in rings:
+        for ring in [poly.exterior, *poly.interiors]:
+            c = list(ring.coords)
+            edges += [(c[i], c[i + 1]) for i in range(len(c) - 1) if math.dist(c[i], c[i + 1]) >= min_len]
+    strips = []
+    for i, (a, b) in enumerate(edges):
+        L = math.dist(a, b)
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        n = (-u[1], u[0])
+        for c, d in edges[i + 1:]:
+            M = math.dist(c, d)
+            v = ((d[0] - c[0]) / M, (d[1] - c[1]) / M)
+            if u[0] * v[0] + u[1] * v[1] > -0.9995:  # opposite faces of one wall run antiparallel
+                continue
+            off = [(p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1] for p in (c, d)]
+            if abs(off[0] - off[1]) > 2 or not thick[0] <= abs(off[0]) <= thick[1]:
+                continue
+            ts = sorted((p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1] for p in (c, d))
+            t0, t1 = max(0.0, ts[0]), min(L, ts[1])
+            if t1 - t0 < min_len:
+                continue
+            h = off[0]
+            q = [(a[0] + u[0] * t, a[1] + u[1] * t) for t in (t0, t1)]
+            rect = Polygon([q[0], q[1], (q[1][0] + n[0] * h, q[1][1] + n[1] * h), (q[0][0] + n[0] * h, q[0][1] + n[1] * h)])
+            if rect.difference(P).area < 0.01 * rect.area:  # the strip is wall, not a room between two walls
+                strips.append((t1 - t0, abs(h), rect))
+    # longest run first; a thinner pair wins over a thicker one of the same length (the real wall, not a junction)
+    strips.sort(key=lambda s: (-round(s[0]), s[1]))
+    segs, taken = [], None
+    for _, _, rect in strips:
+        piece = rect if taken is None else rect.difference(taken)
+        if piece.area > 0.2 * rect.area:
+            segs.append(piece.intersection(P))
+            taken = piece if taken is None else unary_union([taken, piece])
+    if not segs:
+        return whole
+    rest = P.difference(unary_union(segs))
+    for r in ([] if rest.is_empty else [rest] if rest.geom_type == "Polygon" else [g_ for g_ in rest.geoms if g_.geom_type == "Polygon"]):
+        if r.area < 1:
+            continue
+        share = [s.boundary.intersection(r.boundary).length for s in segs]
+        if max(share) <= 0:
+            return whole  # an island of wall touching no strip: keep the hatch whole
+        k = share.index(max(share))
+        segs[k] = unary_union([segs[k], r]).buffer(0)
+    # a wall runs on through a T junction: touching pieces whose union is still one straight strip become one wall
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(segs)):
+            for j in range(i + 1, len(segs)):
+                if segs[i].boundary.intersection(segs[j].boundary).length < thick[0]:
+                    continue
+                un = unary_union([segs[i], segs[j]]).buffer(0)
+                box = un.minimum_rotated_rectangle
+                c = list(box.exterior.coords)
+                short = min(math.dist(c[0], c[1]), math.dist(c[1], c[2]))
+                if un.geom_type == "Polygon" and box.area - un.area < 0.002 * box.area and short <= thick[1]:
+                    segs[i] = un
+                    del segs[j]
+                    merged = True
+                    break
+            if merged:
+                break
+    out = []
+    for s in segs:
+        if s.geom_type != "Polygon" or not s.is_valid:
+            return whole
+        tri = shapely.constrained_delaunay_triangles(s)
+        tl = [[tuple(p) for p in t.exterior.coords[:3]] for t in tri.geoms]
+        out.append([t if _area(t) > 0 else t[::-1] for t in tl])  # prism() needs counter-clockwise triangles
+    if abs(sum(s.area for s in segs) - P.area) > 0.001 * P.area:
+        return whole
+    return out
+
+
 # ---- meshes ----------------------------------------------------------------------------------------------------
 def prism(tris, z0, z1):
     """Closed solid: the triangle union extruded from z0 to z1 (top/bottom triangles, side quads on the boundary)."""
@@ -481,8 +573,11 @@ def build(dump, profile, lod=2, design=None):
         z, name = s["z"], s["name"]
         n0 = len(ops)
         refs = collections.Counter()
-        ops.append(_solid(f"Walls - {name}", "Wall - Masonry (plastered, painted)", prism(s["triangles"], z, z + H), "paint_warm_white",
-                          "wall hatch of the plan extruded to the wall height"))
+        walls = wall_segments(s["triangles"])  # Q2: one solid per wall (one for the whole hatch if it cannot be split exactly)
+        report.setdefault("walls", {})[name] = len(walls)
+        for i, wt in enumerate(walls, 1):
+            ops.append(_solid(f"Walls - {name} W{i:02d}", "Wall - Masonry (plastered, painted)", prism(wt, z, z + H), "paint_warm_white",
+                              "wall hatch of the plan extruded to the wall height, split into walls at their faces"))
         # slab under this storey: ground slab on grade, upper slabs the outline of the storey below (stair void cut)
         base = storeys[k - 1]["outline"] if k else s["outline"]
         parts = [base]
@@ -509,6 +604,7 @@ def build(dump, profile, lod=2, design=None):
                 # runs from the frame to the room face (AI2c)
                 o["sill_bottom"] = min(v[2] for v in parts["Window sill"])
                 o["frame_inner"] = max(v[1] for k in ("Jamb left", "Jamb right") for v in parts[k])
+                o["frame_outer"] = min(v[1] for k in ("Jamb left", "Jamb right") for v in parts[k])  # Q2: external reveal depth
                 ops.append(_solid(f"Sill wall under {ref}", "Wall - Masonry (plastered, painted)", slab(q, z, z + o["sill_bottom"]), "paint_warm_white"))
             else:
                 head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("passage_head", 2400)
@@ -1244,7 +1340,8 @@ def _bbox(q):
 
 def _render(s, z, H, profile):
     """External render: 12 mm cement plaster (painted) on every outside face of a storey, one mitred piece per wall
-    band, open at the openings (above a door, above and below a window). None when the outline cannot be offset."""
+    band, open at the openings (above a door, above and below a window), returned into every window reveal (both jambs
+    and the head, from the outer face to the frame). None when the outline cannot be offset."""
     out = _offset(s["outline"], -12)  # outward
     if out is None:
         return None
@@ -1265,6 +1362,14 @@ def _render(s, z, H, profile):
             head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window" \
                 else profile.get("passage_head", 2400)
             parts.append((t0, t1, [(z + head, z + H)] + ([(z, z + o["sill_bottom"])] if o["kind"] == "window" else [])))
+            dep = o.get("frame_outer", 0)
+            if o["kind"] == "window" and dep > 15 and t1 - t0 > 40:  # Q2: external reveal returns, outer face to the frame
+                sill = z + profile.get("sill", 900)
+
+                def plate(a, b, z0, z1):
+                    c = [(p0[0] + u[0] * t - nrm[0] * d, p0[1] + u[1] * t - nrm[1] * d) for t, d in ((a, 0), (b, 0), (b, dep), (a, dep))]
+                    return slab(c, z0, z1)
+                pieces += [plate(t0, t0 + 12, sill, z + head - 12), plate(t1 - 12, t1, sill, z + head - 12), plate(t0, t1, z + head - 12, z + head)]
         for t0, t1, bands in parts:
             q0, q1 = (p0[0] + u[0] * t0, p0[1] + u[1] * t0), (p0[0] + u[0] * t1, p0[1] + u[1] * t1)
             o0 = out[i] if t0 <= 0.5 else (q0[0] + nrm[0] * 12, q0[1] + nrm[1] * 12)  # mitred at the corners, square at openings
