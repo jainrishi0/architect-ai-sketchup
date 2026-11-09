@@ -6,6 +6,7 @@ higher count fails."""
 import collections
 import hashlib
 import json
+import math
 import re
 import unittest
 
@@ -77,6 +78,36 @@ class HouseTest(unittest.TestCase):
                 xs, ys = [v[0] for v in o["mesh"]["v"]], [v[1] for v in o["mesh"]["v"]]
                 self.assertIn(round(min(max(xs) - min(xs), max(ys) - min(ys))), (150, 300), o["name"])
         self.assertEqual(rep["walls"], {"Ground": 14, "First": 14})
+
+    def test_trims(self):
+        """Q4: architraves (both room faces of an interior door, the inside face of the entrance), stepped 70 x 15 mm
+        section with 45-degree mitred heads; gypsum cove cornice in flat-ceiling rooms, 90 x 90 mm, mitred corners."""
+        arch = {}
+        for o in self.ops:
+            if o["name"].startswith("Door "):
+                arch[o["name"]] = [vs for n, vs, fs in world_meshes(o["tree"]) if n["name"] == "Architrave"]
+        # 6 bands per face (2 jambs + head, x 2 steps): entrance doors one face, interior doors two
+        self.assertEqual(sorted(len(v) // 6 for v in arch.values()), [1, 1, 2, 2, 2, 2])
+        heads = [vs for v in arch.values() for vs in v if min(p[2] for p in vs) > 2000]
+        for vs in heads:  # the head is a trapezoid: outer edge = inner edge + 2 x width (45-degree mitres)
+            zs = sorted({round(p[2]) for p in vs})
+            top = [p for p in vs if round(p[2]) == zs[-1]]
+            bot = [p for p in vs if round(p[2]) == zs[0]]
+            span = lambda ps: max(math.hypot(a[0] - b[0], a[1] - b[1]) for a in ps for b in ps)
+            self.assertAlmostEqual(span(top) - span(bot), 2 * (zs[-1] - zs[0]), delta=1.0)
+        depths = sorted({round(min(max(p[0] for p in vs) - min(p[0] for p in vs), max(p[1] for p in vs) - min(p[1] for p in vs)))
+                         for v in arch.values() for vs in v})
+        self.assertEqual(depths, [5, 10])  # back band 10 + bead 5 = 15 mm
+        corn = {o["name"]: o for o in self.ops if o["name"].startswith("Cornice - ")}
+        self.assertEqual(set(corn), {"Cornice - Ground kitchen", "Cornice - Ground living", "Cornice - First study"})
+        for o in corn.values():
+            self.assertEqual(o["tag"], "AI Trim")
+            vs = [p for n, v, f in world_meshes(o["tree"]) for p in v]
+            zs = [p[2] for p in vs]
+            self.assertEqual(round(max(zs) - min(zs)), 90)  # 90 high, up to the ceiling line
+            self.assertEqual(round(max(zs)) % 3000, 2794)
+            runs = [v for n, v, f in world_meshes(o["tree"])]
+            self.assertGreaterEqual(len(runs), 4)  # one mitred run per wall of the room
 
     def test_structure(self):
         """Q3 (visual, not structural design): corner columns, chajjas over every window, plinth, parapet + coping, screed

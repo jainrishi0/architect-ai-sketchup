@@ -647,7 +647,11 @@ def build(dump, profile, lod=2, design=None):
             rot = math.degrees(math.atan2(n[1], n[0]))
             if o["kind"] == "door":
                 swing = "in" if o.get("swing_sign", 1) * ((o["u"][0] * yax[0] + o["u"][1] * yax[1])) > 0 else "out"
-                tree = door("flush", 0, w, profile.get("door_head", 2100), t, a, None, swing=swing)
+                # Q4: architraves on each room face (6 mm lining); an exterior door only on its inside face
+                ext_t = o["exterior"] and -o["inside_sign"] * (o["u"][0] * yax[0] + o["u"][1] * yax[1]) > 0  # y = t face is outside
+                faces = [f for f in ("t", "0") if not o["exterior"] or (f == "t") != ext_t]
+                tree = door("flush", 0, w, profile.get("door_head", 2100), t, a, None, swing=swing,
+                            architraves=[(f, 6) for f in faces], base=FIN)
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "door", "template": "flush"}})
             elif o["kind"] == "window":
@@ -786,7 +790,9 @@ def build(dump, profile, lod=2, design=None):
                     q0, q1 = at(t0), at(t1)
                     return slab([q0, q1, (q1[0] + nrm[0] * d, q1[1] + nrm[1] * d), (q0[0] + nrm[0] * d, q0[1] + nrm[1] * d)], z0, z1)
                 spans = _edge_gaps(p0, u_, nrm, L, gaps)
-                skirt_edges.append(None if L < 120 else [(t0, t1) for t0, t1, o in spans if o["kind"] != "window"])  # on under windows
+                # on under windows; Q4: stops at a door's architrave (70 mm wide, lapping the frame by 10)
+                skirt_edges.append(None if L < 120 else [(t0 - 30, t1 + 30) if o["kind"] == "door" else (t0, t1)
+                                                         for t0, t1, o in spans if o["kind"] != "window"])
                 if not pal:
                     continue
                 pieces = [(t0, t1, [(z + FIN, z + H - 6)]) for t0, t1 in _cut_spans(L, spans)]
@@ -847,6 +853,14 @@ def build(dump, profile, lod=2, design=None):
                 sk = dec["skirting"] if isinstance(dec["skirting"], dict) else {}
                 skirt_jobs.append({"zone": (si, ri), "name": f"Skirting - {s['name']} {kind}", "z": z + FIN, "edges": skirt_edges,
                                    "face": (_offset(r, 6) if pal else r) or r, "profile": sk.get("profile", "bevel"), "height": sk.get("height_mm", 80)})
+            if ctype in ("flat", "false") and kind not in ("bathroom", "garage") and any(e is not None for e in skirt_edges):
+                # Q4: 90 mm cove cornice where the lined wall meets a flat or false ceiling, mitred at every corner
+                from .detailing import _cornice_profile
+                cz = ceiling_z[id(r)] - z
+                skirt_jobs.append({"zone": (si, ri), "name": f"Cornice - {s['name']} {kind}", "z": z, "kind": "Cornice", "height": 90,
+                                   "edges": [None if e is None else [] for e in skirt_edges], "face": (_offset(r, 6) if pal else r) or r,
+                                   "prof": _cornice_profile("cove", 90, cz), "material": "gypsum", "profile": "cove",
+                                   "bom_item": "Cornice 90 x 90 mm gypsum cove, mitred corners", "no_obstacles": True})
             # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); recessed into a gypsum board with a
             # void above it (cove centre / false ceiling, cut-outs in the board), surface-mounted on a painted slab soffit
             grid, note = _light_points(*lights_in)
@@ -1058,7 +1072,7 @@ def build(dump, profile, lod=2, design=None):
     # standing against the wall (casework, panels) - furniture positions are never moved for it
     obstacles = _floor_obstacles(ops)
     for job in skirt_jobs:
-        op = _skirting(job, obstacles)
+        op = _skirting(job, [] if job.get("no_obstacles") else obstacles)
         if op:
             ops.append(op)
 
@@ -1184,7 +1198,7 @@ def _system(op):
              ("Roof slab", "AI Structure"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
-             ("Skirting ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
+             ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
     for prefix, tag in rules:
         if n.startswith(prefix):
             return tag
@@ -1345,7 +1359,7 @@ def _skirting(job, obstacles):
     from .detailing import _cut, _skirting_profile
 
     face, zf, h = job["face"], job["z"], job["height"]
-    prof = _skirting_profile(job["profile"], 12, h)
+    prof = job.get("prof") or _skirting_profile(job["profile"], 12, h)  # Q4: a cornice job brings its own section
     n = len(face)
     ccw = _area(face) > 0
     offs = {d: (face if d == 0 else _offset(face, d)) for d in {u for u, _ in prof}}
@@ -1387,11 +1401,13 @@ def _skirting(job, obstacles):
             length += e0 - s0
     if not meshes:
         return None
+    kind = job.get("kind", "Skirting")
+    item = job.get("bom_item") or f"Skirting {h} x 12 mm oak, {job['profile']} profile, mitred corners"
     return {"op": "furniture", "name": job["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Trim", "_zone": job["zone"],
-            "tree": P.node("Skirting", children=[P.node("Skirting run", [(m, False)], role="skirting", material=FINISHES["oak"]) for m in meshes],
-                           role="skirting", bom=[{"type": "item", "item": f"Skirting {h} x 12 mm oak, {job['profile']} profile, mitred corners",
-                                                  "qty": round(length / 1000, 2), "unit": "m", "basis": "modelled"}]),
-            "item": {"type": "part", "category": "Skirting", "kind": "trim"}}
+            "tree": P.node(kind, children=[P.node(f"{kind} run", [(m, False)], role=kind.lower(), material=FINISHES[job.get("material", "oak")])
+                                           for m in meshes],
+                           role=kind.lower(), bom=[{"type": "item", "item": item, "qty": round(length / 1000, 2), "unit": "m", "basis": "modelled"}]),
+            "item": {"type": "part", "category": kind, "kind": "trim"}}
 
 
 # ---- AI2c: wall layers ---------------------------------------------------------------------------------------------

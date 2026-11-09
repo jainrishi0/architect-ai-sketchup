@@ -9,7 +9,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q1 | Model organisation | done | engine 66 tests OK; SketchUp house 6/6, standard 80/80; 0 untagged of 1312 groups / instances |
 | Q2 | Layered walls, reveals | done | per-wall solids (synthetic 13 + 13 = drawn pieces; real house 48 + 41, area exact); external + internal reveals at 100 % of windows; engine house tests 9/9, SketchUp house 9/9, one-click 4/4 |
 | Q3 | Structure | done (visual) | corner / junction columns carved from the wall hatch (5 per storey on the test plan, 9 + 7 real), chajja over 100 % of windows, plinth, parapet + coping, roof screed 1:100; engine 10/10, SketchUp house 9/9, one-click 4/4 |
-| Q4 | Profiled trims | pending | |
+| Q4 | Profiled trims | done | architraves (70 x 15 stepped, 45-degree mitred heads) on every door face; 90 mm cove cornice in flat / false-ceiling rooms, mitred; skirting stops at architraves; engine house 11/11, SketchUp house 9/9 |
 | Q5 | Door / window families | pending | |
 | Q6 | Functional components | pending | |
 | Q7 | Ceilings for any room | pending | |
@@ -617,3 +617,26 @@ All of these are tagged AI Structure and are not skirting obstacles. The test ch
 - Beams other than the existing lintels: a ring beam would sit inside the masonry, with no visual gain.
 - Columns at T junctions where a wall runs through.
 - Footings.
+
+## Q4: profiled trims (2026-11-09)
+
+**Architraves** (`openings.architrave`):
+- Section: a stepped hardwood casing, a 70 × 10 mm back band plus a 35 × 5 mm inner bead.
+- Fit: it laps the frame by 10 mm and leaves a 10 mm reveal. The jambs meet the head in 45-degree mitres.
+- Placement: both room faces of an interior door, and the inside face of an exterior door. Each sits on the 6 mm lining and starts on the floor finish.
+- In SketchUp, each piece is its own group, so every piece stays a solid.
+
+**Cornice:** a 90 × 90 mm gypsum cove where the lined wall meets a flat or false ceiling. It is mitred at every corner and is built with the same mitred sweep as the skirting. It is left out of cove-ceiling rooms (the cove is the detail there) and out of bathrooms and garages.
+
+**Skirting** (from AI2b) now stops 30 mm short of each door opening, so it butts the architrave.
+
+**Window sill trim:** the stone sill already runs through the wall and projects on both faces, so no extra board is added.
+
+**Tests:**
+- 1 or 2 architrave faces per door;
+- the head is a trapezoid, so the mitres are 45 degrees;
+- the section depths are 10 and 5 mm;
+- cornice: 90 mm high, finishing at the ceiling line, one run per wall, in the kitchen, living room and study;
+- the clash count is unchanged.
+
+**Not done:** window architraves, because the windows have plastered reveal returns instead.

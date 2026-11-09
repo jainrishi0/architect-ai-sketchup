@@ -73,10 +73,32 @@ def _swing(px, py, r, a0, a1, z=2.0, seg=24):
     return [arc, [[px, py, z], arc[-1]]]
 
 
-def door(kind, x0, x1, h, t, a, mats=None, swing="in"):
+ARCH_W, ARCH_T = 70, 15  # Q4 architrave: 70 mm wide, 10 mm back band + 5 mm inner bead 35 mm wide
+
+
+def architrave(x0, x1, h, fw, y_face, out_sign, z0, material):
+    """Q4: casing over the frame-to-wall joint on one face of an opening: two stepped bands (70 x 10, then a 35 x 5
+    bead on the inner half), jambs mitred into the head at 45 degrees. y_face: the finished wall face; out_sign: +1
+    when the face looks towards +y."""
+    xi_l, xi_r, zi = x0 + fw - 10, x1 - fw + 10, h - fw + 10  # inner edges lap the frame by 10 mm, leaving a reveal
+    meshes = []
+    for w, d0, d1 in ((ARCH_W, 0, 10), (ARCH_W / 2, 10, ARCH_T)):
+        xo_l, xo_r, zo = xi_l - w, xi_r + w, zi + w
+        for poly in ([(xo_l, z0), (xi_l, z0), (xi_l, zi), (xo_l, zo)], [(xi_r, z0), (xo_r, z0), (xo_r, zo), (xi_r, zi)],
+                     [(xo_l, zo), (xi_l, zi), (xi_r, zi), (xo_r, zo)]):
+            m = g.extrude(poly, d1 - d0, "XZ")
+            meshes.append(g.translate(m, 0, y_face + d0 if out_sign > 0 else y_face - d1, 0))
+    # one group per piece: touching pieces in one group would merge into a single non-solid in SketchUp
+    return P.node("Architraves", children=[P.node("Architrave", [(m, False)], role="trim", material=material) for m in meshes],
+                  role="trim", bom=[{"type": "item", "item": f"Architrave {ARCH_W} x {ARCH_T} mm hardwood, stepped, mitred head",
+                        "qty": round((2 * (h - z0) + (x1 - x0)) / 1000, 2), "unit": "m", "basis": "modelled"}])
+
+
+def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0):
     """Flush door: hardwood frame flush with the swing-side face, 35 mm flush shutter on 3 butt hinges, lever handles,
     stone threshold, floor door stopper, tower bolt; swing arc as a plan symbol. swing: "in" opens towards y > t
-    (the inside of the wall), "out" towards y < 0."""
+    (the inside of the wall), "out" towards y < 0. architraves: faces to case, as (side, finish offset): side "t"
+    is the y = t face, "0" the y = 0 face; offset = the wall finish thickness on that face; base = floor finish level."""
     d = a["door"]
     fw, fd, st, gap = d["frame_face_mm"], min(d["frame_depth_mm"], t), d["shutter_mm"], d["floor_gap_mm"]
     wood, shutter_f, metal = _mat(mats, "door_frame"), _mat(mats, "door_shutter"), _mat(mats, "door_hardware")
@@ -122,6 +144,8 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in"):
     sym["curves"] = _swing(x0 + fw, face, leaf, 0, 90 * sgn)
     sym["tag"] = "AI Plan Symbols"
     kids.append(sym)
+    for side, off in architraves:
+        kids.append(architrave(x0, x1, h, fw, t + off if side == "t" else -off, 1 if side == "t" else -1, base, wood))
     return P.node("Door - flush", children=kids, role="door")
 
 
