@@ -21,11 +21,16 @@ from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 base, samples, width, height = args[0], int(args[1]), int(args[2]), int(args[3])
-only = set(args[4:])
+only = {a for a in args[4:] if not a.startswith("--")}  # camera names; --night is a mode flag
 # Q11 calibration (checked against the brightness report of the test house renders)
 SKY_STRENGTH, SUN_ENERGY, DOWNLIGHT_W, BULB_W, EXPOSURE_BIAS, EXTERIOR_EXPOSURE = 0.06, 3.5, 9.0, 30.0, 0.3, -0.6
 HDRI_STRENGTH, HDRI_ROT = 0.8, math.radians(70)  # the CC0 sky's sun turned to the east-south-east
 LED_3000K = (1.0, 0.84, 0.66)
+# L5 daytime rule (Poliigon, docs/mastery/REVIEWS.md): in daylight views the ceiling lights are off; cove LEDs only glow
+# and lamps stay warm and low, so the light reads as daylight with a lived-in accent, not an office at noon
+DAYTIME = "--night" not in sys.argv
+LED_STRENGTH, DOWNLIGHT_SCALE, BULB_SCALE = (1.5, 0.3, 0.5) if DAYTIME else (6.0, 1.0, 1.0)  # day: downlights a soft
+# 30 % fill (rooms lit from a window behind the camera went murky and noisy with them off), never the main light
 METER_TARGET, METER_GAIN, METER_RANGE = 0.40, 1.3, (-2.0, 2.5)  # L1: median display grey per view, stops per log2 step
 WHITE = (1.0, 0.93, 0.85)  # 3500 K: warm-neutral, reads white on the walls (the review asked for whiter rooms)
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "render"
@@ -109,7 +114,7 @@ for mat in bpy.data.materials:
         bsdf.inputs["Alpha"].default_value = 1.0
     if rec.get("emitter"):  # LED strips / downlight diffusers (downlights also get a real spot below). L5: 3000 K, as
         bsdf.inputs["Emission Color"].default_value = (*LED_3000K, 1)  # homes are lit; a gentle diffuser glow, so a cove
-        bsdf.inputs["Emission Strength"].default_value = 6.0  # washes the ceiling instead of drawing a hard white line
+        bsdf.inputs["Emission Strength"].default_value = LED_STRENGTH  # a wash, not a hard white line
     # L3, measured on 22 Poly Haven CC0 models (docs/mastery/REVIEWS.md): no real piece has a razor edge. Case goods are
     # rounded 2-4 mm, upholstery 35-100 mm. A render-time bevel gives every edge its highlight at no geometry cost:
     # 3 mm on hard finishes, 6 mm on fabric, none on glass or emitters
@@ -211,11 +216,103 @@ if not hdri.exists():  # the HDRI carries its own sun
 
 # Q11 artificial light, from the model: a spot under each downlight diffuser, a warm bulb under each lamp shade;
 # window glass gets a light portal so the sky reaches the rooms with little noise
+def _bb(objs):
+    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+    return Vector([min(p[i] for p in pts) for i in range(3)]), Vector([max(p[i] for p in pts) for i in range(3)])
+
+
+# L4 (docs/mastery/AUDIT): the stylised plants (spheres) and flat-colour canvases read as placeholders in every room.
+# Plants: each SketchUp plant (planter + foliage, grouped by its instance name) is replaced at render time by a CC0
+# Poly Haven plant scaled to the same height and footprint centre; the SketchUp model keeps its own light-weight plant.
+plant_srcs = []
+for mid in ("potted_plant_01", "potted_plant_02", "potted_plant_04"):
+    g = next(iter((ASSETS / mid).glob("*.gltf")), None) if (ASSETS / mid).exists() else None
+    if g:
+        before = set(scene.objects)
+        bpy.ops.import_scene.gltf(filepath=str(g))
+        new = [o for o in scene.objects if o not in before]
+        for o in new:
+            o.hide_render = True  # sources only; instances below are copies
+        plant_srcs.append([o for o in new if o.type == "MESH"])
+groups = {}
+for o in [o for o in scene.objects if o.type == "MESH" and re.match(r"\S+ (Foliage|Planter)\d* ", o.name)]:
+    toks = o.name.split()
+    groups.setdefault(" ".join(toks[2:5]), []).append(o)
+n_plants = 0
+for k, (key, objs) in enumerate(sorted(groups.items())):
+    if not plant_srcs:
+        break
+    lo, hi = _bb(objs)
+    src = plant_srcs[k % len(plant_srcs)]
+    slo, shi = _bb(src)
+    s_ = (hi.z - lo.z) / max(shi.z - slo.z, 1e-3)
+    for o in src:
+        c = o.copy()
+        c.hide_render = False
+        scene.collection.objects.link(c)
+        c.matrix_world = o.matrix_world.copy()
+        c.scale *= s_
+        c.location = (o.matrix_world.translation - Vector(((slo.x + shi.x) / 2, (slo.y + shi.y) / 2, slo.z))) * s_ \
+            + Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+    for o in objs:
+        o.hide_render = True
+    n_plants += 1
+
+# Art: every canvas becomes a colour-field painting in the house's palette (its own finish colour leads), with soft
+# brushed edges and a linen weave: an original abstract, generated here, nothing copied
+n_art = 0
+for k, o in enumerate([o for o in scene.objects if o.type == "MESH" and re.match(r"\S+ Canvas\d* ", o.name)]):
+    lead = next((m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value[:3] for m in o.data.materials
+                 if m and m.use_nodes and m.node_tree.nodes.get("Principled BSDF")), (0.6, 0.4, 0.2))
+    m = bpy.data.materials.new(f"Art colour field {k}")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.85
+    tc, mp = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMapping")
+    nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+    noise = nt.nodes.new("ShaderNodeTexNoise")  # brush wobble on the field edges
+    noise.inputs["Scale"].default_value, noise.inputs["Detail"].default_value = 6.0, 8.0
+    nt.links.new(mp.outputs["Vector"], noise.inputs["Vector"])
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(mp.outputs["Vector"], sep.inputs["Vector"])
+    wob = nt.nodes.new("ShaderNodeMath")
+    wob.operation = "MULTIPLY_ADD"
+    nt.links.new(noise.outputs["Fac"], wob.inputs[0])
+    wob.inputs[1].default_value, wob.inputs[2].default_value = 0.12, -0.06
+    pos = nt.nodes.new("ShaderNodeMath")
+    pos.operation = "ADD"
+    nt.links.new(sep.outputs["Z"], pos.inputs[0])
+    nt.links.new(wob.outputs[0], pos.inputs[1])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")  # three fields: deep tone, the finish colour, a pale band
+    ramp.color_ramp.interpolation = "EASE"
+    deep = [c * 0.35 for c in lead]
+    pale = [min(1.0, c * 0.6 + 0.45) for c in lead]
+    els = ramp.color_ramp.elements
+    els[0].position, els[0].color = 0.0, (*deep, 1)
+    els[1].position, els[1].color = 0.36, (*deep, 1)
+    for pos_, col in ((0.42, lead), (0.70, lead), (0.76, pale)):
+        e = els.new(pos_)
+        e.color = (*col, 1)
+    nt.links.new(pos.outputs[0], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    weave = nt.nodes.new("ShaderNodeTexWave")  # linen canvas weave as a fine bump
+    weave.inputs["Scale"].default_value = 180.0
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.08
+    nt.links.new(tc.outputs["Generated"], weave.inputs["Vector"])
+    nt.links.new(weave.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    n_art += 1
+
+
 def bbox(o):
     pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
     return Vector([min(p[i] for p in pts) for i in range(3)]), Vector([max(p[i] for p in pts) for i in range(3)])
 
-meshes = [o for o in scene.objects if o.type == "MESH"]
+meshes = [o for o in scene.objects if o.type == "MESH" and not o.hide_render]  # swapped-out plants and plant sources excluded
 lo_all = Vector([min(bbox(o)[0][i] for o in meshes) for i in range(3)])
 hi_all = Vector([max(bbox(o)[1][i] for o in meshes) for i in range(3)])
 centre = (lo_all + hi_all) / 2
@@ -228,14 +325,14 @@ for o in meshes:
     size = hi - lo
     if mats and all(emissive.get(m) for m in mats) and max(size.x, size.y) < 0.3:  # a downlight diffuser
         L = bpy.data.objects.new("Downlight", bpy.data.lights.new("Downlight", "SPOT"))
-        L.data.energy, L.data.spot_size, L.data.spot_blend = DOWNLIGHT_W, math.radians(100), 0.6
+        L.data.energy, L.data.spot_size, L.data.spot_blend = DOWNLIGHT_W * DOWNLIGHT_SCALE, math.radians(100), 0.6
         L.data.color, L.data.shadow_soft_size = WHITE, 0.03
         L.location = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.01)  # points down (-Z) by default
         scene.collection.objects.link(L)
         n_spot += 1
     elif "shade" in o.name.lower() and max(size.x, size.y) < 0.8:  # pendant / lamp shade: a warm bulb just under it
         L = bpy.data.objects.new("Bulb", bpy.data.lights.new("Bulb", "POINT"))
-        L.data.energy, L.data.color, L.data.shadow_soft_size = BULB_W, (1.0, 0.78, 0.55), 0.04
+        L.data.energy, L.data.color, L.data.shadow_soft_size = BULB_W * BULB_SCALE, (1.0, 0.78, 0.55), 0.04
         L.location = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.04)
         scene.collection.objects.link(L)
         n_bulb += 1
@@ -302,6 +399,7 @@ for lk in ("AgX - Medium High Contrast", "Medium High Contrast"):
 
 report = {"materials_matched": matched, "materials_unmatched": unmatched, "renders": [],
           "device": device,
+          "replaced": {"plants": n_plants, "art": n_art},
           "lights": {"downlight_spots": n_spot, "lamp_bulbs": n_bulb, "window_portals": n_portal, "sky": "HDRI " + hdri.name if hdri.exists() else sky.sky_type},
           "debug": {"world": scene.world.name, "world_links": [(l.from_node.type, l.to_node.type) for l in scene.world.node_tree.links],
                     "lights": sorted({o.data.type for o in scene.objects if o.type == "LIGHT"}),
@@ -324,15 +422,21 @@ for c in spec["cameras"]:
     scene.view_settings.exposure = float(c.get("exposure", 0)) + (EXPOSURE_BIAS if c.get("exposure") else EXTERIOR_EXPOSURE)
     # L1 metering, as a photographer meters each room: a quarter-size preview, then the exposure that puts the
     # frame's median brightness on a mid grey (clamped, so a dark night view stays a night view)
-    scene.render.resolution_percentage, scene.cycles.samples = 25, 24
-    scene.render.filepath = f"{base}.meter_{c['name']}.png"
-    bpy.ops.render.render(write_still=True)
-    mimg = bpy.data.images.load(scene.render.filepath)
-    med = float(np.median(np.array(mimg.pixels[:]).reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722])))
-    bpy.data.images.remove(mimg)
-    Path(scene.render.filepath).unlink(missing_ok=True)
-    step = max(METER_RANGE[0], min(METER_RANGE[1], METER_GAIN * math.log2(METER_TARGET / max(med, 1e-3))))
-    scene.view_settings.exposure += step
+    step, med = 0.0, None
+    for _ in range(2):  # two passes: the tone curve is not linear, so one log step under- or overshoots
+        scene.render.resolution_percentage, scene.cycles.samples = 25, 24
+        scene.render.filepath = f"{base}.meter_{c['name']}.png"
+        bpy.ops.render.render(write_still=True)
+        mimg = bpy.data.images.load(scene.render.filepath)
+        m_ = float(np.median(np.array(mimg.pixels[:]).reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722])))
+        bpy.data.images.remove(mimg)
+        Path(scene.render.filepath).unlink(missing_ok=True)
+        med = m_ if med is None else med
+        d_ = max(METER_RANGE[0] - step, min(METER_RANGE[1] - step, METER_GAIN * math.log2(METER_TARGET / max(m_, 1e-3))))
+        scene.view_settings.exposure += d_
+        step += d_
+        if abs(d_) < 0.1:
+            break
     scene.render.resolution_percentage, scene.cycles.samples = 100, samples
     out = f"{base}.cycles_{c['name']}.png"
     scene.render.filepath = out

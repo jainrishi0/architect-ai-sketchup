@@ -1352,8 +1352,15 @@ def build(dump, profile, lod=2, design=None):
                                    back, st["z"] + FIN))
                 shift = 34 + off - (wall - half) if wall - half < 34 + off else 0
                 c = (c[0] - back[0] * shift, c[1] - back[1] * shift)
-            if k == "sofa":
-                extra.append(place(FX.art(round(min(1400, long_ * 0.6)), 800), (wp[0] - back[0] * 50, wp[1] - back[1] * 50), back, st["z"] + 1300))
+            aw = round(min(1400, long_ * 0.6))
+            over_opening = any(  # L4: art never hangs over a window or door in the wall behind the sofa
+                abs((o["centre"][0] - wp[0]) * back[0] + (o["centre"][1] - wp[1]) * back[1]) <= o["thickness"] / 2 + 60
+                and abs((o["centre"][0] - wp[0]) * perp[0] + (o["centre"][1] - wp[1]) * perp[1]) < aw / 2 + o["width"] / 2 + 100
+                for o in st["openings"])
+            if k == "sofa" and not over_opening:
+                extra.append(place(FX.art(aw, 800), (wp[0] - back[0] * 50, wp[1] - back[1] * 50), back, st["z"] + 1300))
+            elif k == "sofa":
+                report["skipped"]["art over the sofa (a window or door in that wall)"] += 1
             if k in ("bed", "bed_single"):  # bench at the foot of the bed if there is floor for it
                 bc = (c[0] - back[0] * (half + 80 + 210), c[1] - back[1] * (half + 80 + 210))
                 doors_ = [o_["centre"] for o_ in st["openings"] if o_["kind"] in ("door", "passage")]

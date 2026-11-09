@@ -87,6 +87,174 @@
    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/patterned_concrete_pavers_03/patterned_concrete_pavers_03_rough_1k.jpg",
    "md5": "7591b9dae0a7c5c251166d552ce54c1b",
    "size": 399282
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/potted_plant_01_1k.gltf",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_01/potted_plant_01_1k.gltf",
+   "md5": "199e9e3d68f5447142db4066d60ae3f0",
+   "size": 7969
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_01/potted_plant_01_pot_rough_1k.jpg",
+   "md5": "8f2e400f94843a9239229bfe99d16688",
+   "size": 173192
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_01/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "md5": "0a7ea996bb2a4e9e19a5299a5b654406",
+   "size": 177105
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_01/potted_plant_01_pot_diff_1k.jpg",
+   "md5": "67114dcd68232a6da88c627e144e65c4",
+   "size": 204900
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/potted_plant_01.bin",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_01/potted_plant_01.bin",
+   "md5": "18377bd8d99b20a8d5fc5cf03cbf94b2",
+   "size": 5345188
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_01/potted_plant_01_leaves_rough_1k.jpg",
+   "md5": "6251bfd59ced0360c16d9c286adbb131",
+   "size": 91706
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_01/potted_plant_01_pot_nor_gl_1k.jpg",
+   "md5": "7388c8cba421175fd70969df077988a1",
+   "size": 200349
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_01",
+   "file": "potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_01/potted_plant_01_leaves_diff_1k.jpg",
+   "md5": "8cbaaa24c18c61be4201c473773dbffc",
+   "size": 124730
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/potted_plant_02_1k.gltf",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_02/potted_plant_02_1k.gltf",
+   "md5": "9999d7e6c51018a85551840e1bdae656",
+   "size": 6653
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_diff_1k.jpg",
+   "md5": "e8a026bd7bfa6497729d855c59da03ce",
+   "size": 167700
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/potted_plant_02.bin",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_02/potted_plant_02.bin",
+   "md5": "cdbd4619b2596c9c469ad34676085fa8",
+   "size": 1852244
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_rough_1k.jpg",
+   "md5": "68ed80fa32791fb0e81df61a75de40b4",
+   "size": 114886
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_rough_1k.jpg",
+   "md5": "ba934a78cc6496d934c014eb8a33af37",
+   "size": 102396
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_diff_1k.jpg",
+   "md5": "97e149c93eb0d962e491d4c82d3ce477",
+   "size": 155244
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "md5": "2420d5c0ab87426f5318a5e91d1ea3bb",
+   "size": 127232
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_02",
+   "file": "potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_nor_gl_1k.jpg",
+   "md5": "fbb44ccc1c6564b2837b79a11ed45d58",
+   "size": 108343
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_04",
+   "file": "potted_plant_04/potted_plant_04_1k.gltf",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf",
+   "md5": "077d481764145f6e5e256593aab427bb",
+   "size": 7081
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_04",
+   "file": "potted_plant_04/potted_plant_04.bin",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_04/potted_plant_04.bin",
+   "md5": "03774ca8e28e2aa30fb26cb68d5e0093",
+   "size": 241800
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_04",
+   "file": "potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_nor_gl_1k.jpg",
+   "md5": "1c0b87906fd92c7b7ce5508110976474",
+   "size": 817786
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_04",
+   "file": "potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_arm_1k.jpg",
+   "md5": "ed0030c6085bba45b6f63f3043b0b237",
+   "size": 478413
+  },
+  {
+   "role": "plant",
+   "id": "potted_plant_04",
+   "file": "potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_diff_1k.jpg",
+   "md5": "4a72fb3667fd3686ca4014f6676f59c4",
+   "size": 577545
   }
  ]
 }
