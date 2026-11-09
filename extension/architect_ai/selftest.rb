@@ -1567,6 +1567,25 @@ module ArchitectAI
          model.save("#{base}.house_3d.skp") # the fresh test model becomes the saved house file
          [true, "#{files.size} renders, model saved as #{File.basename(base)}.house_3d.skp: #{files.join(', ')}"]
        end,
+       sync('house_render_export') do # Stage 2: D5 LiveSync readiness, and the OBJ + PBR + cameras hand-off for Blender Cycles
+         house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+         c = house.bounds.center
+         r = house.bounds.diagonal / 2
+         cams = [{ 'name' => 'exterior_se', 'eye' => c.offset(Geom::Vector3d.new(1, -1.2, 0.7), r * 2.2), 'target' => c, 'fov' => 40.0 }] +
+                d['views'].map do |v|
+                  { 'name' => "view_#{v['name'].downcase.tr(' ', '_')}", 'eye' => Geom::Point3d.new(*v['eye'].map(&:mm)),
+                    'target' => Geom::Point3d.new(*v['target'].map(&:mm)), 'fov' => 65.0, 'exposure' => 1.5 } # interiors: +1.5 stops, as a photographer would
+                end
+         t = Time.now
+         out = RenderExport.export(model, base, cams)
+         rj = JSON.parse(File.read(out))
+         d5 = RenderExport.d5_readiness(model)
+         obj_mb = (File.size("#{base}.obj") / 1e6).round(1)
+         [d5['problems'].empty? && d5['textured'].positive? && rj['cameras'].size == cams.size && obj_mb.positive?,
+          "OBJ #{obj_mb} MB + #{rj['materials'].size} materials + #{rj['cameras'].size} cameras in #{(Time.now - t).round} s; " \
+          "D5 LiveSync readiness: #{d5['materials']} AI materials, #{d5['textured']} textured at real size with normal maps, " \
+          "#{d5['emitters'].size} emitter(s), problems #{d5['problems'].first(5)}"]
+       end,
        sync('house_vs_ops') do # the built model against the operations it was built from
          house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
          parts = house_parts(house)

@@ -22,7 +22,7 @@ workflow), Stage 3 (verification), Stage 4 (resume the AI work).
 | 2 | **OpenCutList** ([lairdubois/…-extension](https://github.com/lairdubois/lairdubois-opencutlist-sketchup-extension)) | Cut-list, cutting-diagram and estimate extension. It reads material attributes in the dictionary `ladb_opencutlist`: `type` (1 solid wood, 2 sheet good, 3 dimensional, 4 edge, 5 hardware, 6 veneer), `thickness`, `std_thicknesses`, `grained`, …. JSON-like strings are parsed. It also reads component definition attributes | GPL-3.0 | **Interoperate by data, no code reuse.** Every ARCHITECT AI material carries `ladb_opencutlist` attributes from its finish category (sheet goods with Indian-standard thicknesses, solid wood, hardware). Generated furniture is real component definitions, so OpenCutList lists our parts directly. Our own BOQ and schedule stay primary. Integrated 2026-11-09: 13 finishes carry records (`finishes.py` `_ocl`); `Builder.opencutlist` writes them only when `type` is absent; SketchUp check `house_opencutlist` passes (10 materials in the test house, user value kept). | integrated |
 | 3 | **OpenPlan3D** | **Not found** on GitHub, the Extension Warehouse, SketchUcation or the web (searched 2026-11-09). Closest: [Draupr Studio](https://forums.sketchup.com/t/draupr-studio-open-source-parametric-architectural-tools-for-sketchup-developers-welcome/350359) (GPL-3.0 parametric walls, roofs, stairs) and a forum "DWG to 3D" extension | - | **Blocked: needs the exact link from the owner.** Meanwhile ARCHITECT AI already has DWG / DXF to 3D (one-click house). Draupr is noted for stair and roof ideas; it is GPL, so only its ideas, never its code. | blocked |
 | 4 | **Official SketchUp Ruby API tutorials** ([SketchUp/sketchup-ruby-api-tutorials](https://github.com/SketchUp/sketchup-ruby-api-tutorials)) | 27 Ruby files: hello cube, custom tool, press-drag-release tool, VCB (typed values) tool, inference lock, selection, licensing sample | MIT | **Use as the reference for conformance.** Audit the extension against the tutorials' patterns (extension registration, one undoable operation, Tool lifecycle, VCB input, inference). Adopt the custom-tool pattern for interactive tools. | researched |
-| 5 | **D5 Render** ([docs](https://docs.d5render.com/workflow/sketchup)) | Real-time renderer. Official SketchUp route: the **D5 LiveSync** plugin (SketchUp 2020.1-2026), which syncs model, materials and the scene list, plus direct `.skp` import. **No public API or SDK found** (2026-11-09) | proprietary (D5 licence) | **No unofficial automation.** (a) Make every ARCHITECT AI model **D5-ready**: PBR materials with real tile sizes, named scenes per room, tags; LiveSync then syncs them. (b) **Independent photoreal path** with Blender Cycles (Blender 5.2.3 already installed; open source): our engine writes the house as glTF with PBR materials, Blender renders the cameras headless. | designed |
+| 5 | **D5 Render** ([docs](https://docs.d5render.com/workflow/sketchup)) | Real-time renderer. Official SketchUp route: the **D5 LiveSync** plugin (SketchUp 2020.1-2026), which syncs model, materials and the scene list, plus direct `.skp` import. **No public API or SDK found** (2026-11-09) | proprietary (D5 licence) | **No unofficial automation.** (a) Make every ARCHITECT AI model **D5-ready**: PBR materials with real tile sizes, named scenes per room, tags; LiveSync then syncs them. (b) **Independent photoreal path** with Blender Cycles (Blender 5.2.3 already installed; open source): SketchUp exports the model as OBJ, with a PBR and camera record; Blender renders the cameras headless. Integrated 2026-11-09 (see below). | integrated |
 | 6 | **REA (reverse-engineering toolkit)** | **Not found under that name.** Closest: *skppy* ([forum](https://blenderartists.org/t/skppy-and-sketchup-skp-import-export/1649961)), a reverse-engineered `.skp` reader / writer for Blender | unknown | **Blocked: needs the exact link.** ARCHITECT AI runs inside SketchUp and uses the supported API, so a reverse-engineered `.skp` reader is not needed. A third-party reverse-engineered format library would also carry legal and stability risk. | blocked |
 
 ## Next actions (in order)
@@ -66,3 +66,26 @@ workflow), Stage 3 (verification), Stage 4 (resume the AI work).
 | Selection handling | `Actions.selected_room`, the selection preserved across `Builder.apply` | conforms |
 | Licensing sample (`Sketchup::Licensing`) | free, private extension | not applicable |
 | Timers and callbacks never raise | engine HTTP, jobs and MCP poll all rescue and report | conforms |
+
+## D5 Render readiness and the independent Cycles renderer (integrated 2026-11-09)
+
+**D5 (official route only).** D5 LiveSync reads the SketchUp model directly. `RenderExport.d5_readiness` checks what it reads:
+- every ARCHITECT AI material has SketchUp 2025+ PBR (roughness, metallic);
+- textured finishes are at their real tile size and have a normal map;
+- the scenes, the tags and the LED emitter materials.
+
+The SketchUp check `house_render_export` has no problems on the test house: 39 materials, 25 textured. D5 itself is not automated: it has no public API, and nothing bypasses its licence.
+
+**Independent photoreal path (open source, nothing installed).** Blender 5.2 was already on the machine.
+1. `RenderExport.export(model, base, cameras)` writes `<base>.obj`, plus `<base>.render.json` with the material records and the cameras.
+2. `py tools/render_cycles.py <base> [--samples 64] [--size 1600x1000] [--camera NAME …]` runs `tools/blender_cycles.py` in Blender, in the background:
+   - imports the OBJ, scaled by the unit named in the OBJ header (SketchUp 2026 writes inches whatever the export option says);
+   - rebuilds every material as Principled BSDF, from our records: roughness and normal maps, metallic, glass as transmission, LED emitters as warm light;
+   - adds a ground plane, a sun and a sky;
+   - renders every camera with Cycles and denoising (interiors at +1.5 stops);
+   - checks each image (not black, not blown out, not flat) and writes `<base>.cycles_report.json`.
+
+**What a render is, and is not:**
+- The geometry is exactly the SketchUp model's; the renderer adds nothing.
+- Lighting is generic daylight plus the model's emitters. It is not a lighting simulation, and the sky is not a site-specific HDRI.
+- Poly Haven HDRIs (CC0) can be added later as pinned assets.

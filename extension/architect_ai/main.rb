@@ -8,6 +8,7 @@ require_relative 'house'
 require_relative 'actions'
 require_relative 'panel'
 require_relative 'mcp'
+require_relative 'render_export'
 
 module ArchitectAI
   # Toolbar/menu actions outside the panel report through the status bar, or a message box on failure.
