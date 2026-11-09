@@ -1731,7 +1731,62 @@ module ArchitectAI
     def self.default_steps
       return [->(_nxt) {}, sync('after_stall') { [true, 'runner continued after the stalled step'] }] if ENV['ARCHITECT_AI_INJECT_STALL']
 
+      return oneclick_steps if ENV['ARCHITECT_AI_ONECLICK']
+
       ENV['ARCHITECT_AI_FLOW'] ? flow_steps : ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps
+    end
+
+    # ---------- One click (ARCHITECT_AI_ONECLICK=<drawing.dwg>): the Architecture tab's "Upload DWG / DXF and build
+    # house" action on a real drawing in a fresh model: import at true size, profile worked out from the drawing,
+    # whole house built; then renders for the visual check and the model saved beside the drawing's reports.
+    def self.oneclick_steps
+      src = ENV['ARCHITECT_AI_ONECLICK']
+      out = File.join(File.dirname(src), '_reports')
+      Dir.mkdir(out) unless Dir.exist?(out)
+      base = File.join(out, "#{File.basename(src, '.*')}.oneclick")
+      [sync('oneclick_units') { set_units('mm'); [true, 'project units mm'] },
+       act('house_import_and_build', { 'path' => src, 'drawing_mm_per_unit' => 1.0, 'confirm' => true }, 'oneclick_upload_and_build') do |d|
+         pr = d['profile_report']
+         h = House.find
+         parts = h ? house_parts(h).size : 0
+         ok = h && parts == d['parts'] && parts > 100 && pr['storeys'].size >= 1 && d['rooms'].size >= 3
+         ok ? nil : "house #{!h.nil?}, parts #{parts} / #{d['parts']}, storeys #{pr['storeys'].size}, rooms #{d['rooms'].size}"
+       end,
+       sync('oneclick_model') do
+         h = House.find
+         tree = house_tree(h.entities)
+         untagged = tree.count { |e, _| %w[Untagged Layer0].include?(e.layer.name) }
+         kinds = house_parts(h).map { |g| g.layer.name }.tally
+         need = ['AI Walls', 'AI Doors', 'AI Windows', 'AI Structure', 'AI Furniture', 'AI Floor finishes']
+         [untagged.zero? && (need - kinds.keys).empty?, "#{tree.size} groups / instances, untagged #{untagged}; parts by system #{kinds.sort.to_h}"]
+       end,
+       sync('oneclick_renders') do
+         h = House.find
+         ro = model.rendering_options
+         Actions::PREVIEW_RENDER.each { |k, v| ro[k] = v }
+         b = h.bounds
+         shots = []
+         cam = Sketchup::Camera.new(b.center.offset(Geom::Vector3d.new(1, -1.2, 0.8), b.diagonal * 1.1), b.center, Z_AXIS, true, 55.0)
+         model.active_view.camera = cam
+         model.active_view.write_image(filename: "#{base}.exterior.png", width: 1600, height: 1000, antialias: true)
+         shots << 'exterior'
+         st = h.entities.grep(Sketchup::Group).find { |g| g.name.start_with?('Ground') } || h
+         sp = model.entities.add_section_plane([Geom::Point3d.new(0, 0, 1400.mm), Geom::Vector3d.new(0, 0, -1)])
+         model.entities.active_section_plane = sp
+         top = (h.entities.grep(Sketchup::Group) - [st])
+         top.each { |g| g.hidden = true }
+         pb = st.bounds
+         c2 = Sketchup::Camera.new(pb.center.offset(Geom::Vector3d.new(1, -1, 0.82), 60_000.mm), pb.center, Z_AXIS, false, 60.0)
+         c2.height = pb.diagonal * 0.8
+         model.active_view.camera = c2
+         model.active_view.write_image(filename: "#{base}.ground_dollhouse.png", width: 1600, height: 1000, antialias: true)
+         shots << 'ground_dollhouse'
+         top.each { |g| g.hidden = false }
+         model.entities.active_section_plane = nil
+         sp.erase!
+         model.save("#{base}.skp")
+         [true, "#{shots.size} renders, model saved as #{File.basename(base)}.skp"]
+       end]
     end
 
     def self.run(list = default_steps)

@@ -2,13 +2,17 @@
 user's own decisions; alternatives are meaningfully different (two or more of furniture style, ceiling, floor family,
 wall family), never a colour change alone."""
 
+import os
 import unittest
 
-from architect_engine import cad_house as H
-from architect_engine import concepts as C
-from architect_engine import design_spec as D
-from architect_engine import server
-from house_fixture import dump, profile
+# server.py registers its test-only job kinds at import time; this module may import it before test_server.py does
+os.environ.setdefault("ARCHITECT_ENGINE_TEST", "1")
+
+from architect_engine import cad_house as H  # noqa: E402
+from architect_engine import concepts as C  # noqa: E402
+from architect_engine import design_spec as D  # noqa: E402
+from architect_engine import server  # noqa: E402
+from house_fixture import dump, profile  # noqa: E402
 
 
 class ConceptsTest(unittest.TestCase):

@@ -168,6 +168,12 @@ const App = {
     if (action === "boq" && res.ok) showBoq(res.data);
     if (res.ok && res.data && res.data.spec_view) Studio.showSpec(res.data.spec_view);
     if (res.ok && res.data && res.data.entity) Studio.last = res.data.entity; // used when nothing is selected
+    if (res.ok && res.data && res.data.rooms && res.data.design) { // house built from a drawing: its rooms go to AI Design
+      Object.assign(HouseUI, { design: res.data.design, rooms: res.data.rooms, choices: res.data.choices, built: true, edited: new Set() });
+      $("#house-summary").textContent = res.text;
+      $("#house-build").disabled = false;
+      HouseUI.render();
+    }
     if (action === "furniture_schedule" && res.ok) Studio.showSchedule(res.data.rows);
   },
 };

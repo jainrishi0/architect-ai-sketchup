@@ -443,3 +443,27 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
 - **Bug found and fixed**: since AI0 the bed generator never received the room's furniture style. Its call spans two lines and was missed. Every generated piece now carries the concept's style (tested).
 - **Engine**: 83 tests, 82 OK in the full run. `test_job_progress_and_cancel` errored once under load and passes when run alone; it is timing-sensitive and pre-existing. The new `test_concepts` has 5 tests.
 - **Not yet**: the panel part (concept picker, alternative cards, try / keep, history and restore) is AI3b.
+
+## One-click house from a DWG / DXF (2026-11-09)
+- **Architecture tab, "House from a CAD plan"**:
+  - **Upload DWG / DXF and build house…**: imports at true size, then builds.
+  - **Build house from imported drawing**.
+
+  Both build walls with their openings, partitions, doors, windows, slabs, stairs, finishes, ceilings, lights and the plan's furniture rebuilt by the generators. The rooms then appear in the AI Design table for corrections and per-room rebuilds.
+- **`cad_profile.auto_profile(dump)`**: the drawing profile is worked out from the drawing itself. It is saved as `<plan>.auto_profile.json`, never over a hand-written profile.
+  - **storeys**: wall-hatch blocks, ordered left to right;
+  - **alignment of the upper plans**: the shift where most wall corners coincide;
+  - **stairs**: the stair-layer lines inside the ground plan, with the tread spacing as the going;
+  - **room types**: room-name texts;
+  - **furniture blocks**: by name, then by footprint and neighbours.
+
+  Every decision has a stated basis; unknown blocks are listed, never guessed.
+- **Accuracy on the private sample house**, compared with its hand-written profile:
+  - storeys and alignment identical (dx −20960);
+  - stair box and going identical; the landing is 50 mm different;
+  - furniture blocks 30/31 identical (one coffee table with no seating near it is reported as unknown).
+- **Tests**:
+  - engine `test_cad_profile` 7/7: the synthetic plan's auto profile equals its hand profile, room names come from texts, and the job writes the profile;
+  - **SketchUp `-OneClick tests\fixtures\real\house.dwg`: 4/4**. One action imports `house.dwg` and builds 425 parts over 2 storeys with stairs; 0 untagged of 3149; renders checked.
+  - Engine 90 OK; standard 80/80; flow 8/8; house 6/6.
+- **Test fix**: `test_concepts` (AI3a) imported the server before `test_server` set its test flag. That disabled the test-only job, and was the real cause of `test_job_progress_and_cancel` failing in full runs, not timing.

@@ -119,6 +119,50 @@ module ArchitectAI
       end
     end
 
+    # One click: the house from the drawing already imported into this model (walls with openings, doors, windows,
+    # partitions, slabs, stairs, finishes, ceilings, lights and the plan's furniture), with the drawing profile worked
+    # out from the drawing itself. args: dump_path (tests: an existing dump), design (optional).
+    def self.build_from_drawing(args, &done)
+      path = args['dump_path']
+      unless path
+        return done.call(false, 'Import a DWG or DXF plan first') if model.entities.none? { |e| e.is_a?(Sketchup::ComponentInstance) && !e.get_attribute(DICT, 'type') }
+
+        path = dump_path
+        File.write(path, JSON.generate(dump(model.entities)))
+      end
+      Jobs.run('house.build', { 'dump_path' => path, 'auto_profile' => true, 'design' => args['design'] }, label: 'Build house from drawing') do |ok, d|
+        next done.call(false, d) unless ok
+
+        @plan = { 'dump_path' => path, 'profile_path' => d['profile_path'] }
+        house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
+                              attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => path,
+                                            'profile_path' => d['profile_path'] })
+        model.start_operation('ARCHITECT AI: tag house', true, false, true) # merged into the build step: one undo
+        house.layer = Builder.tag(model, 'AI House')
+        model.commit_operation
+        pr = d['profile_report']
+        unknown = pr['blocks'].select { |b| b['kind'] == 'unknown' }.map { |b| b['block'] }
+        recognised = pr['blocks'].count { |b| !%w[unknown skip].include?(b['kind']) }
+        text = "House built from the drawing: #{d['operations'].size} parts, #{pr['storeys'].size} storey(s) " \
+               "(#{pr['storeys'].map { |s| s['hatch'] }.join(', ')}), stairs #{pr['stairs']['found'] ? 'found' : "not built (#{pr['stairs']['note']})"}, " \
+               "#{recognised} furniture block types recognised; #{summary(d['report'])}"
+        text += "; not recognised (not built): #{unknown.first(8).join(', ')}" if unknown.any?
+        text += "; #{pr['warnings'].join('; ')}" if pr['warnings'].any?
+        done.call(true, "#{text} (Ctrl+Z to undo)",
+                  'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'],
+                  'profile_report' => pr)
+      end
+    end
+
+    # Upload DWG: import the drawing (units asked when the file has none), then build the house from it.
+    def self.import_and_build(args, &done)
+      Actions.import_cad(args) do |ok, text, _data|
+        next done.call(false, text) unless ok
+
+        build_from_drawing(args) { |ok2, text2, data2| done.call(ok2, "#{text}. #{text2}", data2) }
+      end
+    end
+
     # args: room_id, changes (room decisions, as in the design spec). Only that room's zone is replaced; every other
     # part of the house stays exactly as it was. One undo step restores the previous room.
     def self.rebuild_room(args, &done)

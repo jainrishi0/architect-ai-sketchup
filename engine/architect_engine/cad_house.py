@@ -1104,7 +1104,17 @@ def job(params, report=lambda p, m: None):
             return json.load(f)
 
     dump = json_file("dump_path")
-    profile = params["profile"] if isinstance(params.get("profile"), dict) else json_file("profile_path")
+    auto = None
+    if params.get("auto_profile"):  # one-click: the profile is worked out from the drawing and saved beside the dump
+        from . import cad_profile
+
+        profile, auto = cad_profile.auto_profile(dump)
+        ppath = params["dump_path"][: -len(".sketchup_import.json")] if params["dump_path"].endswith(".sketchup_import.json") else params["dump_path"][:-5]
+        ppath += ".auto_profile.json"  # never over a hand-written <drawing>.profile.json
+        with open(ppath, "w", encoding="utf-8") as f:
+            json.dump(profile, f, indent=1)
+    else:
+        profile = params["profile"] if isinstance(params.get("profile"), dict) else json_file("profile_path")
     design = params.get("design")
     if design is not None:
         DS.validate(design)
@@ -1117,6 +1127,8 @@ def job(params, report=lambda p, m: None):
     out["design"] = DS.complete(design)
     out["choices"] = {"room_types": list(DS.ROOM_TYPES), "styles": sorted(DS.STYLES),
                       "finishes": sorted(([k, v["name"][3:]] for k, v in FINISHES.items()), key=lambda p: p[1])}
+    if auto is not None:
+        out["profile_report"], out["profile_path"] = auto, ppath
     if params.get("inventory_only"):
         out.pop("operations")
     return out

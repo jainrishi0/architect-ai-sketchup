@@ -49,6 +49,16 @@
         <button data-action="upgrade_room" data-needs-engine>Upgrade selected room to finished</button>
         <p class="hint">The demo room shows every working generator together: brick, AAC and gypsum-partition walls, a door and three window types, RCC frame (visual only), false ceiling, roof slab and Furniture Studio furniture.</p>
         <button data-action="build_demo_room" data-needs-engine>Build demo room</button>
+        <h2 class="sub">House from a CAD plan</h2>
+        <p class="hint">Builds the whole house from a DWG or DXF floor plan: walls with their openings, partitions, doors,
+          windows, slabs, stairs, floor and wall finishes, ceilings, lights and the plan's furniture rebuilt as real
+          furniture. Walls must be filled (hatched) in the drawing; floors drawn side by side are stacked automatically.
+          Anything the plan does not show clearly (unknown blocks, rooms without furniture) is listed, never guessed: set
+          room uses in AI Design and rebuild. One Ctrl+Z undoes the build.</p>
+        <div class="row wrap">
+          <button class="primary" data-action="house_import_and_build" data-needs-engine>Upload DWG / DXF and build house…</button>
+          <button data-action="house_from_drawing" data-needs-engine>Build house from imported drawing</button>
+        </div>
       </section>
 
       <section id="tab-interiors" class="tab">
