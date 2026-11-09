@@ -127,6 +127,17 @@ class HouseTest(unittest.TestCase):
         self.assertEqual(circ["door_swings"], 6)
         # the fixture's own drawing puts a dining chair in the swing of G-D1: reported, never moved
         self.assertEqual(circ["door_swings_blocked"], [{"door": "Door G-D1", "by": ["Dining chair"]}])
+        # the fixture's drawing also puts the dining set and the first-floor vanity / bench in front of a doorway
+        self.assertEqual([d["door"] for d in circ["doorways_blocked"]], ["Door G-D1", "Door F-D1"])
+
+    def test_decor(self):
+        """Q11 review: fuller rooms, placed only where they fit (the clash budget stays empty); the bathroom mirror is
+        left out because the drawing's vanity stands in a doorway."""
+        dec = self.out["report"]["decor"]
+        self.assertEqual(dec["added"], {"plant": 4, "art": 3, "shower": 1})
+        self.assertEqual(dec["no_room_for"], {"bathroom: mirror": 1})
+        tags = {o["tag"] for o in self.ops if (o.get("item") or {}).get("kind") == "decor"}
+        self.assertTrue(tags <= {"AI Decor", "AI Sanitary"}, tags)
 
     def test_access_panel_in_a_false_ceiling(self):
         """Q7: a false ceiling gets a 600 mm access panel clear of its lights, cut out of the board."""

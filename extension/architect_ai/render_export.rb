@@ -54,7 +54,7 @@ module ArchitectAI
 
       report = "#{base}.cycles_report.json"
       File.delete(report) if File.exist?(report)
-      pid = Process.spawn(cfg['pythonw'], script, base, '--samples', '128', '--size', '1920x1200', in: File::NULL, out: File::NULL, err: File::NULL, close_others: true)
+      pid = Process.spawn(cfg['pythonw'], script, base, '--samples', '256', '--size', '2560x1600', in: File::NULL, out: File::NULL, err: File::NULL, close_others: true)
       Process.detach(pid) # a background render: SketchUp neither waits for it nor shares its console handles
       started = Time.now
       check = lambda do

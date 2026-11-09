@@ -1303,6 +1303,7 @@ def build(dump, profile, lod=2, design=None):
             report["placed"]["curtains"] += 1
     # skirting: profiled, mitred at corners, on the finished wall face; stops at door openings and behind anything
     # standing against the wall (casework, panels) - furniture positions are never moved for it
+    _decor(ops, storeys, typed, lined, FIN, H, lod, report)  # Q11 review: fuller rooms (before the skirting finds obstacles)
     obstacles = _floor_obstacles(ops)
     for job in skirt_jobs:
         op = _skirting(job, [] if job.get("no_obstacles") else obstacles)
@@ -1436,7 +1437,8 @@ def _system(op):
              ("Roof slab", "AI Structure"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
-             ("Ceiling framing ", "AI Ceilings"), ("Access panel ", "AI Ceilings"), ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
+             ("Ceiling framing ", "AI Ceilings"), ("Access panel ", "AI Ceilings"), ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"),
+             ("Walk-in shower", "AI Sanitary"), ("Mirror", "AI Decor"), ("Potted plant", "AI Decor"), ("Wall art", "AI Decor"))
     for prefix, tag in rules:
         if n.startswith(prefix):
             return tag
@@ -1575,6 +1577,139 @@ def _loft(start, end):
     return m
 
 
+# ---- Q11 review: fuller rooms -----------------------------------------------------------------------------------------
+DECOR = {"bathroom": ("shower", "mirror"), "living": ("plant", "art"), "dining": ("plant", "art"), "bedroom": ("plant", "art"),
+         "study": ("plant", "art"), "hall": ("plant",)}
+
+
+def _decor(ops, storeys, typed, lined, fin, H, lod, report):
+    """Finishing pieces by room type, each placed only where it fits: inside the room, clear of every door (1.2 m), of
+    windows for wall pieces, and of everything already standing there (100 mm). Bathroom: a corner walk-in shower and a
+    mirror over the vanity; living / dining / bedroom / study: a plant in a free corner and art on the longest free wall.
+    Nothing is moved to make room: a piece that does not fit is left out (and counted in the report)."""
+    from shapely.geometry import Point, Polygon, box as sbox
+    from shapely.affinity import rotate as srot
+
+    from .furniture.catalog import tree_bounds
+
+    added, skipped = collections.Counter(), collections.Counter()
+
+    def footprint(op):
+        lo, hi = tree_bounds(op["tree"])
+        c_, s_ = math.cos(math.radians(op["rot"])), math.sin(math.radians(op["rot"]))
+        pts = [(x * c_ - y * s_ + op["at"][0], x * s_ + y * c_ + op["at"][1]) for x, y in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]
+        return Polygon(pts), lo[2] + op["at"][2], hi[2] + op["at"][2]
+
+    for si, s in enumerate(storeys):
+        z = s["z"]
+        doors = [o["centre"] for o in s["openings"] if o["kind"] in ("door", "passage")]
+        wins = [o for o in s["openings"] if o["kind"] == "window"]
+        for r in s["rooms"]:
+            kind = typed.get(id(r))
+            want = DECOR.get(kind, ())
+            if not want:
+                continue
+            room = Polygon(r)
+            inset = 7 if id(r) in lined else 1
+            mine = [footprint(o) for o in ops if o["op"] == "furniture" and o.get("_zone") == (si, storeys[si]["rooms"].index(r)) and "tree" in o
+                    and (o.get("item") or {}).get("kind") not in ("lighting", "finish", "ceiling", "trim")
+                    and not o["name"].startswith(("Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling", "Skirting", "Cornice", "Rug", "Downlight", "Pendant"))]
+            n = len(r)
+            ccw = _area(r) > 0
+            corners = []
+            for i in range(n):  # convex corners with their two inward wall normals
+                a, b, c = r[i - 1], r[i], r[(i + 1) % n]
+                e1, e2 = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+                L1, L2 = math.hypot(*e1), math.hypot(*e2)
+                if L1 < 1200 or L2 < 1200 or (e1[0] * e2[1] - e1[1] * e2[0] > 0) != ccw:
+                    continue
+                n1 = (-e1[1] / L1, e1[0] / L1) if ccw else (e1[1] / L1, -e1[0] / L1)
+                n2 = (-e2[1] / L2, e2[0] / L2) if ccw else (e2[1] / L2, -e2[0] / L2)
+                corners.append((b, n1, n2))
+
+            def clear(poly, z0, z1, door_gap=1200):
+                if not room.buffer(-inset + 0.5).contains(poly):
+                    return False
+                if any(poly.distance(Point(d)) < door_gap for d in doors):
+                    return False
+                return not any(fp.distance(poly) < 100 and zl < z1 and zh > z0 for fp, zl, zh in mine)
+
+            zone = (si, storeys[si]["rooms"].index(r))
+            have = {o["name"] for o in ops if o.get("_zone") == zone}
+            for what in want:
+                if what == "art" and "Wall art" in have:
+                    continue  # the room already has its art (above the sofa)
+                op = None
+                if what in ("plant", "shower"):
+                    size = 500 if what == "plant" else 900
+                    best = None
+                    for b, n1, n2 in sorted(corners, key=lambda cn: -min((math.dist(cn[0], d) for d in doors), default=1e9)):
+                        off = inset + (150 if what == "plant" else 0)
+                        q = [(b[0] + n1[0] * u + n2[0] * v, b[1] + n1[1] * u + n2[1] * v) for u, v in
+                             ((off, off), (off + size, off), (off + size, off + size), (off, off + size))]
+                        poly = Polygon(q)
+                        if clear(poly, z, z + (1100 if what == "plant" else 2100)):
+                            best = (poly, n1, n2)
+                            break
+                    if best:
+                        poly, n1, n2 = best
+                        cxy = (poly.centroid.x, poly.centroid.y)
+                        if what == "plant":
+                            op = place(FX.plant(size, lod), cxy, (0, 1), z + fin)
+                        else:  # the tree's +y goes to one wall and its +x to the other (the screen's open end into the room)
+                            back = (-n1[0], -n1[1])
+                            if abs((back[1], -back[0])[0] + n2[0]) > 1e-6 or abs((back[1], -back[0])[1] + n2[1]) > 1e-6:
+                                back = (-n2[0], -n2[1])
+                            op = place(FX.shower(size), cxy, back, z + fin)
+                elif what == "mirror":
+                    van = next((o for o in ops if o.get("_zone") == (si, storeys[si]["rooms"].index(r)) and o["name"].startswith("Basin vanity")), None)
+                    if van:
+                        lo, hi = tree_bounds(van["tree"])
+                        bk = (math.cos(math.radians(van["rot"] + 90)), math.sin(math.radians(van["rot"] + 90)))
+                        cc = footprint(van)[0].centroid
+                        wall = _ray((cc.x, cc.y), r, bk)
+                        if wall < 2000:
+                            at = (cc.x + bk[0] * (wall - inset - 10), cc.y + bk[1] * (wall - inset - 10))
+                            side = (bk[1], -bk[0])
+                            vw = hi[0] - lo[0]
+                            tries = [(mw, sh) for mw in (min(800, round(vw - 100)), 600, 450) for sh in (0, 150, -150, 300, -300)
+                                     if abs(sh) + mw / 2 <= vw / 2 + 50]  # over the vanity, narrower / shifted until clear of casings
+                            for mw, sh in tries:
+                                ends = [Point(at[0] + side[0] * (sh + t), at[1] + side[1] * (sh + t)) for t in (-mw / 2, 0, mw / 2)]
+                                if all(min(e.distance(Point(o["centre"])) for e in ends) > o["width"] / 2 + 130 for o in s["openings"]):
+                                    op = place(FX.mirror(mw, 800), (at[0] + side[0] * sh, at[1] + side[1] * sh), bk, z + fin + 1150)
+                                    break
+                elif what == "art":
+                    for i in sorted(range(n), key=lambda i: -math.dist(r[i], r[(i + 1) % n])):
+                        a, b = r[i], r[(i + 1) % n]
+                        L = math.dist(a, b)
+                        if L < 2400:
+                            break
+                        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+                        nn = (-u[1], u[0]) if ccw else (u[1], -u[0])
+                        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                        band = Polygon([(mid[0] + u[0] * t + nn[0] * d, mid[1] + u[1] * t + nn[1] * d) for t, d in
+                                        ((-800, inset), (800, inset), (800, 400), (-800, 400))])
+                        if any(band.distance(Point(o["centre"])) < 600 for o in s["openings"]):
+                            continue  # a door or window in this wall's middle
+                        if any(fp.distance(band) < 50 and zh > z + 900 for fp, zl, zh in mine):
+                            continue  # something tall stands against it
+                        at = (mid[0] + nn[0] * (inset + 15), mid[1] + nn[1] * (inset + 15))
+                        op = place(FX.art(1200, 800, "accent_sage" if kind in ("bedroom", "study") else "accent_ochre"), at, (-nn[0], -nn[1]), z + fin + 1100)
+                        break
+                if op:
+                    op["item"] = {"type": "part", "category": "Decor", "kind": "decor"}
+                    op["_zone"] = (si, storeys[si]["rooms"].index(r))
+                    ops.append(op)
+                    fp_, zl_, zh_ = footprint(op)
+                    mine.append((fp_, zl_, zh_))
+                    added[what] += 1
+                else:
+                    skipped[f"{kind}: {what}"] += 1
+    report["decor"] = {"added": dict(added), "no_room_for": dict(skipped)}
+
+
+
 def _circulation(ops, obstacles):
     """Q9 circulation report: every door's swing (the quarter circle its leaf sweeps, closed through the hinge, from
     its plan symbol) must be free of anything standing on the floor below 1.9 m."""
@@ -1584,7 +1719,7 @@ def _circulation(ops, obstacles):
         c_, s_ = math.cos(math.radians(op["rot"])), math.sin(math.radians(op["rot"]))
         return (p[0] * c_ - p[1] * s_ + op["at"][0], p[0] * s_ + p[1] * c_ + op["at"][1])
     foot = [(Polygon(cs).convex_hull, z, name) for cs, z, name in obstacles]
-    blocked, swings = [], 0
+    blocked, swings, in_way = [], 0, []
     for op in ops:
         if op["op"] != "furniture" or not op["name"].startswith("Door "):
             continue
@@ -1597,8 +1732,15 @@ def _circulation(ops, obstacles):
             by = sorted({nm for f, z, nm in foot if dz - 100 <= z < dz + 1900 and f.intersection(sweep).area > 100})  # this floor, > 1 cm2
             if by:
                 blocked.append({"door": op["name"], "by": by})
+        # the doorway itself, 600 mm out on both faces: an item standing there stops anyone using the door
+        from .furniture.catalog import tree_bounds
+        lo, hi = tree_bounds(op["tree"])
+        way = Polygon([world(op, q) for q in ((lo[0] + 60, lo[1] - 600), (hi[0] - 60, lo[1] - 600), (hi[0] - 60, hi[1] + 600), (lo[0] + 60, hi[1] + 600))])
+        stand = sorted({nm for f, z, nm in foot if op["at"][2] - 100 <= z < op["at"][2] + 1900 and f.intersection(way).area > 100})
+        if stand:
+            in_way.append({"door": op["name"], "by": stand})
     # furniture positions come from the drawing and are never moved: a conflict is reported for the designer to decide
-    return {"door_swings": swings, "door_swings_blocked": blocked}
+    return {"door_swings": swings, "door_swings_blocked": blocked, "doorways_blocked": in_way}
 
 
 def _floor_obstacles(ops):

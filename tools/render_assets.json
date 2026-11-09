@@ -1,0 +1,92 @@
+{
+ "source": "Poly Haven (polyhaven.com)",
+ "license": "CC0 1.0",
+ "files": [
+  {
+   "role": "sky",
+   "id": "kloofendal_48d_partly_cloudy_puresky",
+   "file": "kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+   "md5": "2eba3a4d7eeb23cbfbeca364c97e7980",
+   "size": 5451493
+  },
+  {
+   "role": "lawn",
+   "id": "leafy_grass",
+   "map": "diff",
+   "file": "leafy_grass_diff_1k.jpg",
+   "tile_mm": [
+    2000,
+    2000
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+   "md5": "0dbc071e91d6905edfcfbe8eb785a1ab",
+   "size": 1195394
+  },
+  {
+   "role": "lawn",
+   "id": "leafy_grass",
+   "map": "nor_gl",
+   "file": "leafy_grass_nor_gl_1k.jpg",
+   "tile_mm": [
+    2000,
+    2000
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+   "md5": "8279e096e204ea326d57a318869f99df",
+   "size": 1466049
+  },
+  {
+   "role": "lawn",
+   "id": "leafy_grass",
+   "map": "rough",
+   "file": "leafy_grass_rough_1k.jpg",
+   "tile_mm": [
+    2000,
+    2000
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg",
+   "md5": "05f6bb1383e12b327727d313c5899cf2",
+   "size": 511385
+  },
+  {
+   "role": "paving",
+   "id": "patterned_concrete_pavers_03",
+   "map": "diff",
+   "file": "patterned_concrete_pavers_03_diff_1k.jpg",
+   "tile_mm": [
+    2000,
+    2000
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/patterned_concrete_pavers_03/patterned_concrete_pavers_03_diff_1k.jpg",
+   "md5": "ac133fb5e75ff51b46c4b9d2ce242ce8",
+   "size": 645127
+  },
+  {
+   "role": "paving",
+   "id": "patterned_concrete_pavers_03",
+   "map": "nor_gl",
+   "file": "patterned_concrete_pavers_03_nor_gl_1k.jpg",
+   "tile_mm": [
+    2000,
+    2000
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/patterned_concrete_pavers_03/patterned_concrete_pavers_03_nor_gl_1k.jpg",
+   "md5": "a8feec25421cfe7ca9e79b12dd4df505",
+   "size": 696367
+  },
+  {
+   "role": "paving",
+   "id": "patterned_concrete_pavers_03",
+   "map": "rough",
+   "file": "patterned_concrete_pavers_03_rough_1k.jpg",
+   "tile_mm": [
+    2000,
+    2000
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/patterned_concrete_pavers_03/patterned_concrete_pavers_03_rough_1k.jpg",
+   "md5": "7591b9dae0a7c5c251166d552ce54c1b",
+   "size": 399282
+  }
+ ]
+}

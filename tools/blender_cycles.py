@@ -13,6 +13,8 @@ import math
 import re
 import sys
 
+from pathlib import Path
+
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -21,7 +23,10 @@ args = sys.argv[sys.argv.index("--") + 1:]
 base, samples, width, height = args[0], int(args[1]), int(args[2]), int(args[3])
 only = set(args[4:])
 # Q11 calibration (checked against the brightness report of the test house renders)
-SKY_STRENGTH, SUN_ENERGY, DOWNLIGHT_W, BULB_W, EXPOSURE_BIAS, EXTERIOR_EXPOSURE = 0.06, 3.5, 6.0, 25.0, -0.1, -0.6
+SKY_STRENGTH, SUN_ENERGY, DOWNLIGHT_W, BULB_W, EXPOSURE_BIAS, EXTERIOR_EXPOSURE = 0.06, 3.5, 9.0, 30.0, 0.3, -0.6
+HDRI_STRENGTH, HDRI_ROT = 0.8, math.radians(70)  # the CC0 sky's sun turned to the east-south-east
+WHITE = (1.0, 0.93, 0.85)  # 3500 K: warm-neutral, reads white on the walls (the review asked for whiter rooms)
+ASSETS = Path(__file__).resolve().parents[1] / "assets" / "render"
 spec = json.load(open(base + ".render.json", encoding="utf-8"))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -35,6 +40,10 @@ if scale is None:
     raise SystemExit(f"unknown OBJ unit in header: {head!r}")
 bpy.ops.wm.obj_import(filepath=spec["obj"], forward_axis="Y", up_axis="Z", global_scale=scale, use_split_groups=True)  # SketchUp: Z up; one object per part
 
+ours = [o for o in scene.objects if "architect_ai" in o.name.lower()]
+if ours:
+    for o in [o for o in scene.objects if o.type == "MESH" and o not in ours]:
+        bpy.data.objects.remove(o)
 norm = lambda s: re.sub(r"[^0-9a-z]+", "_", s.lower()).strip("_")
 records = {norm(k): v for k, v in spec["materials"].items()}
 matched, unmatched = 0, []
@@ -76,20 +85,58 @@ for mat in bpy.data.materials:
         bsdf.inputs["Roughness"].default_value = 0.02
         bsdf.inputs["Alpha"].default_value = 1.0
     if rec.get("emitter"):  # LED strips / downlight diffusers: warm white glow (downlights also get a real spot below)
-        bsdf.inputs["Emission Color"].default_value = (1.0, 0.86, 0.68, 1)
+        bsdf.inputs["Emission Color"].default_value = (*WHITE, 1)
         bsdf.inputs["Emission Strength"].default_value = 12.0
     glassy[mat.name] = alpha is not None and alpha < 0.6
     emissive[mat.name] = bool(rec.get("emitter"))
 
-# ground: a large matt plane under the lowest geometry, so the house does not float
+# ground: lawn (and a 1.5 m paving apron round the house), textured with the CC0 sets when they are downloaded
 low = min((o.matrix_world @ Vector(c)).z for o in scene.objects if o.type == "MESH" for c in o.bound_box)
-bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, low - 0.01))
-ground = bpy.data.materials.new("Ground")
-ground.use_nodes = True
-gb = next(n for n in ground.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-gb.inputs["Base Color"].default_value = (0.32, 0.36, 0.26, 1)
-gb.inputs["Roughness"].default_value = 0.9
-bpy.context.active_object.data.materials.append(ground)
+
+
+def ground_mat(name, colour, tex, tile_m, hue=(0.5, 1.0, 1.0)):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (*colour, 1)
+    bsdf.inputs["Roughness"].default_value = 0.9
+    files = {k: ASSETS / f"{tex}_{k}_1k.jpg" for k in ("diff", "rough", "nor_gl")}
+    if all(f.exists() for f in files.values()):
+        co = nt.nodes.new("ShaderNodeTexCoord")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (1 / tile_m, 1 / tile_m, 1 / tile_m)
+        nt.links.new(co.outputs["Object"], mp.inputs["Vector"])
+        for k, f in files.items():
+            t = nt.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(str(f), check_existing=True)
+            nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+            if k == "diff":
+                hs = nt.nodes.new("ShaderNodeHueSaturation")  # a kept lawn, not summer-dry grass (no shift for paving)
+                hs.inputs["Hue"].default_value, hs.inputs["Saturation"].default_value, hs.inputs["Value"].default_value = hue
+                nt.links.new(t.outputs["Color"], hs.inputs["Color"])
+                nt.links.new(hs.outputs["Color"], bsdf.inputs["Base Color"])
+            elif k == "rough":
+                t.image.colorspace_settings.is_data = True
+                nt.links.new(t.outputs["Color"], bsdf.inputs["Roughness"])
+            else:
+                t.image.colorspace_settings.is_data = True
+                nm = nt.nodes.new("ShaderNodeNormalMap")
+                nt.links.new(t.outputs["Color"], nm.inputs["Color"])
+                nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+    return m
+
+
+meshes0 = [o for o in scene.objects if o.type == "MESH"]
+xs = [(o.matrix_world @ Vector(c)) for o in meshes0 for c in o.bound_box]
+hx0, hx1 = min(v.x for v in xs), max(v.x for v in xs)
+hy0, hy1 = min(v.y for v in xs), max(v.y for v in xs)
+bpy.ops.mesh.primitive_plane_add(size=400, location=((hx0 + hx1) / 2, (hy0 + hy1) / 2, low - 0.02))
+bpy.context.active_object.data.materials.append(ground_mat("Lawn", (0.30, 0.36, 0.22), "leafy_grass", 2.0, (0.57, 1.25, 0.85)))
+bpy.ops.mesh.primitive_plane_add(size=1, location=((hx0 + hx1) / 2, (hy0 + hy1) / 2, low - 0.005))
+apron = bpy.context.active_object
+apron.scale = (hx1 - hx0 + 3.0, hy1 - hy0 + 3.0, 1)
+apron.data.materials.append(ground_mat("Paving", (0.55, 0.53, 0.50), "patterned_concrete_pavers_03", 2.0))
 
 # Q11 daylight: a physical sky (multiple scattering) and a sun lamp at the same direction, late morning
 SUN_ELEV, SUN_ROT = math.radians(35), math.radians(115)  # east-south-east: grazing light on the south face shows depth
@@ -108,14 +155,26 @@ for k, v in (("sun_elevation", SUN_ELEV), ("sun_rotation", SUN_ROT)):
         setattr(sky, k, v)
 if hasattr(sky, "sun_direction"):
     sky.sun_direction = (math.cos(SUN_ELEV) * math.sin(SUN_ROT), math.cos(SUN_ELEV) * math.cos(SUN_ROT), math.sin(SUN_ELEV))
-wn.links.new(sky.outputs["Color"], bg.inputs["Color"])
-bg.inputs["Strength"].default_value = SKY_STRENGTH
+hdri = ASSETS / "kloofendal_48d_partly_cloudy_puresky_2k.hdr"
+if hdri.exists():
+    env = wn.nodes.new("ShaderNodeTexEnvironment")
+    env.image = bpy.data.images.load(str(hdri), check_existing=True)
+    mp = wn.nodes.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, HDRI_ROT)
+    wn.links.new(wn.nodes.new("ShaderNodeTexCoord").outputs["Generated"], mp.inputs["Vector"])
+    wn.links.new(mp.outputs["Vector"], env.inputs["Vector"])
+    wn.links.new(env.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = HDRI_STRENGTH
+else:
+    wn.links.new(sky.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = SKY_STRENGTH
 sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
 sun.data.energy = SUN_ENERGY
 sun.data.angle = math.radians(0.6)
 sun.data.color = (1.0, 0.95, 0.88)
 sun.rotation_euler = (math.pi / 2 - SUN_ELEV, 0, math.pi - SUN_ROT)  # the lamp's -Z travels away from the sky's sun
-scene.collection.objects.link(sun)
+if not hdri.exists():  # the HDRI carries its own sun
+    scene.collection.objects.link(sun)
 
 # Q11 artificial light, from the model: a spot under each downlight diffuser, a warm bulb under each lamp shade;
 # window glass gets a light portal so the sky reaches the rooms with little noise
@@ -137,7 +196,7 @@ for o in meshes:
     if mats and all(emissive.get(m) for m in mats) and max(size.x, size.y) < 0.3:  # a downlight diffuser
         L = bpy.data.objects.new("Downlight", bpy.data.lights.new("Downlight", "SPOT"))
         L.data.energy, L.data.spot_size, L.data.spot_blend = DOWNLIGHT_W, math.radians(100), 0.6
-        L.data.color, L.data.shadow_soft_size = (1.0, 0.82, 0.62), 0.03
+        L.data.color, L.data.shadow_soft_size = WHITE, 0.03
         L.location = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.01)  # points down (-Z) by default
         scene.collection.objects.link(L)
         n_spot += 1
@@ -210,7 +269,7 @@ for lk in ("AgX - Medium High Contrast", "Medium High Contrast"):
 
 report = {"materials_matched": matched, "materials_unmatched": unmatched, "renders": [],
           "device": device,
-          "lights": {"downlight_spots": n_spot, "lamp_bulbs": n_bulb, "window_portals": n_portal, "sky": sky.sky_type},
+          "lights": {"downlight_spots": n_spot, "lamp_bulbs": n_bulb, "window_portals": n_portal, "sky": "HDRI " + hdri.name if hdri.exists() else sky.sky_type},
           "debug": {"world": scene.world.name, "world_links": [(l.from_node.type, l.to_node.type) for l in scene.world.node_tree.links],
                     "lights": sorted({o.data.type for o in scene.objects if o.type == "LIGHT"}),
                     "sun": [o.data.energy for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN"],

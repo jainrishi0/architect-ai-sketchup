@@ -781,3 +781,29 @@ The house stores its views, storeys, schedule and stair data, so the package is 
 The "Marble Floor Tile" finish used a worn mosaic texture that read as dirt; it now uses polished veined marble (`marble_01`, CC0).
 
 **Status:** the calibration constants are at the top of the script. The renders are labelled photoreal only after the owner's visual review. A stray figure seen in exteriors is SketchUp's default template scale figure, which is part of the model.
+
+### Q11 review round 1 (owner: "Needs changes": brighter, better exterior, fuller rooms, sharper)
+
+**Brighter, whiter rooms:** downlights and LED glow are now 3500 K warm-neutral, downlights are brighter, and interiors are exposed +0.3 stop.
+
+**Exterior:**
+- The sky is the CC0 Poly Haven HDRI `kloofendal_48d_partly_cloudy_puresky` (2K), carrying its own sun and clouds, approved by the owner.
+- The lawn uses `leafy_grass` and a 1.5 m apron round the house uses `patterned_concrete_pavers_03`, both CC0.
+- All of these come from `tools/fetch_render_assets.py`: official API, MD5 pinned in `tools/render_assets.json`, 20 MB cap, cached in the git-ignored `assets/render/`.
+- Only ARCHITECT AI geometry is rendered, so SketchUp's template figure is left out.
+- A new eye-level exterior camera shows the house against the sky.
+- Without the downloads, the physical sky and plain ground are used.
+
+**Fuller rooms** (`_decor`):
+- Every piece is placed only where it fits: inside the room, at least 1.2 m from doors, and clear of everything already there. The clash budget stays at 0.
+- **Bathroom:** a walk-in corner shower (tray, glass screen, rain head, mixer), and a mirror over the vanity, shrunk or shifted to clear door casings.
+- **Living, dining, bedroom, study:** a plant in a free corner, and art on the longest free wall unless the room already has art.
+- Pieces that do not fit are reported in `report.decor.no_room_for`.
+
+**On the test house:** 4 plants, 3 pieces of art and 1 shower were added. The mirror was left out because the drawing puts the vanity in a doorway.
+
+**Circulation report:** now also lists **blocked doorways** (items within 600 mm of a door on either face). It flags 2 conflicts that come from the fixture's own drawing.
+
+**Sharper:** `render_cycles.py` now defaults to 192 samples (`--size 3840x2400` for 4K), and the Photoreal button renders at 2560 × 1600 with 256 samples on the GPU. 8 views at 1600 × 1000 take 6 min on the RTX 3080 Ti.
+
+**Results:** engine 117/117; SketchUp standard 83/83, house 12/12, flow 19/19; 8/8 renders pass the image checks.

@@ -1650,7 +1650,10 @@ module ArchitectAI
          house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
          c = house.bounds.center
          r = house.bounds.diagonal / 2
-         cams = [{ 'name' => 'exterior_se', 'eye' => c.offset(Geom::Vector3d.new(1, -1.2, 0.7), r * 2.2), 'target' => c, 'fov' => 40.0 }] +
+         eye_c = Geom::Point3d.new(c.x, c.y, 1700.mm)
+         cams = [{ 'name' => 'exterior_se', 'eye' => c.offset(Geom::Vector3d.new(1, -1.2, 0.7), r * 2.2), 'target' => c, 'fov' => 40.0 },
+                 { 'name' => 'exterior_eye', 'eye' => eye_c.offset(Geom::Vector3d.new(0.55, -1, 0), r * 2.6), 'target' => Geom::Point3d.new(c.x, c.y, 2600.mm),
+                   'fov' => 45.0 }] + # eye level: the house against the sky
                 d['views'].map do |v|
                   { 'name' => "view_#{v['name'].downcase.tr(' ', '_')}", 'eye' => Geom::Point3d.new(*v['eye'].map(&:mm)),
                     'target' => Geom::Point3d.new(*v['target'].map(&:mm)), 'fov' => 65.0, 'exposure' => 1.5 } # interiors: +1.5 stops, as a photographer would

@@ -26,7 +26,7 @@ def blender():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("base")
-    ap.add_argument("--samples", type=int, default=64)
+    ap.add_argument("--samples", type=int, default=192)  # Q11 review: sharper; --size 3840x2400 for 4K
     ap.add_argument("--size", default="1600x1000")
     ap.add_argument("--camera", nargs="*", default=[])
     a = ap.parse_args()

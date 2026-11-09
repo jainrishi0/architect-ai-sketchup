@@ -159,3 +159,29 @@ def plant(diameter=600, lod=2):
                                             P.node("Foliage", [(m, True) for m in leaves], role="foliage", material=FINISHES["foliage"],
                                                    bom=[{"type": "item", "item": "Indoor plant (stylised)", "qty": 1, "basis": "estimate"}])],
                   role="plant")
+
+
+def mirror(width=600, height=800):
+    """Wall mirror: a 6 mm silvered pane on a 14 mm backing board (front at y = 0, wall side at y = 20)."""
+    return P.node("Mirror", children=[P.node("Mirror glass", [(g.box(0, 0, 0, width, 6, height), False)], role="mirror", material=FINISHES["chrome"]),
+                                      P.node("Mirror backing", [(g.box(15, 6, 15, width - 15, 20, height - 15), False)], role="frame",
+                                             material=FINISHES["black_metal"])],
+                  role="mirror", bom=[{"type": "item", "item": f"Bathroom mirror {width} x {height} mm", "qty": 1, "basis": "estimate"}])
+
+
+def shower(size=900, height=2000):
+    """Walk-in shower for a room corner (back wall at y = size, side wall at x = size): 40 mm tray, an 8 mm fixed
+    glass screen on the open front leaving a 300 mm entry, a wall-mounted rain head at 2100 and a mixer at 1100."""
+    tray = g.box(0, 0, 0, size, size, 40)
+    screen = g.box(300, 0, 40, size, 8, height)
+    arm = g.box(size / 2 - 15, size - 350, 2080, size / 2 + 15, size, 2100)
+    head = g.box(size / 2 - 100, size - 450, 2060, size / 2 + 100, size - 250, 2080)
+    mixer = g.box(size / 2 - 40, size - 60, 1060, size / 2 + 40, size, 1140)
+    return P.node("Walk-in shower", children=[
+        P.node("Shower tray", [(tray, False)], role="sanitaryware", material=FINISHES["light_white"]),
+        P.node("Shower screen", [(screen, False)], role="glass", material=FINISHES["clear_glass"]),
+        P.node("Shower arm", [(arm, False)], role="hardware", material=FINISHES["chrome"]),
+        P.node("Rain head", [(head, False)], role="hardware", material=FINISHES["chrome"]),
+        P.node("Shower mixer", [(mixer, False)], role="hardware", material=FINISHES["chrome"])],
+        role="shower", bom=[{"type": "item", "item": f"Walk-in shower {size} x {size} mm: tray, 8 mm toughened screen, rain head, mixer",
+                             "qty": 1, "basis": "estimate"}])
