@@ -25,6 +25,8 @@ only = set(args[4:])
 # Q11 calibration (checked against the brightness report of the test house renders)
 SKY_STRENGTH, SUN_ENERGY, DOWNLIGHT_W, BULB_W, EXPOSURE_BIAS, EXTERIOR_EXPOSURE = 0.06, 3.5, 9.0, 30.0, 0.3, -0.6
 HDRI_STRENGTH, HDRI_ROT = 0.8, math.radians(70)  # the CC0 sky's sun turned to the east-south-east
+LED_3000K = (1.0, 0.84, 0.66)
+METER_TARGET, METER_GAIN, METER_RANGE = 0.40, 1.3, (-2.0, 2.5)  # L1: median display grey per view, stops per log2 step
 WHITE = (1.0, 0.93, 0.85)  # 3500 K: warm-neutral, reads white on the walls (the review asked for whiter rooms)
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "render"
 spec = json.load(open(base + ".render.json", encoding="utf-8"))
@@ -69,7 +71,13 @@ for mat in bpy.data.materials:
         rough = nt.nodes.new("ShaderNodeTexImage")
         rough.image = bpy.data.images.load(maps["rough"], check_existing=True)
         rough.image.colorspace_settings.is_data = True
-        nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
+        # L4: scanned roughness maps run near 0 in places (a mirror floor). Remap into the finish's real range: no
+        # sealed timber, stone or fabric is glossier than satin (0.35), and the finish's own value is the top
+        rng = nt.nodes.new("ShaderNodeMapRange")
+        rng.inputs["To Min"].default_value = 0.35
+        rng.inputs["To Max"].default_value = min(1.0, max(0.7, float(rec.get("roughness", 0.7))))
+        nt.links.new(rough.outputs["Color"], rng.inputs["Value"])
+        nt.links.new(rng.outputs["Result"], bsdf.inputs["Roughness"])
         nor = nt.nodes.new("ShaderNodeTexImage")
         nor.image = bpy.data.images.load(maps["nor_gl"], check_existing=True)
         nor.image.colorspace_settings.is_data = True
@@ -99,9 +107,9 @@ for mat in bpy.data.materials:
         bsdf.inputs["Transmission Weight"].default_value = 1.0
         bsdf.inputs["Roughness"].default_value = 0.02
         bsdf.inputs["Alpha"].default_value = 1.0
-    if rec.get("emitter"):  # LED strips / downlight diffusers: warm white glow (downlights also get a real spot below)
-        bsdf.inputs["Emission Color"].default_value = (*WHITE, 1)
-        bsdf.inputs["Emission Strength"].default_value = 12.0
+    if rec.get("emitter"):  # LED strips / downlight diffusers (downlights also get a real spot below). L5: 3000 K, as
+        bsdf.inputs["Emission Color"].default_value = (*LED_3000K, 1)  # homes are lit; a gentle diffuser glow, so a cove
+        bsdf.inputs["Emission Strength"].default_value = 6.0  # washes the ceiling instead of drawing a hard white line
     glassy[mat.name] = alpha is not None and alpha < 0.6
     emissive[mat.name] = bool(rec.get("emitter"))
 
@@ -304,13 +312,26 @@ for c in spec["cameras"]:
     scene.camera = cam
     # interiors carry their own +stops from SketchUp; exteriors in full sun are pulled down so white walls keep shading
     scene.view_settings.exposure = float(c.get("exposure", 0)) + (EXPOSURE_BIAS if c.get("exposure") else EXTERIOR_EXPOSURE)
+    # L1 metering, as a photographer meters each room: a quarter-size preview, then the exposure that puts the
+    # frame's median brightness on a mid grey (clamped, so a dark night view stays a night view)
+    scene.render.resolution_percentage, scene.cycles.samples = 25, 24
+    scene.render.filepath = f"{base}.meter_{c['name']}.png"
+    bpy.ops.render.render(write_still=True)
+    mimg = bpy.data.images.load(scene.render.filepath)
+    med = float(np.median(np.array(mimg.pixels[:]).reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722])))
+    bpy.data.images.remove(mimg)
+    Path(scene.render.filepath).unlink(missing_ok=True)
+    step = max(METER_RANGE[0], min(METER_RANGE[1], METER_GAIN * math.log2(METER_TARGET / max(med, 1e-3))))
+    scene.view_settings.exposure += step
+    scene.render.resolution_percentage, scene.cycles.samples = 100, samples
     out = f"{base}.cycles_{c['name']}.png"
     scene.render.filepath = out
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(out)
     px = np.array(img.pixels[:]).reshape(-1, 4)[:, :3]
     lum = px @ np.array([0.2126, 0.7152, 0.0722])
-    report["renders"].append({"camera": c["name"], "file": out, "mean": round(float(lum.mean()), 3),
+    report["renders"].append({"camera": c["name"], "file": out, "metered_stops": round(step, 2), "preview_median": round(med, 3),
+                              "mean": round(float(lum.mean()), 3),
                               "spread": round(float(lum.std()), 3), "clipped": round(float((lum > 0.99).mean()), 3)})
     bpy.data.images.remove(img)
 

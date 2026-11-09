@@ -1402,7 +1402,8 @@ def build(dump, profile, lod=2, design=None):
                     op["_zone"] = _zone_of(storeys, s, r)
                     ops.append(op)
 
-    # styling: rugs under beds and seating groups, curtains at every window
+    # styling: rugs under beds and seating groups; curtains at the windows of living rooms, bedrooms and studies, hung
+    # OPEN (L1, interior styling practice): a drape stacked each side of the glass, so the window and its daylight read
     rug_m, cur_m, rod_m = S.materials()
     for it in items:
         if it["kind"] in ("bed", "coffee_table", "dining_table") and it["room"]:
@@ -1422,12 +1423,16 @@ def build(dump, profile, lod=2, design=None):
             if o["kind"] != "window" or not o["inside_sign"]:
                 continue
             w, t = o["width"], o["thickness"]
-            stack = 200
+            stack = 300  # the rod runs past the opening so the open drapes stack mostly on the wall, not the glass
             span = w + 2 * stack
             n = o["dir"]
             ins = (o["u"][0] * o["inside_sign"], o["u"][1] * o["inside_sign"])  # into the room
             mid = o["centre"]
             face = (mid[0] + ins[0] * (t / 2 + S.CURTAIN_OFF_MM), mid[1] + ins[1] * (t / 2 + S.CURTAIN_OFF_MM))
+            room = next((rm for rm in s["rooms"] if inside(face, rm)), None)
+            if typed.get(id(room)) in ("kitchen", "bathroom", "landing", "hall", "garage", "shaft"):
+                report["skipped"]["curtains (kitchen, bathroom or circulation: none, by practice)"] += 1
+                continue
             # curtain frame: x along the wall, y into the room
             xdir = (ins[1], -ins[0])
             org = (face[0] - xdir[0] * span / 2, face[1] - xdir[1] * span / 2)
@@ -1447,12 +1452,12 @@ def build(dump, profile, lod=2, design=None):
                     report["skipped"]["curtains (tall furniture in front of the window)"] += 1
                     continue
             h = profile.get("head", 2100) + 150 - 40 - bottom
-            panel = S.pleats(span / 2, h)
-            kids = [P.node(f"Curtain - {sd}", [(panel, True)], at=(x, 0, bottom), role="curtain", material=cur_m, k=P.key("curtain", span / 2, h))
-                    for sd, x in (("left", 0), ("right", span / 2))]
+            pw = round(max(350.0, stack + w * 0.12))  # each open drape: the stack plus 12 % of the glass
+            panel = S.pleats(pw, h)
+            kids = [P.node(f"Curtain - {sd}", [(panel, True)], at=(x, 0, bottom), role="curtain", material=cur_m, k=P.key("curtain", pw, h))
+                    for sd, x in (("left", 0), ("right", span - pw))]
             kids.append(P.node("Curtain rod", [(g.frustum((0, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), (span, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), 12, 12, 16), True)],
                                role="curtain rod", material=rod_m, k=P.key("rod", span)))
-            room = next((rm for rm in s["rooms"] if inside(face, rm)), None)
             ops.append({"op": "furniture", "tree": P.node("Curtains", children=kids, role="curtains"), "name": f"Curtains - {o['ref']}",
                         "_zone": _zone_of(storeys, s, room),
                         "at": [round(org[0], 2), round(org[1], 2), s["z"] + FIN], "rot": round(math.degrees(math.atan2(xdir[1], xdir[0])), 3),
@@ -1468,12 +1473,16 @@ def build(dump, profile, lod=2, design=None):
             ops.append(op)
     report["circulation"] = _circulation(ops, obstacles)
 
-    # eye-level views, composed (professional interior photography): one per main room type, in the room of that type
-    # with the best view. Eye 1.3 m, level camera (two-point perspective: verticals stay vertical), 55 deg vertical
-    # field (about a 24 mm lens). The eye stands on free floor; the heading frames the most of the room's principal
-    # pieces (sofa, bed, table, kitchen, vanity, shower: weight 3) and accents (art, plants, lamps: 1), seen 1.2-8 m
-    # away inside the 74 deg horizontal field, and needs at least 2.5 m of floor ahead and 1.8 m at +-25 deg (no near wall in frame).
+    # eye-level views, composed by interior-photography practice (L1, docs/mastery/KNOWLEDGE_BASE.md): one per main
+    # room type, in the room of that type with the best view. Corner shot: the camera stands 0.25-1 m off a wall with
+    # its back to it, eye 1.2 m, level (verticals stay vertical), 55 deg vertical field (24 mm full frame). The whole
+    # 74 deg frame must be open: 9 sight rays, none cut short by a wall, jamb or tall piece near the camera, and deep on
+    # average, so a doorway or a near wall never fills the frame. Score: the room's principal pieces (sofa, bed, table,
+    # kitchen, vanity, shower: 3) and accents (1) in frame; minus pieces cut off in the foreground (< 1.3 m) and a
+    # principal piece too close (< 1.8 m); plus depth.
     MAIN = ("sofa", "bed", "dining", "kitchen", "vanity", "shower", "wardrobe", "desk", "tv", "bench", "armchair")
+    HERO = {"bedroom": ("bed",), "living": ("sofa", "loveseat", "armchair"), "dining": ("dining table", "dining"),  # each view's subject
+            "kitchen": ("kitchen", "sink", "hob"), "study": ("desk",), "bathroom": ("vanity", "basin", "shower")}
     views, best_of = [], {}
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
@@ -1492,11 +1501,11 @@ def build(dump, profile, lod=2, design=None):
                 c_, s_ = math.cos(math.radians(o["rot"])), math.sin(math.radians(o["rot"]))
                 cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
                 items.append(((cx * c_ - cy * s_ + o["at"][0], cx * s_ + cy * c_ + o["at"][1]), 3 if any(m in nm for m in MAIN) else 1,
-                              max(hi[0] - lo[0], hi[1] - lo[1]) / 2))
+                              max(hi[0] - lo[0], hi[1] - lo[1]) / 2, nm))
             xs, ys = [p[0] for p in r], [p[1] for p in r]
             # everything standing on this storey (the stair too, which belongs to the shell): the eye keeps 400 mm from
             # it, and anything over 1 m high blocks the view
-            from shapely.geometry import LineString, Polygon as SPoly
+            from shapely.geometry import LineString, Point as SPoint, Polygon as SPoly
             from .furniture.catalog import tree_bounds as tb_
             solid_ = []
             for o in ops:
@@ -1510,7 +1519,10 @@ def build(dump, profile, lod=2, design=None):
                 q = [(x * c2 - y * s2 + o["at"][0], x * s2 + y * c2 + o["at"][1]) for x, y in ((lo_[0], lo_[1]), (hi_[0], lo_[1]), (hi_[0], hi_[1]), (lo_[0], hi_[1]))]
                 if hi_[2] + o["at"][2] > s["z"] + 200:
                     solid_.append((SPoly(q).buffer(0), hi_[2] + o["at"][2] - s["z"] > 1000))
-            eyes = [(x, y) for x in range(int(min(xs)) + 500, int(max(xs)) - 499, 350) for y in range(int(min(ys)) + 500, int(max(ys)) - 499, 350)
+            room_poly = SPoly(r)
+            diag = math.hypot(max(xs) - min(xs), max(ys) - min(ys))
+            near_min, mean_min = min(1800.0, 0.4 * diag), min(3200.0, 0.55 * diag)  # small rooms: in proportion
+            eyes = [(x, y) for x in range(int(min(xs)) + 250, int(max(xs)) - 249, 250) for y in range(int(min(ys)) + 250, int(max(ys)) - 249, 250)
                     if inside((x, y), r) and all(pl.distance(SPoly([(x - 1, y - 1), (x + 1, y - 1), (x + 1, y + 1)])) > 400 for pl, tall in solid_)]
             tall_ = [pl for pl, tall in solid_ if tall]
 
@@ -1519,36 +1531,54 @@ def build(dump, profile, lod=2, design=None):
                 hits = [ln.intersection(pl) for pl in tall_ if ln.intersects(pl)]
                 return min([L] + [math.dist(e, (h.coords[0] if h.geom_type == "Point" else list(h.geoms)[0].coords[0]) if h.geom_type != "LineString" else h.coords[0])
                                   for h in hits if not h.is_empty])
+
+            def ray_at(e, deg):
+                d_ = (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
+                return sight(e, d_, _ray(e, r, d_))
             best = None
-            for e in eyes:
-                for deg in range(0, 360, 10):
-                    d = (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
-                    depth = sight(e, d, _ray(e, r, d))
-                    if depth < 2500:
+            for strict in (True, False):  # corner shots first; anywhere on free floor only if no corner frames the room
+                for e in eyes:
+                    wall_gap = room_poly.exterior.distance(SPoint(e))
+                    if strict and not 250 <= wall_gap <= 1000:
                         continue
-                    sides = []
-                    for a_ in (-25, 25):
-                        d2 = (math.cos(math.radians(deg + a_)), math.sin(math.radians(deg + a_)))
-                        sides.append(sight(e, d2, _ray(e, r, d2)))
-                    if min(sides) < 1800:
-                        continue  # a wall would fill one side of the frame
-                    score = 0.0
-                    for c, w, rad in items:
-                        v = (c[0] - e[0], c[1] - e[1])
-                        dist = math.hypot(*v)
-                        if not 1200 <= dist <= 8000:
-                            continue
-                        ang = abs(math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])))
-                        if ang <= 37:
+                    for deg in range(0, 360, 5):
+                        d = (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
+                        if strict and _ray(e, r, (-d[0], -d[1])) > 1200:
+                            continue  # the camera stands with its back to a wall, looking into the room
+                        fan = [ray_at(e, deg + a_) for a_ in (-35, -26, -17, -8, 0, 8, 17, 26, 35)]  # the whole 74 deg frame
+                        if min(fan) < near_min * (0.75 if not strict else 1) or sum(fan) / len(fan) < mean_min:
+                            continue  # a near wall, a door jamb or a tall object would fill part of the frame
+                        score, nearest_main, fore = 0.0, None, 0
+                        hero_seen = not any(any(h in it[3] for h in HERO.get(kind, ())) for it in items)  # nothing to show: free
+                        for c, w, rad, nm_ in items:
+                            v = (c[0] - e[0], c[1] - e[1])
+                            dist = math.hypot(*v)
+                            ang = abs(math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])))
+                            if ang > 37 or dist > 9000:
+                                continue
+                            if dist < 1300:
+                                fore += 1  # cut off by the frame edge in the foreground
+                                continue
                             score += w * (1.2 - ang / 74)  # nearer the centre of the frame counts more
-                    score += min(depth, 7000) / 3500  # a deep view reads the room
-                    if best is None or score > best[0]:
-                        best = (score, e, d)
+                            if ang <= 30 and any(h in nm_ for h in HERO.get(kind, ())):
+                                hero_seen = True
+                            if w == 3:
+                                nearest_main = dist if nearest_main is None else min(nearest_main, dist)
+                        if not hero_seen:
+                            continue  # a bedroom view shows the bed, a living view the seating: the room's subject in frame
+                        if nearest_main is not None and nearest_main < 1800:
+                            score -= 1.5  # the principal piece too close: it fills the frame instead of the room
+                        score -= 1.0 * fore
+                        score += min(sum(fan) / len(fan), 7000) / 2500  # a deep, open frame reads the room
+                        if best is None or score > best[0]:
+                            best = (score, e, d)
+                if best:
+                    break
             if best and (kind not in best_of or best[0] > best_of[kind][0]):
                 best_of[kind] = (best[0], s, best[1], best[2])
-    for kind, (score, s, e, d) in best_of.items():
-        views.append({"name": f"{s['name']} {kind}", "eye": [e[0], e[1], s["z"] + 1300],
-                      "target": [e[0] + d[0] * 3000, e[1] + d[1] * 3000, s["z"] + 1300], "fov": 55, "score": round(score, 2)})
+    for kind, (score, s, e, d) in best_of.items():  # L1: eye 1.2 m, level camera, 55 deg vertical (24 mm full frame)
+        views.append({"name": f"{s['name']} {kind}", "eye": [e[0], e[1], s["z"] + 1200],
+                      "target": [e[0] + d[0] * 3000, e[1] + d[1] * 3000, s["z"] + 1200], "fov": 55, "score": round(score, 2)})
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
     report["organisation"] = _organise(ops, storeys, typed, {k: d.get("name") for k, d in decided.items()})
