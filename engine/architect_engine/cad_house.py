@@ -1410,6 +1410,8 @@ def build(dump, profile, lod=2, design=None):
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
     report["organisation"] = _organise(ops, storeys, typed, {k: d.get("name") for k, d in decided.items()})
+    from . import validation  # V1: every rule over the finished build, with evidence
+    report["validation"] = validation.run(ops, report)
     return {"operations": ops, "report": report, "views": views,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
 

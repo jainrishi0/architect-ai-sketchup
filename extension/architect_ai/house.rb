@@ -82,6 +82,12 @@ module ArchitectAI
       notes = rep['ceiling_notes'] || {}
       text += "; no cove: #{rep['cove_unsupported'].map { |r| notes[r] ? "#{r} (#{notes[r]})" : r }.join(', ')}" if rep['cove_unsupported'].any?
       text += "; unresolved: #{rep['unresolved'].map { |u| "#{u['room']} #{u['decision']}" }.join(', ')}" if rep['unresolved'].any?
+      v = rep['validation']
+      if v # V1: the QA result of this build, findings by rule id
+        s = v['summary']
+        found = v['results'].select { |r| r['result'] == 'fail' }.map { |r| "#{r['id']} #{r['description'].downcase} (#{r['evidence'].first})" }
+        text += "; QA #{s['pass']}/#{s['rules']} rules pass#{found.empty? ? '' : ": #{found.first(4).join('; ')}"}"
+      end
       text
     end
 
@@ -161,7 +167,8 @@ module ArchitectAI
                                           # Q10: the presentation package reads these back from the model
                                           'views' => JSON.generate(d['views'] || []), 'storeys' => JSON.generate(d['storeys'] || []),
                                           'schedule' => JSON.generate(d['report']['schedule'] || []),
-                                          'stairs' => JSON.generate(d['report']['stairs'] || {}) })
+                                          'stairs' => JSON.generate(d['report']['stairs'] || {}),
+                                          'validation' => JSON.generate(d['report']['validation'] || {}) })
       Builder.operation(model, 'tag house', transparent: true) do # merged into the build step: one undo
         house.layer = Builder.tag(model, 'AI House')
         source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
