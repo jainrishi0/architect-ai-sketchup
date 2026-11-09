@@ -68,14 +68,45 @@ class HouseTest(unittest.TestCase):
         self.assertEqual(kinds, {"living", "kitchen", "dining", "study", "bedroom", "bathroom"})
         for name, z0 in (("Walls - Ground W", 0), ("Walls - First W", 3000)):
             walls = [o for o in self.ops if o["name"].startswith(name)]
-            # Q2: one solid per drawn wall piece (13 per storey in the fixture), each a straight strip 150 or 300 thick
-            self.assertEqual(len(walls), 13, name)
+            # Q2: one solid per wall, each a straight strip 150 or 300 thick; Q3: the partition junction column splits
+            # one partition, so 13 drawn pieces become 14 walls
+            self.assertEqual(len(walls), 14, name)
             zs = [v[2] for o in walls for v in o["mesh"]["v"]]
             self.assertEqual((min(zs), max(zs)), (z0, z0 + 2800))
             for o in walls:
                 xs, ys = [v[0] for v in o["mesh"]["v"]], [v[1] for v in o["mesh"]["v"]]
                 self.assertIn(round(min(max(xs) - min(xs), max(ys) - min(ys))), (150, 300), o["name"])
-        self.assertEqual(rep["walls"], {"Ground": 13, "First": 13})
+        self.assertEqual(rep["walls"], {"Ground": 14, "First": 14})
+
+    def test_structure(self):
+        """Q3 (visual, not structural design): corner columns, chajjas over every window, plinth, parapet + coping, screed
+        to a 1:100 fall. No structural element intersects an opening."""
+        rep = self.out["report"]
+        self.assertEqual(rep["columns"], {"Ground": 5, "First": 5})  # 4 corners + the partition junction
+        cols = [o for o in self.ops if o["name"].startswith("Column ")]
+        self.assertEqual(len(cols), 10)
+        self.assertTrue(all("not structural design" in o["category"] for o in cols))
+        for o in cols:  # wall-sized squares, the wall height
+            xs, ys, zs = ([v[k] for v in o["mesh"]["v"]] for k in range(3))
+            self.assertLessEqual(max(max(xs) - min(xs), max(ys) - min(ys)), 300.5, o["name"])
+            self.assertEqual(round(max(zs) - min(zs)), 2800)
+        ch = [o for o in self.ops if o["name"].startswith("Chajja over")]
+        self.assertEqual(len(ch), 8)  # 4 windows per storey
+        for o in ch:
+            xs, ys, zs = ([v[k] for v in o["mesh"]["v"]] for k in range(3))
+            self.assertEqual(round(min(max(xs) - min(xs), max(ys) - min(ys))), 588)
+            self.assertEqual(round(min(zs)) % 3000, 2100)  # sits on the window head
+            self.assertTrue(min(xs) >= -700 and max(xs) <= 10700 and min(ys) >= -700 and max(ys) <= 8700)
+            # outside the building: no chajja enters the plan (an opening or a room)
+            inside = (min(xs) > 0 and max(xs) < 10000) and (min(ys) > 0 and max(ys) < 8000)
+            self.assertFalse(inside, o["name"])
+        names = {o["name"] for o in self.ops}
+        self.assertTrue({"Plinth", "Parapet", "Roof screed (1:100 fall)"} <= names)
+        sc = next(o for o in self.ops if o["name"] == "Roof screed (1:100 fall)")
+        top = [v for v in sc["mesh"]["v"] if v[2] > min(w[2] for w in sc["mesh"]["v"]) + 1]
+        lo, hi = min(top, key=lambda v: v[0]), max(top, key=lambda v: v[0])
+        self.assertAlmostEqual((hi[2] - lo[2]) / (hi[0] - lo[0]), 0.01, places=4)
+        self.assertTrue(all(o["tag"] == "AI Structure" for o in self.ops if o["name"].startswith(("Column", "Chajja", "Plinth", "Parapet", "Roof screed"))))
 
     def test_furniture_finishes_stairs(self):
         p = self.out["report"]["placed"]

@@ -320,14 +320,15 @@ def storey(dump, component, dx, door_points):
 def wall_segments(tris, thick=(60, 700), min_len=100):
     """The storey's wall hatch as separate walls: each pair of opposite, parallel faces 60-700 mm apart (any angle)
     bounds one wall strip; junction squares and wall ends join the neighbour they share most edge with. Returns a list
-    of triangle lists (one per wall), longest first. Exact: the walls' union must equal the hatch (0.1 % area), else
-    the whole hatch is returned as one wall, so a plan this cannot split is never distorted."""
+    of triangle lists (one per wall), longest first, and the corner squares as RCC columns (Q3). Exact: walls + columns
+    must equal the hatch (0.1 % area), else the whole hatch is returned as one wall and no columns, so a plan this cannot
+    split is never distorted. Returns (walls, columns)."""
     import shapely
     from shapely.geometry import LineString, Polygon
     from shapely.ops import unary_union
 
     P = unary_union([Polygon(t) for t in tris if abs(_area(t)) > 1e-6]).buffer(0)
-    whole = [tris]
+    whole = [tris], []
     if P.is_empty:
         return whole
     rings = [P] if P.geom_type == "Polygon" else list(P.geoms)
@@ -369,12 +370,20 @@ def wall_segments(tris, thick=(60, 700), min_len=100):
     if not segs:
         return whole
     rest = P.difference(unary_union(segs))
+    columns = []
     for r in ([] if rest.is_empty else [rest] if rest.geom_type == "Polygon" else [g_ for g_ in rest.geoms if g_.geom_type == "Polygon"]):
         if r.area < 1:
             continue
         share = [s.boundary.intersection(r.boundary).length for s in segs]
         if max(share) <= 0:
             return whole  # an island of wall touching no strip: keep the hatch whole
+        # Q3: a corner square (walls meeting on two sides, near-square, no wider than a wall) is an RCC column
+        box = r.minimum_rotated_rectangle
+        c = list(box.exterior.coords)
+        a_, b_ = sorted((math.dist(c[0], c[1]), math.dist(c[1], c[2])))
+        if sum(x > thick[0] / 2 for x in share) >= 2 and b_ <= thick[1] and b_ <= 1.6 * a_ and box.area - r.area < 0.02 * box.area:
+            columns.append(r)
+            continue
         k = share.index(max(share))
         segs[k] = unary_union([segs[k], r]).buffer(0)
     # a wall runs on through a T junction: touching pieces whose union is still one straight strip become one wall
@@ -397,18 +406,36 @@ def wall_segments(tris, thick=(60, 700), min_len=100):
             if merged:
                 break
     out = []
-    for s in segs:
+    for s in segs + columns:
         if s.geom_type != "Polygon" or not s.is_valid:
             return whole
         tri = shapely.constrained_delaunay_triangles(s)
         tl = [[tuple(p) for p in t.exterior.coords[:3]] for t in tri.geoms]
         out.append([t if _area(t) > 0 else t[::-1] for t in tl])  # prism() needs counter-clockwise triangles
-    if abs(sum(s.area for s in segs) - P.area) > 0.001 * P.area:
+    if abs(sum(s.area for s in segs + columns) - P.area) > 0.001 * P.area:
         return whole
-    return out
+    return out[:len(segs)], out[len(segs):]
 
 
 # ---- meshes ----------------------------------------------------------------------------------------------------
+def _screed(poly, z0, base, fall):
+    """Closed solid over `poly`: bottom flat at z0, top sloping up from `base` mm at the lowest-x edge by `fall` per mm."""
+    import shapely
+    from shapely.geometry import Polygon
+    x0 = min(p[0] for p in poly)
+    top = lambda p: z0 + base + (p[0] - x0) * fall
+    m = g.Mesh()
+    for t in shapely.constrained_delaunay_triangles(Polygon(poly)).geoms:
+        c = list(t.exterior.coords)[:3]
+        c = c if _area(c) > 0 else c[::-1]
+        m.poly([(p[0], p[1], top(p)) for p in c])
+        m.poly([(p[0], p[1], z0) for p in c[::-1]])
+    ring = list(poly) if _area(poly) > 0 else list(poly)[::-1]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        m.poly([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], top(b)), (a[0], a[1], top(a))])
+    return m
+
+
 def prism(tris, z0, z1):
     """Closed solid: the triangle union extruded from z0 to z1 (top/bottom triangles, side quads on the boundary)."""
     m = g.Mesh()
@@ -573,8 +600,12 @@ def build(dump, profile, lod=2, design=None):
         z, name = s["z"], s["name"]
         n0 = len(ops)
         refs = collections.Counter()
-        walls = wall_segments(s["triangles"])  # Q2: one solid per wall (one for the whole hatch if it cannot be split exactly)
+        walls, cols = wall_segments(s["triangles"])  # Q2: one solid per wall (one for the whole hatch if it cannot be split exactly)
         report.setdefault("walls", {})[name] = len(walls)
+        report.setdefault("columns", {})[name] = len(cols)
+        for i, ct in enumerate(cols, 1):  # Q3: corner columns, the wall height (the slab bears on them)
+            ops.append(_solid(f"Column C{i:02d} - {name}", "Column (RCC, visual - not structural design)", prism(ct, z, z + H), "rcc",
+                              "corner of the wall hatch; size and position are visual, not a structural design"))
         for i, wt in enumerate(walls, 1):
             ops.append(_solid(f"Walls - {name} W{i:02d}", "Wall - Masonry (plastered, painted)", prism(wt, z, z + H), "paint_warm_white",
                               "wall hatch of the plan extruded to the wall height, split into walls at their faces"))
@@ -626,6 +657,24 @@ def build(dump, profile, lod=2, design=None):
         render = _render(s, z, H, profile)
         if render:
             ops.append(render)
+        # Q3 (visual, not structural design): a chajja (sunshade) over every window, 600 mm out from the render
+        for o in s["openings"]:
+            if o["kind"] != "window" or not o.get("inside_sign"):
+                continue
+            e = (-o["inside_sign"] * o["u"][0], -o["inside_sign"] * o["u"][1])
+            c, d_, hw = o["centre"], o["dir"], o["width"] / 2 + 150
+            f = (c[0] + e[0] * (o["thickness"] / 2 + 12), c[1] + e[1] * (o["thickness"] / 2 + 12))
+            quad = [(f[0] + d_[0] * a + e[0] * b, f[1] + d_[1] * a + e[1] * b) for a, b in ((-hw, 0), (hw, 0), (hw, 588), (-hw, 588))]
+            hz = z + profile.get("head", 2100)
+            ops.append(_solid(f"Chajja over {o['ref']}", "Chajja (RCC sunshade, visual)", slab(quad, hz, hz + 100), "rcc",
+                              "600 mm projection over the window, 150 mm past each side; visual, not structural design"))
+        if k == 0:  # plinth: 450 mm exposed band, 50 mm proud of the render line
+            outer, inner = _offset(s["outline"], -62), list(s["outline"])
+            if outer and inner:
+                ops.append({"op": "furniture", "name": "Plinth", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
+                            "tree": P.node("Plinth", children=[P.node("Plinth band", [(m, False)], role="structure", material=FINISHES["rcc"])
+                                                               for m in _band(outer, inner, z - 450, z)], role="structure"),
+                            "item": {"type": "part", "category": "Plinth (visual)", "kind": "structure"}})
         report["storeys"].append({"name": name, "openings": dict(collections.Counter(o["kind"] for o in s["openings"])),
                                   "rooms": len(s["rooms"])})
         for op in ops[n0:]:
@@ -633,6 +682,18 @@ def build(dump, profile, lod=2, design=None):
     # roof slab over the top storey
     top = storeys[-1]
     ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["outline"], top["z"] + H, top["z"] + H + SL), "rcc"))
+    # Q3: parapet (115 mm, 900 high) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
+    rz = top["z"] + H + SL
+    pin, cout, cin = _offset(top["outline"], 115), _offset(top["outline"], -25), _offset(top["outline"], 140)
+    if pin and cout and cin:
+        ops.append({"op": "furniture", "name": "Parapet", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
+                    "tree": P.node("Parapet", children=[P.node("Parapet wall", [(m, False)], role="structure", material=FINISHES["paint_warm_white"])
+                                                        for m in _band(top["outline"], pin, rz, rz + 900)]
+                                   + [P.node("Coping", [(m, False)], role="structure", material=FINISHES["rcc"]) for m in _band(cout, cin, rz + 900, rz + 950)],
+                                   role="structure"),
+                    "item": {"type": "part", "category": "Parapet and coping (visual)", "kind": "structure"}})
+        ops.append(_solid("Roof screed (1:100 fall)", "Roof screed (visual)", _screed(pin, rz, 40, 0.01), "concrete",
+                          "40 mm at the low edge, rising 10 mm per metre"))
 
     # ---- rooms: type from the furniture in them, finishes, furniture, kitchen, styling, lights ----------------------
     blocks = profile["blocks"]
@@ -1120,7 +1181,8 @@ def _system(op):
     n, item = op["name"], op.get("item") or {}
     tpl = str(item.get("template", ""))
     rules = (("Walls - ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
-             ("Roof slab", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
+             ("Roof slab", "AI Structure"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
+             ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
              ("Skirting ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
     for prefix, tag in rules:
@@ -1268,7 +1330,7 @@ def _floor_obstacles(ops):
 
     out = []
     for op in ops:
-        if op["op"] != "furniture" or (op.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim", "opening") \
+        if op["op"] != "furniture" or (op.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim", "opening", "structure") \
                 or op["name"].startswith(("Rug", "Curtains", "Door", "Window", "Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling")):
             continue
         lo, hi = tree_bounds(op["tree"])

@@ -8,7 +8,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q0 | House integration test | done | engine 65 tests OK; SketchUp 5/5 incl. save-close-reopen; 328 clashes open (see below) |
 | Q1 | Model organisation | done | engine 66 tests OK; SketchUp house 6/6, standard 80/80; 0 untagged of 1312 groups / instances |
 | Q2 | Layered walls, reveals | done | per-wall solids (synthetic 13 + 13 = drawn pieces; real house 48 + 41, area exact); external + internal reveals at 100 % of windows; engine house tests 9/9, SketchUp house 9/9, one-click 4/4 |
-| Q3 | Structure | pending | |
+| Q3 | Structure | done (visual) | corner / junction columns carved from the wall hatch (5 per storey on the test plan, 9 + 7 real), chajja over 100 % of windows, plinth, parapet + coping, roof screed 1:100; engine 10/10, SketchUp house 9/9, one-click 4/4 |
 | Q4 | Profiled trims | pending | |
 | Q5 | Door / window families | pending | |
 | Q6 | Functional components | pending | |
@@ -596,3 +596,24 @@ The ops are named `Walls - <storey> Wnn` and are counted in `report.walls`. Resu
 **Not done (honest):**
 - Separate plaster and core solids per wall: finish layers remain room-side linings plus the external render.
 - Doors and passages have no plaster reveal returns: the door frame and lining cover the jamb.
+
+## Q3: structure, visual only (2026-11-09)
+
+None of these elements is a structural design.
+
+| Element | What it is | Category label |
+|---------|------------|----------------|
+| Columns | Corner and junction squares of the wall hatch (near-square, wall-sized, walls on 2 or more sides); wall height. Test plan: 4 corners + 1 partition junction per storey. Real house: 9 + 7. | "visual - not structural design" |
+| Chajjas | One per window: 600 mm out from the render, 150 mm past each jamb, 100 mm thick, on the window head | RCC sunshade, visual |
+| Plinth | 450 mm band, 50 mm proud of the render | visual |
+| Parapet | 115 mm wide, 900 mm high, with a 50 mm coping overhanging both faces | visual |
+| Roof screed | 40 mm at the low edge, rising 1:100 | visual |
+
+The columns are carved from the hatch, so they never overlap the walls. Walls plus columns still equal the hatch exactly.
+
+All of these are tagged AI Structure and are not skirting obstacles. The test checks that every chajja is outside the plan and so never enters an opening or a room.
+
+**Not done:**
+- Beams other than the existing lintels: a ring beam would sit inside the masonry, with no visual gain.
+- Columns at T junctions where a wall runs through.
+- Footings.

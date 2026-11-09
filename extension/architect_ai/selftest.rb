@@ -1545,7 +1545,7 @@ module ArchitectAI
          d['storeys'].each do |st|
            above = parts.select { |g| g.bounds.min.z.to_mm > st['top'] - 100 }
            above.each { |g| g.hidden = true }
-           pl = parts.select { |g| g.bounds.min.z.to_mm >= st['z'] - 300 && !g.hidden? }
+           pl = parts.select { |g| g.bounds.min.z.to_mm >= st['z'] - 600 && !g.hidden? } # Q3: the plinth reaches 450 below the ground floor
            pb = Geom::BoundingBox.new
            pl.each { |g| pb.add(g.bounds) }
            shot.call("#{st['name'].downcase}_plan", pb.center.offset(Z_AXIS, 50_000.mm), pb.center, false, 60.0, [pb.width, pb.height * 1.6].max * 1.05)
