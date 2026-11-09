@@ -174,14 +174,17 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0)
     if kind == "sliding":
         ly0, ly1 = (face + 15, face + 15 + st) if inward else (face - 15 - st, face - 15)  # 15 mm off the face: clears a lining
         lx0, lx1 = x0 + fw - 50, x1 - fw + 50  # closed: laps the opening by 50 mm each side
-        kids.append(_leaf("flush", lx0, lx1, gap, h + 40, ly0, ly1, mats))
+        slide_leaf = _leaf("flush", lx0, lx1, gap, h + 40, ly0, ly1, mats)
         ty0, ty1 = (face + 6, face + 15 + st + 20) if inward else (face - 15 - st - 20, face - 6)
         track = g.box(lx0, ty0, h + 40, lx1 + (lx1 - lx0), ty1, h + 100)  # parks to the right
         kids.append(P.node("Sliding track", [(track, False)], role="hardware", material=FINISHES["aluminium"],
                            bom=[P.hardware(f"Top-hung sliding gear, track {round(2 * (lx1 - lx0))} mm", 1, modelled=True),
                                 P.hardware("Floor guide", 1, note="not modelled")]))
         pull = g.box(lx0 + 60, ly1, 950, lx0 + 90, ly1 + 25, 1250) if inward else g.box(lx0 + 60, ly0 - 25, 950, lx0 + 90, ly0, 1250)
-        kids.append(P.node("Door handles", [(pull, False)], role="handle", material=metal, bom=[P.hardware("Bar pull 300 mm", 1, modelled=True)]))
+        mover = P.node("Door leaf", children=[slide_leaf, P.node("Door handles", [(pull, False)], role="handle", material=metal,
+                                                                  bom=[P.hardware("Bar pull 300 mm", 1, modelled=True)])], role="leaf")
+        mover["motion"] = {"type": "slide", "dir": [1, 0, 0], "min": 0, "max": round(lx1 - lx0 - 100, 1), "unit": "mm"}  # Q6: parks beside the opening
+        kids.append(mover)
         sym = P.node("Door slide", role="plan symbol")
         yy = (ly0 + ly1) / 2
         sym["curves"] = [[[lx0, yy, 2.0], [lx1 + (lx1 - lx0) * 0.6, yy, 2.0]]]
@@ -190,9 +193,9 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0)
         ys0, ys1 = (t - st - 5, t - 5) if inward else (5.0, 5 + st)
         xm = (sx0 + sx1) / 2
         leaves = [(sx0, xm - 1.5, "L"), (xm + 1.5, sx1, "R")] if kind in ("double", "bifold") else [(sx0, sx1, "L")]
-        hinges, levers, stops, curves = [], [], [], []
+        hinges, stops, curves = [], [], []
+        own = [[_leaf(kind, lx0, lx1, gap, zt, ys0, ys1, mats)] for lx0, lx1, side in leaves]  # what moves with each leaf
         for lx0, lx1, side in leaves:
-            kids.append(_leaf(kind, lx0, lx1, gap, zt, ys0, ys1, mats))
             if kind == "pivot":
                 continue
             if kind == "bifold" and side == "R":  # the second fold hangs on the first leaf: hinges in the 3 mm joint
@@ -201,10 +204,14 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0)
             hx0, hx1 = (x0 + fw, lx0) if side == "L" else (lx1, x1 - fw)
             hinges += [g.box(hx0, ys0 + 5, z, hx1, ys1 - 5, z + 100) for z in (200, (h - fw) / 2, h - fw - 300)]
         single = kind in ("flush", "panelled", "glazed", "pivot")
-        lock_x = [(sx1 - 120, sx1 - 40)] if single else \
-            [(xm - 1.5 - 120, xm - 1.5 - 40), (xm + 1.5 + 40, xm + 1.5 + 120)] if kind == "double" else [(sx1 - 120, sx1 - 40)]
-        for a0, a1 in lock_x:
-            levers += [g.box(a0, ys1, 990, a1, ys1 + 55, 1010), g.box(a0, ys0 - 55, 990, a1, ys0, 1010)]
+        lock_x = [(0, sx1 - 120, sx1 - 40)] if single or kind == "bifold" else             [(0, xm - 1.5 - 120, xm - 1.5 - 40), (1, xm + 1.5 + 40, xm + 1.5 + 120)]
+        if kind == "bifold":
+            lock_x = [(1, sx1 - 120, sx1 - 40)]
+        for i, a0, a1 in lock_x:
+            levers = [g.box(a0, ys1, 990, a1, ys1 + 55, 1010), g.box(a0, ys0 - 55, 990, a1, ys0, 1010)]
+            own[i].append(P.node("Door handles", [(m, False) for m in levers], role="handle", material=metal,
+                                 bom=[P.hardware("Lever handle set (both faces)", 1, modelled=True),
+                                      P.hardware("Mortise lock body + cylinder", 1, note="not modelled (concealed in the leaf)")]))
         if hinges:
             kids.append(P.node("Door hinges", [(m, False) for m in hinges], role="hardware", material=metal,
                                bom=[P.hardware("Butt hinge 100 mm, stainless steel", len(hinges), modelled=True)]))
@@ -213,15 +220,31 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0)
             piv = [g.box(px - 20, ys0, zt, px + 20, ys1, h - fw), g.box(px - 20, ys0, th, px + 20, ys1, gap)]
             kids.append(P.node("Pivot hinges", [(m, False) for m in piv], role="hardware", material=metal,
                                bom=[P.hardware("Floor spring / top pivot set", 1, modelled=True)]))
-        kids.append(P.node("Door handles", [(m, False) for m in levers], role="handle", material=metal,
-                           bom=[P.hardware("Lever handle set (both faces)", len(lock_x), modelled=True),
-                                P.hardware("Mortise lock body + cylinder", 1, note="not modelled (concealed in the leaf)")]))
         bolt_x = sx1 - 200 if single or kind == "bifold" else xm - 1.5 - 40
         if kind in ("panelled", "glazed"):
             bolt_x = sx1 - STILE / 2 - 10  # on the lock stile, never over a panel or the glass
-        bolt = g.box(bolt_x, ys1, zt - 260, bolt_x + 20, ys1 + 15, zt - 120) if inward else \
-            g.box(bolt_x, ys0 - 15, zt - 260, bolt_x + 20, ys0, zt - 120)
-        kids.append(P.node("Tower bolt", [(bolt, False)], role="hardware", material=metal, bom=[P.hardware("Tower bolt 150 mm", 1, modelled=True)]))
+        bolt = g.box(bolt_x, ys1, zt - 260, bolt_x + 20, ys1 + 15, zt - 120) if inward else             g.box(bolt_x, ys0 - 15, zt - 260, bolt_x + 20, ys0, zt - 120)
+        own[1 if kind == "bifold" else 0].append(P.node("Tower bolt", [(bolt, False)], role="hardware", material=metal,
+                                                        bom=[P.hardware("Tower bolt 150 mm", 1, modelled=True)]))
+        # Q6: each leaf with its handle and bolt is one moving part; its hinge axis on the swing face at the hinge jamb
+        # (the leaf swings clear of the frame); limits stop short of the floor stopper at about 100 degrees
+        movers = []
+        for i, (lx0, lx1, side) in enumerate(leaves):
+            ax = sx0 + 120 if kind == "pivot" else (x0 + fw if side == "L" else x1 - fw)
+            ay = (ys0 + ys1) / 2 if kind == "pivot" else face
+            if kind == "bifold" and side == "R":
+                ax, ay, lim = xm, face, -170 * sgn  # folds back against the first leaf
+            else:  # a bi-fold's guided end runs along the opening line: stopped at 75 degrees, clear of the casing
+                lim = (75 if kind == "bifold" else 90 if side == "L" else -90) * sgn
+            node = P.node(f"Door leaf {side}" if len(leaves) > 1 else "Door leaf", children=own[i], role="leaf")
+            node["motion"] = {"type": "hinge", "axis": [[ax, ay, 0], [ax, ay, 1000]], "min": 0, "max": lim, "unit": "deg"}
+            if kind == "bifold" and side == "R":
+                node["motion"]["coupled"] = -2  # folds by twice the first leaf's angle, the other way
+            movers.append(node)
+        if kind == "bifold":
+            movers[0]["children"].append(movers[1])
+            movers = movers[:1]
+        kids += movers
         for lx0, lx1, side in leaves:
             if kind == "bifold":
                 continue
@@ -280,8 +303,11 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
         n = 3 if mesh else 2
         pitch = (depth - 8) / n
         tracks = [(y0 + 4 + k * pitch + 1.5, y0 + 4 + (k + 1) * pitch - 1.5) for k in range(n)]
-        kids.append(_sash("Sash 1", x0 + fa, x0 + fa + sw, s + fa, top - fa, *tracks[0], 35, mat, gm, glass))
-        kids.append(_sash("Sash 2", x1 - fa - sw, x1 - fa, s + fa, top - fa, *tracks[1], 35, mat, gm, glass))
+        s1 = _sash("Sash 1", x0 + fa, x0 + fa + sw, s + fa, top - fa, *tracks[0], 35, mat, gm, glass)
+        s2 = _sash("Sash 2", x1 - fa - sw, x1 - fa, s + fa, top - fa, *tracks[1], 35, mat, gm, glass)
+        s1["motion"] = {"type": "slide", "dir": [1, 0, 0], "min": 0, "max": round(sw - 100, 1), "unit": "mm"}  # Q6
+        s2["motion"] = {"type": "slide", "dir": [-1, 0, 0], "min": 0, "max": round(sw - 100, 1), "unit": "mm"}
+        kids += [s1, s2]
         if mesh:  # mesh sash parked behind sash 1 on the inner (room-side) track
             kids.append(_sash("Mesh sash", x0 + fa, x0 + fa + sw, s + fa, top - fa, *tracks[2], 30, mat, 2, _mat(mats, "mesh"), "mesh"))
             lx = x1 - fa - 30  # lock on the jamb-side stile of sash 2, clear of the mesh sash
@@ -290,7 +316,7 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
         else:
             mx = x1 - fa - sw  # meeting stile of the inner sash (sash 2): lock on its room-side face
             lock = g.box(mx + 10, tracks[1][1], s + h / 2 - 40, mx + 30, tracks[1][1] + 15, s + h / 2 + 40)
-        kids.append(P.node("Window lock", [(lock, False)], role="handle", material=FINISHES["black_metal"],
+        s2["children"].append(P.node("Window lock", [(lock, False)], role="handle", material=FINISHES["black_metal"],
                            bom=[P.hardware("Sliding window lock", 1, modelled=True),
                                 P.hardware("Sash roller pair", 3 if mesh else 2, note="not modelled (in the sash bottom rail)"),
                                 P.hardware("Interlock / wool-pile weather seal (m)", round(2 * (h - 2 * fa) / 1000 * (n - 1), 2),
@@ -307,23 +333,36 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
             kids.append(_sash("Top light", x0 + fa, x1 - fa, tz, top - fa, yc - 15, yc + 15, 20, mat, gm, glass))
             sz1 = tz - fa - gap
         hinges, handles = [], []
+        sashes = []
         for k, (sx0, sx1) in enumerate(((x0 + fa + gap, xm - 1), (xm + 1, x1 - fa - gap))):
-            kids.append(_sash(f"Sash {k + 1}", sx0, sx1, sz0, sz1, yc - 25, yc + 25, 45, mat, gm, glass))
+            sh = _sash(f"Sash {k + 1}", sx0, sx1, sz0, sz1, yc - 25, yc + 25, 45, mat, gm, glass)
+            ax = x0 + fa if k == 0 else x1 - fa
+            sh["motion"] = {"type": "hinge", "axis": [[ax, yc - 25, sz0], [ax, yc - 25, sz1]], "min": 0, "max": -90 if k == 0 else 90, "unit": "deg"}
+            sashes.append(sh)
+            kids.append(sh)
             hx0, hx1 = (x0 + fa, sx0) if k == 0 else (sx1, x1 - fa)  # hinges fill the gap at the outer jamb
             hinges += [g.box(hx0, yc - 20, z, hx1, yc + 20, z + 80) for z in (sz0 + 100, sz1 - 180)]
             hx = sx1 - 70 if k == 0 else sx0 + 30
             handles.append(g.box(hx, yc + 25, s + h / 2 - 50, hx + 40, yc + 55, s + h / 2 + 50))
         kids.append(P.node("Window hinges", [(m, False) for m in hinges], role="hardware", material=FINISHES["brass"],
                            bom=[P.hardware("Casement hinge 75 mm", len(hinges), modelled=True)]))
-        kids.append(P.node("Window handles", [(m, False) for m in handles], role="handle", material=FINISHES["brass"],
-                           bom=[P.hardware("Casement handle (espagnolette)", 2, modelled=True),
-                                P.hardware("Casement stay", 2, note="not modelled")]))
+        for sh, hm in zip(sashes, handles):
+            sh["children"].append(P.node("Window handles", [(hm, False)], role="handle", material=FINISHES["brass"],
+                                         bom=[P.hardware("Casement handle (espagnolette)", 1, modelled=True),
+                                              P.hardware("Casement stay", 1, note="not modelled")]))
         unit = "Timber double casement window"
     elif kind in ("awning", "hopper", "tilt_turn"):
         kids.append(_frame("Window frame", x0, x1, s, top, y0, y1, fa, mat, "Aluminium casement frame section"))
         gap = 2
         sx0, sx1, sz0, sz1 = x0 + fa + gap, x1 - fa - gap, s + fa + gap, top - fa - gap
-        kids.append(_sash("Sash", sx0, sx1, sz0, sz1, yc - 25, yc + 25, 45, mat, gm, glass))
+        sash = _sash("Sash", sx0, sx1, sz0, sz1, yc - 25, yc + 25, 45, mat, gm, glass)
+        kids.append(sash)
+        if kind == "tilt_turn":  # Q6: turn inwards on the left jamb (the tilt mode is not modelled)
+            sash["motion"] = {"type": "hinge", "axis": [[x0 + fa, yc + 25, sz0], [x0 + fa, yc + 25, sz1]], "min": 0, "max": 90, "unit": "deg"}
+        elif kind == "awning":  # top-hung, the bottom swings out
+            sash["motion"] = {"type": "hinge", "axis": [[sx0, yc - 25, sz1], [sx1, yc - 25, sz1]], "min": 0, "max": -45, "unit": "deg"}
+        else:  # hopper: bottom-hung, the top tilts in
+            sash["motion"] = {"type": "hinge", "axis": [[sx0, yc + 25, sz0], [sx1, yc + 25, sz0]], "min": 0, "max": -30, "unit": "deg"}
         if kind == "tilt_turn":  # side hinges (turn) in the jamb gap; the tilt stay is in the head (not modelled)
             hinges = [g.box(x0 + fa, yc - 20, z, sx0, yc + 20, z + 80) for z in (sz0 + 100, sz1 - 180)]
             hx, hz = sx1 - 70, (sz0 + sz1) / 2
@@ -335,18 +374,22 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
             stay = "Friction stay pair"
         kids.append(P.node("Window hinges", [(m, False) for m in hinges], role="hardware", material=FINISHES["black_metal"],
                            bom=[P.hardware("Window hinge", len(hinges), modelled=True), P.hardware(stay, 1, note="not modelled")]))
-        kids.append(P.node("Window handles", [(g.box(hx, yc + 25, hz - 50, hx + 40, yc + 55, hz + 50), False)], role="handle",
-                           material=FINISHES["black_metal"], bom=[P.hardware("Window handle", 1, modelled=True)]))
+        sash["children"].append(P.node("Window handles", [(g.box(hx, yc + 25, hz - 50, hx + 40, yc + 55, hz + 50), False)], role="handle",
+                                       material=FINISHES["black_metal"], bom=[P.hardware("Window handle", 1, modelled=True)]))
         unit = {"awning": "Aluminium awning (top-hung) window", "hopper": "Aluminium hopper (bottom-hung) window",
                 "tilt_turn": "Aluminium tilt-turn window"}[kind]
     elif kind == "double_hung":
         kids.append(_frame("Window frame", x0, x1, s, top, y0, y1, fa, mat, WOOD))
         zm = (s + fa + top - fa) / 2  # meeting rails overlap 50 mm about the middle
         outer, inner = (y0 + 4, yc - 1.5), (yc + 1.5, y1 - 4)
-        kids.append(_sash("Upper sash", x0 + fa, x1 - fa, zm - 25, top - fa, *outer, 45, mat, gm, glass))
-        kids.append(_sash("Lower sash", x0 + fa, x1 - fa, s + fa, zm + 25, *inner, 45, mat, gm, glass))
+        up = _sash("Upper sash", x0 + fa, x1 - fa, zm - 25, top - fa, *outer, 45, mat, gm, glass)
+        lo = _sash("Lower sash", x0 + fa, x1 - fa, s + fa, zm + 25, *inner, 45, mat, gm, glass)
+        travel = round(zm - 25 - (s + fa) - 50, 1)
+        up["motion"] = {"type": "slide", "dir": [0, 0, -1], "min": 0, "max": travel, "unit": "mm"}  # Q6
+        lo["motion"] = {"type": "slide", "dir": [0, 0, 1], "min": 0, "max": travel, "unit": "mm"}
+        kids += [up, lo]
         lock = g.box((x0 + x1) / 2 - 40, inner[1], zm - 20, (x0 + x1) / 2 + 40, inner[1] + 15, zm + 20)
-        kids.append(P.node("Window lock", [(lock, False)], role="handle", material=FINISHES["brass"],
+        lo["children"].append(P.node("Window lock", [(lock, False)], role="handle", material=FINISHES["brass"],
                            bom=[P.hardware("Sash lock", 1, modelled=True), P.hardware("Sash balance pair", 2, note="not modelled (in the jambs)")]))
         unit = "Timber double-hung window"
     else:  # fixed, optionally divided by mullions

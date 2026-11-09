@@ -217,12 +217,17 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
                 if count - done_n:
                     leaf["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", count - done_n,
                                                   note="not modelled" + ("" if face is not None else "; no carcass panel behind this hinge edge (confirm)")))
-                kids.append(leaf)
+                moving = [leaf]
                 if handle_style != "none":
                     hl = handle_len or (min(600, sh_h * 0.3) if sh_h > 1200 else 160)
                     hx = lx + (lw - gap) - 45 if hinge_left else lx + 45
                     hz = pz + min(1050 - hl / 2, sh_h - hl - 80) if sh_h > 1200 else pz + sh_h - hl - 60
-                    kids.append(P.handle(handle_style, hl, lod, metal, (hx, 0, max(pz + 40, hz))))
+                    moving.append(P.handle(handle_style, hl, lod, metal, (hx, 0, max(pz + 40, hz))))
+                # Q6: the shutter and its handle turn together on the hinge edge, outwards, to 95 degrees
+                ax = lx if hinge_left else lx + lw - gap
+                mover = P.node(f"S{i + 1} shutter {k + 1} (opening)", children=moving, role="shutter")
+                mover["motion"] = {"type": "hinge", "axis": [[ax, 0, pz], [ax, 0, pz + sh_h]], "min": 0, "max": -95 if hinge_left else 95, "unit": "deg"}
+                kids.append(mover)
     joints = horizontals + max(0, len(sections) - 1)
     kids.append(P.node("Carcass fittings", role="hardware",
                        bom=[P.hardware("Cam-lock (minifix) + dowel set", joints * 4, basis="estimate",
@@ -266,7 +271,11 @@ def _drawer(name, x, w, z, dh, y0, depth, std, lod, cm, fm, metal, external, han
                           bom=[P.hardware(f"Telescopic runner pair {int(box_d // 50 * 50)} mm, soft-close", 1, modelled=True)]))
     else:
         out[-1]["bom"].append(P.hardware(f"Telescopic runner pair {int(box_d // 50 * 50)} mm, soft-close", 1, note="not modelled at LOD 1"))
-    return out
+    # Q6: front, handle and box slide out together (full-extension runners); the runner pair stays on the carcass
+    static = [n for n in out if n["name"].endswith(" runners")]
+    mover = P.node(f"{name} (opening)", children=[n for n in out if n not in static], role="drawer")
+    mover["motion"] = {"type": "slide", "dir": [0, -1, 0], "min": 0, "max": round(box_d - 50, 1), "unit": "mm"}
+    return [mover] + static
 
 
 def dresser(spec, std, lod):

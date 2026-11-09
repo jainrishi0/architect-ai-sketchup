@@ -230,6 +230,7 @@ module ArchitectAI
       inst.material = material(model, n['material']) if n['material']
       inst.layer = n['tag'] ? node_tag(model, n['tag']) : tag
       inst.set_attribute(DICT, 'role', n['role'].to_s)
+      inst.set_attribute(DICT, 'motion', JSON.generate(n['motion'])) if n['motion'] # Q6: kinematics of a moving part
       inst
     end
 

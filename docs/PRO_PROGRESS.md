@@ -11,7 +11,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q3 | Structure | done (visual) | corner / junction columns carved from the wall hatch (5 per storey on the test plan, 9 + 7 real), chajja over 100 % of windows, plinth, parapet + coping, roof screed 1:100; engine 10/10, SketchUp house 9/9, one-click 4/4 |
 | Q4 | Profiled trims | done | architraves (70 x 15 stepped, 45-degree mitred heads) on every door face; 90 mm cove cornice in flat / false-ceiling rooms, mitred; skirting stops at architraves; engine house 11/11, SketchUp house 9/9 |
 | Q5 | Door / window families | done (static) | 7 door + 7 window families, transom, mullions, glazing beads; all solid, no in-unit clash (engine), 16-family gallery solid in SketchUp with close-ups; opening schedule in the report; stopper clashes 88 -> 82 |
-| Q6 | Functional components | pending | |
+| Q6 | Functional components | done | kinematics on every moving part (14 opening families, 19 parts; every casework shutter / drawer); open / half / close, undoable (right-click); 9-point suite: engine poses (rigid, axis, no collision) + SketchUp (move, axis, rigid, hardware, undo, close, save / reopen) |
 | Q7 | Ceilings for any room | pending | |
 | Q8 | Stairs and railings | done | RCC flights + oak treads (25 nosing) + landing + strings; continuous 900 mm handrail; balusters <= 100 clear; 1000 mm guard on open well edges; rise / going rules checked; clashes 91 -> 88; every stair part solid in SketchUp (exemption removed) |
 | Q9 | Furniture integration | pending | |
@@ -693,3 +693,43 @@ The U-shaped dogleg is rebuilt from separate parts (`_stair`):
 - SketchUp `opening_families`: the engine gallery job builds all 16 variants in wall stubs. All 289 parts are solid, with one close-up each in `tmp/opening_families/`.
 
 **Not done:** opening and closing movement (Q6), gaskets as solids (they are counted in the BOM), and sub-frames.
+
+## Q6: functional components (2026-11-09)
+
+**Kinematics as data.** Each moving part is one node, holding its hardware, with a `motion` record. `Builder` stores it on the SketchUp instance.
+
+| Motion | Fields | Parts that use it |
+|--------|--------|-------------------|
+| `hinge` | axis (two points, mm, in the parent frame), limits in degrees | door leaves, casement / awning / hopper / tilt-turn sashes, cabinet shutters (95°) |
+| `slide` | direction, limits in mm | sliding door, sliding and double-hung sashes, drawers (full extension) |
+| `coupled` | a ratio of its parent's motion | the bi-fold's second leaf, which folds by −2× the first |
+
+**Where the axes sit:**
+- **Door leaves:** each hinge axis is on the swing face at the hinge jamb, so the leaf swings clear of the frame. Leaves stop at 90°, short of the stopper at 100°. The bi-fold stops at 75°, where its guided end is still clear of the casing.
+- **Windows:** casements open outwards, the awning swings out at the bottom, the hopper tilts in at the top, and the tilt-turn turns inwards. The tilt mode is not modelled.
+- **Casework:** the drawer runners stay on the carcass.
+
+**SketchUp** (`motion.rb`):
+- `Motion.set` opens, half-opens or closes everything under the selection in **one undo step**. It is on the right-click menu: "ARCHITECT AI: Open / Half open / Close".
+- The closed placement is kept on the instance, so closing restores it exactly.
+- A copied door is made unique first, so its twin never moves.
+
+**The 9-point suite:**
+
+| Point | Where it is checked |
+|-------|---------------------|
+| Create | Every family is built |
+| Open / close | Engine poses and SketchUp |
+| Moves correctly | SketchUp: the transform changes; slides move by exactly their travel |
+| Hardware attached | Handles and locks are inside the moving part |
+| No detach | Points on the hinge line stay put (drift reported, 0.0 mm) |
+| No collision | Engine: every moving part, opened halfway and fully, against the unit's static parts (frame, sill, architraves, threshold, stopper, carcass) |
+| Dimensions kept | Rigid transform; edge lengths unchanged |
+| Undo | SketchUp |
+| Save / reopen | House: 22 moving parts after reopening; a door opens and closes |
+
+**Results:** engine `test_opening_families` (with `test_motion`) and `test_casework_motion` pass; in SketchUp, 14 families with 19 moving parts all pass.
+
+**Not done:**
+- Dynamic Components click-to-open attributes (optional in the roadmap).
+- A swept-volume clearance check against furniture placed in the room. Collision is checked inside each unit only.
