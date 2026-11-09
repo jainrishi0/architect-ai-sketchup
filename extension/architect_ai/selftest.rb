@@ -306,6 +306,35 @@ module ArchitectAI
                                     "#{leaves.size} parts, non-solid #{open.first(3)}" }
     end
 
+    # Stage 1 MCP bridge: tools/mcp_selftest.py drives it as an MCP client (stdio server child) and as an attacker
+    # (raw TCP); SketchUp keeps serving on its UI thread while this step polls for the client's result file.
+    def self.mcp_step
+      ->(nxt) do
+        was = MCP.running?
+        started = MCP.start
+        addr = MCP.address
+        out = File.join(OUT_DIR, 'mcp_selftest.json')
+        File.delete(out) if File.exist?(out)
+        cfg = Engine.config
+        Process.spawn(cfg['pythonw'], '-I', File.join(File.dirname(cfg['engine_dir']), 'tools', 'mcp_selftest.py'), out)
+        wait = lambda do |tries|
+          next UI.start_timer(0.5, false) { wait.call(tries + 1) } if !File.exist?(out) && tries < 240
+
+          r = File.exist?(out) ? JSON.parse(File.read(out)) : { 'crash' => 'no result within 120 s' }
+          MCP.stop unless was
+          gone = was || !File.exist?(MCP::INFO)
+          want = %w[initialize model_info_ok status_ok eval_refused file_arg_refused unlisted_refused wrong_token no_token oversize garbage]
+          failed = want.reject { |k| r[k] == true }
+          tools = r['tools'] || []
+          ok = started && addr == '127.0.0.1' && failed.empty? && tools.sort == MCP::TOOLS.keys.sort && gone && !r['crash']
+          check('mcp_bridge', ok, "bound #{addr}:#{MCP::PORT}; #{tools.size} tools over MCP; security checks failed: #{failed}; " \
+                                  "token file removed on stop #{gone}#{r['crash'] ? "; client crash #{r['crash']} #{r['stderr']}" : ''}")
+          nxt.call
+        end
+        wait.call(0)
+      end
+    end
+
     def self.steps
       [
         sync('startup_panel') do
@@ -325,6 +354,7 @@ module ArchitectAI
           [model.path.empty?, "new Untitled model=#{model.path.empty?}, template=#{File.basename(Sketchup.template)}, " \
                               "units=#{units}, starts with: #{names.join(', ')}"]
         end,
+        mcp_step,
         sync('installed_and_loaded') do
           ext = Sketchup.extensions['ARCHITECT AI']
           tb = TOOLBAR

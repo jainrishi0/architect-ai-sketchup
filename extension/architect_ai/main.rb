@@ -7,6 +7,7 @@ require_relative 'builder'
 require_relative 'house'
 require_relative 'actions'
 require_relative 'panel'
+require_relative 'mcp'
 
 module ArchitectAI
   # Toolbar/menu actions outside the panel report through the status bar, or a message box on failure.
@@ -57,6 +58,7 @@ module ArchitectAI
     end
 
     def onQuit
+      MCP.stop
       Engine.stop_if_ours
     end
   end
@@ -83,6 +85,15 @@ module ArchitectAI
       Sketchup.write_default('ArchitectAI', OPEN_ON_START, !open_on_start?)
     end
     menu.set_validation_proc(startup_item) { open_on_start? ? MF_CHECKED : MF_UNCHECKED }
+    # MCP bridge for AI assistants: off until the user turns it on (whitelisted ARCHITECT AI actions only, no eval)
+    mcp_item = menu.add_item('MCP Bridge (AI assistants)') do
+      on = !MCP.running?
+      on ? MCP.start : MCP.stop
+      Sketchup.write_default('ArchitectAI', MCP::ENABLED, MCP.running?)
+      Sketchup.status_text = "ARCHITECT AI: MCP bridge #{MCP.running? ? "on, 127.0.0.1:#{MCP::PORT}" : 'off'}"
+    end
+    menu.set_validation_proc(mcp_item) { MCP.running? ? MF_CHECKED : MF_UNCHECKED }
+    MCP.start if MCP.enabled?
 
     Sketchup.add_observer(AppObserver.new)
     Engine.on_change { |status| Panel.engine_status(status) }

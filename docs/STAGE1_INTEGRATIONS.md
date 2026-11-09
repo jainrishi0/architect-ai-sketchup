@@ -18,7 +18,7 @@ workflow), Stage 3 (verification), Stage 4 (resume the AI work).
 
 | # | Technology | What it is (verified) | Licence | Integration decision | Status |
 |---|------------|-----------------------|---------|----------------------|--------|
-| 1 | **SketchUp MCP2** ([zinin/sketchup-mcp2](https://github.com/zinin/sketchup-mcp2)) | Python MCP server (FastMCP) ↔ TCP, JSON-RPC 2.0 with 4-byte big-endian length framing, 64 MiB cap ↔ Ruby extension on SketchUp's UI thread (`UI.start_timer` polling). Tools cover geometry, materials, introspection, export (skp/obj/dae/stl/png) and an **`eval_ruby` escape hatch: arbitrary Ruby, enabled by default per its README** | MIT | **Adopt the architecture, not the extension.** ARCHITECT AI gets its own MCP bridge with the same transport idea (own code). Its tools are **only ARCHITECT AI's validated actions** (house analyse / build / rebuild, concepts, BOQ, scenes, export), plus read-only model introspection. **No eval**; localhost only, with a per-session token. Installing MCP2 itself stays the owner's choice, because of its arbitrary-code tool. | designed |
+| 1 | **SketchUp MCP2** ([zinin/sketchup-mcp2](https://github.com/zinin/sketchup-mcp2)) | Python MCP server (FastMCP) ↔ TCP, JSON-RPC 2.0 with 4-byte big-endian length framing, 64 MiB cap ↔ Ruby extension on SketchUp's UI thread (`UI.start_timer` polling). Tools cover geometry, materials, introspection, export (skp/obj/dae/stl/png) and an **`eval_ruby` escape hatch: arbitrary Ruby, enabled by default per its README** | MIT | **Adopt the architecture, not the extension.** ARCHITECT AI gets its own MCP bridge with the same transport idea (own code). Its tools are **only ARCHITECT AI's validated actions** (house analyse / build / rebuild, concepts, BOQ, scenes, export), plus read-only model introspection. **No eval**; localhost only, with a per-session token. Installing MCP2 itself stays the owner's choice, because of its arbitrary-code tool. Integrated 2026-11-09: `extension/architect_ai/mcp.rb` + `engine/architect_engine/mcp_stdio.py` (see below). | integrated |
 | 2 | **OpenCutList** ([lairdubois/…-extension](https://github.com/lairdubois/lairdubois-opencutlist-sketchup-extension)) | Cut-list, cutting-diagram and estimate extension. It reads material attributes in the dictionary `ladb_opencutlist`: `type` (1 solid wood, 2 sheet good, 3 dimensional, 4 edge, 5 hardware, 6 veneer), `thickness`, `std_thicknesses`, `grained`, …. JSON-like strings are parsed. It also reads component definition attributes | GPL-3.0 | **Interoperate by data, no code reuse.** Every ARCHITECT AI material carries `ladb_opencutlist` attributes from its finish category (sheet goods with Indian-standard thicknesses, solid wood, hardware). Generated furniture is real component definitions, so OpenCutList lists our parts directly. Our own BOQ and schedule stay primary. Integrated 2026-11-09: 13 finishes carry records (`finishes.py` `_ocl`); `Builder.opencutlist` writes them only when `type` is absent; SketchUp check `house_opencutlist` passes (10 materials in the test house, user value kept). | integrated |
 | 3 | **OpenPlan3D** | **Not found** on GitHub, the Extension Warehouse, SketchUcation or the web (searched 2026-11-09). Closest: [Draupr Studio](https://forums.sketchup.com/t/draupr-studio-open-source-parametric-architectural-tools-for-sketchup-developers-welcome/350359) (GPL-3.0 parametric walls, roofs, stairs) and a forum "DWG to 3D" extension | - | **Blocked: needs the exact link from the owner.** Meanwhile ARCHITECT AI already has DWG / DXF to 3D (one-click house). Draupr is noted for stair and roof ideas; it is GPL, so only its ideas, never its code. | blocked |
 | 4 | **Official SketchUp Ruby API tutorials** ([SketchUp/sketchup-ruby-api-tutorials](https://github.com/SketchUp/sketchup-ruby-api-tutorials)) | 27 Ruby files: hello cube, custom tool, press-drag-release tool, VCB (typed values) tool, inference lock, selection, licensing sample | MIT | **Use as the reference for conformance.** Audit the extension against the tutorials' patterns (extension registration, one undoable operation, Tool lifecycle, VCB input, inference). Adopt the custom-tool pattern for interactive tools. | researched |
@@ -30,3 +30,28 @@ workflow), Stage 3 (verification), Stage 4 (resume the AI work).
 2. The ARCHITECT AI MCP bridge (Ruby TCP server plus a stdlib Python MCP stdio server), with security tests: wrong token, unknown action, eval refused.
 3. Ruby API conformance audit against the tutorials; fix the gaps found.
 4. D5 readiness check and the Blender Cycles renderer (Stage 2).
+
+## MCP bridge: how to use it (integrated 2026-11-09)
+1. In SketchUp: **Extensions > ARCHITECT AI > MCP Bridge** (off by default; the choice is remembered).
+2. In the MCP client (Claude Desktop `claude_desktop_config.json`, or `claude mcp add`), add a stdio server:
+   ```json
+   {"mcpServers": {"architect-ai": {"command": "python",
+     "args": ["C:\...\architect-ai-sketchup\engine\architect_engine\mcp_stdio.py"]}}}
+   ```
+   It uses only the Python standard library.
+
+**Security model**:
+- 127.0.0.1 only, port 9877 (MCP2 uses 9876).
+- A fresh 64-hex token per start, in `%LOCALAPPDATA%\ArchitectAI\mcp.json`, deleted on stop.
+- Constant-time token check; 1 MiB request cap.
+- 20 whitelisted tools (`MCP::TOOLS`): read-only status, catalogue and model summary, plus the house design actions (each one undoable).
+- No eval or Ruby execution of any kind.
+- Any argument whose name contains path, file or dir is refused, so no file is read or written that the user did not pick.
+
+**Tests**:
+- `engine/tests/test_mcp_stdio.py`: the protocol against a fake bridge.
+- SketchUp step `mcp_bridge` (`tools/mcp_selftest.py`) checks, against the real bridge:
+  - the MCP session and the model summary;
+  - refusals: `eval_ruby`, a file argument, an unlisted action, a wrong token, no token, a 64 MiB frame, garbage;
+  - the bind address;
+  - the token file being removed on stop.

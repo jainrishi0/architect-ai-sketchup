@@ -1,0 +1,167 @@
+require 'json'
+require 'socket'
+require 'securerandom'
+
+module ArchitectAI
+  # MCP bridge: lets an AI assistant (Claude Desktop, Claude Code, any MCP client) drive ARCHITECT AI through
+  # engine/architect_engine/mcp_stdio.py. Same transport idea as SketchUp MCP2 (MIT): JSON-RPC 2.0 over TCP with a
+  # 4-byte big-endian length prefix, served on SketchUp's UI thread by a timer. Own code, and deliberately narrower:
+  # - only the whitelisted ARCHITECT AI actions below; there is no eval and no way to run Ruby;
+  # - arguments naming files are refused (no reading or writing files the user did not pick);
+  # - 127.0.0.1 only, a fresh random token per start (in %LOCALAPPDATA%\ArchitectAI\mcp.json, readable by this user);
+  # - off by default: Extensions > ARCHITECT AI > MCP Bridge turns it on.
+  module MCP
+    PORT = 9877 # SketchUp MCP2 uses 9876, so both can run side by side
+    INFO = File.join(ENV['LOCALAPPDATA'].to_s, 'ArchitectAI', 'mcp.json').freeze
+    MAX_FRAME = 1 << 20 # 1 MiB: requests are small; anything larger is refused
+    ENABLED = 'mcp_bridge'.freeze
+
+    # name => [description, changes the model?]. Everything else, including any eval-like name, is refused.
+    TOOLS = {
+      'status' => ['Engine and model status', false],
+      'project' => ['Project settings (units, preset)', false],
+      'materials' => ['Finish library', false],
+      'catalog' => ['Room and furniture catalogue', false],
+      'furniture_catalog' => ['Furniture generators and their parameters', false],
+      'model_info' => ['Read-only summary of the open model: house, storeys, rooms, tags, materials', false],
+      'house_concepts' => ['Design concepts available for the house', false],
+      'house_history' => ['Version history of the house', false],
+      'house_from_drawing' => ['Build the whole house from the DWG / DXF already imported into this model', true],
+      'house_apply_concept' => ['Apply a design concept to the house or one room (args: concept, room_id)', true],
+      'house_alternatives' => ['Three design alternatives for a room (args: room_id)', true],
+      'house_keep' => ['Keep an alternative (args: room_id, design)', true],
+      'house_restore' => ['Restore a version from the history (args: index)', true],
+      'house_undo' => ['Undo the last house change', true],
+      'house_rebuild_room' => ['Rebuild one room with its design (args: room_id, design)', true],
+      'build_demo_room' => ['Build the demonstration room', true],
+      'build_room' => ['Build a room shell (args: width_mm, depth_mm, height_mm)', true],
+      'drawings' => ['Create plan and elevation scenes', true],
+      'presentation_views' => ['Create presentation camera scenes', true],
+      'boq' => ['Bill of quantities of the model', false]
+    }.freeze
+
+    def self.enabled? = Sketchup.read_default('ArchitectAI', ENABLED, false)
+
+    def self.running? = !@server.nil?
+
+    def self.address = @server&.addr&.at(3)
+
+    def self.start
+      return true if @server
+
+      @server = TCPServer.new('127.0.0.1', PORT)
+      @token = SecureRandom.hex(32)
+      @clients = {}
+      Dir.mkdir(File.dirname(INFO)) unless Dir.exist?(File.dirname(INFO))
+      File.write(INFO, JSON.generate('port' => PORT, 'token' => @token))
+      @timer = UI.start_timer(0.05, true) { poll }
+      true
+    rescue SystemCallError => e
+      @server = nil
+      Sketchup.status_text = "ARCHITECT AI: MCP bridge not started (#{e.message})"
+      false
+    end
+
+    def self.stop
+      UI.stop_timer(@timer) if @timer
+      (@clients || {}).each_key { |c| c.close rescue nil }
+      @server&.close
+      File.delete(INFO) if File.exist?(INFO)
+      @server = @timer = @token = nil
+      @clients = {}
+    end
+
+    def self.poll
+      loop do
+        @clients[@server.accept_nonblock] = +''
+      rescue IO::WaitReadable, Errno::EINTR
+        break
+      end
+      @clients.keys.each { |c| read(c) }
+    rescue StandardError => e # a timer must never raise: SketchUp would swallow it and the bridge would stall
+      Sketchup.status_text = "ARCHITECT AI: MCP bridge error #{e.class}"
+    end
+
+    # one request per connection: 4-byte length, JSON body; the reply goes back the same way, then the socket closes
+    def self.read(c)
+      buf = @clients[c]
+      return unless buf
+
+      begin
+        buf << c.read_nonblock(65_536)
+      rescue IO::WaitReadable
+        return
+      rescue EOFError, SystemCallError
+        return drop(c)
+      end
+      return if buf.bytesize < 4
+
+      len = buf.unpack1('N')
+      return reply(c, nil, error: [-32600, "request too large (#{len} bytes, limit #{MAX_FRAME})"]) if len > MAX_FRAME
+      return if buf.bytesize < 4 + len
+
+      @clients[c] = nil # being answered; no more reads
+      req = JSON.parse(buf.byteslice(4, len))
+      handle(req) { |result, error| reply(c, req['id'], result: result, error: error) }
+    rescue JSON::ParserError
+      reply(c, nil, error: [-32700, 'not JSON'])
+    end
+
+    def self.drop(c)
+      @clients.delete(c)
+      c.close rescue nil
+    end
+
+    def self.reply(c, id, result: nil, error: nil)
+      body = { 'jsonrpc' => '2.0', 'id' => id }
+      error ? body['error'] = { 'code' => error[0], 'message' => error[1] } : body['result'] = result
+      data = JSON.generate(body)
+      c.write([data.bytesize].pack('N') + data)
+    rescue SystemCallError, IOError
+      nil
+    ensure
+      drop(c)
+    end
+
+    def self.same?(a, b) # constant-time token comparison
+      a.is_a?(String) && a.bytesize == b.bytesize && a.bytes.zip(b.bytes).reduce(0) { |r, (x, y)| r | (x ^ y) }.zero?
+    end
+
+    # yields (result, nil) or (nil, [code, message]) exactly once
+    def self.handle(req)
+      p = req['params'].is_a?(Hash) ? req['params'] : {}
+      return yield(nil, [-32001, 'invalid token']) unless same?(p['token'], @token)
+
+      case req['method']
+      when 'tools/list'
+        yield({ 'tools' => TOOLS.map { |n, (d, w)| { 'name' => n, 'description' => d, 'changes_model' => w } } }, nil)
+      when 'tools/call'
+        name = p['name']
+        args = p['arguments'].is_a?(Hash) ? p['arguments'] : {}
+        return yield(nil, [-32601, "tool not allowed: #{name}"]) unless TOOLS.key?(name)
+
+        files = args.keys.grep(/path|file|dir/i)
+        return yield(nil, [-32602, "file arguments are not accepted over MCP: #{files.join(', ')}"]) if files.any?
+        return yield({ 'ok' => true, 'text' => 'model summary', 'data' => model_info }, nil) if name == 'model_info'
+
+        Actions::PUBLIC.fetch(name).call(args) do |ok, text, data = nil|
+          yield({ 'ok' => ok, 'text' => text.to_s, 'data' => data }, nil)
+        end
+      else
+        yield(nil, [-32601, "unknown method: #{req['method']}"])
+      end
+    rescue StandardError => e
+      yield(nil, [-32603, "#{e.class}: #{e.message}"])
+    end
+
+    def self.model_info
+      m = Sketchup.active_model
+      house = House.find(m)
+      rooms = house ? House.read(house, 'rooms', []) : []
+      { 'title' => m.title, 'units_ready' => Units.ready?(m), 'entities' => m.entities.size,
+        'tags' => m.layers.map(&:name), 'materials' => m.materials.map(&:name),
+        'house' => !house.nil?, 'storeys' => house ? house.entities.grep(Sketchup::Group).map(&:name) : [],
+        'rooms' => rooms.map { |r| r.slice('id', 'name', 'type', 'area_m2') } }
+    end
+  end
+end
