@@ -753,11 +753,20 @@ def build(dump, profile, lod=2, design=None):
                 # Q4: architraves on each room face (6 mm lining); an exterior door only on its inside face
                 ext_t = o["exterior"] and -o["inside_sign"] * (o["u"][0] * yax[0] + o["u"][1] * yax[1]) > 0  # y = t face is outside
                 faces = [f for f in ("t", "0") if not o["exterior"] or (f == "t") != ext_t]
-                tree = door("flush", 0, w, profile.get("door_head", 2100), t, a, None, swing=swing,
+                fam = "panelled" if o["exterior"] else "flush"  # Q5: a panelled entrance door, flush doors inside
+                tree = door(fam, 0, w, profile.get("door_head", 2100), t, a, None, swing=swing,
                             architraves=[(f, 6) for f in faces], base=FIN)
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
-                            "item": {"type": "opening", "kind": "door", "template": "flush"}})
-            elif o["kind"] == "window":
+                            "item": {"type": "opening", "kind": "door", "template": fam}})
+            # Q5: opening schedule (door / window / passage), per storey, in plan order
+            report.setdefault("schedule", []).append({
+                "ref": ref, "storey": name, "kind": o["kind"], "exterior": o["exterior"], "width_mm": round(w), "wall_mm": round(t),
+                "family": "panelled" if o["kind"] == "door" and o["exterior"] else "flush" if o["kind"] == "door"
+                else ("sliding" if w >= 1800 else "casement") if o["kind"] == "window" else "open passage",
+                "height_mm": profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) - profile.get("sill", 900)
+                if o["kind"] == "window" else profile.get("passage_head", 2400),
+                "sill_mm": profile.get("sill", 900) if o["kind"] == "window" else 0})
+            if o["kind"] == "window":
                 tree = wtree
                 ops.append({"op": "furniture", "tree": tree, "name": f"Window {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "window", "template": "sliding" if w >= 1800 else "casement"}})

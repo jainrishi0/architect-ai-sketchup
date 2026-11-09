@@ -32,7 +32,7 @@ DEFECTS = {
     # 3 -> 5 at AI2c: the wall beside the living-room window is now lined (it was left bare by the midpoint rule), so the
     # slatted panel that always stood in the lining's place is now measured against it (revealed, not introduced)
     ("Backing board", "Wall lining"): 5,
-    ("Door stopper", "Floor finish"): 6,  # Q5: door families
+    # Q5 fixed: door stoppers stand on the floor finish (6 records removed)
     ("Dried stems", "Shade"): 3,  # Q9: decor placement
     # Q8 fixed: the stair stands on the floor finish and arrives at the well edge (2 records removed)
 }
@@ -105,6 +105,18 @@ class HouseTest(unittest.TestCase):
             self.assertEqual(round(max(zs)) % 3000, 2794)
             runs = [v for n, v, f in world_meshes(o["tree"])]
             self.assertGreaterEqual(len(runs), 4)  # one mitred run per wall of the room
+
+    def test_opening_schedule(self):
+        """Q5: one schedule line per opening, with family and sizes; the entrance door is panelled, inner doors flush."""
+        sch = self.out["report"]["schedule"]
+        self.assertEqual(len(sch), 14)  # 3 doors + 4 windows per storey
+        self.assertEqual(len({r["ref"] for r in sch}), 14)
+        for r in sch:
+            self.assertTrue(r["width_mm"] > 0 and r["height_mm"] > 0, r)
+            if r["kind"] == "door":
+                self.assertEqual(r["family"], "panelled" if r["exterior"] else "flush", r)
+        doors = {o["name"]: o["tree"]["name"] for o in self.ops if o["name"].startswith("Door ")}
+        self.assertEqual(sorted(doors.values()).count("Door - panelled"), 2)
 
     def test_stairs(self):
         """Q8: every stair part a closed solid; risers equal and within rise / going rules; treads with nosing; one
@@ -310,7 +322,7 @@ class HouseTest(unittest.TestCase):
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
         self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
-        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (88, 88))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26; Q8 -3
+        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (82, 82))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26; Q8 -3; Q5 -6
         self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k
                           or "Skirting run" in k])
 

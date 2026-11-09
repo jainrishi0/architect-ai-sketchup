@@ -26,6 +26,13 @@ DIRECT = {
 }
 
 
+def _gallery():
+    """Q5 review: every door / window family in its own wall stub (no input)."""
+    from . import openings as O
+    from .furniture.spec import load_standards
+    return {"operations": O.gallery(load_standards("india")[0]["architecture"])}
+
+
 def _direct(fn):
     return lambda params, job: fn(params)
 
@@ -114,6 +121,7 @@ KINDS = {
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
     "architecture.room": _direct(lambda d: _room(d)),
+    "openings.gallery": _direct(lambda d: _gallery()),
     "architecture.demo": _direct(demo.demo_room),
     "interior.layout": _direct(interior.layout),
     "furniture.item": _direct(interior.item),

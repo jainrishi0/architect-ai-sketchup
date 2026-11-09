@@ -10,7 +10,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q2 | Layered walls, reveals | done | per-wall solids (synthetic 13 + 13 = drawn pieces; real house 48 + 41, area exact); external + internal reveals at 100 % of windows; engine house tests 9/9, SketchUp house 9/9, one-click 4/4 |
 | Q3 | Structure | done (visual) | corner / junction columns carved from the wall hatch (5 per storey on the test plan, 9 + 7 real), chajja over 100 % of windows, plinth, parapet + coping, roof screed 1:100; engine 10/10, SketchUp house 9/9, one-click 4/4 |
 | Q4 | Profiled trims | done | architraves (70 x 15 stepped, 45-degree mitred heads) on every door face; 90 mm cove cornice in flat / false-ceiling rooms, mitred; skirting stops at architraves; engine house 11/11, SketchUp house 9/9 |
-| Q5 | Door / window families | pending | |
+| Q5 | Door / window families | done (static) | 7 door + 7 window families, transom, mullions, glazing beads; all solid, no in-unit clash (engine), 16-family gallery solid in SketchUp with close-ups; opening schedule in the report; stopper clashes 88 -> 82 |
 | Q6 | Functional components | pending | |
 | Q7 | Ceilings for any room | pending | |
 | Q8 | Stairs and railings | done | RCC flights + oak treads (25 nosing) + landing + strings; continuous 900 mm handrail; balusters <= 100 clear; 1000 mm guard on open well edges; rise / going rules checked; clashes 91 -> 88; every stair part solid in SketchUp (exemption removed) |
@@ -662,3 +662,34 @@ The U-shaped dogleg is rebuilt from separate parts (`_stair`):
 - Engine house 12/12, SketchUp house 9/9, one-click real house 4/4.
 
 **Not done:** turned newels; a wall-side handrail; a code check against a specific jurisdiction. The 900 and 1000 mm heights are typical values.
+
+## Q5: door and window families, static (2026-11-09)
+
+**Doors** (`openings.door`):
+
+| Family | What it is |
+|--------|------------|
+| Flush | Unchanged |
+| Panelled | 40 mm leaf: stiles 110, top rail 110, lock rail 180 at 1000 mm, bottom rail 220, 18 mm panels |
+| Glazed | The panelled leaf with 6 mm glass in the upper panel and 12 mm beads on both faces |
+| Double | Two leaves meeting at the centre, two stoppers |
+| Sliding | Top-hung leaf lapping the opening 50 mm each side, aluminium track, bar pull |
+| Pivot | Top and bottom pivots 120 mm in from the jamb |
+| Bi-fold | Two leaves hinged in their 3 mm joint |
+| Pocket | **Refused** with a reason: it needs a stud cavity wall |
+
+**Windows** (`openings.window`):
+- New families: awning (top-hung), hopper (bottom-hung), tilt-turn, and double-hung (two sashes in two tracks, sash lock).
+- New options: a casement transom bar with a fixed top light, and mullions dividing a fixed light.
+- Every glazed sash has glazing beads on the room face.
+
+**Fixes and schedule:**
+- Door stoppers stand on the floor finish: 6 clash records gone, budget 88 to 82.
+- The house uses a panelled entrance door.
+- The build report has an **opening schedule**: reference, storey, kind, family, width, height, sill and wall thickness, 14 lines on the test house.
+
+**Tests:**
+- `test_opening_families`: every family in both swings, every part closed, no part of a unit overlapping another, section sizes in range, pocket and unknown kinds refused. The clash check is first shown to detect a planted overlap.
+- SketchUp `opening_families`: the engine gallery job builds all 16 variants in wall stubs. All 289 parts are solid, with one close-up each in `tmp/opening_families/`.
+
+**Not done:** opening and closing movement (Q6), gaskets as solids (they are counted in the BOM), and sub-frames.

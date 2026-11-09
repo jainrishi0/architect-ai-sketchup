@@ -335,6 +335,48 @@ module ArchitectAI
       end
     end
 
+    # Q5: every door / window family from the engine, built in wall stubs: each part a solid, one close-up per family
+    def self.opening_families_step
+      ->(nxt) do
+        Jobs.run('openings.gallery', {}, label: 'Opening families') do |ok, d|
+          unless ok
+            check('opening_families', false, d.to_s)
+            next nxt.call
+          end
+
+          root = Builder.apply(model, d['operations'], name: 'ARCHITECT AI Opening families', at: Geom::Point3d.new(0, -40_000.mm, 0))
+          units = root.entities.grep(Sketchup::Group).select { |gr| gr.name =~ /\A(Door|Window) - / }
+          leaves = []
+          inst = ->(ents) { ents.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) } }
+          walk = lambda do |ents|
+            inst.call(ents).each { |gr| inst.call(gr.definition.entities).empty? ? leaves << gr : walk.call(gr.definition.entities) }
+          end
+          units.each { |u| walk.call(u.definition.entities) }
+          open = leaves.reject { |gr| gr.manifold? || gr.get_attribute(DICT, 'role') == 'plan symbol' || gr.definition.entities.grep(Sketchup::Face).empty? }
+          dir = File.join(OUT_DIR, 'opening_families')
+          Dir.mkdir(dir) unless Dir.exist?(dir)
+          view = model.active_view
+          units.each do |u|
+            b = u.bounds
+            c = root.transformation * b.center
+            eye = c.offset(Geom::Vector3d.new(0.35, 1, 0.12), [b.width, b.depth, b.height].max * 1.7) # room side (+y), slightly off-axis
+            view.camera = Sketchup::Camera.new(eye, c, Z_AXIS, true, 40)
+            view.write_image(filename: File.join(dir, "#{u.name.downcase.gsub(/[^a-z0-9]+/, '_')}.png"), width: 900, height: 900, antialias: true)
+          end
+          detail = "#{units.size} families built (#{units.map { |u| u.name.sub(/\A(Door|Window) - /, '') }.join(', ')}); #{leaves.size} parts, "                    "not solid: #{open.map { |gr| gr.name.empty? ? gr.definition.name : gr.name }.first(6)}; close-ups in #{dir}"
+          ok = units.size == 16 && open.empty?
+          model.start_operation('remove gallery', true)
+          root.erase!
+          model.commit_operation
+          check('opening_families', ok, detail)
+          nxt.call
+        rescue StandardError => e # errors inside a job callback are otherwise silent
+          check('opening_families', false, "#{e.class}: #{e.message} #{e.backtrace&.first}")
+          nxt.call
+        end
+      end
+    end
+
     def self.steps
       [
         sync('startup_panel') do
@@ -355,6 +397,7 @@ module ArchitectAI
                               "units=#{units}, starts with: #{names.join(', ')}"]
         end,
         mcp_step,
+        opening_families_step,
         sync('installed_and_loaded') do
           ext = Sketchup.extensions['ARCHITECT AI']
           tb = TOOLBAR
