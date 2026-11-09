@@ -58,3 +58,101 @@ Reviews are written in our own words from public pages and model previews; no te
 - **Refused automated access (HTTP 403):** Archello, Dwell, Webstaurant, Superior Seating.
 - **Unreachable:** SketchUp Help (expired TLS certificate) and one guide (404).
 - **Not yet reviewed:** construction detail drawings. That is round 2: ceiling sections, wardrobe and kitchen elevations, bathroom and stair details.
+
+## F. Furniture measured in Blender (22 Poly Haven CC0 models, round 2)
+
+These are measurements we took ourselves: we downloaded the models, measured them in Blender (`bmesh`), studied close-up renders, and then deleted the files.
+
+### Sizes (mm, width × depth × height)
+
+| Group | Sizes |
+|-------|-------|
+| Sofas | 1571 × 658 × 797 (two-seat); 1807 × 818 × 709 (low modern); 2731 × 925 × 1118 |
+| Armchairs | 820 to 1009 wide, 766 to 1190 deep, 1023 to 1169 high |
+| Ottoman | 885 × 621 × 624 |
+| Tables | coffee tables only 369 to 491 high (modern ones about 370 to 390); side table 550 × 450 × 551; dining table 2047 × 1152 |
+| Dining chair | 434 × 576 × 973 |
+| Storage | sideboard 2440 × 520 × 680; drawer fronts 149 high |
+| Lighting | ceiling fan sweep 1463 (a 56-inch fan); pendant drop 952 |
+| Other | AC outdoor unit 800 × 374 × 928 per unit; art frame 594 × 841 (A1) × 16 deep; potted plant 1350 high |
+
+### Edge rounding (radius by face-turn analysis, median)
+
+| Type | Radius | Segments per 90° |
+|------|--------|------------------|
+| Case goods, frames, side and coffee tables | 2 to 4 mm | 3 to 4 |
+| Timber chairs | 2 to 6 mm | 3 to 4 |
+| Upholstery | 35 to 100 mm | 4 to 6 |
+| AC sheet metal | 6 to 40 mm | about 3 |
+
+No model has razor edges. The coffee tables and cabinets have **0** edges sharper than 75°.
+
+### Polygon budget (triangles)
+
+- Furniture: 1k to 26k per piece.
+- A detailed plant: 176k.
+- Textures: about 400 to 1900 px per metre at 1k (×4 at 4k).
+
+### Detail study (close-ups)
+
+| Piece | Details |
+|-------|---------|
+| Sideboard | thick top (about 30 mm); vertical slat fronts (about 20 mm slats, 8 mm gaps) over a contrasting lighter backing; centre divider; recessed shadow-line base; slim black steel sled legs set in about 150 mm from the ends |
+| Sofa | deep buttoning; piped welt on the cushion edge; crowned cushions with creases (normal map); exposed shaped timber frame and legs |
+| Armchair | solid frame with visible joinery (tenon and dowel plugs); tapered arms; rear legs splayed; piped leather cushions with creases; about 3 mm rounding on all timber |
+
+### Lessons for the engine
+
+| Lesson | Status |
+|--------|--------|
+| Render-time bevel: 3 mm on hard finishes, 6 mm on fabric | done in `tools/blender_cycles.py` |
+| Geometry ease 1.5 mm with 1 segment is too small | needs 2 to 4 mm with 3 segments |
+| Upholstery radius 30 to 40 mm | raise to 50 to 80 |
+| Cushion welts (piping) as a 6 mm bead along cushion edges | to do |
+| Cushion crown and creases | normal map |
+| Slatted fronts with contrasting backing | to do |
+| Recessed plinths and shadow lines under casework | to do |
+| Legs set in from the ends | to do |
+| Coffee tables 380 to 420 high in lounge settings | to do |
+
+## G. Plans read at native resolution (round 3)
+
+### Interstellar Offices, Ahmedabad (Sanjay Puri Architects): third-floor plan
+
+- **Source:** [ArchDaily](https://www.archdaily.com/997102/interstellar-offices-sanjay-puri-architects). The plan image was read at full 2000 px. The scale bar gives about 33 mm per pixel.
+- **Building:** mixed use, with 2 basement levels, a retail podium (ground to level 2) with sheltered arcades, offices on levels 3 to 9 set back above the retail, and an elevated landscaped garden on the setback.
+- **Typical office floor:** a double-loaded central corridor about 1.4 m wide. Small office units about 2.5 m wide by 6.0 m deep (about 15 m²), each with its own WC and basin on the corridor side.
+- **Wet areas:** toilets are paired back to back around a shared duct, so all wet areas stack in one line along the corridor.
+- **Doors:** unit doors are recessed in niches and swing inward, never into the corridor.
+- **Core:** 3 lift cars (about 1.4 × 1.3 m) beside a dog-leg stair with flights of about 1.3 m; a services room beside the lifts. The corridor ends open onto the garden.
+- **Facade:** full-height glazing with vertical fins at the unit spacing.
+- **→ lessons for an office floor generator:**
+  - a central corridor of 1.4 m or more;
+  - units sized on a facade module of about 2.5 m;
+  - wet cores in back-to-back pairs on a duct;
+  - recessed door niches;
+  - lifts plus stair plus services as one core;
+  - the facade fin rhythm follows the unit module.
+
+### Ishatvam 9, Ranchi (Sanjay Puri Architects): project boards
+
+- **Source:** [Arch2O](https://www.arch2o.com/ishatvam-9-sanjay-puri-architects/). The gallery holds concept boards, not unit plans.
+- **Facts read:**
+  - G + 15 over stilt parking;
+  - each apartment gets **20 % of its area as open decks**, with double-height decks off each room;
+  - cross-ventilation to every room;
+  - balcony area 8,729 sq ft on a 17,536 sq ft site, about 50 %;
+  - balconies partly covered and partly open to the sky, angled per floor to build a faceted facade.
+- **→ lesson for the exterior loop (L7):** balconies as the facade's depth and shadow generator: each with a covered part and an open part, plus railings.
+
+## H. Review queue (next rounds; one entry is struck through when done)
+
+| Round | Typology | Where to look |
+|-------|----------|---------------|
+| 4 | 1, 2, 3 and 4 BHK typical apartment unit plans | RERA-registered developer brochures (public PDFs) and housing-authority standard plans (PMAY, DDA, MHADA); read room by room with dimensions |
+| 5 | Hotel guest-room modules (standard, twin, suite) and corridor sections | hotel project galleries; read bay widths, bathroom pods and wardrobe niches |
+| 6 | Restaurants and cafés | layouts, seating mix, bar and back-of-house adjacency |
+| 7 | Interior details | ceiling sections, wardrobe and kitchen elevations, TV and panelling sections, partitions (fluted glass, slats, jali) |
+| 8 | SketchUp models, part by part | needs a 3D Warehouse sign-in, done by the owner in the Browser pane. Download, open in SketchUp, inspect with Ruby (components, sizes, joints) |
+
+Your other project's reviews of 13 real plans are not repeated here. They are in `Documents/Codex/architectural-cad-bim-automation/docs/knowledge/DRAWING_REVIEWS.md`: 6 houses, a 4 BHK, 2 offices, 2 hotels and a restaurant.

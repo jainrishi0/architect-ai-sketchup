@@ -110,6 +110,16 @@ for mat in bpy.data.materials:
     if rec.get("emitter"):  # LED strips / downlight diffusers (downlights also get a real spot below). L5: 3000 K, as
         bsdf.inputs["Emission Color"].default_value = (*LED_3000K, 1)  # homes are lit; a gentle diffuser glow, so a cove
         bsdf.inputs["Emission Strength"].default_value = 6.0  # washes the ceiling instead of drawing a hard white line
+    # L3, measured on 22 Poly Haven CC0 models (docs/mastery/REVIEWS.md): no real piece has a razor edge. Case goods are
+    # rounded 2-4 mm, upholstery 35-100 mm. A render-time bevel gives every edge its highlight at no geometry cost:
+    # 3 mm on hard finishes, 6 mm on fabric, none on glass or emitters
+    if not (alpha is not None and alpha < 0.6) and not rec.get("emitter"):
+        bev = nt.nodes.new("ShaderNodeBevel")
+        bev.samples = 6
+        bev.inputs["Radius"].default_value = 0.006 if re.search(r"fabric|linen|velvet|boucle|wool|leather|upholst|cushion", mat.name, re.I) else 0.003
+        if bsdf.inputs["Normal"].is_linked:  # keep the normal map: the bevel works on top of it
+            nt.links.new(bsdf.inputs["Normal"].links[0].from_socket, bev.inputs["Normal"])
+        nt.links.new(bev.outputs["Normal"], bsdf.inputs["Normal"])
     glassy[mat.name] = alpha is not None and alpha < 0.6
     emissive[mat.name] = bool(rec.get("emitter"))
 
