@@ -1,0 +1,3093 @@
+{
+ "source": "https://coohom.readme.io (public)",
+ "fetched": "2026-11-09",
+ "pages": [
+  {
+   "group": "API Reference: Basic",
+   "title": "Single Sign On",
+   "url": "https://coohom.readme.io/reference/getting-started-with-your-api-1.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/login",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "name",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "email",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 4968
+  },
+  {
+   "group": "API Reference: Basic",
+   "title": "Redirect",
+   "url": "https://coohom.readme.io/reference/redirect.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/redirect",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "url",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "token",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 2891
+  },
+  {
+   "group": "API Reference: Coohom Open API",
+   "title": "Project List",
+   "url": "https://coohom.readme.io/reference/project-list.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/design/list",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "start",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "num",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "sort",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "keyword",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 12443
+  },
+  {
+   "group": "API Reference: Coohom Open API",
+   "title": "Project Information",
+   "url": "https://coohom.readme.io/reference/project-information.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/design/{designId}/basic",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "designId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 6591
+  },
+  {
+   "group": "API Reference: Coohom Open API",
+   "title": "Project Copy",
+   "url": "https://coohom.readme.io/reference/project-copy.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/design/{designId}/copy",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "designId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "copy_render_pics",
+       "in": "query",
+       "required": false,
+       "type": "boolean"
+      },
+      {
+       "name": "name",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3756
+  },
+  {
+   "group": "API Reference: Coohom Open API",
+   "title": "Project Deletion",
+   "url": "https://coohom.readme.io/reference/project-deletion.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/design/deletion",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "plan_id",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 2678
+  },
+  {
+   "group": "API Reference: Coohom Open API",
+   "title": "Project Renaming",
+   "url": "https://coohom.readme.io/reference/project-renaming.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/design/{designId}/basic",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "designId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "name",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3152
+  },
+  {
+   "group": "API Reference: Floor Plan",
+   "title": "Import Floor Plan To Coohom",
+   "url": "https://coohom.readme.io/reference/import-floor-plan-to-coohom.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/floorplan/import/for/partner",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "plan_id",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "RAW_BODY",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "name",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "communityName",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "city",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "province",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "height",
+      "Required": "false",
+      "Type": "double"
+     },
+     {
+      "Name": "rooms",
+      "Required": "false",
+      "Type": "list&lt;Room&gt;"
+     },
+     {
+      "Name": "walls",
+      "Required": "false",
+      "Type": "list&lt;Wall&gt;"
+     },
+     {
+      "Name": "holes",
+      "Required": "false",
+      "Type": "list&lt;Hole&gt;"
+     },
+     {
+      "Name": "pillars",
+      "Required": "false",
+      "Type": "list&lt;Pillar&gt;"
+     },
+     {
+      "Name": "flues",
+      "Required": "false",
+      "Type": "list&lt;Flue&gt;"
+     },
+     {
+      "Name": "beams",
+      "Required": "false",
+      "Type": "list&lt;Beam&gt;"
+     }
+    ],
+    [
+     {
+      "Name": "name",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "roomTypeId",
+      "Required": "false",
+      "Type": "int"
+     },
+     {
+      "Name": "position",
+      "Required": "true",
+      "Type": "Point"
+     }
+    ],
+    [
+     {
+      "roomTypeId": "1",
+      "name": "living room"
+     },
+     {
+      "roomTypeId": "2",
+      "name": "corridor"
+     },
+     {
+      "roomTypeId": "3",
+      "name": "dining room"
+     },
+     {
+      "roomTypeId": "4",
+      "name": "bedroom"
+     },
+     {
+      "roomTypeId": "5",
+      "name": "children room"
+     },
+     {
+      "roomTypeId": "6",
+      "name": "study"
+     },
+     {
+      "roomTypeId": "7",
+      "name": "kitchen"
+     },
+     {
+      "roomTypeId": "8",
+      "name": "bathroom"
+     },
+     {
+      "roomTypeId": "9",
+      "name": "multifunctional room"
+     },
+     {
+      "roomTypeId": "10",
+      "name": "second bedroom"
+     },
+     {
+      "roomTypeId": "11",
+      "name": "guest bedroom"
+     },
+     {
+      "roomTypeId": "12",
+      "name": "elderly room"
+     },
+     {
+      "roomTypeId": "13",
+      "name": "balcony"
+     },
+     {
+      "roomTypeId": "14",
+      "name": "entrance"
+     },
+     {
+      "roomTypeId": "16",
+      "name": "entrance hall"
+     },
+     {
+      "roomTypeId": "17",
+      "name": "custom"
+     },
+     {
+      "roomTypeId": "18",
+      "name": "storage room"
+     },
+     {
+      "roomTypeId": "19",
+      "name": "walk-in closet"
+     },
+     {
+      "roomTypeId": "20",
+      "name": "outdoor"
+     },
+     {
+      "roomTypeId": "21",
+      "name": "lounge"
+     },
+     {
+      "roomTypeId": "22",
+      "name": "guest dining room"
+     },
+     {
+      "roomTypeId": "23",
+      "name": "terrace"
+     }
+    ],
+    [
+     {
+      "Name": "start",
+      "Required": "true",
+      "Type": "Point"
+     },
+     {
+      "Name": "end",
+      "Required": "true",
+      "Type": "Point"
+     },
+     {
+      "Name": "type",
+      "Required": "false",
+      "Type": "string",
+      "enum": [
+       "LINE",
+       "ARC",
+       "QUADRATIC_BEZIER_CURVE"
+      ]
+     },
+     {
+      "Name": "bulge",
+      "Required": "false",
+      "Type": "double"
+     },
+     {
+      "Name": "control",
+      "Required": "false",
+      "Type": "Point"
+     },
+     {
+      "Name": "height",
+      "Required": "false",
+      "Type": "double"
+     },
+     {
+      "Name": "thickness",
+      "Required": "false",
+      "Type": "double"
+     }
+    ],
+    [
+     {
+      "Name": "start",
+      "Required": "true",
+      "Type": "Point"
+     },
+     {
+      "Name": "end",
+      "Required": "true",
+      "Type": "Point"
+     },
+     {
+      "Name": "openSide",
+      "Required": "false",
+      "Type": "string",
+      "enum": [
+       "LEFT",
+       "RIGHT"
+      ]
+     },
+     {
+      "Name": "height",
+      "Required": "true",
+      "Type": "double"
+     },
+     {
+      "Name": "groundClearance",
+      "Required": "true",
+      "Type": "double"
+     },
+     {
+      "Name": "type",
+      "Required": "true",
+      "Type": "string",
+      "enum": [
+       "DOOR",
+       "DOUBLE_DOOR",
+       "SLIDE_DOOR",
+       "WINDOW",
+       "BAY_WINDOW",
+       "FRENCH_WINDOW"
+      ]
+     }
+    ],
+    [
+     {
+      "Name": "polygon",
+      "Required": "true",
+      "Type": "list&lt;Point&gt;"
+     }
+    ],
+    [
+     {
+      "Name": "id",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "polygon",
+      "Required": "true",
+      "Type": "list&lt;Point&gt;"
+     }
+    ],
+    [
+     {
+      "Name": "start",
+      "Required": "true",
+      "Type": "Point"
+     },
+     {
+      "Name": "end",
+      "Required": "true",
+      "Type": "Point"
+     },
+     {
+      "Name": "height",
+      "Required": "true",
+      "Type": "double"
+     },
+     {
+      "Name": "thickness",
+      "Required": "true",
+      "Type": "double"
+     }
+    ],
+    [
+     {
+      "Name": "x",
+      "Required": "true",
+      "Type": "double"
+     },
+     {
+      "Name": "y",
+      "Required": "true",
+      "Type": "double"
+     }
+    ]
+   ],
+   "chars": 12843
+  },
+  {
+   "group": "API Reference: Bill of Material",
+   "title": "BOM Initialization",
+   "url": "https://coohom.readme.io/reference/bom-initialization.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/listing/init",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "design_id",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3179
+  },
+  {
+   "group": "API Reference: Bill of Material",
+   "title": "BOM State",
+   "url": "https://coohom.readme.io/reference/bom-state.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/listing/{listingId}/state",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "listingId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3242
+  },
+  {
+   "group": "API Reference: Bill of Material",
+   "title": "BOM Synchronization",
+   "url": "https://coohom.readme.io/reference/bom-synchronization.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/listing/{listingId}/sync",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "listingId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3015
+  },
+  {
+   "group": "API Reference: Bill of Material",
+   "title": "BOM Furniture Detail",
+   "url": "https://coohom.readme.io/reference/bom-furniture-detail.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/listing/{listingId}/soft/outfit/detail",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "listingId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 14481
+  },
+  {
+   "group": "API Reference: Bill of Material",
+   "title": "BOM Finishes Detail",
+   "url": "https://coohom.readme.io/reference/bom-finishes-detail.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/listing/{listingId}/hard/outfit/detail",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "listingId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 10437
+  },
+  {
+   "group": "API Reference: Bill of Material",
+   "title": "BOM Total Detail",
+   "url": "https://coohom.readme.io/reference/bom-total-detail.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/bom",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "listingid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 20011
+  },
+  {
+   "group": "API Reference: Rendering",
+   "title": "Rendering List",
+   "url": "https://coohom.readme.io/reference/rendering-list.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/renderpic/list",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "design_id",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "start",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "num",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "start_time",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 7185
+  },
+  {
+   "group": "API Reference: Rendering",
+   "title": "Rendering Deletion",
+   "url": "https://coohom.readme.io/reference/rendering-deletion.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/renderpic/{picId}/deletion",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "picId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 2701
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Brands",
+   "url": "https://coohom.readme.io/reference/obtain-brands.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/commodity/brand",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "brandId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "name",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "status",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "logo",
+      "Required": "true",
+      "Type": "string"
+     }
+    ]
+   ],
+   "chars": 4716
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Favorite Models",
+   "url": "https://coohom.readme.io/reference/obtain-favorite-models.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/commodity/collection",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "start",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "num",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "id",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "name",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "description",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "type",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "size",
+      "Required": "true",
+      "Type": "object"
+     },
+     {
+      "Name": "size.x",
+      "Required": "true",
+      "Type": "float"
+     },
+     {
+      "Name": "size.y",
+      "Required": "true",
+      "Type": "float"
+     },
+     {
+      "Name": "size.z",
+      "Required": "true",
+      "Type": "float"
+     },
+     {
+      "Name": "largeImgUrl",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "imgUrl",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "brandName",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "brandLogo",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "code",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "styleName",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "styleId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "created",
+      "Required": "true",
+      "Type": "long"
+     },
+     {
+      "Name": "lastModified",
+      "Required": "true",
+      "Type": "long"
+     },
+     {
+      "Name": "tags",
+      "Required": "true",
+      "Type": "list&lt;json&gt;"
+     },
+     {
+      "Name": "tags.tagId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "tags.name",
+      "Required": "true",
+      "Type": "string"
+     }
+    ]
+   ],
+   "chars": 7115
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Product Tags",
+   "url": "https://coohom.readme.io/reference/obtain-product-tags.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/commodity/tag",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "key",
+      "Required": "true",
+      "Type": "json"
+     },
+     {
+      "Name": "key.keyId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "key.name",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "key.optionAttr",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "tags",
+      "Required": "true",
+      "Type": "list&lt;json&gt;"
+     },
+     {
+      "Name": "tags.keyId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "tags.tagId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "tags.name",
+      "Required": "true",
+      "Type": "string"
+     }
+    ]
+   ],
+   "chars": 6592
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Replaceable Materials for A Product",
+   "url": "https://coohom.readme.io/reference/obtain-replaceable-materials-for-a-product.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/commodity/{brandGoodId}/replace",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "brandGoodId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "defualtReplaceInfo",
+      "Required": "true",
+      "Type": "object"
+     },
+     {
+      "Name": "defualtReplaceInfo.srcImage",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.srcColor",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "defualtReplaceInfo.materialId",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.created",
+      "Required": "true",
+      "Type": "long"
+     },
+     {
+      "Name": "defualtReplaceInfo.lastModified",
+      "Required": "true",
+      "Type": "long"
+     },
+     {
+      "Name": "defualtReplaceInfo.name",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.previewImage",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.materialCode",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.comPosition",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.grade",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.specification",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "defualtReplaceInfo.comments",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "replaceDetailList",
+      "Required": "true",
+      "Type": "list&lt;json&gt;"
+     },
+     {
+      "Name": "componentName",
+      "Required": "true",
+      "Type": "string"
+     }
+    ]
+   ],
+   "chars": 11783
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Search for Products",
+   "url": "https://coohom.readme.io/reference/search-for-products.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/search",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [],
+     "body": [
+      {
+       "name": "start",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "num",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "q",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "catId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "code",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "includeStyleItems",
+       "type": "boolean",
+       "content_type": "application/json"
+      },
+      {
+       "name": "lastModifiedStart",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "lastModifiedEnd",
+       "type": "integer",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "id",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "name",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "description",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "type",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "subType",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "size",
+      "Required": "false",
+      "Type": "json"
+     },
+     {
+      "Name": "largeImgUrl",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "imgUrl",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "brandName",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "brandLogo",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "unitPrice",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "customTexture",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "prodUrl",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "code",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "styleName",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "styleId",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "tags.name",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "tags.tagId",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "created",
+      "Required": "false",
+      "Type": "long"
+     },
+     {
+      "Name": "lastModified",
+      "Required": "false",
+      "Type": "long"
+     }
+    ],
+    [
+     {
+      "Enumerator": "1"
+     },
+     {
+      "Enumerator": "3"
+     },
+     {
+      "Enumerator": "4"
+     },
+     {
+      "Enumerator": "5"
+     },
+     {
+      "Enumerator": "8"
+     },
+     {
+      "Enumerator": "9"
+     },
+     {
+      "Enumerator": "10"
+     },
+     {
+      "Enumerator": "11"
+     },
+     {
+      "Enumerator": "12"
+     },
+     {
+      "Enumerator": "13"
+     },
+     {
+      "Enumerator": "14"
+     },
+     {
+      "Enumerator": "15"
+     },
+     {
+      "Enumerator": "16"
+     },
+     {
+      "Enumerator": "17"
+     },
+     {
+      "Enumerator": "18"
+     },
+     {
+      "Enumerator": "19"
+     }
+    ]
+   ],
+   "chars": 17510
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Currency Type",
+   "url": "https://coohom.readme.io/reference/obtain-currency-type.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/trans/cms/vc/api/currency",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Code": "AUD",
+      "Currency": "Australian Dollar"
+     },
+     {
+      "Code": "CAD",
+      "Currency": "Canadian Dollar"
+     },
+     {
+      "Code": "CNY",
+      "Currency": "Yuan Renminbi"
+     },
+     {
+      "Code": "EUR",
+      "Currency": "Euro"
+     },
+     {
+      "Code": "GBP",
+      "Currency": "Pound Sterling"
+     },
+     {
+      "Code": "HKD",
+      "Currency": "Hong Kong Dollar"
+     },
+     {
+      "Code": "IDR",
+      "Currency": "Rupiah"
+     },
+     {
+      "Code": "INR",
+      "Currency": "Indian Rupee"
+     },
+     {
+      "Code": "JPY",
+      "Currency": "Yen"
+     },
+     {
+      "Code": "KRW",
+      "Currency": "Won"
+     },
+     {
+      "Code": "MYR",
+      "Currency": "Malaysian Ringgit"
+     },
+     {
+      "Code": "PHP",
+      "Currency": "Philippine Peso"
+     },
+     {
+      "Code": "SGD",
+      "Currency": "Singapore Dollar"
+     },
+     {
+      "Code": "THB",
+      "Currency": "Baht"
+     },
+     {
+      "Code": "TWD",
+      "Currency": "New Taiwan Dollar"
+     },
+     {
+      "Code": "USD",
+      "Currency": "US Dollar"
+     },
+     {
+      "Code": "XOF",
+      "Currency": "CFA Franc BCEAO"
+     }
+    ]
+   ],
+   "chars": 3951
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Specified Good's Price with Currency",
+   "url": "https://coohom.readme.io/reference/obtain-specified-goods-price-with-currency.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/trans/cms/vc/api/currency/price",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "brandgoodid",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "currencyids",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3278
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Add a Product to Favorites",
+   "url": "https://coohom.readme.io/reference/add-a-product-to-favorites.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/{id}/collection",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 2994
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Remove a Product from Favorites",
+   "url": "https://coohom.readme.io/reference/remove-a-product-from-favorites.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/{id}/collection/cancel",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3022
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Update the Basic Information of a Product",
+   "url": "https://coohom.readme.io/reference/update-the-basic-information-of-a-product.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/{id}/basic",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "name",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "description",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "customTexture",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "unitPrice",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "brandId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "prodUrl",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "code",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "seriesTagId",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 4692
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Update the Categories of a Product",
+   "url": "https://coohom.readme.io/reference/update-the-categories-of-a-product.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/{id}/cat",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "RAW_BODY",
+       "type": "array",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3653
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Update the Tags of a Product",
+   "url": "https://coohom.readme.io/reference/update-the-tags-of-a-product.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/{id}/tag",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "RAW_BODY",
+       "type": "array",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 4089
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Delete a Product",
+   "url": "https://coohom.readme.io/reference/delete-a-product.md",
+   "endpoints": [
+    {
+     "method": "DELETE",
+     "path": "/commodity/{brandGoodId}",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "brandGoodId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 2871
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Update the Price and Currency of a Product",
+   "url": "https://coohom.readme.io/reference/update-the-price-and-currency-of-a-product.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/trans/cms/vc/api/currency/price",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [],
+     "body": [
+      {
+       "name": "RAW_BODY",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3268
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Obtain Product Categories",
+   "url": "https://coohom.readme.io/reference/obtain-product-categories.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/commodity/cat",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "index",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 23023
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Create Customized Categories",
+   "url": "https://coohom.readme.io/reference/create-customized-categories.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/commodity/cat",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "index",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "name",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "parent_cat_id",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "id",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "name",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "systemCat",
+      "Required": "true",
+      "Type": "boolean"
+     }
+    ]
+   ],
+   "chars": 4792
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Update Category Names",
+   "url": "https://coohom.readme.io/reference/update-category-names.md",
+   "endpoints": [
+    {
+     "method": "PUT",
+     "path": "/commodity/cat/{catId}",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "catId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "index",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "name",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3387
+  },
+  {
+   "group": "API Reference: Product",
+   "title": "Delete Customized Categories",
+   "url": "https://coohom.readme.io/reference/delete-customized-categories.md",
+   "endpoints": [
+    {
+     "method": "DELETE",
+     "path": "/commodity/cat/{catId}",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "catId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "index",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3436
+  },
+  {
+   "group": "API Reference: Construction Drawings",
+   "title": "Generate CAD Floor Plans/Construction Drawings",
+   "url": "https://coohom.readme.io/reference/generate-cad-floor-plansconstruction-drawings.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/design/{designId}/cd",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "designId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "RAW_BODY",
+       "type": "array",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "timeRemaining",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "queueSize",
+      "Required": "true",
+      "Type": "int"
+     }
+    ],
+    [
+     {
+      "Enumerator": "1"
+     },
+     {
+      "Enumerator": "2"
+     },
+     {
+      "Enumerator": "3"
+     },
+     {
+      "Enumerator": "4"
+     },
+     {
+      "Enumerator": "5"
+     },
+     {
+      "Enumerator": "6"
+     },
+     {
+      "Enumerator": "7"
+     },
+     {
+      "Enumerator": "8"
+     },
+     {
+      "Enumerator": "9"
+     },
+     {
+      "Enumerator": "10"
+     },
+     {
+      "Enumerator": "11"
+     },
+     {
+      "Enumerator": "12"
+     },
+     {
+      "Enumerator": "13"
+     },
+     {
+      "Enumerator": "14"
+     },
+     {
+      "Enumerator": "15"
+     },
+     {
+      "Enumerator": "16"
+     },
+     {
+      "Enumerator": "20"
+     }
+    ]
+   ],
+   "chars": 5895
+  },
+  {
+   "group": "API Reference: Construction Drawings",
+   "title": "Obtain CAD Floor Plans/Construction Drawings",
+   "url": "https://coohom.readme.io/reference/obtain-cad-floor-plansconstruction-drawings.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/design/{designId}/cd",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "designId",
+       "in": "path",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "errorList",
+      "Required": "true",
+      "Type": "list&lt;int&gt;"
+     },
+     {
+      "Name": "requestList",
+      "Required": "true",
+      "Type": "list&lt;int&gt;"
+     },
+     {
+      "Name": "errorCount",
+      "Required": "true",
+      "Type": "int"
+     },
+     {
+      "Name": "constructionUrl",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "requestTime",
+      "Required": "true",
+      "Type": "long"
+     },
+     {
+      "Name": "status",
+      "Required": "true",
+      "Type": "int"
+     }
+    ]
+   ],
+   "chars": 6169
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "KooViewer",
+   "url": "https://coohom.readme.io/reference/koolviewer.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 1453
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Quick Start",
+   "url": "https://coohom.readme.io/reference/quick-start.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 6104
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Requirements",
+   "url": "https://coohom.readme.io/reference/requirements.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 10217
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "API",
+   "url": "https://coohom.readme.io/reference/api.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 24340
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Modeling requirements",
+   "url": "https://coohom.readme.io/reference/modeling-requirements.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 12281
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "SDK-iframe access",
+   "url": "https://coohom.readme.io/reference/sdk-iframe-access.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 1857
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "openAPI",
+   "url": "https://coohom.readme.io/reference/openapi.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 32765
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Release Notes",
+   "url": "https://coohom.readme.io/reference/release-notes.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 4526
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Differences between Kooviewer SDK and UI SDK",
+   "url": "https://coohom.readme.io/reference/differences-between-kooviewer-sdk-and-ui-sdk.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 2608
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Troubleshooting steps for kooviewer error reporting",
+   "url": "https://coohom.readme.io/reference/troubleshooting-steps-for-kooviewer-error-reporting.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 2377
+  },
+  {
+   "group": "API Reference: 3D Model Viewer",
+   "title": "Demo",
+   "url": "https://coohom.readme.io/reference/demo.md",
+   "endpoints": [],
+   "tables": [],
+   "chars": 6331
+  },
+  {
+   "group": "API Reference: Data Services",
+   "title": "Data Statistics",
+   "url": "https://coohom.readme.io/reference/data-statistics.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/data/statistics",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "begin",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "end",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 6380
+  },
+  {
+   "group": "API Reference: Data Services",
+   "title": "Retrieve All Data on the Dashboard",
+   "url": "https://coohom.readme.io/reference/data-cockpit.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/cockpit/user/board",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "day",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "month",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "week_mon",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "week_sun",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "node_id",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [
+    [
+     {
+      "Name": "accntOperActiveAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "accntOperActiveVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "accntOperBannedAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "accntOperBannedVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedAcntRate",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedVipAcntRate",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageVcAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageVcVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageAvgVcCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageAvgVcVipCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "entertoolAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "entertoolVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "entertoolAvgCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "entertoolVipAvgCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "userecordDur",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "userecordVipDur",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "designOperCreatedAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "designOperCreatedVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "designOperCreatedDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "designOperCreatedVipDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "designOperDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "designOperVipDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedVipDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperVipDsgncnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCreatedVipCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "renderOperVipCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "kubiLogCostKbamt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "kubiLogCostVipKbamt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "panoRenderOperCreatedCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "panoRenderOperCreatedVipCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "panoRenderOperCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "panoRenderOperVipCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageVipAcnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageAvgCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "uservisitpageAvgVipCnt",
+      "Required": "true",
+      "Type": "number"
+     },
+     {
+      "Name": "qoq",
+      "Required": "true",
+      "Type": "object"
+     }
+    ]
+   ],
+   "chars": 30294
+  },
+  {
+   "group": "API Reference: Easy Design",
+   "title": "Get Information About Easy Design",
+   "url": "https://coohom.readme.io/reference/get-information-about-easy-design.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/design/easy-design",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "design_id",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 2992
+  },
+  {
+   "group": "API Reference: Easy Design",
+   "title": "JS SDK For Easy Design",
+   "url": "https://coohom.readme.io/reference/js-sdk-for-easy-design.md",
+   "endpoints": [],
+   "tables": [
+    [
+     {
+      "Name": "onBuy",
+      "Required": "false",
+      "Type": "see above"
+     },
+     {
+      "Name": "onReady",
+      "Required": "false",
+      "Type": "see above"
+     },
+     {
+      "Name": "onProductDetail",
+      "Required": "false",
+      "Type": "see above"
+     },
+     {
+      "Name": "getProductInfo",
+      "Required": "false",
+      "Type": "see above"
+     },
+     {
+      "Name": "onDiff",
+      "Required": "false",
+      "Type": "see above"
+     },
+     {
+      "Name": "onLogin",
+      "Required": "false",
+      "Type": "see above"
+     },
+     {
+      "Name": "class",
+      "Required": "false",
+      "Type": "string"
+     },
+     {
+      "Name": "src",
+      "Required": "true",
+      "Type": "string"
+     },
+     {
+      "Name": "dom",
+      "Required": "true",
+      "Type": "dom"
+     },
+     {
+      "Name": "custom",
+      "Required": "false",
+      "Type": "see above"
+     }
+    ]
+   ],
+   "chars": 4000
+  },
+  {
+   "group": "API Reference: Advanced",
+   "title": "Assign Role To User or cancel",
+   "url": "https://coohom.readme.io/reference/assign-role-to-user.md",
+   "endpoints": [
+    {
+     "method": "PUT",
+     "path": "/advanced/role",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "appuid",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "roleid",
+       "in": "query",
+       "required": true,
+       "type": "integer"
+      },
+      {
+       "name": "active",
+       "in": "query",
+       "required": false,
+       "type": "boolean"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 4042
+  },
+  {
+   "group": "API Reference: Enterprise Floor Plan Library",
+   "title": "Search Enterprise Floor Plan",
+   "url": "https://coohom.readme.io/reference/search-enterprise-floor-plan.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/floorplan/enterprise/search",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "keyword",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "exclusive_type",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "area_id",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "spec_type",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "area_type",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "num",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "start",
+       "in": "query",
+       "required": false,
+       "type": "integer"
+      },
+      {
+       "name": "locale",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "building_index",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      },
+      {
+       "name": "public_type",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 6695
+  },
+  {
+   "group": "API Reference: Enterprise Floor Plan Library",
+   "title": "Add a Floor Plan into Enterprise Library",
+   "url": "https://coohom.readme.io/reference/add-a-floor-plan-into-enterprise-library.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/floorplan/enterprise/add",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "locale",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "planId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "country",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "province",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "city",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "district",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "area",
+       "type": "number",
+       "content_type": "application/json"
+      },
+      {
+       "name": "communityName",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "buildingIndex",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "roomIndex",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "name",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 5504
+  },
+  {
+   "group": "API Reference: Enterprise Floor Plan Library",
+   "title": "Delete a Floor Plan from Enterprise Library",
+   "url": "https://coohom.readme.io/reference/delete-a-floor-plan-from-enterprise-library.md",
+   "endpoints": [
+    {
+     "method": "DELETE",
+     "path": "/floorplan/enterprise/remove",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "plan_id",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "locale",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 3795
+  },
+  {
+   "group": "API Reference: Enterprise Floor Plan Library",
+   "title": "Edit Floor Plan Data",
+   "url": "https://coohom.readme.io/reference/add-a-floor-plan-into-enterprise-library-1.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/floorplan/base/edit",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "locale",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "planId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "country",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "province",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "city",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "district",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "communityName",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "buildingIndex",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "name",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "communityId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "buildArea",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "bedroomCnt",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "livingroomCnt",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "bathroomCnt",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "kitchenCnt",
+       "type": "integer",
+       "content_type": "application/json"
+      },
+      {
+       "name": "locale",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 6041
+  },
+  {
+   "group": "API Reference: Enterprise Floor Plan Library",
+   "title": "Modify Closure Time of Floor Plan",
+   "url": "https://coohom.readme.io/reference/modify-closure-time-of-floor-plan.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/floorplan/ban/time/edit",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "locale",
+       "in": "query",
+       "required": false,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "planId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "banExpireTime",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 4201
+  },
+  {
+   "group": "API Reference: Coohom Drawing Process",
+   "title": "Obtain the AK interface of Alibaba Cloud STS",
+   "url": "https://coohom.readme.io/reference/modify-closure-time-of-floor-plan11111.md",
+   "endpoints": [
+    {
+     "method": "GET",
+     "path": "/upload",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "file_name",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 6706
+  },
+  {
+   "group": "API Reference: Coohom Drawing Process",
+   "title": "Create Drawing Tasks Asynchronously",
+   "url": "https://coohom.readme.io/reference/create-drawing-tasks-asynchronously.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/floorplan/incoming/batch/task/generate",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "items",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "areaName",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "communityName",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "buildArea",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "uploadTaskId",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "floorplanName",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [
+      {
+       "name": "areaName",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "communityName",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "buildArea",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "uploadTaskId",
+       "type": "string",
+       "content_type": "application/json"
+      },
+      {
+       "name": "floorplanName",
+       "type": "string",
+       "content_type": "application/json"
+      }
+     ],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 6344
+  },
+  {
+   "group": "API Reference: Coohom Drawing Process",
+   "title": "Get Drawing Task Status",
+   "url": "https://coohom.readme.io/reference/get-drawing-task-status.md",
+   "endpoints": [
+    {
+     "method": "POST",
+     "path": "/floorplan/incoming/list-task-result",
+     "server": "https://www.coohom.com/api/saas/openapi",
+     "params": [
+      {
+       "name": "items",
+       "in": "query",
+       "required": true,
+       "type": "string"
+      }
+     ],
+     "body": [],
+     "responses": [
+      "200",
+      "400"
+     ]
+    }
+   ],
+   "tables": [],
+   "chars": 5563
+  }
+ ]
+}

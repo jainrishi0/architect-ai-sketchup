@@ -172,3 +172,9 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 8
         border: 1px solid var(--line-strong); font-size: 11px; }
 .chip b { background: #fff; color: #1f2328; padding: 0 4px; border-radius: 4px; font-weight: 600; }
 #instruct-text { flex: 1; min-width: 220px; }
+
+/* Workflow order (Coohom-style): the modules are numbered steps */
+nav { counter-reset: step; }
+nav button span::before { counter-increment: step; content: counter(step) ". "; opacity: .55; font-variant-numeric: tabular-nums; }
+#qa-table tr.qa-fail td:nth-child(2) { color: #b42318; font-weight: 600; }
+#qa-table tr.qa-na td { opacity: .6; }

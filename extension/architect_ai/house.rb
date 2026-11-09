@@ -168,7 +168,8 @@ module ArchitectAI
                                           'views' => JSON.generate(d['views'] || []), 'storeys' => JSON.generate(d['storeys'] || []),
                                           'schedule' => JSON.generate(d['report']['schedule'] || []),
                                           'stairs' => JSON.generate(d['report']['stairs'] || {}),
-                                          'validation' => JSON.generate(d['report']['validation'] || {}) })
+                                          'validation' => JSON.generate(d['report']['validation'] || {}),
+                                          'coohom' => JSON.generate(d['coohom'] || {}) }) # I1: Coohom-schema plan
       Builder.operation(model, 'tag house', transparent: true) do # merged into the build step: one undo
         house.layer = Builder.tag(model, 'AI House')
         source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
@@ -332,6 +333,33 @@ module ArchitectAI
     def self.zones(house)
       house.entities.grep(Sketchup::Group).select { |s| s.get_attribute(DICT, 'type') == 'storey' }
            .flat_map { |s| s.entities.grep(Sketchup::Group).select { |z| z.get_attribute(DICT, 'type') == 'zone' } }
+    end
+
+    # V1 in the panel: the rule results stored with the house at its last build (the Check tab)
+    def self.qa(_args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      v = read(house, 'validation', {})
+      return done.call(false, 'This house has no check results: build it again') unless v['summary']
+
+      s = v['summary']
+      done.call(true, "Check: #{s['pass']} of #{s['rules']} rules pass, #{s['fail']} finding(s)", v)
+    end
+
+    # I1: the house plan as the JSON body of Coohom's public floor-plan import (metres, one plan per floor), written
+    # next to the model. Nothing is sent anywhere: uploading it needs the owner's own Coohom partner account.
+    def self.coohom_export(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      data = read(house, 'coohom', {})
+      return done.call(false, 'This house was built before Coohom export existed: build it again') if (data['plans'] || []).empty?
+      return done.call(false, 'Save the model first: the plan is written next to it') if model.path.empty? && !args['dir']
+
+      dir = args['dir'] || File.dirname(model.path) # tests pass a dir
+      path = File.join(dir, "#{model.title.empty? ? 'house' : model.title}_coohom_plan.json")
+      File.write(path, JSON.pretty_generate(data))
+      walls = data['plans'].sum { |p| p['walls'].size }
+      holes = data['plans'].sum { |p| p['holes'].size }
+      note = data['unmapped'].to_a.empty? ? '' : " #{data['unmapped'].size} wall piece(s) could not be mapped (listed in the file)."
+      done.call(true, "Coohom plan saved: #{data['plans'].size} floor(s), #{walls} walls, #{holes} doors/windows. #{path}#{note}", 'path' => path)
     end
 
     # Q7: reflected ceiling plan per storey: a scene cut 2 m above the storey's lowest part, looking UP (parallel) at

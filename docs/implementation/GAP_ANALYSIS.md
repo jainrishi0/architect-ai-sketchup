@@ -25,7 +25,7 @@ Status values: have (tested), partial, missing.
 | **F.** Electrical, plumbing, HVAC | missing | Coohom produces switch and power circuit plans (enums 6, 7) |
 | **G.** BOQ room-level, paint / tile / wastage / cost | partial | model-part BOQ and furniture cut list; no area take-off per finish, wastage or cost |
 | **4.** Renderers | partial | Blender Cycles (own); D5 readiness check; others not installed |
-| **8.** Rule engine with IDs | missing | about 200 assertions across the test suites, not an ID'd rule catalogue |
+| **8.** Rule engine with IDs | have | 27 rules with IDs, categories, severity, evidence and fix (`validation.py`); shown in the Check tab |
 | **9.** Natural-language commands | partial | rule-based instructions; free language needs a model (owner approval) |
 
 ## Highest-value gaps, in dependency order
@@ -36,3 +36,27 @@ Status values: have (tested), partial, missing.
 4. **Floor-plan interchange (I1).** Import and export of a documented JSON plan (walls, holes, rooms, pillars, beams), modelled on Coohom's public schema and openPlan3D's MIT model. This is the input route for PDF and image vectorisation later.
 5. **MEP layouts (M1).** Switch and power points per room type, as plan symbols on tags.
 6. Space planning, exterior architecture, styling: the professional programme P4-P8.
+
+## Against Coohom's public workflow and API (2026-11-09)
+
+Sources: Coohom's public product pages and its public API reference (60 pages, 48 endpoints, extracted as facts by
+`tools/coohom_reference.py` into `coohom-benchmark/API_REFERENCE.md`). No Coohom code, assets or private APIs were used.
+
+Coohom's workflow is: floor plan (draw, upload or template), AI layout, furnish from a model catalogue, render,
+then construction drawings and a bill of materials. The panel now follows the same order as numbered steps:
+1 Floor plan, 2 Design, 3 Catalog, 4 Furnish, 5 Materials, 6 Check, 7 Drawings, 8 Quantities, 9 Render.
+The CAD Import tab was folded into Floor plan; Check is new.
+
+| Coohom module (public API group) | Ours | Status / what is missing |
+|----------------------------------|------|--------------------------|
+| Floor Plan import (Plan / Room / Wall / Hole / Pillar / Flue / Beam) | `coohom_plan.py`, Floor plan tab "Save Coohom floor plan" | **partial.** Export of every built house (tested round trip); `load` reads and checks a Coohom plan. Missing: building a house *from* a Coohom plan (needs walls-to-hatch), curved walls (ARC / Bézier), flues and beams |
+| Enterprise floor-plan library (search / add / edit) | none | **missing.** A local plan library (saved plans, search by area / rooms) |
+| AI layout | `_room_kinds`, plan furniture, decor | **partial.** No whole-room space planning from scratch (programme P4) |
+| Product catalogue (categories, tags, brands, prices, favourites, replaceable materials) | Furniture Studio generators, 74 materials | **partial.** No tags, brands, favourites, prices or currency on items; no "replaceable materials" list per item |
+| Kitchen and closet customisation | `_kitchen_fit_out`, casework | **partial.** Kitchen only on plan blocks; no wardrobe / closet planner |
+| Rendering (list, delete) | Blender Cycles, 4K viewport export | **have** (local). No render gallery listing past renders in the panel |
+| Construction drawings (17 types, async) | drawing scenes, RCP, presentation package | **partial.** Have: plan, elevations (views), RCP. Missing: dimensioned wall layout (1), ceiling and lighting dimensions (4, 5), switch and power circuit plans (6, 7), cabinet and wardrobe drawings (14-16), CAD (DWG) floor-plan output (20) |
+| Bill of materials (furniture + finishes + total) | BOQ (parts), furniture schedule | **partial.** Missing: finishes area take-off per room, wastage, rates and a total |
+| 360 tours, real-time viewer (KooViewer) | none | **missing.** Out of scope for a SketchUp extension; panorama renders from Cycles would be the route |
+| Projects (list, copy, rename, delete), SSO, roles, dashboard statistics | SketchUp files, version history | **n/a.** These are Coohom's cloud account features |
+| Check / QA | Check tab, 27 rules | **ours only.** Coohom's public API documents no rule engine |

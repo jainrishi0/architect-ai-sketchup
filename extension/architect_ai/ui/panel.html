@@ -17,21 +17,23 @@
   </header>
 
   <div class="layout">
-    <nav aria-label="Modules">
-      <button data-tab="architecture" class="active" title="Architecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg><span>Architecture</span></button>
-      <button data-tab="interiors" title="Interiors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5M4 18h16M6 11V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M6 18v2M18 18v2"/></svg><span>Interiors</span></button>
-      <button data-tab="furniture" title="Furniture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V5h10v5M5 10h14v4H5zM7 14v6M17 14v6"/></svg><span>Furniture</span></button>
-      <button data-tab="cad" title="CAD Import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M8 13h8M8 17h5"/></svg><span>CAD Import</span></button>
-      <button data-tab="ai" title="AI Design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span>AI Design</span></button>
+    <nav aria-label="Workflow">
+      <button data-tab="architecture" class="active" title="Floor plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg><span>Floor plan</span></button>
+      <button data-tab="ai" title="Design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span>Design</span></button>
+      <button data-tab="furniture" title="Catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V5h10v5M5 10h14v4H5zM7 14v6M17 14v6"/></svg><span>Catalog</span></button>
+      <button data-tab="interiors" title="Furnish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5M4 18h16M6 11V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M6 18v2M18 18v2"/></svg><span>Furnish</span></button>
       <button data-tab="materials" title="Materials"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-1.2-1-1.5-1-2.5 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span>Materials</span></button>
-      <button data-tab="drawings" title="Technical Drawings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M4 20h6M4 20v-6M14 4h6v6M8 8l2 2M12 12l2 2"/></svg><span>Technical Drawings</span></button>
-      <button data-tab="boq" title="BOQ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h3"/></svg><span>BOQ</span></button>
-      <button data-tab="render" title="Rendering"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><span>Rendering</span></button>
+      <button data-tab="qa" title="Check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg><span>Check</span></button>
+      <button data-tab="drawings" title="Drawings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M4 20h6M4 20v-6M14 4h6v6M8 8l2 2M12 12l2 2"/></svg><span>Drawings</span></button>
+      <button data-tab="boq" title="Quantities"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h3"/></svg><span>Quantities</span></button>
+      <button data-tab="render" title="Render"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><span>Render</span></button>
     </nav>
 
     <main>
       <section id="tab-architecture" class="tab active">
-        <h2>Architecture</h2>
+        <h2>Floor plan</h2>
+        <p class="hint">Step 1 of the workflow: start from your CAD floor plan, or build a single room. Then Design, Catalog and
+          Furnish the interiors, Check the result, and issue Drawings, Quantities and Renders.</p>
         <p class="hint">Builds a room beside your existing model: floor slab, walls with a flush door (west) and sliding and casement windows (east, south), lintels, chajjas, and corner columns and beams of an RCC frame. The RCC frame is a visual representation only, not structural design. One Ctrl+Z undoes it.
           Type values in the project unit, or with a unit: 3000 mm, 300 cm, 3 m, 10 ft, 120 in, 10' 6".</p>
         <div class="grid">
@@ -59,17 +61,24 @@
           <button class="primary" data-action="house_import_and_build" data-needs-engine>Upload DWG / DXF and build house…</button>
           <button data-action="house_from_drawing" data-needs-engine>Build house from imported drawing</button>
         </div>
+        <p class="hint">Only import the drawing (SketchUp's own DWG / DXF importer), without building anything yet.</p>
+        <button data-action="import_cad">Import DWG / DXF only…</button>
+        <h2 class="sub">Exchange with Coohom</h2>
+        <p class="hint">Saves the built house plan as the JSON of Coohom's public floor-plan import (metres; walls, doors and
+          windows, room types, columns), one plan per floor, next to the model. Nothing is uploaded: sending it to Coohom
+          needs your own Coohom partner account.</p>
+        <button data-action="house_coohom_export">Save Coohom floor plan (JSON)</button>
       </section>
 
       <section id="tab-interiors" class="tab">
-        <h2>Interiors</h2>
+        <h2>Furnish</h2>
         <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out Furniture Studio furniture (real construction, editable with Edit / Update selected) against the walls with walkway clearances, and applies floor and wall finishes. Every piece is real Furniture Studio construction; rugs and curtains are added too. Running it again replaces the previous layout; one Ctrl+Z undoes it.</p>
         <label>Room type<select id="room_type"></select></label>
         <button class="primary" data-action="furnish_room" data-needs-engine>Furnish selected room</button>
       </section>
 
       <section id="tab-furniture" class="tab">
-        <h2>Furniture Studio</h2>
+        <h2>Catalog: Furniture Studio</h2>
         <p class="hint">Component-built furniture with construction, finishes and schedules. Status: <strong>prototype</strong> —
           each category is labelled professional only after your visual approval. Empty fields use the style,
           your standards preset or the design rule; the spec below shows which.</p>
@@ -103,14 +112,8 @@
         </details>
       </section>
 
-      <section id="tab-cad" class="tab">
-        <h2>CAD Import</h2>
-        <p class="hint">Imports a DWG or DXF drawing with SketchUp's native importer. Automatic wall and room recognition from CAD arrives in Phase 3.</p>
-        <button class="primary" data-action="import_cad">Import DWG / DXF…</button>
-      </section>
-
       <section id="tab-ai" class="tab">
-        <h2>AI Design</h2>
+        <h2>Design</h2>
         <p class="hint">House design workspace. Import the plan (CAD Import), then analyse it with its drawing profile:
           every room is listed with its use, finishes and ceiling. Change any room, build the house, and rebuild a
           single room later without touching the rest. One Ctrl+Z undoes each build.</p>
@@ -154,8 +157,18 @@
         <div id="swatches" class="swatches"><p class="hint">Waiting for the AI engine…</p></div>
       </section>
 
+      <section id="tab-qa" class="tab">
+        <h2>Check</h2>
+        <p class="hint">Runs every design and construction rule over the built house: geometry, walls, rooms, openings,
+          clearances, lighting levels, stairs, kitchen, bathrooms, materials and ceilings. Each finding gives its rule,
+          the evidence and the fix. Rules marked "review" need a person: they are never a building-code approval.</p>
+        <button class="primary" data-action="house_qa">Check the house</button>
+        <div id="qa-summary" class="hint"></div>
+        <div id="qa-table"></div>
+      </section>
+
       <section id="tab-drawings" class="tab">
-        <h2>Technical Drawings</h2>
+        <h2>Drawings</h2>
         <p class="hint">Creates parallel-projection scenes: AI Plan (section cut at <span id="plan_cut"></span> above the lowest point), AI Front, AI Right and AI Iso. Use them in LayOut or export them as images.</p>
         <button class="primary" data-action="drawings">Create drawing scenes</button>
         <p class="hint">Presentation views of the selected room: eye-level scenes from the entrance, the far corner and facing the window, with straight verticals, soft shadows and no outline edges. These are viewport previews, not renders.</p>
@@ -173,7 +186,7 @@
       </section>
 
       <section id="tab-boq" class="tab">
-        <h2>Bill of Quantities</h2>
+        <h2>Quantities</h2>
         <p class="hint">Counts every ARCHITECT AI part in the model with its material and volume.</p>
         <div class="row">
           <button class="primary" data-action="boq" data-needs-engine>Calculate BOQ</button>
@@ -191,7 +204,7 @@
       </section>
 
       <section id="tab-render" class="tab">
-        <h2>Rendering</h2>
+        <h2>Render</h2>
         <p class="hint">Exports the current SketchUp view as a 3840 × 2160 anti-aliased PNG (viewport quality).</p>
         <button class="primary" data-action="render">Export 4K image…</button>
         <h2 class="sub">Photoreal render (Blender Cycles)</h2>

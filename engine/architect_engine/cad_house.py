@@ -903,6 +903,7 @@ def build(dump, profile, lod=2, design=None):
         n0 = len(ops)
         refs = collections.Counter()
         walls, cols = wall_segments(s["triangles"])  # Q2: one solid per wall (one for the whole hatch if it cannot be split exactly)
+        s["walls"], s["columns"] = walls, cols  # I1: kept for the Coohom-schema plan export
         report.setdefault("walls", {})[name] = len(walls)
         report.setdefault("columns", {})[name] = len(cols)
         for i, ct in enumerate(cols, 1):  # Q3: corner columns, the wall height (the slab bears on them)
@@ -1044,6 +1045,7 @@ def build(dump, profile, lod=2, design=None):
             if dec["type"] != kind:
                 kind, source = dec["type"], "design"
             typed[id(r)], decided[id(r)] = kind, dec
+            s.setdefault("kinds", {})[ri] = kind
             report["rooms"].append({"id": rid, "storey": s["name"], "type": kind, "type_source": source, "name": dec.get("name"),
                                     "area_m2": round(abs(_area(r)) / 1e6, 2), "vertices": len(r)})
             report["unresolved"] += [{"room": rid, "decision": f} for f in dec["unresolved"]]
@@ -1548,7 +1550,9 @@ def build(dump, profile, lod=2, design=None):
     report["organisation"] = _organise(ops, storeys, typed, {k: d.get("name") for k, d in decided.items()})
     from . import validation  # V1: every rule over the finished build, with evidence
     report["validation"] = validation.run(ops, report)
-    return {"operations": ops, "report": report, "views": views,
+    from . import coohom_plan  # I1: the same plan in Coohom's public floor-plan import schema (metres)
+    coohom = coohom_plan.export(storeys, H, profile.get("sill", 900), profile.get("head", 2100))
+    return {"operations": ops, "report": report, "views": views, "coohom": coohom,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
 
 

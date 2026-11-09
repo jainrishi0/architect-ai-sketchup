@@ -176,6 +176,7 @@ const App = {
       DesignStudio.show();
     }
     if (action === "furniture_schedule" && res.ok) Studio.showSchedule(res.data.rows);
+    if (action === "house_qa" && res.ok) showQa(res.data);
   },
 };
 
@@ -201,6 +202,19 @@ function showBoq(d) {
   $("#boq-table").innerHTML = `<table><thead><tr><th>Category</th><th>Item</th><th>Material</th><th class="num">Count</th><th class="num">Volume ${esc(d.volume_unit)}</th><th class="num">Quantity</th><th>Basis</th></tr></thead>
     <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${d.part_count}</td><td class="num">${d.total_volume.toFixed(3)}</td><td></td><td></td></tr></tfoot></table>`;
   $("#boq-export").disabled = false;
+}
+
+function showQa(d) {
+  const s = d.summary;
+  $("#qa-summary").textContent = `${s.pass} of ${s.rules} rules pass, ${s.fail} finding(s), ${s["n/a"]} not applicable.`;
+  const order = { fail: 0, pass: 1, "n/a": 2 };
+  const ev = (r) => (r.evidence || []).slice(0, 4).map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("; ");
+  const rows = d.results.slice().sort((a, b) => order[a.result] - order[b.result]).map((r) =>
+    `<tr class="qa-${esc(r.result.replace("/", ""))}"><td>${esc(r.id)}</td><td>${esc(r.result)}</td>` +
+    `<td>${esc(r.severity)}${r.human_review ? " · review" : ""}</td><td>${esc(r.description)}` +
+    (r.result === "fail" ? `<br><small>${esc(ev(r))}</small><br><small><strong>Fix:</strong> ${esc(r.fix || "")}</small>` : "") +
+    "</td></tr>").join("");
+  $("#qa-table").innerHTML = `<table><thead><tr><th>Rule</th><th>Result</th><th>Severity</th><th>Check</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 $$("nav button").forEach((b) => b.addEventListener("click", () => App.openTab(b.dataset.tab)));

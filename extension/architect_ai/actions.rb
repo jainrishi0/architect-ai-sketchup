@@ -662,6 +662,14 @@ module ArchitectAI
       guard(done) { House.rcp(args, &done) }
     end
 
+    def self.house_qa(args, &done)
+      guard(done) { House.qa(args, &done) }
+    end
+
+    def self.house_coohom_export(args, &done)
+      guard(done) { House.coohom_export(args, &done) }
+    end
+
     def self.house_instruct(args, &done)
       guard(done) { House.instruct(args, &done) }
     end
@@ -675,7 +683,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package].freeze
+                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export].freeze
 
     def self.gated(name)
       m = method(name)
@@ -692,7 +700,7 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package]
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

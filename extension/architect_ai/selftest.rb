@@ -1588,7 +1588,8 @@ module ArchitectAI
          t = Time.now
          house = Builder.apply(model, d['operations'], name: 'ARCHITECT AI House',
                                attributes: { 'type' => 'house', 'views' => JSON.generate(d['views'] || []), 'storeys' => JSON.generate(d['storeys'] || []),
-                                             'schedule' => JSON.generate(d['report']['schedule'] || []), 'stairs' => JSON.generate(d['report']['stairs'] || {}) })
+                                             'schedule' => JSON.generate(d['report']['schedule'] || []), 'stairs' => JSON.generate(d['report']['stairs'] || {}),
+                                             'validation' => JSON.generate(d['report']['validation'] || {}), 'coohom' => JSON.generate(d['coohom'] || {}) })
          house.layer = Builder.tag(model, 'AI House')
          groups = house_parts(house)
          open = groups.reject(&:manifold?).map(&:name).uniq
@@ -1680,6 +1681,13 @@ module ArchitectAI
          end
          model.entities.active_section_plane = nil
          d['scenes'].size == 2 && files.all? ? nil : "scenes #{d['scenes']}" # ground and first floor (not the roof)
+       end,
+       act('house_qa', {}, 'house_qa') do |d| # the Check tab: every rule's record, stored with the house
+         d['results'].size == d['summary']['rules'] && d['summary']['rules'] >= 27 ? nil : "summary #{d['summary']}"
+       end,
+       act('house_coohom_export', { 'dir' => File.dirname(base) }, 'house_coohom_export') do |d| # I1: Coohom import JSON
+         plans = JSON.parse(File.read(d['path']))['plans']
+         plans.size == 2 && plans.all? { |p| p['walls'].any? && p['holes'].any? && p['rooms'].any? } ? nil : "plans #{plans.size}"
        end,
        act('house_package', { 'dir' => "#{base}_package" }, 'house_package') do |d| # Q10: the whole package, every image checked
          csv = File.exist?(File.join(d['dir'], 'opening_schedule.csv'))
