@@ -58,6 +58,29 @@ class AutoProfileTest(unittest.TestCase):
             self.assertIn("profile_report", out)
             self.assertGreater(len(out["operations"]), 150)
 
+    def test_room_uses_from_plan_context(self):
+        """No room names in the plan: the unfurnished room joined to the dining room is the kitchen (inferred, with its
+        kitchen units); every inferred use says so."""
+        out = H.build(dump(), self.auto)
+        rooms = {r["type"]: r for r in out["report"]["rooms"]}
+        self.assertEqual(rooms["kitchen"]["type_source"], "inferred: next to the dining room")
+        self.assertGreaterEqual(out["report"]["placed"].get("kitchen units", 0), 8)
+
+    def test_more_block_kinds_and_stated_skips(self):
+        def ins(block, x0, y0, x1, y1):
+            return {"block": block, "tag": "furniture", "path": "house.dwg#0", "world_mm": [[x0, y0, 0], [x1, y1, 0]], "rot_deg": 0, "mirrored": False}
+        blocks, rows = CP._classify([
+            ins("sofa 3", 0, 0, 2000, 900), ins("Component#2", 0, 1100, 1880, 1554),  # long low unit beside the sofa: TV unit
+            ins("Component#3", 5000, 0, 6800, 600),     # 1800 x 600 alone: wardrobe
+            ins("t", 9000, 0, 9450, 680), ins("Component#4", 9500, 0, 10200, 700),  # square tray beside the WC: shower
+            ins("Component#5", 12000, 0, 15500, 2500),  # room-sized: rug
+            ins("My Almirah", 20000, 0, 21500, 600)])
+        by = {r["block"]: r for r in rows}
+        self.assertEqual((blocks["Component#2"], blocks["Component#3"], blocks["My Almirah"]), ("tv_unit", "wardrobe", "wardrobe"))
+        self.assertEqual((by["Component#4"]["kind"], by["Component#5"]["kind"]), ("skip", "skip"))
+        self.assertIn("shower", by["Component#4"]["basis"])
+        self.assertIn("rug", by["Component#5"]["basis"])
+
     def test_no_wall_hatch_is_an_error(self):
         with self.assertRaises(ValueError):
             CP.auto_profile({"wall_faces": [], "inserts": [], "edges": [], "texts": []})

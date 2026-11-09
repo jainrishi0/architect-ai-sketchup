@@ -1757,8 +1757,11 @@ module ArchitectAI
          tree = house_tree(h.entities)
          untagged = tree.count { |e, _| %w[Untagged Layer0].include?(e.layer.name) }
          kinds = house_parts(h).map { |g| g.layer.name }.tally
-         need = ['AI Walls', 'AI Doors', 'AI Windows', 'AI Structure', 'AI Furniture', 'AI Floor finishes']
-         [untagged.zero? && (need - kinds.keys).empty?, "#{tree.size} groups / instances, untagged #{untagged}; parts by system #{kinds.sort.to_h}"]
+         need = ['AI Walls', 'AI Doors', 'AI Windows', 'AI Structure', 'AI Furniture', 'AI Floor finishes', 'AI Joinery']
+         src = model.layers['AI Source drawing']
+         hidden = src && !src.visible? && model.entities.grep(Sketchup::ComponentInstance).all? { |e| e.get_attribute(DICT, 'type') || e.layer == src }
+         [untagged.zero? && (need - kinds.keys).empty? && hidden,
+          "#{tree.size} groups / instances, untagged #{untagged}; source drawing on a hidden tag #{hidden ? 'yes' : 'NO'}; parts by system #{kinds.sort.to_h}"]
        end,
        sync('oneclick_renders') do
          h = House.find

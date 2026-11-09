@@ -72,9 +72,13 @@ module ArchitectAI
 
     def self.summary(rep)
       rooms = rep['rooms']
-      unknown = rooms.count { |r| r['type_source'] == 'unknown' }
-      text = "#{rooms.size} rooms on #{rooms.map { |r| r['storey'] }.uniq.size} storeys"
-      text += "; #{unknown} of unknown type: choose their use" if unknown.positive?
+      zones = rooms.count { |r| r['opening_zone'] }
+      unknown = rooms.count { |r| r['type_source'] == 'unknown' && !r['opening_zone'] }
+      inferred = rooms.count { |r| r['type_source'].to_s.start_with?('inferred') }
+      text = "#{rooms.size - zones} rooms on #{rooms.map { |r| r['storey'] }.uniq.size} storeys"
+      text += " (+#{zones} passage zones in thick walls, floor finish only)" if zones.positive?
+      text += "; #{inferred} room uses inferred from the plan (check them in AI Design)" if inferred.positive?
+      text += "; #{unknown} small spaces of unknown use: choose their use in AI Design" if unknown.positive?
       notes = rep['ceiling_notes'] || {}
       text += "; no cove: #{rep['cove_unsupported'].map { |r| notes[r] ? "#{r} (#{notes[r]})" : r }.join(', ')}" if rep['cove_unsupported'].any?
       text += "; unresolved: #{rep['unresolved'].map { |u| "#{u['room']} #{u['decision']}" }.join(', ')}" if rep['unresolved'].any?
@@ -139,6 +143,10 @@ module ArchitectAI
                                             'profile_path' => d['profile_path'] })
         model.start_operation('ARCHITECT AI: tag house', true, false, true) # merged into the build step: one undo
         house.layer = Builder.tag(model, 'AI House')
+        # the imported drawing stays in the model as the source (rebuilds read it), on its own hidden tag
+        source = Builder.tag(model, 'AI Source drawing')
+        model.entities.each { |e| e.layer = source if (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && !e.get_attribute(DICT, 'type') }
+        source.visible = false
         model.commit_operation
         pr = d['profile_report']
         unknown = pr['blocks'].select { |b| b['kind'] == 'unknown' }.map { |b| b['block'] }

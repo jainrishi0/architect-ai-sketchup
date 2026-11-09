@@ -561,16 +561,11 @@ def build(dump, profile, lod=2, design=None):
     for it in items:
         if it["kind"] == "dining_table" and it["room"] is not None:
             pendant_at[id(it["room"])] += _pendant_points(it)
+    pre = _room_kinds(storeys, items, profile, sr, void)
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
             n0 = len(ops)
-            kinds = {it["kind"] for it in items if it["room"] is r}
-            kind = ("bedroom" if kinds & {"bed", "bed_single"} else "bathroom" if "wc" in kinds else "garage" if "car" in kinds
-                    else "dining" if "dining_table" in kinds else "living" if kinds & {"sofa", "loveseat"} else "study" if "desk" in kinds else "room")
-            source = "plan furniture" if kind != "room" else "unknown"
-            for rt, pts in profile.get("room_types", {}).items():
-                if any(p[0] == s["name"] and inside((p[1], p[2]), r) for p in pts):
-                    kind, source = rt, "drawing profile"
+            kind, source = pre[(si, ri)]
             rid = f"{s['initial']}-R{ri + 1}"
             dec = DS.room(spec, rid, kind)  # every interior decision for this room comes from the design specification
             if dec["type"] != kind:
@@ -762,6 +757,12 @@ def build(dump, profile, lod=2, design=None):
                 back = (math.copysign(1, back[0]), 0) if abs(back[0]) > abs(back[1]) else (0, math.copysign(1, back[1]))
         elif k == "bedside":
             r, item = _gen("bedside", {"width": round(long_), "depth": round(short)}, lod, sty)
+            back = _nearest_wall(c, room, _axes(d, w))
+        elif k == "tv_unit":
+            r, item = _gen("tv_unit", {"width": round(min(max(long_, 900), 3000)), "depth": round(min(max(short, 350), 600))}, lod, sty)
+            back = _nearest_wall(c, room, _axes(d, w))
+        elif k == "wardrobe":  # the plan's footprint, the standard height
+            r, item = _gen("wardrobe", {"width": round(min(max(long_, 600), 3600)), "depth": round(min(max(short, 450), 700))}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k == "shelves":
             r, item = _gen("bookcase", {"width": round(long_), "depth": round(short), "height": 2000}, lod, sty)
@@ -1315,3 +1316,40 @@ def _opening_cover(room, openings):
         c = _clip(_clip(_clip(_clip(room, lambda p: p[0] - x0), lambda p: x1 - p[0]), lambda p: p[1] - y0), lambda p: y1 - p[1])
         cov += abs(_area(c)) if len(c) >= 3 else 0.0
     return cov / area
+
+
+def _room_kinds(storeys, items, profile, sr, void):
+    """Room use for every room before anything is built: plan furniture, then the drawing profile (room-name texts or a
+    hand profile), then plan context for rooms still unknown (each labelled with its basis):
+    - the room holding the stair is the hall (lowest storey) or the landing (upper storeys);
+    - an unfurnished 5 - 20 m2 room joined to the dining room by a door or opening is the kitchen (one per storey)."""
+    pre = {}
+    for si, s in enumerate(storeys):
+        for ri, r in enumerate(s["rooms"]):
+            kinds = {it["kind"] for it in items if it["room"] is r}
+            kind = ("bedroom" if kinds & {"bed", "bed_single"} else "bathroom" if "wc" in kinds else "garage" if "car" in kinds
+                    else "dining" if "dining_table" in kinds else "living" if kinds & {"sofa", "loveseat"} else "study" if "desk" in kinds
+                    else "bedroom" if "wardrobe" in kinds else "room")
+            source = "plan furniture" if kind != "room" else "unknown"
+            for rt, pts in profile.get("room_types", {}).items():
+                if any(p[0] == s["name"] and inside((p[1], p[2]), r) for p in pts):
+                    kind, source = rt, "drawing profile"
+            pre[(si, ri)] = (kind, source)
+    for si, s in enumerate(storeys):
+        rooms = s["rooms"]
+        unknown = [ri for ri, r in enumerate(rooms) if pre[(si, ri)][0] == "room" and _opening_cover(r, s["openings"]) < 0.5]
+        if sr and void:
+            well = (sr["rect"][0], sr["rect"][1], sr["rect"][2], sr["rect"][3]) if si == 0 else void
+            for ri in unknown:
+                if _overlap(well, rooms[ri]):
+                    pre[(si, ri)] = ("hall" if si == 0 else "landing", "inferred: holds the stair")
+        dining = [ri for ri in range(len(rooms)) if pre[(si, ri)][0] == "dining"]
+        if dining and not any(pre[(si, ri)][0] == "kitchen" for ri in range(len(rooms))):
+            links = [_bbox(_gap_quad(o)) for o in s["openings"] if o["kind"] in ("door", "passage")]
+            near = [ri for ri in unknown if pre[(si, ri)][0] == "room" and 5e6 <= abs(_area(rooms[ri])) <= 20e6
+                    and any(_overlap((b[0] - 60, b[1] - 60, b[2] + 60, b[3] + 60), rooms[ri]) and
+                            any(_overlap((b[0] - 60, b[1] - 60, b[2] + 60, b[3] + 60), rooms[d]) for d in dining) for b in links)]
+            if near:
+                ri = max(near, key=lambda i: abs(_area(rooms[i])))
+                pre[(si, ri)] = ("kitchen", "inferred: next to the dining room")
+    return pre

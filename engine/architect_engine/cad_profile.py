@@ -88,7 +88,8 @@ def _classify(inserts):
                  (("armch", "armchaer", "arm chair"), "armchair"), (("dining table", "dinning"), "dining_table"), (("coffee", "centre table", "center table"), "coffee_table"),
                  (("side table", "end table"), "side_table"), (("desk lamp", "table lamp", "lamp (pl)"), "table_lamp"), (("standard lamp", "floor lamp"), "floor_lamp"),
                  (("lamp",), "table_lamp"), (("plant", "pot"), "plant"), (("desk",), "desk"), (("wc", "toilet", "commode", "ewc"), "wc"),
-                 (("basin", "sink", "lavatory"), "basin"), (("shelf", "book"), "shelves"), (("car", "mers"), "car"))
+                 (("basin", "sink", "lavatory"), "basin"), (("wardrobe", "almirah", "cupboard", "closet"), "wardrobe"), (("tv",), "tv_unit"), (("shelf", "book"), "shelves"),
+                 (("car", "mers"), "car"))
         for words, kind in rules:
             if any(w in n for w in words):
                 return kind
@@ -117,22 +118,30 @@ def _classify(inserts):
         if it["kind"]:
             continue
         w, d = it["w"], it["d"]
-        if d < 150 or w < 250 or w > 3600 and d > 1500:
-            it["kind"], it["basis"] = "skip", "too thin, too small or room-sized"
-        elif 3500 <= w <= 6500 and d >= 1600:
-            it["kind"], it["basis"] = "car", "car-sized footprint"
+        if d < 150 or w < 250:
+            it["kind"], it["basis"] = "skip", "too thin or too small for furniture"
+        elif w * d >= 4e6 and not (3800 <= w <= 5600 and 1600 <= d <= 2300):
+            it["kind"], it["basis"] = "skip", "room-sized: a rug or floor pattern drawn in the plan (styling adds rugs)"
+        elif 3800 <= w <= 5600 and 1600 <= d <= 2300:
+            it["kind"], it["basis"] = "car", "car-sized footprint (3.8-5.6 x 1.6-2.3 m)"
         elif 600 <= w <= 750 and 400 <= d <= 500:
             it["kind"], it["basis"] = "wc", "WC-sized footprint"
     for it in items:
         if it["kind"]:
             continue
         w, d = it["w"], it["d"]
-        if 300 <= d <= 650 and w <= 700 and near(it, ("bed", "bed_single"), 250):
+        if 500 <= d <= 1000 and abs(w - d) < 60 and near(it, ("wc", "basin"), 800):
+            it["kind"], it["basis"] = "skip", "square tray beside the WC / basin: a shower tray (not modelled yet)"
+        elif 300 <= d <= 650 and w <= 700 and near(it, ("bed", "bed_single"), 250):
             it["kind"], it["basis"] = "bedside", "small block beside a bed"
         elif 350 <= d <= 600 and 450 <= w <= 1200 and w >= 1.25 * d and near(it, ("wc",), 1500):  # square = shower tray, not a basin
             it["kind"], it["basis"] = "basin", "basin-sized block near a WC"
-        elif 250 <= d <= 450 and w >= 1200:
+        elif 250 <= d < 450 and w >= 1200:
             it["kind"], it["basis"] = "shelves", "long shallow block (shelving)"
+        elif 350 <= d <= 600 and 1200 <= w <= 3000 and near(it, ("sofa", "loveseat", "armchair"), 1500):
+            it["kind"], it["basis"] = "tv_unit", "long low unit beside the seating (TV unit)"
+        elif 450 <= d <= 700 and 900 <= w <= 3600:
+            it["kind"], it["basis"] = "wardrobe", "long block 450-700 mm deep (wardrobe)"
         elif w >= 1400 and d >= 750 and near(it, ("chair",), 800):
             it["kind"], it["basis"] = "dining_table", "large table with chairs round it"
         elif d <= 850 and w <= 850 and near(it, ("sofa", "loveseat", "armchair", "chair"), 400):

@@ -467,3 +467,31 @@ The scan now covers **ceiling, lighting, wall finish and trim parts against ever
   - **SketchUp `-OneClick tests\fixtures\real\house.dwg`: 4/4**. One action imports `house.dwg` and builds 425 parts over 2 storeys with stairs; 0 untagged of 3149; renders checked.
   - Engine 90 OK; standard 80/80; flow 8/8; house 6/6.
 - **Test fix**: `test_concepts` (AI3a) imported the server before `test_server` set its test flag. That disabled the test-only job, and was the real cause of `test_job_progress_and_cancel` failing in full runs, not timing.
+
+### One-click: limits fixed where possible (2026-11-09)
+- **Room uses from plan context**, each labelled `inferred: …`:
+  - the room holding the stair is the hall (lowest storey) or landing (upper);
+  - an unfurnished room of 5-20 m² joined to the dining room by a door or opening is the kitchen.
+
+  On the sample house this finds the kitchen (its 10 kitchen units are now built) and the landing, as in the hand profile. The summary now separates **passage zones** (4) and **small spaces of unknown use** (3, each 1.2-2.4 m²).
+- **More blocks recognised**:
+  - wardrobes, by name or as a long block 450-700 mm deep, built by the wardrobe generator;
+  - TV units: a long low unit beside the seating, built by the TV-unit generator.
+
+  **Stated skips**:
+  - room-sized blocks of 4 m² or more are a rug or floor pattern drawn in the plan;
+  - a square tray beside the WC is a shower tray (not modelled yet).
+
+  The car rule is narrowed to 3.8-5.6 × 1.6-2.3 m. On the sample house **2 blocks are unrecognised (was 7)**, listed by name.
+- **The imported drawing goes to a hidden tag**, `AI Source drawing`, in the same undo step as the build. Rebuilds still read it.
+- **Not fixable here**: walls must be filled (hatched) or drawn as closed outlines on a wall layer. Line-pair wall recognition is CAD recognition, a separate milestone.
+- **Asset sources** reviewed (`docs/ASSET_SOURCES.md`):
+  - ambientCG and Poly Haven are CC0: automatic use is allowed with checksums and size caps;
+  - WallDeco.am has no stated terms: not automatic (wall-panel generators instead);
+  - SketchUcation plugins are code: per-plugin approval only;
+  - sketchup.cgtips.org: not used (licence unclear).
+- **Tests**:
+  - engine 92 OK, including a new room-use inference test and the block-kinds test;
+  - **SketchUp one-click on house.dwg 4/4**: 436 parts; source drawing hidden; joinery present;
+  - flow 8/8; standard 80/80 in 2 of 2 fresh launches.
+  - **Known intermittent**: `upgrade_cleanup` reported 4 → 5 entities once, run right after the one-click run. It passed in the next two launches. Its undo chain is timing-driven; to be investigated.
