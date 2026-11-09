@@ -374,6 +374,10 @@ def storey(dump, component, dx, door_points, std=None):
     """Walls, openings (classified), building outline and room loops of one storey."""
     tris = triangles(dump, component, dx)
     ops = openings(tris)
+    given = dump.get("openings", {}).get(component)  # I1: openings the plan states (Coohom holes) win over detection;
+    if given:  # detected gaps no stated opening covers (open passages, which Coohom has no hole type for) stay
+        ops = [{**o, **{k: tuple(o[k]) for k in ("a", "b", "c", "d", "dir", "u")}} for o in given] + [o for o in ops if all(math.dist(o["centre"], g["centre"]) > max(o["width"], g["width"]) / 2
+                                                               for g in given)]
     closed = tris + [q for o in ops for q in (_gap_quad(o)[:3], [_gap_quad(o)[0]] + _gap_quad(o)[2:])]
     lps = [_simplify(lp) for lp in loops(boundary(closed))]
     lps = [lp for lp in lps if len(lp) >= 3]
@@ -1794,7 +1798,22 @@ def job(params, report=lambda p, m: None):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
 
-    dump = json_file("dump_path")
+    coohom = None
+    if params.get("coohom_path"):  # I1: a floor plan in Coohom's import schema; its dump and profile are saved beside it
+        from . import coohom_plan  # so the house can be rebuilt and redesigned later like one from a drawing
+
+        data = json_file("coohom_path")
+        plans = data["plans"] if isinstance(data, dict) and "plans" in data else data if isinstance(data, list) else [data]
+        dump, profile = coohom_plan.to_build(plans, passages=data.get("passages") if isinstance(data, dict) else None)
+        base = params["coohom_path"][:-5]
+        params = {**params, "dump_path": base + ".coohom_dump.json", "profile_path": base + ".coohom_profile.json"}
+        for key, obj in (("dump_path", dump), ("profile_path", profile)):
+            with open(params[key], "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+        coohom = {"dump_path": params["dump_path"], "profile_path": params["profile_path"], "floors": len(plans),
+                  "unbuilt": profile["unbuilt"]}
+    else:
+        dump = json_file("dump_path")
     auto = None
     if params.get("auto_profile"):  # one-click: the profile is worked out from the drawing and saved beside the dump
         from . import cad_profile
@@ -1805,7 +1824,7 @@ def job(params, report=lambda p, m: None):
         with open(ppath, "w", encoding="utf-8") as f:
             json.dump(profile, f, indent=1)
     else:
-        profile = params["profile"] if isinstance(params.get("profile"), dict) else json_file("profile_path")
+        profile = profile if coohom else params["profile"] if isinstance(params.get("profile"), dict) else json_file("profile_path")
     design = params.get("design")
     if design is not None:
         DS.validate(design)
@@ -1820,6 +1839,8 @@ def job(params, report=lambda p, m: None):
                       "finishes": sorted(([k, v["name"][3:]] for k, v in FINISHES.items()), key=lambda p: p[1])}
     if auto is not None:
         out["profile_report"], out["profile_path"] = auto, ppath
+    if coohom:
+        out["coohom_import"] = coohom
     if params.get("inventory_only"):
         out.pop("operations")
     return out

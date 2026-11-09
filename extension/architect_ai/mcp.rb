@@ -33,6 +33,7 @@ module ArchitectAI
       'house_restore' => ['Restore a version from the history (args: index)', true],
       'house_undo' => ['Undo the last house change', true],
       'house_rcp' => ['Reflected ceiling plan scenes, one per floor', true],
+      'house_coohom_import' => ['Build the whole house from a Coohom floor-plan JSON file (args: path)', true],
       'house_coohom_export' => ['Save the house plan as Coohom floor-plan import JSON next to the model (nothing is uploaded)', true],
       'house_instruct' => ['Change the design in plain language, e.g. "cove ceiling in the bedrooms; dark parquet floor in G-R1" (args: text)', true],
       'house_rebuild_room' => ['Rebuild one room with its design (args: room_id, design)', true],

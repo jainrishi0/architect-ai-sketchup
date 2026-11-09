@@ -49,7 +49,7 @@ The CAD Import tab was folded into Floor plan; Check is new.
 
 | Coohom module (public API group) | Ours | Status / what is missing |
 |----------------------------------|------|--------------------------|
-| Floor Plan import (Plan / Room / Wall / Hole / Pillar / Flue / Beam) | `coohom_plan.py`, Floor plan tab "Save Coohom floor plan" | **partial.** Export of every built house (tested round trip); `load` reads and checks a Coohom plan. Missing: building a house *from* a Coohom plan (needs walls-to-hatch), curved walls (ARC / Bézier), flues and beams |
+| Floor Plan import (Plan / Room / Wall / Hole / Pillar / Flue / Beam) | `coohom_plan.py`, Floor plan tab "Save Coohom floor plan" | **have, partial.** Export of every built house, and the whole house built *from* a Coohom plan (Floor plan tab, "Build house from Coohom plan"); round trip tested on the test house and checked on the owner's house. Missing: curved walls (ARC / Bézier, listed and not built), flues and beams |
 | Enterprise floor-plan library (search / add / edit) | none | **missing.** A local plan library (saved plans, search by area / rooms) |
 | AI layout | `_room_kinds`, plan furniture, decor | **partial.** No whole-room space planning from scratch (programme P4) |
 | Product catalogue (categories, tags, brands, prices, favourites, replaceable materials) | Furniture Studio generators, 74 materials | **partial.** No tags, brands, favourites, prices or currency on items; no "replaceable materials" list per item |

@@ -64,10 +64,15 @@
         <p class="hint">Only import the drawing (SketchUp's own DWG / DXF importer), without building anything yet.</p>
         <button data-action="import_cad">Import DWG / DXF only…</button>
         <h2 class="sub">Exchange with Coohom</h2>
-        <p class="hint">Saves the built house plan as the JSON of Coohom's public floor-plan import (metres; walls, doors and
+        <p class="hint">Save writes the built house plan as the JSON of Coohom's public floor-plan import (metres; walls, doors and
           windows, room types, columns), one plan per floor, next to the model. Nothing is uploaded: sending it to Coohom
           needs your own Coohom partner account.</p>
-        <button data-action="house_coohom_export">Save Coohom floor plan (JSON)</button>
+        <div class="row wrap">
+          <button data-action="house_coohom_import" data-needs-engine>Build house from Coohom plan…</button>
+          <button data-action="house_coohom_export">Save Coohom floor plan (JSON)</button>
+        </div>
+        <p class="hint">Building from a Coohom plan reads walls, doors, windows, columns and room types. A Coohom floor
+          plan has no stairs or furniture, and curved walls are listed but not built yet.</p>
       </section>
 
       <section id="tab-interiors" class="tab">

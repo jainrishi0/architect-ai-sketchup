@@ -154,6 +154,28 @@ module ArchitectAI
       end
     end
 
+    # I1: the whole house from a floor plan in Coohom's public import schema (a JSON file: one plan, a list of plans, or
+    # the file "Save Coohom floor plan" writes). Walls, doors, windows, columns and room types come from the plan; a
+    # Coohom floor plan has no stairs or furniture, so none are built. Its dump and profile are saved beside the file,
+    # so the house is redesigned and rebuilt like one from a drawing. args: path (else a file dialog), design.
+    def self.coohom_import(args, &done)
+      path = args['path'] || UI.openpanel('Coohom floor plan (JSON)', '', 'Coohom floor plan|*.json||')
+      return done.call(false, 'No file chosen') unless path
+
+      Jobs.run('house.build', { 'coohom_path' => path, 'design' => args['design'] }, label: 'Build house from Coohom plan') do |ok, d|
+        next done.call(false, d) unless ok
+
+        info = d['coohom_import']
+        @plan = { 'dump_path' => info['dump_path'], 'profile_path' => info['profile_path'] }
+        place(d, @plan, 'Built from a Coohom plan', [])
+        text = "House built from the Coohom plan: #{d['operations'].size} parts, #{info['floors']} floor(s); #{summary(d['report'])}"
+        text += "; not built: #{info['unbuilt'].size} curved wall(s)" if info['unbuilt'].any?
+        done.call(true, "#{text}. A Coohom floor plan has no stairs or furniture: add them in Design and Furnish (Ctrl+Z to undo)",
+                  'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'],
+                  'unbuilt' => info['unbuilt'])
+      end
+    end
+
     # The house from a build result, in one undo step: tagged, its design, plan files, room inventory and version history
     # stored on it; an imported drawing (anything in the model that is not ARCHITECT AI geometry) goes to a hidden tag.
     HISTORY_MAX = 30

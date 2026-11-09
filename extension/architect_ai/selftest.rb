@@ -1686,6 +1686,7 @@ module ArchitectAI
          d['results'].size == d['summary']['rules'] && d['summary']['rules'] >= 27 ? nil : "summary #{d['summary']}"
        end,
        act('house_coohom_export', { 'dir' => File.dirname(base) }, 'house_coohom_export') do |d| # I1: Coohom import JSON
+         @coohom_json = d['path'] # the import step at the end builds from this file
          plans = JSON.parse(File.read(d['path']))['plans']
          plans.size == 2 && plans.all? { |p| p['walls'].any? && p['holes'].any? && p['rooms'].any? } ? nil : "plans #{plans.size}"
        end,
@@ -1847,6 +1848,18 @@ module ArchitectAI
          Motion.set(model, [door], 0.0) if door
          back = door && door.transformation.to_a.zip(t0).all? { |a, b| (a - b).abs < 1e-6 }
          [ms.size >= 20 && opened && back && n == 1, "#{ms.size} moving parts in the reopened house; a door leaf opened #{opened}, closed again #{back}"]
+       end,
+       ->(nxt) do # I1: the house again, from the Coohom JSON it exported (the panel's "Build house from Coohom plan")
+         src = @coohom_json
+         safely('house_coohom_import', nxt) do
+           Actions::PUBLIC.fetch('house_coohom_import').call('path' => src) do |ok, text, d = nil|
+             house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+             doors = house ? house_tree(house.entities).count { |e, _| e.layer.name == 'AI Doors' } : 0
+             good = ok && d['parts'].to_i > 100 && d['rooms'].size >= 6 && doors >= 6 && d['unbuilt'].empty? && House.plan_of(house)
+             check('house_coohom_import', good, "#{text} | door parts #{doors}")
+             nxt.call
+           end
+         end
        end]
     end
 

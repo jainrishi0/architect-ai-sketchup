@@ -55,7 +55,7 @@ def _face_pairs(poly, thick=(40, 700), min_len=100):
     shortcut: walls overlap at junctions (Coohom joins walls itself); a skeleton would give exact joints if needed."""
     import math
 
-    from shapely.geometry import Point
+    from shapely.geometry import LineString, Point
     polys = [poly] if poly.geom_type == "Polygon" else list(poly.geoms)
     edges = []
     for pg in polys:
@@ -82,7 +82,20 @@ def _face_pairs(poly, thick=(40, 700), min_len=100):
                 continue
             mid = [(p0[0] + d[0] * x + n[0] * t / 2, p0[1] + d[1] * x + n[1] * t / 2) for x in (a, b)]
             if poly.contains(Point((mid[0][0] + mid[1][0]) / 2, (mid[0][1] + mid[1][1]) / 2)):
-                out.append((mid[0], mid[1], abs(t)))
+                # the pair overlap stops at the faces of the crossing wall: run on through the junction square while the
+                # hatch is there, so corners and T-junctions stay closed (Coohom joins walls on their centrelines)
+                ends = []
+                for e, sgn in ((mid[0], -1), (mid[1], 1)):
+                    x = 0
+                    for step in (10, 1):  # coarse, then to the millimetre (opening faces must match exactly)
+                        while x < thick[1]:
+                            seg = LineString([(e[0] + d[0] * sgn * x, e[1] + d[1] * sgn * x),
+                                              (e[0] + d[0] * sgn * (x + step), e[1] + d[1] * sgn * (x + step))]).buffer(abs(t) / 2, cap_style="flat")
+                            if seg.difference(poly).area > 0.05 * seg.area:
+                                break
+                            x += step
+                    ends.append((e[0] + d[0] * sgn * x, e[1] + d[1] * sgn * x))
+                out.append((ends[0], ends[1], abs(t)))
     return out
 
 
@@ -92,7 +105,7 @@ def export(storeys, wall_height=2800, sill=900, head=2100, name="ARCHITECT AI pl
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
-    plans, unmapped = [], []
+    plans, unmapped, passages = [], [], []
     for s in storeys:
         walls, holes, rooms, pillars = [], [], [], []
         for i, tris in enumerate(s["walls"], 1):
@@ -104,14 +117,19 @@ def export(storeys, wall_height=2800, sill=900, head=2100, name="ARCHITECT AI pl
             walls += [{"start": _pt(a), "end": _pt(b), "type": "LINE", "thickness": round(t / 1000, 4),
                        "height": wall_height / 1000} for a, b, t in cls]
         for o in s["openings"]:
-            if o["kind"] == "passage":
-                continue  # an open gap: no Coohom hole type, no wall across it
+            if o["kind"] == "passage":  # an open gap: no Coohom hole type, no wall across it. Kept outside the plan body
+                c, d, w = o["centre"], o["dir"], o["width"]  # (ours only), so a rebuild still closes the room there
+                passages.append({"plan": len(plans), "start": _pt((c[0] - d[0] * w / 2, c[1] - d[1] * w / 2)),
+                                 "end": _pt((c[0] + d[0] * w / 2, c[1] + d[1] * w / 2)), "thickness": round(o["thickness"] / 1000, 4)})
+                continue
             c, d, w = o["centre"], o["dir"], o["width"]
             a, b = (c[0] - d[0] * w / 2, c[1] - d[1] * w / 2), (c[0] + d[0] * w / 2, c[1] + d[1] * w / 2)
             walls.append({"start": _pt(a), "end": _pt(b), "type": "LINE", "thickness": round(o["thickness"] / 1000, 4),
                           "height": wall_height / 1000})
             door = o["kind"] == "door"
-            holes.append({"start": _pt(a), "end": _pt(b), "openSide": "RIGHT" if o.get("swing_sign", 1) < 0 else "LEFT",
+            sv = (o["u"][0] * o.get("swing_sign", 1), o["u"][1] * o.get("swing_sign", 1))  # the side the leaf swings to
+            side = "LEFT" if d[0] * sv[1] - d[1] * sv[0] > 0 else "RIGHT"  # our convention: left of start -> end
+            holes.append({"start": _pt(a), "end": _pt(b), "openSide": side,
                           "height": round((head if door else head - sill) / 1000, 3), "groundClearance": 0 if door else sill / 1000,
                           "type": ("DOUBLE_DOOR" if w > 1200 else "DOOR") if door else "WINDOW"})
         for ri, r in enumerate(s["rooms"]):
@@ -122,9 +140,21 @@ def export(storeys, wall_height=2800, sill=900, head=2100, name="ARCHITECT AI pl
         for ct in s["columns"]:
             hull = unary_union([Polygon(t) for t in ct if len(t) >= 3]).buffer(0).exterior.coords
             pillars.append({"polygon": [_pt(q) for q in list(hull)[:-1]]})
+        # what the straight walls cannot express (junction nubs, ragged ends of a drawn hatch) goes out as pillar polygons,
+        # so the plan keeps every millimetre of the wall hatch and every opening keeps both of its faces
+        from shapely.geometry import LineString
+        hatch = unary_union([Polygon(t) for tris in list(s["walls"]) + list(s["columns"]) for t in tris if len(t) >= 3]).buffer(0)
+        covered = unary_union([LineString([_mm(w["start"]), _mm(w["end"])]).buffer(w["thickness"] * 500, cap_style="flat")
+                               for w in walls] + [Polygon([_mm(q) for q in pl["polygon"]]) for pl in pillars])
+        rest = hatch.difference(covered).buffer(-0.5, join_style="mitre").buffer(0.5, join_style="mitre")
+        for g in (list(rest.geoms) if hasattr(rest, "geoms") else [rest]):
+            if g.geom_type == "Polygon" and g.area > 20:
+                pillars.append({"polygon": [_pt(q) for q in list(g.exterior.coords)[:-1]]})
+                unmapped.append({"storey": s["name"], "pillar": len(pillars), "reason": "wall remnant written as a pillar polygon",
+                                 "area_mm2": round(g.area)})
         plans.append({"name": f"{name} - {s['name']}", "height": wall_height / 1000, "rooms": rooms, "walls": walls,
                       "holes": holes, "pillars": pillars, "flues": [], "beams": []})
-    return {"plans": plans, "unmapped": unmapped}
+    return {"plans": plans, "unmapped": unmapped, "passages": passages}
 
 
 def load(plan):
@@ -161,3 +191,112 @@ def load(plan):
                       "position": _mm(need(r, "position", f"room {i}"))})
     pillars = [[_mm(p) for p in need(pl, "polygon", "pillar")] for pl in plan.get("pillars", [])]
     return {"name": plan.get("name"), "height": H, "walls": walls, "holes": holes, "rooms": rooms, "pillars": pillars}
+
+
+SLAB_MM = 200
+SHEET_GAP = 20000  # floors are laid side by side on the "sheet", as in a real drawing, and stacked by the profile's dx
+
+
+def to_build(plans, storey_names=None, passages=None):
+    """Coohom Plan bodies (one per floor, lowest first) -> (dump, profile) for cad_house.build: the same input a DWG gives.
+
+    - walls: each centreline becomes its rectangle; all of them (and the pillars) are unioned into the wall hatch, the
+      holes are cut out of it, and it is triangulated like an imported hatch;
+    - holes: given to the build as its openings (dump["openings"]), so nothing is re-detected from geometry; a door
+      hole also gets a door-handle marker and a door-swing line to its `openSide` (left of start -> end, the convention
+      `export` writes), so it is classed as a door; a window hole in an exterior wall is classed as a window;
+    - rooms: their types go to the profile's room_types at their positions (the drawing's room-name texts, in effect);
+    - sill and head come from the window holes (median), the wall height from the plan.
+    Curved walls (ARC / QUADRATIC_BEZIER_CURVE), flues and beams are not built: they are listed in profile["unbuilt"]
+    rather than straightened. A plan has no stairs, so none are built."""
+    import math
+    import statistics
+
+    import shapely
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import unary_union
+
+    from . import design_spec as DS
+
+    faces, edges, inserts, storeys, room_types, unbuilt, openings = [], [], [], [], {}, [], {}
+    sills, heads, H = [], [], None
+    names = storey_names or (["Ground", "First", "Second", "Third"] + [f"Level {k}" for k in range(4, 40)])
+    loaded = [load(p) for p in plans]
+    for ps in passages or []:  # our own export's open passages (not part of Coohom's schema): openings with no hole
+        loaded[ps["plan"]]["holes"].append({"kind": "passage", "start": _mm(ps["start"]), "end": _mm(ps["end"]),
+                                            "thickness": ps["thickness"] * 1000})
+    span = max((abs(w[k][0]) for pl in loaded for w in pl["walls"] for k in ("start", "end")), default=0) + SHEET_GAP
+    for k, pl in enumerate(loaded):
+        ox, comp, name = k * span * 2, f"Component#{k + 1}", names[k]
+        H = H or pl["height"]
+        pieces, given = [], []
+        for w in pl["walls"]:
+            if w["type"] != "LINE":
+                unbuilt.append({"storey": name, "wall": [w["start"], w["end"]], "reason": f"{w['type']} wall not supported yet"})
+                continue
+            if math.dist(w["start"], w["end"]) < 1:
+                continue
+            pieces.append(LineString([w["start"], w["end"]]).buffer(w["thickness"] / 2, cap_style="flat"))
+        pieces += [Polygon(p) for p in pl["pillars"] if len(p) >= 3]
+        body = unary_union(pieces).buffer(0)
+        for h in pl["holes"]:
+            (ax, ay), (bx, by) = h["start"], h["end"]
+            L = math.dist(h["start"], h["end"])
+            if L < 1:
+                continue
+            d = ((bx - ax) / L, (by - ay) / L)
+            n = (-d[1], d[0])
+            # the wall the hole is in: its own gap wall (same ends, as `export` writes), else parallel walls through its
+            # centre; never a crossing wall (that would cut the opening as deep as the crossing wall is long)
+            own = [w for w in pl["walls"] if {tuple(w["start"]), tuple(w["end"])} == {tuple(h["start"]), tuple(h["end"])}]
+            par = [w for w in pl["walls"] if w["type"] == "LINE" and math.dist(w["start"], w["end"]) > 1
+                   and abs(d[0] * (w["end"][1] - w["start"][1]) - d[1] * (w["end"][0] - w["start"][0])) < 0.05 * math.dist(w["start"], w["end"])
+                   and LineString([w["start"], w["end"]]).distance(LineString([h["start"], h["end"]]).centroid) <= w["thickness"] / 2 + 1]
+            t = h.get("thickness") or max((w["thickness"] for w in own or par), default=240)
+            r = t / 2 + 2  # through the whole wall, a hair over
+            body = body.difference(Polygon([(ax - n[0] * r, ay - n[1] * r), (bx - n[0] * r, by - n[1] * r),
+                                            (bx + n[0] * r, by + n[1] * r), (ax + n[0] * r, ay + n[1] * r)]))
+            u = (-d[1], d[0])  # across the wall; the gap runs to the right of a -> b, as cad_house.openings() finds them
+            given.append({"a": (ax - u[0] * t / 2, ay - u[1] * t / 2), "b": (ax + u[0] * t / 2, ay + u[1] * t / 2),
+                          "c": (bx + u[0] * t / 2, by + u[1] * t / 2), "d": (bx - u[0] * t / 2, by - u[1] * t / 2),
+                          "dir": d, "u": u, "width": round(L, 1), "thickness": round(t, 1),
+                          "centre": [round((ax + bx) / 2, 1), round((ay + by) / 2, 1)]})
+            c = ((ax + bx) / 2 + ox, (ay + by) / 2)
+            if h["kind"] == "door":
+                s = 1 if h["open_side"] == "LEFT" else -1
+                inserts.append({"id": len(inserts), "block": "door-handle", "tag": "furniture", "path": "coohom#0",
+                                "world_mm": [[c[0] - 20, c[1] - 20, 0], [c[0] + 20, c[1] + 20, 0]], "rot_deg": 0, "mirrored": False})
+                edges.append(["doors", "coohom#0", [c[0], c[1], 0], [c[0] + n[0] * s * 300, c[1] + n[1] * s * 300, 0]])
+            elif h["kind"] == "window":
+                sills.append(h["sill"])
+                heads.append(h["sill"] + h["height"])
+        body = shapely.set_precision(body, 1.0).buffer(0).simplify(0.5, preserve_topology=True)  # one edge per wall end face
+        for pg in ([body] if body.geom_type == "Polygon" else [g for g in getattr(body, "geoms", []) if g.geom_type == "Polygon"]):
+            for t in shapely.constrained_delaunay_triangles(pg).geoms:
+                tri = [list(p) + [0] for p in t.exterior.coords[:3]]
+                faces.append({"tag": "HATCH", "path": f"coohom#0/{comp}#{k + 1}", "loops": [[[p[0] + ox, p[1], 0] for p in tri]]})
+        # opening corners onto the hatch's own (millimetre-snapped) vertices: the gap closes the wall loop exactly
+        verts = [v for pg in ([body] if body.geom_type == "Polygon" else list(getattr(body, "geoms", [])))
+                 if pg.geom_type == "Polygon" for ring in [pg.exterior, *pg.interiors] for v in ring.coords]
+        for o in given:
+            for key in "abcd":
+                q = o[key]
+                near = min(verts, key=lambda v: (v[0] - q[0]) ** 2 + (v[1] - q[1]) ** 2, default=None)
+                o[key] = tuple(near) if near and math.dist(near, q) <= 3 else (round(q[0]), round(q[1]))
+        openings[comp] = given
+        for rm in pl["rooms"]:
+            kind = rm["type"]
+            if kind == "room":  # Coohom "custom" etc.: the name `export` writes ("G-R6 garage") says which of ours, if any
+                word = (rm.get("name") or "").split()[-1:]
+                kind = word[0] if word and word[0] in DS.ROOM_TYPES and word[0] != "room" else None
+            if kind:  # an unknown room is left to the plan reader's own inference (stair hall, shaft, ...)
+                room_types.setdefault(kind, []).append([name, rm["position"][0], rm["position"][1]])
+        bx = body.bounds if not body.is_empty else (0, 0, 0, 0)
+        storeys.append({"name": name, "hatch": comp, "x_range": [ox + bx[0] - SHEET_GAP / 2, ox + bx[2] + SHEET_GAP / 2], "dx": -ox,
+                        "z": k * ((H or 2800) + SLAB_MM)})
+    sill = statistics.median(sills) if sills else 900
+    head = statistics.median(heads) if heads else 2100
+    profile = {"root_block": "coohom", "wall_height": H or 2800, "slab_mm": SLAB_MM, "sill": sill, "head": head, "door_head": 2100,
+               "passage_head": 2400, "storeys": storeys, "room_types": room_types, "blocks": {}, "unbuilt": unbuilt,
+               "source": "Coohom floor-plan import JSON"}
+    return {"wall_faces": faces, "edges": edges, "inserts": inserts, "texts": [], "openings": openings}, profile

@@ -6,9 +6,9 @@ All runs were on this machine: SketchUp 2026 26.1.189, Ruby 3.2.2p53, Windows 11
 
 | Suite | Command | Result |
 |-------|---------|--------|
-| Engine (Python) | `cd engine`, then `.venv\Scripts\python -m unittest discover -s tests` | **123/123** |
+| Engine (Python) | `cd engine`, then `.venv\Scripts\python -m unittest discover -s tests` | **126/126** |
 | SketchUp standard | `tools\selftest_sketchup.ps1 -Runs 1` | 83/83 |
-| SketchUp house | `-House tmp\synthetic\house.house_ops.json` | 14/14 (adds the Check tab and the Coohom export) |
+| SketchUp house | `-House tmp\synthetic\house.house_ops.json` | 15/15 (adds the Check tab, Coohom export, and the house rebuilt from that Coohom JSON) |
 | SketchUp flow | `-Flow tmp\synthetic\house` | 19/19 |
 | One-click (the owner's real drawing) | `-OneClick tests\fixtures\real\house.dwg` | 5/5 |
 

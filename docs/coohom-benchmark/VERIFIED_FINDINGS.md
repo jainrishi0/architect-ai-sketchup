@@ -49,3 +49,26 @@ Drawing types:
 ## Bill of Materials
 
 The BOM is a workflow: initialisation gives a listing id, then state, then synchronisation. Details are split into **furniture** and **finishes**, plus a total.
+
+## How ARCHITECT AI uses this schema (`engine/architect_engine/coohom_plan.py`)
+
+- **Export** (Floor plan tab, "Save Coohom floor plan"): each wall solid becomes a centreline wall. A solid that is not
+  one strip gives one wall per pair of parallel faces, run on through its junctions. Any part of the hatch the walls
+  cannot express is written as a pillar polygon, so no wall area is lost. Doors and windows become holes on a wall
+  across the gap. Open passages have no Coohom hole type: they go in our own `passages` list, outside the plan bodies.
+- **Build from a plan** (Floor plan tab, "Build house from Coohom plan"): the walls and pillars become the wall hatch.
+  The holes are passed to the build as its openings, not re-detected from the geometry. Room types go in at the
+  room positions. The plan has no stairs or furniture, so none are built. Curved walls are listed, not built.
+- **`openSide`**: the documentation names it as the open direction (LEFT / RIGHT, default LEFT) but does not define
+  the reference. We use: the leaf swings to the left of start -> end for LEFT. It holds one bit, so the door's hinge
+  side (handing) is not carried: the build chooses it.
+- **Round trip on the owner's house:**
+
+  | | Original | Rebuilt |
+  |---|---|---|
+  | Walls | 57 + 1 | 55 + 1 |
+  | Doors | 16 | 16 |
+  | Windows | 15 | 15 |
+  | Rooms | 22 | 21 |
+
+  Every large room keeps its area and type. The differences are small passage zones inside thick walls.
