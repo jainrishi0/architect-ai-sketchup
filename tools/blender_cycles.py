@@ -20,6 +20,8 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 base, samples, width, height = args[0], int(args[1]), int(args[2]), int(args[3])
 only = set(args[4:])
+# Q11 calibration (checked against the brightness report of the test house renders)
+SKY_STRENGTH, SUN_ENERGY, DOWNLIGHT_W, BULB_W, EXPOSURE_BIAS, EXTERIOR_EXPOSURE = 0.06, 3.5, 6.0, 25.0, -0.1, -0.6
 spec = json.load(open(base + ".render.json", encoding="utf-8"))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -31,11 +33,12 @@ unit = re.search(r"file units = (\w+)", head)
 scale = {"inches": 0.0254, "feet": 0.3048, "millimeters": 0.001, "centimeters": 0.01, "meters": 1.0}.get(unit and unit.group(1))
 if scale is None:
     raise SystemExit(f"unknown OBJ unit in header: {head!r}")
-bpy.ops.wm.obj_import(filepath=spec["obj"], forward_axis="Y", up_axis="Z", global_scale=scale)  # SketchUp: Z up
+bpy.ops.wm.obj_import(filepath=spec["obj"], forward_axis="Y", up_axis="Z", global_scale=scale, use_split_groups=True)  # SketchUp: Z up; one object per part
 
 norm = lambda s: re.sub(r"[^0-9a-z]+", "_", s.lower()).strip("_")
 records = {norm(k): v for k, v in spec["materials"].items()}
 matched, unmatched = 0, []
+glassy, emissive = {}, {}
 for mat in bpy.data.materials:
     rec = records.get(norm(re.sub(r"\.\d{3}$", "", mat.name)))
     if rec is None:
@@ -72,9 +75,11 @@ for mat in bpy.data.materials:
         bsdf.inputs["Transmission Weight"].default_value = 1.0
         bsdf.inputs["Roughness"].default_value = 0.02
         bsdf.inputs["Alpha"].default_value = 1.0
-    if rec.get("emitter"):  # LED strips / downlight diffusers: warm white light
+    if rec.get("emitter"):  # LED strips / downlight diffusers: warm white glow (downlights also get a real spot below)
         bsdf.inputs["Emission Color"].default_value = (1.0, 0.86, 0.68, 1)
-        bsdf.inputs["Emission Strength"].default_value = 25.0
+        bsdf.inputs["Emission Strength"].default_value = 12.0
+    glassy[mat.name] = alpha is not None and alpha < 0.6
+    emissive[mat.name] = bool(rec.get("emitter"))
 
 # ground: a large matt plane under the lowest geometry, so the house does not float
 low = min((o.matrix_world @ Vector(c)).z for o in scene.objects if o.type == "MESH" for c in o.bound_box)
@@ -86,18 +91,77 @@ gb.inputs["Base Color"].default_value = (0.32, 0.36, 0.26, 1)
 gb.inputs["Roughness"].default_value = 0.9
 bpy.context.active_object.data.materials.append(ground)
 
-# daylight: sun + bright sky; interiors also get their LED emitters
+# Q11 daylight: a physical sky (multiple scattering) and a sun lamp at the same direction, late morning
+SUN_ELEV, SUN_ROT = math.radians(35), math.radians(115)  # east-south-east: grazing light on the south face shows depth
 world = bpy.data.worlds.new("Sky")
 scene.world = world
 world.use_nodes = True
-bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
-bg.inputs["Color"].default_value = (0.70, 0.80, 1.0, 1)
-bg.inputs["Strength"].default_value = 1.2
+wn = world.node_tree
+bg = next(n for n in wn.nodes if n.type == "BACKGROUND")
+sky = wn.nodes.new("ShaderNodeTexSky")
+types = [i.identifier for i in bpy.types.ShaderNodeTexSky.bl_rna.properties["sky_type"].enum_items]
+sky.sky_type = next(t for t in ("MULTIPLE_SCATTERING", "SINGLE_SCATTERING", "HOSEK_WILKIE", "PREETHAM") if t in types)
+if hasattr(sky, "sun_disc"):
+    sky.sun_disc = False  # the sun is the lamp below: one sun, sampled well
+for k, v in (("sun_elevation", SUN_ELEV), ("sun_rotation", SUN_ROT)):
+    if hasattr(sky, k):
+        setattr(sky, k, v)
+if hasattr(sky, "sun_direction"):
+    sky.sun_direction = (math.cos(SUN_ELEV) * math.sin(SUN_ROT), math.cos(SUN_ELEV) * math.cos(SUN_ROT), math.sin(SUN_ELEV))
+wn.links.new(sky.outputs["Color"], bg.inputs["Color"])
+bg.inputs["Strength"].default_value = SKY_STRENGTH
 sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
-sun.data.energy = 4.0
-sun.data.angle = math.radians(2)
-sun.rotation_euler = (math.radians(50), 0, math.radians(35))
+sun.data.energy = SUN_ENERGY
+sun.data.angle = math.radians(0.6)
+sun.data.color = (1.0, 0.95, 0.88)
+sun.rotation_euler = (math.pi / 2 - SUN_ELEV, 0, math.pi - SUN_ROT)  # the lamp's -Z travels away from the sky's sun
 scene.collection.objects.link(sun)
+
+# Q11 artificial light, from the model: a spot under each downlight diffuser, a warm bulb under each lamp shade;
+# window glass gets a light portal so the sky reaches the rooms with little noise
+def bbox(o):
+    pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    return Vector([min(p[i] for p in pts) for i in range(3)]), Vector([max(p[i] for p in pts) for i in range(3)])
+
+meshes = [o for o in scene.objects if o.type == "MESH"]
+lo_all = Vector([min(bbox(o)[0][i] for o in meshes) for i in range(3)])
+hi_all = Vector([max(bbox(o)[1][i] for o in meshes) for i in range(3)])
+centre = (lo_all + hi_all) / 2
+walls_ = [o for o in meshes if "walls" in o.name.lower()]
+lo_walls = Vector([min(bbox(o)[0][i] for o in walls_) for i in range(3)]) if walls_ else lo_all
+n_spot = n_bulb = n_portal = 0
+for o in meshes:
+    mats = [m.name for m in o.data.materials if m]
+    lo, hi = bbox(o)
+    size = hi - lo
+    if mats and all(emissive.get(m) for m in mats) and max(size.x, size.y) < 0.3:  # a downlight diffuser
+        L = bpy.data.objects.new("Downlight", bpy.data.lights.new("Downlight", "SPOT"))
+        L.data.energy, L.data.spot_size, L.data.spot_blend = DOWNLIGHT_W, math.radians(100), 0.6
+        L.data.color, L.data.shadow_soft_size = (1.0, 0.82, 0.62), 0.03
+        L.location = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.01)  # points down (-Z) by default
+        scene.collection.objects.link(L)
+        n_spot += 1
+    elif "shade" in o.name.lower() and max(size.x, size.y) < 0.8:  # pendant / lamp shade: a warm bulb just under it
+        L = bpy.data.objects.new("Bulb", bpy.data.lights.new("Bulb", "POINT"))
+        L.data.energy, L.data.color, L.data.shadow_soft_size = BULB_W, (1.0, 0.78, 0.55), 0.04
+        L.location = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z - 0.04)
+        scene.collection.objects.link(L)
+        n_bulb += 1
+    if mats and any(glassy.get(m) for m in mats) and min(size.x, size.y) < 0.12 and size.z > 0.4:  # a window pane
+        L = bpy.data.objects.new("Portal", bpy.data.lights.new("Portal", "AREA"))
+        L.data.shape = "RECTANGLE"
+        thin_x = size.x < size.y
+        L.data.size, L.data.size_y = (size.y if thin_x else size.x), size.z
+        c = (lo + hi) / 2
+        inward = Vector((1 if centre.x > c.x else -1, 0, 0)) if thin_x else Vector((0, 1 if centre.y > c.y else -1, 0))
+        L.location = c
+        L.rotation_euler = inward.to_track_quat("-Z", "Z").to_euler()  # the area light faces -Z: into the room
+        try:
+            L.data.cycles.is_portal = True
+        except AttributeError:
+            pass
+        scene.collection.objects.link(L)
+        n_portal += 1
 
 try:
     scene.render.engine = "CYCLES"
@@ -105,11 +169,53 @@ except TypeError as e:
     raise SystemExit(f"Cycles not available: {e}")
 scene.cycles.samples = samples
 scene.cycles.use_denoising = True
+scene.cycles.use_adaptive_sampling = True
+scene.cycles.adaptive_threshold = 0.03
+device = "CPU"
+try:  # a GPU when the machine has one (OptiX, CUDA, HIP, oneAPI or Metal), else the CPU
+    cprefs = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"):
+        try:
+            cprefs.compute_device_type = kind
+        except TypeError:
+            continue
+        cprefs.get_devices()
+        gpus = [d for d in cprefs.devices if d.type == kind]
+        if gpus:
+            for d in cprefs.devices:
+                d.use = d.type == kind
+            scene.cycles.device = "GPU"
+            device = kind
+            break
+except (KeyError, AttributeError):
+    pass
+scene.cycles.sample_clamp_indirect = 8.0  # fireflies from small bright emitters
+scene.cycles.blur_glossy = 1.0
+scene.cycles.caustics_reflective = scene.cycles.caustics_refractive = False
+scene.cycles.max_bounces = 8
 scene.render.resolution_x, scene.render.resolution_y = width, height
-scene.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in bpy.types.ColorManagedViewSettings.bl_rna.properties["view_transform"].enum_items] else "Filmic"
+for vt in ("AgX", "Filmic"):  # the enum is filled at run time: assign and fall back
+    try:
+        scene.view_settings.view_transform = vt
+        break
+    except TypeError:
+        continue
 scene.view_settings.exposure = 0.0
+for lk in ("AgX - Medium High Contrast", "Medium High Contrast"):
+    try:
+        scene.view_settings.look = lk
+        break
+    except TypeError:
+        continue
 
-report = {"materials_matched": matched, "materials_unmatched": unmatched, "renders": []}
+report = {"materials_matched": matched, "materials_unmatched": unmatched, "renders": [],
+          "device": device,
+          "lights": {"downlight_spots": n_spot, "lamp_bulbs": n_bulb, "window_portals": n_portal, "sky": sky.sky_type},
+          "debug": {"world": scene.world.name, "world_links": [(l.from_node.type, l.to_node.type) for l in scene.world.node_tree.links],
+                    "lights": sorted({o.data.type for o in scene.objects if o.type == "LIGHT"}),
+                    "sun": [o.data.energy for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN"],
+                    "outside": sorted({o.name[:60] for o in meshes if (bbox(o)[0] + bbox(o)[1]).x / 2 < lo_walls.x - 0.5 or (bbox(o)[0] + bbox(o)[1]).y / 2 < lo_walls.y - 0.5})[:10],
+                    "engine": scene.render.engine, "view": scene.view_settings.view_transform, "look": scene.view_settings.look}}
 for c in spec["cameras"]:
     if only and c["name"] not in only:
         continue
@@ -122,7 +228,8 @@ for c in spec["cameras"]:
     cam.data.angle_y = math.radians(c["fov"])
     cam.data.clip_start = 0.05
     scene.camera = cam
-    scene.view_settings.exposure = float(c.get("exposure", 0))
+    # interiors carry their own +stops from SketchUp; exteriors in full sun are pulled down so white walls keep shading
+    scene.view_settings.exposure = float(c.get("exposure", 0)) + (EXPOSURE_BIAS if c.get("exposure") else EXTERIOR_EXPOSURE)
     out = f"{base}.cycles_{c['name']}.png"
     scene.render.filepath = out
     bpy.ops.render.render(write_still=True)

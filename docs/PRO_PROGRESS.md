@@ -16,7 +16,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q8 | Stairs and railings | done | RCC flights + oak treads (25 nosing) + landing + strings; continuous 900 mm handrail; balusters <= 100 clear; 1000 mm guard on open well edges; rise / going rules checked; clashes 91 -> 88; every stair part solid in SketchUp (exemption removed) |
 | Q9 | Furniture integration | done | clash records 82 -> **0** (budget empty: any clash fails); furniture off the lining, feature panels stop at windows, decor clear of shades; circulation report (door swings vs floor items) |
 | Q10 | Presentation package | done (viewport) | one click: exteriors, per floor plan / cutaway / dollhouse / RCP, eye-level views, opening schedule CSV, stair data, checklist.json with every image checked |
-| Q11 | Photoreal (research only) | pending | no install without approval |
+| Q11 | Photoreal | polished, owner visual gate pending | physical sky + sun, window portals, 89 downlight spots + lamp bulbs from the model, AgX Medium High Contrast, firefly clamp, OptiX GPU (7 views in about 1 min); 7/7 image checks pass |
 
 ## Q0 - house integration test (2026-11-07)
 Added:
@@ -768,3 +768,16 @@ Drawings tab, **Create presentation package** (`Package.build`), writes a folder
 The house stores its views, storeys, schedule and stair data, so the package is made from the model alone. Photoreal versions come from **Photoreal render** (Blender Cycles).
 
 **Not done:** wall sections, exploded views, and a lighting-layout drawing separate from the RCP.
+
+## Q11: photoreal polish (2026-11-09)
+
+`tools/blender_cycles.py` (Blender 5.2, already installed; nothing downloaded) now uses:
+- a physical sky (multiple scattering) and one matching sun lamp (east-south-east, 35° up), so walls show shadows from the chajjas and reveals;
+- a light portal in every window pane (16 on the test house);
+- a spot light under every downlight diffuser (89) and a warm bulb under each lamp or pendant shade (5);
+- the AgX view with the Medium High Contrast look, an indirect-light clamp against fireflies, adaptive sampling, and denoising;
+- the GPU when one is present: OptiX on the RTX 3080 Ti renders 7 views at 1600 × 1000 in about a minute, versus many minutes on the CPU.
+
+The "Marble Floor Tile" finish used a worn mosaic texture that read as dirt; it now uses polished veined marble (`marble_01`, CC0).
+
+**Status:** the calibration constants are at the top of the script. The renders are labelled photoreal only after the owner's visual review. A stray figure seen in exteriors is SketchUp's default template scale figure, which is part of the model.
