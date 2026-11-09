@@ -227,6 +227,38 @@ module ArchitectAI
       end
     end
 
+    # Stage 2: a reference photo's colours -> palette, nearest wall / floor finishes, concepts ranked. SketchUp's own
+    # ImageRep decodes the image (no extra library); 80 x 60 samples are enough for a colour palette. Colours only.
+    def self.reference(args, &done)
+      path = args['image_path'] || UI.openpanel('Reference photo', '', 'Images|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff||')
+      return done.call(false, 'No photo chosen') unless path && File.file?(path)
+
+      rep = Sketchup::ImageRep.new(path)
+      pixels = (0...60).flat_map { |j| (0...80).map { |i| rep.color_at_uv((i + 0.5) / 80, (j + 0.5) / 60).to_a.first(3) } }
+      Jobs.run('design.reference', { 'pixels' => pixels }, label: 'Reference photo') do |ok, d|
+        next done.call(false, d) unless ok
+
+        best = d['concepts'].first
+        done.call(true, "Closest concept: #{best['name']}; palette #{d['palette'].map { |c| "#{(c['share'] * 100).round}%" }.join(' / ')}. #{d['limits']}", d)
+      end
+    end
+
+    # Stage 2: plain-language instruction ("cove ceiling in the bedrooms; dark parquet in G-R1") -> design edits ->
+    # house rebuilt in one undo step. Clauses not understood are reported, never guessed.
+    def self.instruct(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      rooms = read(house, 'rooms', []).map { |r| r.slice('id', 'name', 'type') }
+      Jobs.run('design.instruct', { 'text' => args['text'].to_s, 'design' => read(house, 'design', nil), 'rooms' => rooms }, label: 'Instruction') do |ok, d|
+        next done.call(false, d) unless ok
+        next done.call(false, "Not understood: #{d['not_understood'].join('; ')}") if d['applied'].empty?
+
+        rebuild_all(house, d['design'], "Instruction: #{args['text'].to_s[0, 40]}") do |ok2, text, data|
+          note = d['not_understood'].empty? ? '' : "; not understood: #{d['not_understood'].join('; ')}"
+          done.call(ok2, "#{text}. Applied: #{d['applied'].join('; ')}#{note}", (data || {}).merge('applied' => d['applied'], 'not_understood' => d['not_understood']))
+        end
+      end
+    end
+
     # Keep: the house as it is now becomes a version in the history (restorable later).
     def self.keep(args, &done)
       house = find or return done.call(false, 'Build the house first')

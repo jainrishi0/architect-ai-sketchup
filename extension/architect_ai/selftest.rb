@@ -1853,6 +1853,19 @@ module ArchitectAI
            same && hist.size == 4 && hist.last == 'Restored: Built' ? nil : "zones equal the first build #{same}; history #{hist}"
          end.call(nxt)
        end,
+       ->(nxt) do # Stage 2: plain-language instruction; the unknown clause is reported, not guessed
+         text = "dark parquet floor in #{st[:bed]}; cove ceiling in the bathrooms; build me a pool"
+         act('house_instruct', { 'text' => text }, 'studio_instruct') do |d|
+           design = JSON.parse(House.find.get_attribute(DICT, 'design'))
+           floor = design.dig('rooms', st[:bed], 'floor')
+           d['applied'].size == 2 && d['not_understood'] == ['build me a pool'] && floor == 'parquet_dark' &&
+             design.dig('room_types', 'bathroom', 'ceiling', 'type') == 'cove' ? nil : "applied #{d['applied']}; not understood #{d['not_understood']}; floor #{floor}"
+         end.call(nxt)
+       end,
+       act('house_reference', { 'image_path' => "#{base}.studio_japandi_living.png" }, 'studio_reference') do |d| # Stage 2: photo colours
+         share = d['palette'].sum { |c| c['share'] }
+         d['palette'].size.between?(2, 5) && (share - 1).abs < 0.02 && d['concepts'].size == 7 ? nil : "palette #{d['palette']}"
+       end,
        act('house_apply_concept', { 'concept' => 'modern_luxury', 'name' => 'Modern luxury' }, 'studio_luxury') { |_d| nil },
        sync('studio_luxury_renders') do # the ambientCG materials in place: walnut panelling, marble, dark parquet
          h = House.find

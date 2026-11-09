@@ -89,6 +89,13 @@ def _design(action):
             return {"concepts": concepts.catalog()}
         if action == "apply":
             return {"design": concepts.apply(params.get("concept"), params.get("design"))}
+        if action == "reference":  # pixels sampled by SketchUp's ImageRep from the user's photo
+            from . import reference
+            return reference.match(params.get("pixels") or [], int(params.get("colours", 5)))
+        if action == "instruct":
+            from . import instructions
+            rooms = [r for r in params.get("rooms") or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+            return instructions.apply(params.get("text"), params.get("design"), rooms)
         room = params.get("room") or {}
         if not isinstance(room, dict) or not isinstance(room.get("id"), str) or not isinstance(room.get("type"), str):
             raise ValueError("room: {id, type} from the room inventory")
@@ -101,6 +108,8 @@ KINDS = {
     "design.concepts": _design("concepts"),
     "design.concept": _design("apply"),
     "design.alternatives": _design("alternatives"),
+    "design.reference": _design("reference"),
+    "design.instruct": _design("instruct"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

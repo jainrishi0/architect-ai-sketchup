@@ -166,3 +166,9 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 8
 .card .row { margin: 4px 0 0; }
 .card.tried { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 #history table td:last-child { text-align: right; }
+
+/* Stage 2: reference-photo palette chips; the text sits on a white pill so it reads on any colour */
+.chip { display: inline-flex; align-items: flex-end; width: 64px; height: 40px; padding: 3px; border-radius: 6px;
+        border: 1px solid var(--line-strong); font-size: 11px; }
+.chip b { background: #fff; color: #1f2328; padding: 0 4px; border-radius: 4px; font-weight: 600; }
+#instruct-text { flex: 1; min-width: 220px; }

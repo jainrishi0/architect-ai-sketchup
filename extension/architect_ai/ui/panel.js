@@ -410,6 +410,34 @@ const DesignStudio = {
     }));
   },
 };
+DesignStudio.instruct = async function (button) {
+  const text = $("#instruct-text").value.trim();
+  if (!text) return;
+  button.disabled = true;
+  button.classList.add("busy");
+  const res = await App.call("house_instruct", { text });
+  button.classList.remove("busy");
+  button.disabled = false;
+  log(res.ok, res.text);
+  this.refresh(res);
+};
+DesignStudio.reference = async function (button) {
+  button.disabled = true;
+  const res = await App.call("house_reference", {});
+  button.disabled = false;
+  log(res.ok, res.text);
+  if (!res.ok) return;
+  const d = res.data;
+  const sw = d.palette.map((c) => `<span class="chip" title="walls: ${esc(c.wall_finish)}, floor: ${esc(c.floor_finish)}"
+    style="background:rgb(${c.rgb.join(",")})"><b>${Math.round(c.share * 100)}%</b></span>`).join("");
+  $("#reference-result").innerHTML = `<div class="row wrap">${sw}</div>
+    <p class="hint">Closest concepts: ${d.concepts.slice(0, 3).map((c) => esc(c.name)).join(", ")}.</p>`;
+  $("#concept").value = d.best;
+  this.describe();
+};
+$("#instruct-apply").addEventListener("click", (e) => DesignStudio.instruct(e.currentTarget));
+$("#instruct-text").addEventListener("keydown", (e) => { if (e.key === "Enter") DesignStudio.instruct($("#instruct-apply")); });
+$("#reference-pick").addEventListener("click", (e) => DesignStudio.reference(e.currentTarget));
 $("#concept").addEventListener("change", () => DesignStudio.describe());
 $("#concept-apply").addEventListener("click", (e) => DesignStudio.apply(e.currentTarget));
 window.DesignStudio = DesignStudio;

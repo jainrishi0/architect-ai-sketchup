@@ -646,6 +646,14 @@ module ArchitectAI
       guard(done) { House.rebuild_room(args, &done) }
     end
 
+    def self.house_reference(args, &done)
+      guard(done) { House.reference(args, &done) }
+    end
+
+    def self.house_instruct(args, &done)
+      guard(done) { House.instruct(args, &done) }
+    end
+
     def self.restart_engine(_args, &done)
       Engine.retry_now
       done.call(true, 'Checking the AI engine…')
@@ -655,7 +663,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     house_apply_concept house_keep house_restore house_undo].freeze
+                     house_apply_concept house_keep house_restore house_undo house_instruct].freeze
 
     def self.gated(name)
       m = method(name)
@@ -671,7 +679,8 @@ module ArchitectAI
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo]
+                house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
+                house_reference house_instruct]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

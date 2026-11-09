@@ -89,3 +89,26 @@ The SketchUp check `house_render_export` has no problems on the test house: 39 m
 - The geometry is exactly the SketchUp model's; the renderer adds nothing.
 - Lighting is generic daylight plus the model's emitters. It is not a lighting simulation, and the sky is not a site-specific HDRI.
 - Poly Haven HDRIs (CC0) can be added later as pinned assets.
+
+## Stage 2: reference photos and plain-language instructions (integrated 2026-11-09, no AI model)
+
+**Reference photo (AI Design > Match a reference photo):**
+1. SketchUp's own `Sketchup::ImageRep` decodes the photo (any format SketchUp reads) and samples 80 × 60 pixels.
+2. `engine/architect_engine/reference.py` runs a deterministic k-means in CIELAB (greedy k-means++ seeding, no randomness).
+3. The result: the palette with each colour's share, the nearest wall and floor finish per colour, and all 7 concepts ranked; the closest one is pre-selected.
+
+Only colours are read. The photo's layout, furniture and dimensions are never inferred, and the geometry stays as built from the drawing. A photo is never claimed to have become 3D geometry.
+
+**Instructions (AI Design > Tell it what to change, also the MCP tool `house_instruct`):** `engine/architect_engine/instructions.py` maps fixed phrasing to design-spec edits:
+- room by id or name, or room type;
+- finish by name;
+- ceiling cove / false / flat;
+- skirting on / off;
+- a concept for the house or for a room.
+
+Edits by a user are marked `user`, so later concepts keep them. Clauses not understood are listed, never guessed. Everything is validated by `design_spec`, then the house is rebuilt in one undo step. Open-ended requests ("make it warmer") still need a local AI model (milestone AI4, owner approval).
+
+**Tests:**
+- engine: `test_reference.py` (determinism, shares, concept ranking, real finishes, bad input) and `test_instructions.py`;
+- SketchUp flow: `studio_instruct` (2 applied, "build me a pool" reported) and `studio_reference` (real render as the photo);
+- results: flow 19/19, standard 82/82, engine 105/105.
