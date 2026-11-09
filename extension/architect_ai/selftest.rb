@@ -1613,7 +1613,7 @@ module ArchitectAI
          walk.call(house.entities, '')
          symbols = leaves.count { |_, g| g.get_attribute(DICT, 'role') == 'plan symbol' } # door swings: edges only, by design
          open = leaves.reject { |_, g| g.manifold? || g.get_attribute(DICT, 'role') == 'plan symbol' }.map(&:first)
-         known = open.select { |p| p.split('/').any? { |s| s.start_with?('Staircase') } } # engine also exempts the stair: stacked treads (Q8 rebuilds it)
+         known = [] # Q8 (2026-11-09): the stair is built of closed solids, no exemption left
          rooms = d['report']['storeys'].sum { |s| s['rooms'] }
          floors = parts.count { |g| g.name.start_with?('Floor finish') }
          [names && off.empty? && floors == rooms && (open - known).empty?,

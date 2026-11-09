@@ -20,9 +20,7 @@ from test_architecture import clashes, world_parts
 # accepted quality. Two classes:
 # INTENTIONAL: one part is really built into the other in construction; still to be modelled with a cut-out / recess so
 #   the solids stop overlapping. Intentional is NOT accepted.
-INTENTIONAL = {
-    ("Floor slab", "Staircase (U, dogleg)"): 1,  # Q8: flight monolithic with the landing slab; needs a modelled joint
-}
+INTENTIONAL = {}  # Q8 (2026-11-09): the stair's flight / landing / slab joint is modelled, 0 left
 # DEFECTS: genuine clashes, parts in the wrong place or missing a void.
 # Fixed in AI2a (Q7, 2026-11-07), now 0 and therefore NOT in the budget (any return fails the test): downlights housed in
 # a board with cut-outs or surface-mounted (160 records), pendant canopies on the finished ceiling (3), coves from the
@@ -36,8 +34,7 @@ DEFECTS = {
     ("Backing board", "Wall lining"): 5,
     ("Door stopper", "Floor finish"): 6,  # Q5: door families
     ("Dried stems", "Shade"): 3,  # Q9: decor placement
-    ("Floor finish", "Staircase (U, dogleg)"): 1, ("Ceiling paint", "Staircase (U, dogleg)"): 1,  # Q8: the stair sits under the floor
-    # finish and its top step runs one going past the well (the ceiling and floor finish do stop at the well since AI2a)
+    # Q8 fixed: the stair stands on the floor finish and arrives at the well edge (2 records removed)
 }
 CLASH_BUDGET = {**INTENTIONAL, **DEFECTS}
 
@@ -108,6 +105,38 @@ class HouseTest(unittest.TestCase):
             self.assertEqual(round(max(zs)) % 3000, 2794)
             runs = [v for n, v, f in world_meshes(o["tree"])]
             self.assertGreaterEqual(len(runs), 4)  # one mitred run per wall of the room
+
+    def test_stairs(self):
+        """Q8: every stair part a closed solid; risers equal and within rise / going rules; treads with nosing; one
+        continuous handrail 900 above the nosing line; balusters <= 100 mm clear; guard on the open well edges."""
+        st = self.out["report"]["stairs"]
+        self.assertTrue(all(st["checks"].values()), st["checks"])
+        self.assertEqual(st["risers"] * st["riser_mm"], 3000)  # floor-to-floor, finish to finish
+        op = next(o for o in self.ops if o["name"] == "Staircase (U, dogleg)")
+        self.assertEqual(op["tag"], "AI Stairs")
+        parts = list(world_meshes(op["tree"]))
+        for n, vs, fs in parts:
+            m = g.Mesh()
+            m.v, m.f = vs, fs
+            self.assertEqual(g.check(m), (True, True), n["name"])
+        names = collections.Counter(n["name"] for n, vs, fs in parts)
+        self.assertEqual(names["Tread"], 2 * (st["risers"] // 2 - 1))
+        self.assertGreater(names["Baluster"], 30)
+        self.assertGreater(names["Guard baluster"], 0)
+        pts = st["rail_points"]  # continuous: each segment starts where the last ended (rails are built from these points)
+        self.assertEqual(len(pts), 5)
+        self.assertEqual(pts[1][2], pts[2][2])  # level round the landing turn
+        for n, vs, fs in parts:  # balusters: 18 mm, clear gaps <= 100 (centres <= 118 along a run)
+            if n["name"] == "Baluster":
+                self.assertAlmostEqual(max(v[0] for v in vs) - min(v[0] for v in vs), 18, delta=0.01)
+        bal = sorted(((min(v[0] for v in vs) + max(v[0] for v in vs)) / 2, (min(v[1] for v in vs) + max(v[1] for v in vs)) / 2)
+                     for n, vs, fs in parts if n["name"] == "Baluster")
+        runs = collections.defaultdict(list)
+        for x, y in bal:
+            runs[round(x)].append(y)
+        for ys in runs.values():
+            ys.sort()
+            self.assertTrue(all(b - a <= 118.01 for a, b in zip(ys, ys[1:])), ys)
 
     def test_structure(self):
         """Q3 (visual, not structural design): corner columns, chajjas over every window, plinth, parapet + coping, screed
@@ -258,8 +287,6 @@ class HouseTest(unittest.TestCase):
         bad = []
         for op in self.ops:
             if op["op"] == "solid":
-                if op["category"].startswith("Stairs"):
-                    continue
                 m = g.Mesh()
                 m.v, m.f = op["mesh"]["v"], op["mesh"]["f"]
                 if g.check(m) != (True, True):
@@ -283,7 +310,7 @@ class HouseTest(unittest.TestCase):
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
         self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
-        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (91, 91))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26
+        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (88, 88))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26; Q8 -3
         self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k
                           or "Skirting run" in k])
 

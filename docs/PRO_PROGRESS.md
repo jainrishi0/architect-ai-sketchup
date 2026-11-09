@@ -13,7 +13,7 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q5 | Door / window families | pending | |
 | Q6 | Functional components | pending | |
 | Q7 | Ceilings for any room | pending | |
-| Q8 | Stairs and railings | pending | |
+| Q8 | Stairs and railings | done | RCC flights + oak treads (25 nosing) + landing + strings; continuous 900 mm handrail; balusters <= 100 clear; 1000 mm guard on open well edges; rise / going rules checked; clashes 91 -> 88; every stair part solid in SketchUp (exemption removed) |
 | Q9 | Furniture integration | pending | |
 | Q10 | Presentation package | pending | |
 | Q11 | Photoreal (research only) | pending | no install without approval |
@@ -640,3 +640,25 @@ All of these are tagged AI Structure and are not skirting obstacles. The test ch
 - the clash count is unchanged.
 
 **Not done:** window architraves, because the windows have plastered reveal returns instead.
+
+## Q8: stairs and railings (2026-11-09)
+
+The U-shaped dogleg is rebuilt from separate parts (`_stair`):
+- **Flights:** RCC waist flights with white risers and a 150 mm waist soffit parallel to the pitch.
+- **Treads:** 30 mm oak, with a 25 mm nosing.
+- **Landing:** an RCC half landing with an oak finish and a nosing.
+- **Strings:** closed oak strings on the well side.
+- **Handrail:** one continuous 50 mm oak rail, 900 mm above the nosing line. It runs up flight 1, along the landing one going, across the well, and up flight 2. Rail points are reported; the turn is level.
+- **Balusters:** 18 mm black steel, never more than 100 mm clear (centres no more than 118 mm apart).
+- **Guard:** 1000 mm high on every open edge of the upper-floor well. Edges against a wall are found from the plan hatch.
+
+**Levels** are finish to finish. The stair stands on the ground floor finish and arrives exactly at the well edge: the going is fitted, here 300 mm.
+
+**Rules checked and reported:** riser at most 190 mm, going at least 250 mm, and 550 ≤ 2R + G ≤ 700. The test house gives 20 risers of 150 mm.
+
+**Results:**
+- The 3 stair clash records are gone (budget 91 to 88), and the stair's exemptions from the closed-solid checks are removed in the engine and in SketchUp.
+- Handrail segments are separate groups, because the joints touch.
+- Engine house 12/12, SketchUp house 9/9, one-click real house 4/4.
+
+**Not done:** turned newels; a wall-side handrail; a code check against a specific jurisdiction. The 900 and 1000 mm heights are typical values.

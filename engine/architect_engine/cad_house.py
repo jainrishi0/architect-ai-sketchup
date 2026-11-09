@@ -417,6 +417,120 @@ def wall_segments(tris, thick=(60, 700), min_len=100):
     return out[:len(segs)], out[len(segs):]
 
 
+# ---- Q8: stair ----------------------------------------------------------------------------------------------------
+TREAD, NOSING, WAIST, STRING_T, RAIL, BAL, BAL_GAP = 30, 25, 150, 30, 50, 18, 100
+HANDRAIL_H, GUARD_H = 900, 1000  # above the nosing line / the floor: typical values; check the local building code
+
+
+def _rail(p, q, size=RAIL):
+    """Square handrail between two 3D points (centre of its top face), vertical end cuts."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    L = math.hypot(dx, dy) or 1.0
+    sx, sy = -dy / L * size / 2, dx / L * size / 2  # horizontal, across the rail
+
+    def sec(c):
+        return [(c[0] - sx, c[1] - sy, c[2] - size), (c[0] + sx, c[1] + sy, c[2] - size), (c[0] + sx, c[1] + sy, c[2]), (c[0] - sx, c[1] - sy, c[2])]
+    return _loft(sec(p), sec(q))
+
+
+def _balusters(p, q, z_foot, size=BAL, gap=BAL_GAP):
+    """Square balusters under the rail p -> q, clear gap <= `gap`; z_foot(t) = foot level at fraction t along the run."""
+    L = math.hypot(q[0] - p[0], q[1] - p[1])
+    n = max(1, math.ceil((L - gap - size) / (size + gap)) + 1)  # centres <= size + gap apart, ends gap / 2 from each end
+    out = []
+    for i in range(n):
+        t = (gap / 2 + size / 2 + i * (L - gap - size) / max(n - 1, 1)) / L if n > 1 else 0.5
+        x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+        top = p[2] + (q[2] - p[2]) * t - RAIL
+        out.append(g.box(x - size / 2, y - size / 2, z_foot(t), x + size / 2, y + size / 2, top))
+    return out
+
+
+def _stair(sx0, sy0, sx1, sy1, land_y, going, rise_total, fin, upper_tris):
+    """U dogleg: RCC waist flights (white risers), oak treads with nosing, half landing, closed strings on the well side,
+    a continuous handrail (flight 1, round the landing, flight 2) on balusters, and a guard on the open edges of the
+    upper-floor well. Levels are finished levels (floor finish `fin` on both floors). Returns (tree, report)."""
+    n = max(1, int(round((land_y - sy0) / going)))
+    G = (land_y - sy0) / n  # exact fit: flight 2 arrives at the well edge
+    risers = 2 * (n + 1)
+    r = rise_total / risers
+    xm = (sx0 + sx1) / 2
+    L = fin + (n + 1) * r  # landing finished level
+    slope = r / G
+    cos_t = G / math.hypot(G, r)
+    white, oak = FINISHES["paint_warm_white"], FINISHES["oak"]
+    kids = []
+
+    def flight(name, y0, d, x0, x1, z0, side_x):
+        """n treads from y0 in direction d (+1 / -1) between x0 and x1, base finished level z0; the last riser reaches
+        z0 + (n + 1) r. side_x: x of the well-side string's outer face."""
+        Y = lambda s: y0 + d * s
+        zb = lambda s: z0 + s * slope - WAIST / cos_t - TREAD  # soffit, parallel to the pitch
+        s_floor = (WAIST / cos_t + TREAD) / slope  # where the soffit meets the base level
+        prof = [(Y(0), z0)]
+        for k in range(n):
+            prof += [(Y(k * G), z0 + (k + 1) * r - TREAD), (Y((k + 1) * G), z0 + (k + 1) * r - TREAD)]
+        prof += [(Y(n * G), zb(n * G)), (Y(s_floor), z0)]
+        struct = g.translate(g.extrude(prof, x1 - x0, "YZ"), x0, 0, 0)
+        out = [P.node(f"{name} structure", [(struct, False)], role="structure", material=white)]
+        for k in range(n):
+            ya, yb = sorted((Y(k * G - NOSING), Y((k + 1) * G)))
+            out.append(P.node("Tread", [(g.box(x0, ya, z0 + (k + 1) * r - TREAD, x1, yb, z0 + (k + 1) * r), False)], role="tread", material=oak))
+        # closed string on the well side: from the soffit to 60 above the nosing line, full flight length
+        nl = lambda s: z0 + r + s * slope  # nosing line
+        sx_a, sx_b = sorted((side_x, side_x - STRING_T if side_x > x0 else side_x + STRING_T))
+        sp = [(Y(-NOSING), z0), (Y(-NOSING), nl(-NOSING) + 60), (Y(n * G), nl(n * G) + 60), (Y(n * G), zb(n * G)), (Y(s_floor), z0)]
+        out.append(P.node("String", [(g.translate(g.extrude(sp, sx_b - sx_a, "YZ"), sx_a, 0, 0), False)], role="string", material=oak))
+        cx = (sx_a + sx_b) / 2
+        a, b = (cx, Y(-NOSING), nl(-NOSING) + HANDRAIL_H), (cx, Y(n * G), nl(n * G) + HANDRAIL_H)
+        return out, a, b, (lambda t: nl(-NOSING + t * (n * G + NOSING)) + 60)
+
+    f1, a1, b1, foot1 = flight("Flight 1", sy0, 1, xm + 50 + STRING_T, sx1, fin, xm + 50)
+    f2, a2, b2, foot2 = flight("Flight 2", land_y, -1, sx0, xm - 50 - STRING_T, L, xm - 50)
+    kids += f1 + f2
+    # landing: RCC slab under an oak finish (nosing on the flight-1 edge), the strings' gap closed by the slab
+    kids.append(P.node("Landing", [(g.box(sx0, land_y, L - TREAD - 200, sx1, sy1, L - TREAD), False)], role="structure", material=white))
+    kids.append(P.node("Landing finish", [(g.box(sx0, land_y, L - TREAD, sx1, sy1, L), False)], role="tread", material=oak))
+    kids.append(P.node("Landing nosing", [(g.box(xm + 50 + STRING_T, land_y - NOSING, L - TREAD, sx1, land_y, L), False)], role="tread", material=oak))
+    # one continuous handrail: up flight 1, along the landing one going, across the well, back to flight 2
+    turn = land_y + G
+    p1, p2 = (a1[0], b1[1], L + HANDRAIL_H), (a1[0], turn, L + HANDRAIL_H)
+    p3 = (a2[0], turn, L + HANDRAIL_H)
+    rail_pts = [a1, p1, p2, p3, b2]
+    rails = [_rail(a1, p1), _rail(p1, p2), _rail(p2, p3), _rail(p3, b2)]
+    bals = _balusters(a1, p1, foot1) + _balusters(p1, p2, lambda t: L) + _balusters(p2, p3, lambda t: L)
+    # flight 2 rail starts one going back over the landing: balusters on the landing part, then on the string
+    yl = land_y
+    frac = (p3[1] - yl) / (p3[1] - b2[1])
+    mid = (p3[0], yl, p3[2] + (b2[2] - p3[2]) * frac)
+    bals += _balusters(p3, mid, lambda t: L) + _balusters(mid, b2, lambda t: foot2((t * n * G + NOSING) / (n * G + NOSING)))
+    kids += [P.node("Handrail", [(m, False)], role="handrail", material=oak) for m in rails]  # one group per segment: joints touch
+    kids += [P.node("Baluster", [(m, False)], role="baluster", material=FINISHES["black_metal"]) for m in bals]
+    # guard round the open edges of the upper-floor well (an edge against a wall needs none; flight 2 arrives on the west half)
+    top = rise_total + fin
+    guards, glen = [], 0.0
+    edges = [((xm - 50, sy0 - 40), (sx1 - 40, sy0 - 40), (0, -1)), ((sx1 + 40, sy0), (sx1 + 40, land_y + 40), (1, 0)),
+             ((sx1, land_y + 40), (sx0, land_y + 40), (0, 1)), ((sx0 - 40, land_y + 40), (sx0 - 40, sy0), (-1, 0))]
+    for a, b, o in edges:
+        mid_pt = ((a[0] + b[0]) / 2 + o[0] * 160, (a[1] + b[1]) / 2 + o[1] * 160)
+        if upper_tris and in_wall(mid_pt, upper_tris):
+            continue
+        ga, gb = (a[0], a[1], top + GUARD_H), (b[0], b[1], top + GUARD_H)
+        guards.append(_rail(ga, gb))
+        kids += [P.node("Guard baluster", [(m, False)], role="baluster", material=FINISHES["black_metal"]) for m in _balusters(ga, gb, lambda t: top)]
+        glen += math.dist(a, b)
+    if guards:
+        kids += [P.node("Guard rail", [(m, False)], role="handrail", material=oak) for m in guards]
+    blondel = 2 * r + G
+    info = {"risers": risers, "riser_mm": round(r), "going_mm": round(G), "landing_mm": round(sy1 - land_y), "handrail_mm": HANDRAIL_H,
+            "guard_mm": GUARD_H, "guard_m": round(glen / 1000, 2), "rail_points": [[round(v, 1) for v in q] for q in rail_pts],
+            "checks": {"riser <= 190": r <= 190, "going >= 250": G >= 250, "550 <= 2R + G <= 700": 550 <= blondel <= 700}}
+    return P.node("Staircase", children=kids, role="stair",
+                  bom=[{"type": "item", "item": f"Oak tread {TREAD} mm with {NOSING} mm nosing", "qty": 2 * n, "basis": "modelled"},
+                       {"type": "item", "item": f"Handrail {RAIL} x {RAIL} mm oak, continuous", "qty": round(sum(math.dist(rail_pts[i][:2], rail_pts[i + 1][:2]) for i in range(4)) / 1000, 2),
+                        "unit": "m", "basis": "modelled"}]), info
+
+
 # ---- meshes ----------------------------------------------------------------------------------------------------
 def _screed(poly, z0, base, fall):
     """Closed solid over `poly`: bottom flat at z0, top sloping up from `base` mm at the lowest-x edge by `fall` per mm."""
@@ -570,31 +684,20 @@ def build(dump, profile, lod=2, design=None):
         for k, s in enumerate(storeys):
             s["initial"] = f"L{k}"
 
-    # stairs (U-shaped dogleg in the stairs-layer rectangle of the lowest storey): flight 1 up the east half,
-    # landing at the far end, flight 2 back up the west half to the next floor
+    # stairs (Q8): U-shaped dogleg in the stairs-layer rectangle of the lowest storey. Flight 1 up the east half to a
+    # half landing, flight 2 back up the west half to the upper floor at the well edge.
     sr = profile.get("stairs")
     void = None
     if sr:
         sx0, sy0, sx1, sy1 = sr["rect"]
         land_y = sr["landing_y"]
-        rise_total = H + SL
-        n1 = int(round((land_y - sy0) / sr["going"]))
-        risers = 2 * (n1 + 1)
-        r = rise_total / risers
-        xm = (sx0 + sx1) / 2
-        pieces = []
-        for k in range(n1 + 1):  # flight 1 (east half, +y)
-            pieces.append(g.box(xm + 50, sy0 + k * sr["going"], 0, sx1, sy0 + (k + 1) * sr["going"] if k < n1 else land_y, (k + 1) * r))
-        pieces.append(g.box(sx0, land_y, (n1 + 1) * r - 180, sx1, sy1, (n1 + 1) * r))  # landing slab
-        for k in range(n1 + 1):  # flight 2 (west half, back towards -y)
-            yhi = land_y - k * sr["going"]
-            pieces.append(g.box(sx0, yhi - sr["going"], (n1 + 1 + k) * r - 180 - k * 0, xm - 50, yhi, (n1 + 2 + k) * r))
-        ops.append({"op": "solid", "name": "Staircase (U, dogleg)", "category": "Stairs (RCC, visual)", "mesh": _merge(pieces).data(),
-                    "merge": True, "at": [0, 0, storeys[0]["z"]], "rot": 0, "material": FINISHES["oak"],
-                    "note": f"{risers} risers of {r:.0f} mm, going {sr['going']} mm, flights {xm - sx0 - 50:.0f} mm wide (visual)",
+        upper = storeys[1]["triangles"] if len(storeys) > 1 else []
+        tree, info = _stair(sx0, sy0, sx1, sy1, land_y, sr["going"], H + SL, FIN, upper)
+        ops.append({"op": "furniture", "name": "Staircase (U, dogleg)", "at": [0, 0, storeys[0]["z"]], "rot": 0, "tag": "AI Stairs",
+                    "tree": tree, "item": {"type": "part", "category": "Stairs (RCC flights, oak treads, balustrade; visual)", "kind": "stair"},
                     "_zone": (0, None)})
         void = (sx0, sy0, sx1, land_y)
-        report["stairs"] = {"risers": risers, "riser_mm": round(r), "going_mm": sr["going"]}
+        report["stairs"] = info
 
     for k, s in enumerate(storeys):
         z, name = s["z"], s["name"]
