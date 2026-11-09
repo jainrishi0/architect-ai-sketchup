@@ -68,7 +68,7 @@ module ArchitectAI
       end
       views.each_with_index do |v, i|
         shot.call(format('%02d_view_%s', 60 + i, v['name'].downcase.tr(' ', '_')), 'eye level',
-                  Geom::Point3d.new(*v['eye'].map(&:mm)), Geom::Point3d.new(*v['target'].map(&:mm)), fov: 65.0)
+                  Geom::Point3d.new(*v['eye'].map(&:mm)), Geom::Point3d.new(*v['target'].map(&:mm)), fov: (v['fov'] || 65).to_f)
       end
       unless schedule.empty?
         CSV.open(File.join(dir, 'opening_schedule.csv'), 'w') do |csv|

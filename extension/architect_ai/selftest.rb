@@ -1641,7 +1641,7 @@ module ArchitectAI
            sp.erase!
          end
          d['views'].each do |v|
-           shot.call("view_#{v['name'].downcase.tr(' ', '_')}", Geom::Point3d.new(*v['eye'].map(&:mm)), Geom::Point3d.new(*v['target'].map(&:mm)), true, 65.0)
+           shot.call("view_#{v['name'].downcase.tr(' ', '_')}", Geom::Point3d.new(*v['eye'].map(&:mm)), Geom::Point3d.new(*v['target'].map(&:mm)), true, (v['fov'] || 65).to_f)
          end
          model.save("#{base}.house_3d.skp") # the fresh test model becomes the saved house file
          [true, "#{files.size} renders, model saved as #{File.basename(base)}.house_3d.skp: #{files.join(', ')}"]
@@ -1656,7 +1656,7 @@ module ArchitectAI
                    'fov' => 45.0 }] + # eye level: the house against the sky
                 d['views'].map do |v|
                   { 'name' => "view_#{v['name'].downcase.tr(' ', '_')}", 'eye' => Geom::Point3d.new(*v['eye'].map(&:mm)),
-                    'target' => Geom::Point3d.new(*v['target'].map(&:mm)), 'fov' => 65.0, 'exposure' => 1.5 } # interiors: +1.5 stops, as a photographer would
+                    'target' => Geom::Point3d.new(*v['target'].map(&:mm)), 'fov' => (v['fov'] || 65).to_f, 'exposure' => 1.5 } # interiors: +1.5 stops, as a photographer would
                 end
          t = Time.now
          out = RenderExport.export(model, base, cams)
@@ -2063,6 +2063,20 @@ module ArchitectAI
          sp.erase!
          model.save("#{base}.skp")
          [true, "#{shots.size} renders, model saved as #{File.basename(base)}.skp"]
+       end,
+       sync('oneclick_render_export') do # the real house handed to Blender Cycles: exterior + every eye-level room view
+         h = House.find
+         views = JSON.parse(h.get_attribute(DICT, 'views') || '[]')
+         b = h.bounds
+         c = b.center
+         r = b.diagonal / 2
+         eye_c = Geom::Point3d.new(c.x, c.y, 1700.mm)
+         cams = [{ 'name' => 'exterior_se', 'eye' => c.offset(Geom::Vector3d.new(1, -1.2, 0.6), r * 2.0), 'target' => c, 'fov' => 40.0 },
+                 { 'name' => 'exterior_eye', 'eye' => eye_c.offset(Geom::Vector3d.new(0.55, -1, 0), r * 2.2), 'target' => Geom::Point3d.new(c.x, c.y, 2600.mm), 'fov' => 50.0 }] +
+                views.map { |v| { 'name' => "view_#{v['name'].downcase.tr(' ', '_')}", 'eye' => Geom::Point3d.new(*v['eye'].map(&:mm)),
+                                  'target' => Geom::Point3d.new(*v['target'].map(&:mm)), 'fov' => (v['fov'] || 65).to_f, 'exposure' => 1.5 } }
+         RenderExport.export(model, base, cams)
+         [cams.size >= 3, "#{cams.size} cameras exported to #{File.basename(base)}.obj"]
        end]
     end
 

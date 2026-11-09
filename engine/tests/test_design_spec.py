@@ -38,8 +38,10 @@ class DesignSpecTest(unittest.TestCase):
         # AI2a: 200 + 2 centre boards + 4 lights - 1 cove; AI2c: + 2 external renders = 207. Q2: one wall op per wall,
         # 2 x 14 instead of 2 (+26); Q3: 10 columns, 8 chajjas, plinth, parapet, screed (+21); Q4: 3 cornices (+3) = 257;
         # Q7: GI framing over the 2 board ceilings (+2); Q9: no feature panel behind the sofa in front of a window (-1)
-        # Q11 review: decor - 4 plants, 3 art, 1 shower (+8) = 266
-        self.assertEqual(len(self.base["operations"]), 266)
+        # Q11 review: decor - 4 plants, 3 art, 1 shower (+8) = 266; P1 lighting design: 60 downlights instead of 84 (-24) = 242
+        # P2 kitchen fit-out: sink, hob, chimney, fridge, 5 backsplashes, 4 under-cabinet LEDs (+13), less the wall unit over
+        # the hob and the base + wall units the fridge replaces (-3) = 252
+        self.assertEqual(len(self.base["operations"]), 252)
         self.assertEqual(sum(o["name"].startswith("Cove ceiling") for o in self.base["operations"]), 2)  # living: stair well (AI2a)
 
     def test_room_inventory(self):

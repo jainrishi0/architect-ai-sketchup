@@ -193,6 +193,11 @@ def _light_points(poly, margin, step=1500):
     return ([mid] if inside(mid, poly) else []), "one centre light: room too small for the light grid"
 
 
+# P1 lighting design: target maintained illuminance per room type (lux; SP 72 / EN 12464-1 residential practice),
+# a 10 W LED downlight of 850 lm, utilisation factor 0.5 (light-coloured room), maintenance factor 0.8
+LUX = {"kitchen": 300, "study": 200, "bathroom": 200, "living": 150, "dining": 150, "bedroom": 100, "hall": 100, "landing": 100, "room": 150}
+DL_LUMENS, UF, MF = 850, 0.5, 0.8
+
 CENTRE_DROP = 100  # raised centre / false ceiling board underside below the slab soffit: room for an 80 mm downlight body
 
 
@@ -1039,7 +1044,17 @@ def build(dump, profile, lod=2, design=None):
                                    "bom_item": "Cornice 90 x 90 mm gypsum cove, mitred corners", "no_obstacles": True})
             # lights: a downlight grid (<= 1500 mm apart, >= 600 mm from the walls); recessed into a gypsum board with a
             # void above it (cove centre / false ceiling, cut-outs in the board), surface-mounted on a painted slab soffit
-            grid, note = _light_points(*lights_in)
+            # P1 lighting design (lumen method): N = E x A / (lumens x UF x MF) downlights for the room's target
+            # illuminance; a cove supplies about 30 % of a cove room's ambient light. The grid is opened up (wider steps)
+            # until it holds no more than N, so the ceiling reads as designed, not as an office grid.
+            area_m2 = abs(_area(r)) / 1e6
+            lux = LUX.get(kind, 150)
+            need = max(1, math.ceil(lux * area_m2 / (DL_LUMENS * UF * MF) * (0.7 if ctype == "cove" and centre else 1.0)))
+            options = [_light_points(*lights_in, step=st_) for st_ in range(1500, 4001, 100)]
+            grid, note = min(options, key=lambda gn: (abs(len(gn[0]) - need), -len(gn[0])))  # nearest to N, ties: brighter
+            report.setdefault("lighting", {})[rid] = {"type": kind, "area_m2": round(area_m2, 1), "target_lux": lux, "downlights": len(grid),
+                                                     "lumens_each": DL_LUMENS, "design_lux": round(len(grid) * DL_LUMENS * UF * MF / max(area_m2, 0.1)),
+                                                     "plus": "cove LED" if ctype == "cove" and centre else None}
             if note:
                 report["ceiling_notes"].setdefault(rid, note)
             pts = [p for p in grid if all(math.dist(p, q) >= 300 for q in pendant_at[id(r)])
@@ -1241,7 +1256,7 @@ def build(dump, profile, lod=2, design=None):
     for s in storeys:
         for r in s["rooms"]:
             if typed.get(id(r)) == "kitchen":
-                for op in _kitchen(r, s, FIN, lod, report, decided[id(r)]["style"]):
+                for op in _kitchen(r, s, FIN, lod, report, decided[id(r)]["style"], H):
                     op["_zone"] = _zone_of(storeys, s, r)
                     ops.append(op)
 
@@ -1311,22 +1326,87 @@ def build(dump, profile, lod=2, design=None):
             ops.append(op)
     report["circulation"] = _circulation(ops, obstacles)
 
-    # eye-level views (1.5 m, level camera) of the first room of each main type: from the room's inner corner that
-    # sees the most of it, towards the opposite corner
-    views, seen = [], set()
-    for s in storeys:
-        for r in s["rooms"]:
+    # eye-level views, composed (professional interior photography): one per main room type, in the room of that type
+    # with the best view. Eye 1.3 m, level camera (two-point perspective: verticals stay vertical), 55 deg vertical
+    # field (about a 24 mm lens). The eye stands on free floor; the heading frames the most of the room's principal
+    # pieces (sofa, bed, table, kitchen, vanity, shower: weight 3) and accents (art, plants, lamps: 1), seen 1.2-8 m
+    # away inside the 74 deg horizontal field, and needs at least 2.5 m of floor ahead and 1.8 m at +-25 deg (no near wall in frame).
+    MAIN = ("sofa", "bed", "dining", "kitchen", "vanity", "shower", "wardrobe", "desk", "tv", "bench", "armchair")
+    views, best_of = [], {}
+    for si, s in enumerate(storeys):
+        for ri, r in enumerate(s["rooms"]):
             kind = typed.get(id(r))
-            if kind in seen or kind in ("room", "garage", "landing") or abs(_area(r)) < 6e6:
+            if kind in ("room", "garage", "landing", None) or abs(_area(r)) < 6e6:
                 continue
-            seen.add(kind)
+            items = []
+            for o in ops:
+                if o.get("_zone") != (si, ri) or o["op"] != "furniture" or (o.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim", "structure"):
+                    continue
+                nm = o["name"].lower()
+                if nm.startswith(("wall finish", "floor finish", "ceiling", "cove", "false ceiling", "skirting", "cornice", "access panel", "curtains", "rug")):
+                    continue
+                from .furniture.catalog import tree_bounds
+                lo, hi = tree_bounds(o["tree"])
+                c_, s_ = math.cos(math.radians(o["rot"])), math.sin(math.radians(o["rot"]))
+                cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+                items.append(((cx * c_ - cy * s_ + o["at"][0], cx * s_ + cy * c_ + o["at"][1]), 3 if any(m in nm for m in MAIN) else 1,
+                              max(hi[0] - lo[0], hi[1] - lo[1]) / 2))
             xs, ys = [p[0] for p in r], [p[1] for p in r]
-            corners = [(x, y) for x in (min(xs) + 450, max(xs) - 450) for y in (min(ys) + 450, max(ys) - 450) if inside((x, y), r)]
-            if not corners:
-                continue
-            eye = max(corners, key=lambda p: math.dist(p, ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)))
-            tgt = (min(xs) + max(xs) - eye[0], min(ys) + max(ys) - eye[1])
-            views.append({"name": f"{s['name']} {kind}", "eye": [eye[0], eye[1], s["z"] + 1500], "target": [tgt[0], tgt[1], s["z"] + 1400]})
+            # everything standing on this storey (the stair too, which belongs to the shell): the eye keeps 400 mm from
+            # it, and anything over 1 m high blocks the view
+            from shapely.geometry import LineString, Polygon as SPoly
+            from .furniture.catalog import tree_bounds as tb_
+            solid_ = []
+            for o in ops:
+                if o["op"] != "furniture" or "tree" not in o or (o.get("_zone") or (None,))[0] != si:
+                    continue
+                if (o.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim") or o["name"].startswith(
+                        ("Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling", "Skirting", "Cornice", "Rug", "Curtains", "External render", "Plinth")):
+                    continue
+                lo_, hi_ = tb_(o["tree"])
+                c2, s2 = math.cos(math.radians(o["rot"])), math.sin(math.radians(o["rot"]))
+                q = [(x * c2 - y * s2 + o["at"][0], x * s2 + y * c2 + o["at"][1]) for x, y in ((lo_[0], lo_[1]), (hi_[0], lo_[1]), (hi_[0], hi_[1]), (lo_[0], hi_[1]))]
+                if hi_[2] + o["at"][2] > s["z"] + 200:
+                    solid_.append((SPoly(q).buffer(0), hi_[2] + o["at"][2] - s["z"] > 1000))
+            eyes = [(x, y) for x in range(int(min(xs)) + 500, int(max(xs)) - 499, 350) for y in range(int(min(ys)) + 500, int(max(ys)) - 499, 350)
+                    if inside((x, y), r) and all(pl.distance(SPoly([(x - 1, y - 1), (x + 1, y - 1), (x + 1, y + 1)])) > 400 for pl, tall in solid_)]
+            tall_ = [pl for pl, tall in solid_ if tall]
+
+            def sight(e, d, L):  # room depth along d, cut short by the first tall object
+                ln = LineString([e, (e[0] + d[0] * L, e[1] + d[1] * L)])
+                hits = [ln.intersection(pl) for pl in tall_ if ln.intersects(pl)]
+                return min([L] + [math.dist(e, (h.coords[0] if h.geom_type == "Point" else list(h.geoms)[0].coords[0]) if h.geom_type != "LineString" else h.coords[0])
+                                  for h in hits if not h.is_empty])
+            best = None
+            for e in eyes:
+                for deg in range(0, 360, 10):
+                    d = (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
+                    depth = sight(e, d, _ray(e, r, d))
+                    if depth < 2500:
+                        continue
+                    sides = []
+                    for a_ in (-25, 25):
+                        d2 = (math.cos(math.radians(deg + a_)), math.sin(math.radians(deg + a_)))
+                        sides.append(sight(e, d2, _ray(e, r, d2)))
+                    if min(sides) < 1800:
+                        continue  # a wall would fill one side of the frame
+                    score = 0.0
+                    for c, w, rad in items:
+                        v = (c[0] - e[0], c[1] - e[1])
+                        dist = math.hypot(*v)
+                        if not 1200 <= dist <= 8000:
+                            continue
+                        ang = abs(math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])))
+                        if ang <= 37:
+                            score += w * (1.2 - ang / 74)  # nearer the centre of the frame counts more
+                    score += min(depth, 7000) / 3500  # a deep view reads the room
+                    if best is None or score > best[0]:
+                        best = (score, e, d)
+            if best and (kind not in best_of or best[0] > best_of[kind][0]):
+                best_of[kind] = (best[0], s, best[1], best[2])
+    for kind, (score, s, e, d) in best_of.items():
+        views.append({"name": f"{s['name']} {kind}", "eye": [e[0], e[1], s["z"] + 1300],
+                      "target": [e[0] + d[0] * 3000, e[1] + d[1] * 3000, s["z"] + 1300], "fov": 55, "score": round(score, 2)})
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
     report["organisation"] = _organise(ops, storeys, typed, {k: d.get("name") for k, d in decided.items()})
@@ -1373,7 +1453,7 @@ def _merge(meshes):
     return out
 
 
-def _kitchen(room, s, fin, lod, report, style=None):
+def _kitchen(room, s, fin, lod, report, style=None, H=2800):
     """Base units (600 mm) and wall units along the longest side of the kitchen with no opening in front of it."""
     xs, ys = [p[0] for p in room], [p[1] for p in room]
     x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
@@ -1411,7 +1491,61 @@ def _kitchen(room, s, fin, lod, report, style=None):
             op["item"] = item
             out.append(op)
     report["placed"]["kitchen units"] += 2 * n
-    return out
+    return _kitchen_fit_out(out, n, s, fin, H, report)
+
+
+def _kitchen_fit_out(out, n, s, fin, H, report):
+    """P2: a working kitchen on the unit run (ops alternate base, wall per 600 mm module): a sink and a hob set into the
+    counter, a chimney hood in place of the wall unit over the hob, a fridge in place of the last module, a tiled
+    backsplash between counter and wall units, and LED task light under the wall units. Each piece is built in its
+    unit's own frame (counter top at 850, wall side at y = 600 / 350) and placed with that unit."""
+    if n < 3:
+        return out
+    steel, black, chrome = FINISHES["brushed_steel"], FINISHES["black_metal"], FINISHES["chrome"]
+    bases, walls = out[0::2], out[1::2]
+    sink_k, hob_k = max(0, n // 3 - 1), n - 2 if n >= 4 else n - 1
+    fridge_k = n - 1 if n >= 5 else None
+    hob_k = hob_k - 1 if fridge_k is not None and hob_k == fridge_k else hob_k
+    extra = []
+
+    def unit_op(ref, name, tree, cat):
+        return {"op": "furniture", "name": name, "tree": tree, "at": list(ref["at"]), "rot": ref["rot"], "_zone": ref.get("_zone"),
+                "item": {"type": "part", "category": cat, "kind": "fixture"}}
+    sink = P.node("Sink", children=[P.node("Sink rim", [(g.box(90, 60, 850, 510, 500, 860), False)], role="sanitaryware", material=steel),
+                                    P.node("Sink bowl", [(g.box(120, 90, 860, 480, 470, 861), False)], role="sanitaryware", material=black),
+                                    P.node("Sink tap", [(g.frustum((300, 540, 861), (300, 540, 1130), 16, 12, 16), True),
+                                                        (g.frustum((300, 540, 1110), (300, 380, 1120), 9, 9, 12), True)], role="hardware", material=chrome)],
+                  role="sink", bom=[{"type": "item", "item": "Stainless sink 420 x 440 mm with pull-out mixer (bowl not cut into the model counter)", "qty": 1, "basis": "estimate"}])
+    extra.append(unit_op(bases[sink_k], "Kitchen sink", sink, "Kitchen - sink"))
+    rings = [(g.frustum((x, y, 856), (x, y, 862), 55, 50, 24), True) for x, y in ((170, 170), (430, 170), (170, 410), (430, 410))]
+    hob = P.node("Hob", children=[P.node("Hob glass", [(g.box(30, 50, 850, 570, 530, 856), False)], role="appliance", material=black),
+                                  P.node("Burners", rings, role="appliance", material=steel)],
+                 role="hob", bom=[{"type": "item", "item": "4-burner glass hob 600 mm", "qty": 1, "basis": "estimate"}])
+    extra.append(unit_op(bases[hob_k], "Kitchen hob", hob, "Kitchen - hob"))
+    flue_top = H - 6 - 100 - fin  # stops under the cornice
+    hood = P.node("Chimney hood", children=[P.node("Hood canopy", [(g.box(0, -150, 1550, 600, 343, 1650), False)], role="appliance", material=steel),
+                                            P.node("Hood flue", [(g.box(170, 143, 1650, 430, 343, flue_top), False)], role="appliance", material=steel)],
+                  role="hood", bom=[{"type": "item", "item": "Chimney hood 600 mm, ducted", "qty": 1, "basis": "estimate"}])
+    drop = {id(walls[hob_k])}
+    extra.append(unit_op(walls[hob_k], "Kitchen chimney", hood, "Kitchen - chimney"))
+    if fridge_k is not None:
+        fr = P.node("Fridge", children=[P.node("Fridge body", [(g.box(5, 0, 0, 595, 600, 1850), False)], role="appliance", material=steel),
+                                        P.node("Fridge handle", [(g.box(520, -30, 900, 540, 0, 1500), False)], role="handle", material=black)],
+                    role="fridge", bom=[{"type": "item", "item": "Refrigerator 600 mm, 1850 mm high", "qty": 1, "basis": "estimate"}])
+        extra.append(unit_op(bases[fridge_k], "Refrigerator", fr, "Kitchen - fridge"))
+        drop |= {id(bases[fridge_k]), id(walls[fridge_k])}
+    tile = FINISHES["porcelain_white"]
+    for k in range(n):
+        if k == fridge_k:
+            continue
+        b = bases[k]
+        extra.append(unit_op(b, "Backsplash", P.node("Backsplash", [(g.box(0, 600.05, 850, 600, 600.95, 1450), False)], role="wall finish", material=tile),
+                             "Kitchen - backsplash"))
+        if k != hob_k:
+            extra.append(unit_op(walls[k], "Under-cabinet light", P.node("Under-cabinet LED", [(g.box(20, 300, 1442, 580, 320, 1450), False)], role="emitter",
+                                                                      material=FINISHES["led_emitter"]), "Lighting"))
+    report["placed"]["kitchen fit-out"] += len(extra)
+    return [o for o in out if id(o) not in drop] + extra
 
 
 # ---- Q1: model organisation -----------------------------------------------------------------------------------------
@@ -1438,7 +1572,9 @@ def _system(op):
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
              ("Ceiling framing ", "AI Ceilings"), ("Access panel ", "AI Ceilings"), ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"),
-             ("Walk-in shower", "AI Sanitary"), ("Mirror", "AI Decor"), ("Potted plant", "AI Decor"), ("Wall art", "AI Decor"))
+             ("Walk-in shower", "AI Sanitary"), ("Kitchen sink", "AI Sanitary"), ("Kitchen hob", "AI Furniture"),
+             ("Kitchen chimney", "AI Furniture"), ("Refrigerator", "AI Furniture"), ("Backsplash", "AI Wall finishes"),
+             ("Under-cabinet light", "AI Lighting"), ("Mirror", "AI Decor"), ("Potted plant", "AI Decor"), ("Wall art", "AI Decor"))
     for prefix, tag in rules:
         if n.startswith(prefix):
             return tag

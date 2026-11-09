@@ -79,6 +79,21 @@ for mat in bpy.data.materials:
         if src:
             nt.links.new(src, rough.inputs["Vector"])
             nt.links.new(src, nor.inputs["Vector"])
+    if tex.get("tint") and uv is not None and uv.outputs["Color"].is_linked:  # SketchUp tints this texture to the finish colour
+        img = uv.image
+        px = np.array(img.pixels[:]).reshape(-1, img.channels)[::97, :3] if img and img.channels >= 3 else None
+        mean = float((px @ np.array([0.2126, 0.7152, 0.0722])).mean()) if px is not None and len(px) else 0.5
+        col = [(c / 255) ** 2.2 for c in rec["color"][:3]]  # sRGB to linear
+        want = 0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2]
+        hs = nt.nodes.new("ShaderNodeHueSaturation")  # keep the texture's pattern, at the finish's brightness
+        hs.inputs["Value"].default_value = max(0.4, min(3.0, want / max(mean, 1e-3)))
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type, mix.blend_type = "RGBA", "COLOR"  # hue and saturation from the finish colour, value from the texture
+        mix.inputs[0].default_value = 1.0
+        nt.links.new(uv.outputs["Color"], hs.inputs["Color"])
+        nt.links.new(hs.outputs["Color"], mix.inputs[6])
+        mix.inputs[7].default_value = (*col, 1)
+        nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
     alpha = rec.get("alpha")
     if alpha is not None and alpha < 0.6:  # glass: transmissive, not cut-out
         bsdf.inputs["Transmission Weight"].default_value = 1.0
