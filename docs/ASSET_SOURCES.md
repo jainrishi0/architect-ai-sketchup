@@ -21,8 +21,8 @@ checked for licence and safety before anything is fetched. Nothing has been down
 | Source | What | Licence (as reported; confirm on the site) | Status |
 |--------|------|--------------------------------------------|--------|
 | **ambientCG** | 2,000+ PBR sets, HDRIs | CC0 1.0 | **In use**: 14 sets pinned in `textures_acg.json` (ZIP per set, only the three map images extracted by exact name, MD5 pinned, 20 MB per-file cap) |
-| **cgbookcase** (cgbookcase.com) | ~550 tileable PBR textures, 1K-8K | CC0 | candidate: no public API, one-at-a-time downloads, so it would be manual pinning |
-| **ShareTextures** (sharetextures.com) | 1,600+ textures, 250+ models | CC0 (community uploads, uneven quality) | candidate, manual pinning |
+| **cgbookcase** (cgbookcase.com) | ~550 tileable PBR textures, 1K-8K | CC0 | **on hold (2026-11-09)**: `/license`, `/faq` and `/terms` return 404; the only claim is the homepage slogan "100% free, no restrictions", which is not a licence. Not pinned until a licence page exists or the owner supplies one. |
+| **ShareTextures** (sharetextures.com) | 1,600+ textures, 250+ models | CC0 (community uploads, uneven quality) | **on hold (2026-11-09)**: `/license`, `/terms` and `/faq` return 404, and the restrictions of the "custom CC0" could not be read. Not pinned. |
 | **3DTextures.me** | 1,300+ texture sets | CC0 | candidate, manual pinning |
 | **TextureCan** (texturecan.com) | 650+ PBR textures in architectural categories | CC0 | candidate, manual pinning (ad-supported site) |
 | **Poly Haven models** | photoreal CC0 models | CC0 | candidate for decor props (glTF; would need conversion and an import path) |
