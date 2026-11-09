@@ -1557,25 +1557,39 @@ def build(dump, profile, lod=2, design=None):
                             continue  # a near wall, a door jamb or a tall object would fill part of the frame
                         score, nearest_main, fore = 0.0, None, 0
                         hero_seen = not any(any(h in it[3] for h in HERO.get(kind, ())) for it in items)  # nothing to show: free
+                        framed = []  # (signed angle, half angle, distance, is the subject, is small) of pieces in frame
                         for c, w, rad, nm_ in items:
                             v = (c[0] - e[0], c[1] - e[1])
                             dist = math.hypot(*v)
                             ang = abs(math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])))
+                            half_ang = math.degrees(math.atan2(rad, max(dist, 1)))
+                            small = rad < 250 or any(t in nm_ for t in ("art", "mirror", "vase", "lamp", "plant", "rug"))
+                            hero = any(h in nm_ for h in HERO.get(kind, ()))
+                            if not (small or hero) and dist < min(2500.0, 0.35 * diag) and ang - half_ang < 37 < ang + half_ang:  # "near" scales with the room
+                                fore += 1  # a near piece straddles the frame edge: cut off in the foreground
+                                continue
                             if ang > 37 or dist > 9000:
                                 continue
-                            if dist < 1300:
-                                fore += 1  # cut off by the frame edge in the foreground
+                            if dist < (1300 if small or hero else 1800):
+                                fore += 1  # too near the lens: a large piece within 1.8 m dominates the foreground
                                 continue
                             score += w * (1.2 - ang / 74)  # nearer the centre of the frame counts more
+                            framed.append((math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])), half_ang, dist, hero, small))
                             if ang <= 30 and any(h in nm_ for h in HERO.get(kind, ())):
                                 hero_seen = True
                             if w == 3:
                                 nearest_main = dist if nearest_main is None else min(nearest_main, dist)
                         if not hero_seen:
                             continue  # a bedroom view shows the bed, a living view the seating: the room's subject in frame
+                        for a_, ha_, d_, is_hero, is_small in framed:  # a large piece standing in front of the subject hides it
+                            if not (is_hero or is_small) and any(h_ and dh > d_ + 500 and abs(a_ - ah) < ha_ + hh * 0.6
+                                                                 for ah, hh, dh, h_, _ in framed):
+                                fore += 1
+                        if strict and fore:
+                            continue  # a piece cut off by the frame edge in the foreground: only accepted if nothing else frames the room
                         if nearest_main is not None and nearest_main < 1800:
                             score -= 1.5  # the principal piece too close: it fills the frame instead of the room
-                        score -= 1.0 * fore
+                        score -= 4.0 * fore  # a cut-off piece spoils the frame more than any extra piece in it adds
                         score += min(sum(fan) / len(fan), 7000) / 2500  # a deep, open frame reads the room
                         if best is None or score > best[0]:
                             best = (score, e, d)
