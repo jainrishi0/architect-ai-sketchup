@@ -157,7 +157,11 @@ module ArchitectAI
       house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
                             attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => plan['dump_path'],
                                           'profile_path' => plan['profile_path'], 'rooms' => JSON.generate(d['report']['rooms']),
-                                          'history' => JSON.generate(hist) })
+                                          'history' => JSON.generate(hist),
+                                          # Q10: the presentation package reads these back from the model
+                                          'views' => JSON.generate(d['views'] || []), 'storeys' => JSON.generate(d['storeys'] || []),
+                                          'schedule' => JSON.generate(d['report']['schedule'] || []),
+                                          'stairs' => JSON.generate(d['report']['stairs'] || {}) })
       Builder.operation(model, 'tag house', transparent: true) do # merged into the build step: one undo
         house.layer = Builder.tag(model, 'AI House')
         source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
@@ -321,6 +325,34 @@ module ArchitectAI
     def self.zones(house)
       house.entities.grep(Sketchup::Group).select { |s| s.get_attribute(DICT, 'type') == 'storey' }
            .flat_map { |s| s.entities.grep(Sketchup::Group).select { |z| z.get_attribute(DICT, 'type') == 'zone' } }
+    end
+
+    # Q7: reflected ceiling plan per storey: a scene cut 2 m above the storey's lowest part, looking UP (parallel) at
+    # the ceilings, coves, boards, framing, access panels and lights. SketchUp cannot mirror a camera, so the view is
+    # the true view from below (left and right are swapped against the floor plan); the scene name says so.
+    def self.rcp(_args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      names = Builder.operation(model, 'Reflected ceiling plans') do
+        storeys = house.entities.grep(Sketchup::Group).select { |s| s.get_attribute(DICT, 'type') == 'storey' && s.name !~ /roof/i }
+        storeys.map do |st|
+          b = st.bounds
+          zc = b.min.z + 2000.mm
+          sp = model.entities.grep(Sketchup::SectionPlane).find { |s| s.get_attribute(DICT, 'rcp') == st.name }
+          sp ||= model.entities.add_section_plane([b.center.x, b.center.y, zc], [0, 0, 1]).tap do |s|
+            s.set_attribute(DICT, 'rcp', st.name)
+            s.name = "AI RCP cut - #{st.name}"
+          end
+          model.entities.active_section_plane = sp
+          cam = Sketchup::Camera.new(Geom::Point3d.new(b.center.x, b.center.y, zc - 1000.mm), Geom::Point3d.new(b.center.x, b.center.y, zc), Y_AXIS, false)
+          cam.height = [b.width, b.height].max * 1.1
+          model.active_view.camera = cam
+          name = "AI RCP - #{st.name} (looking up)"
+          model.pages.erase(model.pages[name]) if model.pages[name]
+          model.pages.add(name)
+          name
+        end
+      end
+      done.call(true, "#{names.size} reflected ceiling plan scene(s): #{names.join(', ')}", 'scenes' => names)
     end
   end
 end

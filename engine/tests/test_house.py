@@ -25,17 +25,9 @@ INTENTIONAL = {}  # Q8 (2026-11-09): the stair's flight / landing / slab joint i
 # Fixed in AI2a (Q7, 2026-11-07), now 0 and therefore NOT in the budget (any return fails the test): downlights housed in
 # a board with cut-outs or surface-mounted (160 records), pendant canopies on the finished ceiling (3), coves from the
 # lining face (24), no cove over the stair well (3).
-DEFECTS = {
-    ("Slats", "Window sill"): 30, ("Backing board", "Window sill"): 2,  # Q4/Q9: panels stop at reveals
-    ("Back", "Wall lining"): 12, ("Side - left", "Wall lining"): 12, ("Side - right", "Wall lining"): 12,
-    ("Countertop", "Wall lining"): 6,  # Q9: furniture stands at the finish face
-    # 3 -> 5 at AI2c: the wall beside the living-room window is now lined (it was left bare by the midpoint rule), so the
-    # slatted panel that always stood in the lining's place is now measured against it (revealed, not introduced)
-    ("Backing board", "Wall lining"): 5,
-    # Q5 fixed: door stoppers stand on the floor finish (6 records removed)
-    ("Dried stems", "Shade"): 3,  # Q9: decor placement
-    # Q8 fixed: the stair stands on the floor finish and arrives at the well edge (2 records removed)
-}
+# Q9 (2026-11-09): the last 40 records are fixed - furniture stands off the 6 mm lining, feature panels stop short of
+# windows and stand on the lining, decor clear of lamp and pendant shades. The budget is now EMPTY: any clash fails.
+DEFECTS = {}
 CLASH_BUDGET = {**INTENTIONAL, **DEFECTS}
 
 
@@ -117,6 +109,35 @@ class HouseTest(unittest.TestCase):
                 self.assertEqual(r["family"], "panelled" if r["exterior"] else "flush", r)
         doors = {o["name"]: o["tree"]["name"] for o in self.ops if o["name"].startswith("Door ")}
         self.assertEqual(sorted(doors.values()).count("Door - panelled"), 2)
+
+    def test_ceiling_framing_and_circulation(self):
+        """Q7: GI framing on every board ceiling, clear of every downlight (the clash budget is empty); an aluminium
+        channel either side of each cove LED strip. Q9: door swings checked against the floor items on their floor."""
+        framing = [o for o in self.ops if o["name"].startswith("Ceiling framing - ")]
+        boards = [o for o in self.ops if o["name"].startswith(("Cove centre board - ", "False ceiling - "))]
+        self.assertEqual(len(framing), len(boards))
+        self.assertTrue(len(boards) >= 2)
+        for o in framing:
+            names = collections.Counter(n["name"] for n, vs, fs in world_meshes(o["tree"]))
+            self.assertGreater(names["Ceiling section"], 3)
+            self.assertGreater(names["Intermediate channel"], 0)
+        cove = next(o for o in self.ops if o["name"].startswith("Cove ceiling - "))
+        self.assertGreater(sum(1 for n, vs, fs in world_meshes(cove["tree"]) if n["name"] == "LED channel"), 0)
+        circ = self.out["report"]["circulation"]
+        self.assertEqual(circ["door_swings"], 6)
+        # the fixture's own drawing puts a dining chair in the swing of G-D1: reported, never moved
+        self.assertEqual(circ["door_swings_blocked"], [{"door": "Door G-D1", "by": ["Dining chair"]}])
+
+    def test_access_panel_in_a_false_ceiling(self):
+        """Q7: a false ceiling gets a 600 mm access panel clear of its lights, cut out of the board."""
+        out = H.build(dump(), profile(), design={"room_types": {"bathroom": {"ceiling": {"type": "false", "drop_mm": 150}}}})
+        ops = out["operations"]
+        self.assertEqual(len(out["report"].get("access_panels", [])), 1)
+        ap = next(o for o in ops if o["name"].startswith("Access panel - "))
+        lid = next(vs for n, vs, fs in world_meshes(ap["tree"]) if n["name"] == "Hatch lid")
+        self.assertEqual(round(max(v[0] for v in lid) - min(v[0] for v in lid)), 556)
+        got = collections.Counter(tuple(sorted(map(_norm, c.split(" / ")))) for c in clashes(world_parts(ops)))
+        self.assertEqual(dict(got), {})
 
     def test_stairs(self):
         """Q8: every stair part a closed solid; risers equal and within rise / going rules; treads with nosing; one
@@ -322,7 +343,7 @@ class HouseTest(unittest.TestCase):
         over = {k: (v, CLASH_BUDGET[k]) for k, v in got.items() if k in CLASH_BUDGET and v > CLASH_BUDGET[k]}
         self.assertEqual((new, over), ({}, {}))
         self.assertFalse(INTENTIONAL.keys() & DEFECTS.keys())  # each pair is in exactly one class
-        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (82, 82))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26; Q8 -3; Q5 -6
+        self.assertEqual((sum(got.values()), sum(CLASH_BUDGET.values())), (0, 0))  # 328 at Q0; AI2a -190; AI2b -21; AI2c -26; Q8 -3; Q5 -6; Q9 -82
         self.assertFalse([k for k in got if "Body" in k or "Canopy" in k or "Cove board" in k or "Cove lip" in k or "LED strip" in k
                           or "Skirting run" in k])
 

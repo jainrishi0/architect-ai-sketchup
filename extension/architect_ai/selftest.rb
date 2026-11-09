@@ -363,8 +363,42 @@ module ArchitectAI
             view.camera = Sketchup::Camera.new(eye, c, Z_AXIS, true, 40)
             view.write_image(filename: File.join(dir, "#{u.name.downcase.gsub(/[^a-z0-9]+/, '_')}.png"), width: 900, height: 900, antialias: true)
           end
-          detail = "#{units.size} families built (#{units.map { |u| u.name.sub(/\A(Door|Window) - /, '') }.join(', ')}); #{leaves.size} parts, "                    "not solid: #{open.map { |gr| gr.name.empty? ? gr.definition.name : gr.name }.first(6)}; close-ups in #{dir}"
-          ok = units.size == 16 && open.empty?
+          # Q6: the functional test on every moving part (collision is checked in the engine with the swept poses)
+          bad, tested, parts = [], 0, 0
+          units.each do |u|
+            ms = Motion.movers([u])
+            next if ms.empty?
+
+            tested += 1
+            ms.each do |mv|
+              parts += 1
+              sp = Motion.spec(mv)
+              t0 = mv.transformation.to_a
+              dims = mv.definition.bounds.diagonal
+              Motion.set(model, [u], 1.0)
+              rel = mv.transformation * Motion.closed(mv).inverse
+              moved = mv.transformation.to_a != t0
+              drift = sp['type'] == 'hinge' ? sp['axis'].map { |q| pt = Geom::Point3d.new(*q.map(&:mm)); (rel * pt).distance(pt).to_mm.round(4) } : []
+              fixed = if sp['type'] == 'hinge'
+                        drift.max < 0.01
+                      else
+                        (rel.origin.distance(ORIGIN) - sp['max'].to_f.mm).abs < 0.01.mm
+                      end
+              coupled = Motion.kids(mv).any? { |c| Motion.spec(c)&.dig('coupled') } # its folding child changes its bounds
+              rigid = [rel.xaxis, rel.yaxis, rel.zaxis].all? { |v| (v.length - 1).abs < 1e-9 } && (coupled || (mv.definition.bounds.diagonal - dims).abs < 0.001)
+              hw = lambda { |e| Motion.kids(e).any? { |c| c.name =~ /handle|lock/i || hw.call(c) } }
+              attached = ms.any? { |m2| hw.call(m2) } # one sash of a pair carries the lock
+              Sketchup.undo
+              undone = mv.transformation.to_a == t0
+              Motion.set(model, [u], 1.0)
+              Motion.set(model, [u], 0.0)
+              closed = mv.transformation.to_a.zip(t0).all? { |a, b| (a - b).abs < 1e-6 }
+              ok = moved && fixed && rigid && attached && undone && closed
+              bad << "#{u.name}: moved #{moved} axis #{fixed} #{drift} #{sp['axis']} rigid #{rigid} hardware #{attached} undo #{undone} close #{closed}" unless ok
+            end
+          end
+          detail = "motion: #{tested} families, #{parts} moving parts, failures #{bad.first(4)}; "                    "#{units.size} families built (#{units.map { |u| u.name.sub(/\A(Door|Window) - /, '') }.join(', ')}); #{leaves.size} parts, "                    "not solid: #{open.map { |gr| gr.name.empty? ? gr.definition.name : gr.name }.first(6)}; close-ups in #{dir}"
+          ok = units.size == 16 && open.empty? && tested == 14 && bad.empty?
           model.start_operation('remove gallery', true)
           root.erase!
           model.commit_operation
@@ -1552,7 +1586,9 @@ module ArchitectAI
       [sync('house_units') { set_units('mm'); [true, 'project units mm'] },
        sync('house_build') do
          t = Time.now
-         house = Builder.apply(model, d['operations'], name: 'ARCHITECT AI House', attributes: { 'type' => 'house' })
+         house = Builder.apply(model, d['operations'], name: 'ARCHITECT AI House',
+                               attributes: { 'type' => 'house', 'views' => JSON.generate(d['views'] || []), 'storeys' => JSON.generate(d['storeys'] || []),
+                                             'schedule' => JSON.generate(d['report']['schedule'] || []), 'stairs' => JSON.generate(d['report']['stairs'] || {}) })
          house.layer = Builder.tag(model, 'AI House')
          groups = house_parts(house)
          open = groups.reject(&:manifold?).map(&:name).uniq
@@ -1628,6 +1664,23 @@ module ArchitectAI
           "OBJ #{obj_mb} MB + #{rj['materials'].size} materials + #{rj['cameras'].size} cameras in #{(Time.now - t).round} s; " \
           "D5 LiveSync readiness: #{d5['materials']} AI materials, #{d5['textured']} textured at real size with normal maps, " \
           "#{d5['emitters'].size} emitter(s), problems #{d5['problems'].first(5)}"]
+       end,
+       act('house_rcp', {}, 'house_rcp') do |d| # Q7: reflected ceiling plans, one image per storey
+         files = d['scenes'].map do |name|
+           page = model.pages[name]
+           st = name[/AI RCP - (.+) \(looking up\)/, 1]
+           model.entities.active_section_plane = model.entities.grep(Sketchup::SectionPlane).find { |s| s.get_attribute(DICT, 'rcp') == st }
+           model.active_view.camera = page.camera
+           f = "#{base}.rcp_#{st.downcase.tr(' ', '_')}.png"
+           model.active_view.write_image(filename: f, width: 1600, height: 1200, antialias: true)
+           File.exist?(f) ? f : nil
+         end
+         model.entities.active_section_plane = nil
+         d['scenes'].size == 2 && files.all? ? nil : "scenes #{d['scenes']}" # ground and first floor (not the roof)
+       end,
+       act('house_package', { 'dir' => "#{base}_package" }, 'house_package') do |d| # Q10: the whole package, every image checked
+         csv = File.exist?(File.join(d['dir'], 'opening_schedule.csv'))
+         d['images'].size == 2 + 4 * 2 + 6 && d['images'].all? { |i| i['check']['ok'] } && csv && d['schedule_rows'] == 14 ? nil :            "images #{d['images'].size}, failed #{d['images'].reject { |i| i['check']['ok'] }.map { |i| i['file'] }}, schedule csv #{csv}"
        end,
        act('render_photoreal', { 'dry_run' => true }, 'house_photoreal_button') do |d| # the Rendering tab button: export done, Blender started
          rj = "#{base}.house_3d.photoreal.render.json"
@@ -1772,6 +1825,17 @@ module ArchitectAI
              end
            end
          end
+       end,
+       sync('house_motion_after_reopen') do # Q6 point 9: kinematics survive save / reopen; open and close a door
+         house = model.entities.grep(Sketchup::Group).find { |g| g.get_attribute(DICT, 'type') == 'house' }
+         ms = Motion.movers([house])
+         door = ms.find { |m| Motion.spec(m)['type'] == 'hinge' && m.definition.name.start_with?('Door leaf') }
+         t0 = door&.transformation&.to_a
+         n = door ? Motion.set(model, [door], 1.0) : 0
+         opened = door && door.transformation.to_a != t0
+         Motion.set(model, [door], 0.0) if door
+         back = door && door.transformation.to_a.zip(t0).all? { |a, b| (a - b).abs < 1e-6 }
+         [ms.size >= 20 && opened && back && n == 1, "#{ms.size} moving parts in the reopened house; a door leaf opened #{opened}, closed again #{back}"]
        end]
     end
 

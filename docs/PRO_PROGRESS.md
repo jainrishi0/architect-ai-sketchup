@@ -12,10 +12,10 @@ Status values: done (tests run and pass), in progress, pending, blocked. Nothing
 | Q4 | Profiled trims | done | architraves (70 x 15 stepped, 45-degree mitred heads) on every door face; 90 mm cove cornice in flat / false-ceiling rooms, mitred; skirting stops at architraves; engine house 11/11, SketchUp house 9/9 |
 | Q5 | Door / window families | done (static) | 7 door + 7 window families, transom, mullions, glazing beads; all solid, no in-unit clash (engine), 16-family gallery solid in SketchUp with close-ups; opening schedule in the report; stopper clashes 88 -> 82 |
 | Q6 | Functional components | done | kinematics on every moving part (14 opening families, 19 parts; every casework shutter / drawer); open / half / close, undoable (right-click); 9-point suite: engine poses (rigid, axis, no collision) + SketchUp (move, axis, rigid, hardware, undo, close, save / reopen) |
-| Q7 | Ceilings for any room | pending | |
+| Q7 | Ceilings for any room | done | coves for any outline (AI2a) + GI framing on every board ceiling, clear of every light; aluminium LED channel; 600 mm access panel in false ceilings; RCP scenes per floor (Drawings tab) |
 | Q8 | Stairs and railings | done | RCC flights + oak treads (25 nosing) + landing + strings; continuous 900 mm handrail; balusters <= 100 clear; 1000 mm guard on open well edges; rise / going rules checked; clashes 91 -> 88; every stair part solid in SketchUp (exemption removed) |
-| Q9 | Furniture integration | pending | |
-| Q10 | Presentation package | pending | |
+| Q9 | Furniture integration | done | clash records 82 -> **0** (budget empty: any clash fails); furniture off the lining, feature panels stop at windows, decor clear of shades; circulation report (door swings vs floor items) |
+| Q10 | Presentation package | done (viewport) | one click: exteriors, per floor plan / cutaway / dollhouse / RCP, eye-level views, opening schedule CSV, stair data, checklist.json with every image checked |
 | Q11 | Photoreal (research only) | pending | no install without approval |
 
 ## Q0 - house integration test (2026-11-07)
@@ -733,3 +733,38 @@ The U-shaped dogleg is rebuilt from separate parts (`_stair`):
 **Not done:**
 - Dynamic Components click-to-open attributes (optional in the roadmap).
 - A swept-volume clearance check against furniture placed in the room. Collision is checked inside each unit only.
+
+## Q7: ceilings (2026-11-09)
+
+AI2a already built coves for any room outline, boards with downlight cut-outs, and lights placed at least the margin from every wall. Q7 adds:
+- **GI framing on every board ceiling** (cove centre boards and false ceilings): 80 × 26 ceiling sections at 457 mm centres, with 45 × 15 intermediate channels at 1220 mm centres on top, laid the other way. Each member is cut back 60 mm from every downlight cut-out and from the access hatch. Lengths go into the BOQ.
+- **An aluminium LED channel**, with a wall either side of the cove LED strip.
+- **A 600 × 600 mm access panel** in every false ceiling: a gypsum lid in a 20 mm aluminium frame, at the spot furthest from the lights, cut out of the board. Its test builds the house with a bathroom false ceiling.
+- **Reflected ceiling plans:** Drawings tab, **Create ceiling plans (RCP)**, gives one scene per floor, cut 2 m up and looking up. SketchUp cannot mirror a camera, so this is the true view from below, and the scene name says so.
+
+The test house has no clash anywhere, so the framing is clear of every light by test.
+
+## Q9: furniture integration (2026-11-09)
+
+| Change | Clash records removed |
+|--------|-----------------------|
+| In lined rooms, every item and kitchen unit stands 7 mm off the structural wall (6 mm lining + 1 mm), at the back and the sides | 42 (Back / Side / Countertop / Wall lining) |
+| Feature slatted panels stand on the lining and stop 40 mm short of a window, whose stone sill projects into the room. No panel when the item stands in front of the window | 37 |
+| Vases go to the end of the table away from a lamp, and between pendants on the dining table | 3 |
+
+**Clash budget:** 82 → **0**. The budget is now empty, so any future clash fails the test. That is 328 records at Q0, now 0.
+
+**Circulation report** (`report.circulation`): each door's swept quarter circle is checked against everything standing on the floor of the same storey below 1.9 m. Furniture positions come from the drawing and are never moved: a conflict is reported for the designer. On the test house the drawing's own dining chair stands in the swing of G-D1.
+
+## Q10: presentation package, viewport (2026-11-09)
+
+Drawings tab, **Create presentation package** (`Package.build`), writes a folder next to the model containing:
+- 2 exterior views;
+- for each floor: a plan, a cutaway, a dollhouse (cut 1.4 m up) and an RCP;
+- an eye-level view of each main room;
+- `opening_schedule.csv` and `stairs.json`;
+- `checklist.json`, which checks every image: written, 1920 × 1200, and not blank (the brightness spread of a 32 × 24 sample).
+
+The house stores its views, storeys, schedule and stair data, so the package is made from the model alone. Photoreal versions come from **Photoreal render** (Blender Cycles).
+
+**Not done:** wall sections, exploded views, and a lighting-layout drawing separate from the RCP.

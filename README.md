@@ -21,6 +21,8 @@ AI architectural design assistant for SketchUp 2026 (Windows), powered by a loca
 | Restyle | AI Design tab: pick a concept; **Ideas** on a room gives 3 alternatives; Keep / Undo / Versions |
 | Change in plain words | AI Design tab: type an instruction, e.g. "cove ceiling in the bedrooms; dark parquet floor in G-R1" |
 | Match a photo's colours | AI Design tab: **Choose photo…** (colours only; the geometry is never changed by a photo) |
+| Open doors, windows, drawers | Select them, right-click, then **ARCHITECT AI: Open / Half open / Close** (one Ctrl+Z undoes it) |
+| Ceiling plans | Drawings tab: **Create ceiling plans (RCP)**, one scene per floor, looking up |
 | Viewport image | Rendering tab: **Export 4K image** |
 | Photoreal image | Rendering tab: **Photoreal render**. It runs Blender Cycles in the background, using the Blender already installed, and saves the images next to the saved model. From the command line: `py tools/render_cycles.py <base>` |
 | D5 Render | Use D5's own **LiveSync** plugin. ARCHITECT AI materials (PBR, real-size textures) and scenes are ready for it. |

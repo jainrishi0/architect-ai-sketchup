@@ -36,8 +36,9 @@ class DesignSpecTest(unittest.TestCase):
         self.assertEqual(h(explicit), h(self.base))
         # pre-AI0 output (commit 0fa69ab, synthetic house): same op count, the same 6 floor finishes and 3 coves
         # AI2a: 200 + 2 centre boards + 4 lights - 1 cove; AI2c: + 2 external renders = 207. Q2: one wall op per wall,
-        # 2 x 14 instead of 2 (+26); Q3: 10 columns, 8 chajjas, plinth, parapet, screed (+21); Q4: 3 cornices (+3) = 257
-        self.assertEqual(len(self.base["operations"]), 257)
+        # 2 x 14 instead of 2 (+26); Q3: 10 columns, 8 chajjas, plinth, parapet, screed (+21); Q4: 3 cornices (+3) = 257;
+        # Q7: GI framing over the 2 board ceilings (+2); Q9: no feature panel behind the sofa in front of a window (-1)
+        self.assertEqual(len(self.base["operations"]), 258)
         self.assertEqual(sum(o["name"].startswith("Cove ceiling") for o in self.base["operations"]), 2)  # living: stair well (AI2a)
 
     def test_room_inventory(self):

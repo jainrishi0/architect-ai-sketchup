@@ -9,6 +9,8 @@ require_relative 'actions'
 require_relative 'panel'
 require_relative 'mcp'
 require_relative 'render_export'
+require_relative 'motion'
+require_relative 'package'
 
 module ArchitectAI
   # Toolbar/menu actions outside the panel report through the status bar, or a message box on failure.

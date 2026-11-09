@@ -32,6 +32,7 @@ module ArchitectAI
       'house_keep' => ['Keep an alternative (args: room_id, design)', true],
       'house_restore' => ['Restore a version from the history (args: index)', true],
       'house_undo' => ['Undo the last house change', true],
+      'house_rcp' => ['Reflected ceiling plan scenes, one per floor', true],
       'house_instruct' => ['Change the design in plain language, e.g. "cove ceiling in the bedrooms; dark parquet floor in G-R1" (args: text)', true],
       'house_rebuild_room' => ['Rebuild one room with its design (args: room_id, design)', true],
       'build_demo_room' => ['Build the demonstration room', true],

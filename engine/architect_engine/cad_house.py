@@ -417,6 +417,67 @@ def wall_segments(tris, thick=(60, 700), min_len=100):
     return out[:len(segs)], out[len(segs):]
 
 
+# ---- Q7: ceiling framing and access panels --------------------------------------------------------------------------
+CEIL_SECTION, CEIL_SECTION_H, CEIL_PITCH = 80, 26, 457  # GI ceiling section 80 x 26 at 457 c/c (typical gypsum system)
+INTER, INTER_H, INTER_PITCH = 45, 15, 1220  # GI intermediate channel 45 x 15 at 1220 c/c, on top, the other way
+LIGHT_CLEAR = 60  # framing stops this far from a downlight cut-out (housing + clips)
+
+
+def _framing(board, lights, z, hatch=None):
+    """GI framing on top of a gypsum board ceiling (polygon `board`, top face at z): ceiling sections along x, then
+    intermediate channels along y on top of them, each cut back clear of every downlight and the access hatch.
+    Returns (meshes of the sections, meshes of the channels, total length in m)."""
+    from shapely.geometry import Polygon, box
+    from shapely.ops import unary_union
+
+    P_ = Polygon(board).buffer(-20)  # 20 mm in from the wall line (perimeter channel zone)
+    if P_.is_empty:
+        return [], [], 0.0
+    keep_out = [box(p[0] - 38 - LIGHT_CLEAR, p[1] - 38 - LIGHT_CLEAR, p[0] + 38 + LIGHT_CLEAR, p[1] + 38 + LIGHT_CLEAR) for p in lights]
+    if hatch:
+        keep_out.append(box(hatch[0] - 30, hatch[1] - 30, hatch[2] + 30, hatch[3] + 30))
+    free = P_.difference(unary_union(keep_out)) if keep_out else P_
+    x0, y0, x1, y1 = P_.bounds
+    out, length = ([], []), 0.0
+    for idx, (w, h, pitch, along_x, z0) in enumerate(((CEIL_SECTION, CEIL_SECTION_H, CEIL_PITCH, True, z),
+                                                      (INTER, INTER_H, INTER_PITCH, False, z + CEIL_SECTION_H))):
+        span0, span1 = (y0, y1) if along_x else (x0, x1)
+        n = max(1, int((span1 - span0) // pitch) + 1)
+        start = (span0 + span1) / 2 - (n - 1) * pitch / 2
+        for k in range(n):
+            c = start + k * pitch
+            strip = box(x0, c - w / 2, x1, c + w / 2) if along_x else box(c - w / 2, y0, c + w / 2, y1)
+            piece = strip.intersection(free)
+            for pg in ([piece] if piece.geom_type == "Polygon" else list(getattr(piece, "geoms", []))):
+                if pg.geom_type != "Polygon" or pg.area < w * 100:  # stubs under 100 mm are not fitted
+                    continue
+                out[idx].append(slab(list(pg.exterior.coords)[:-1], z0, z0 + h))
+                bx = pg.bounds
+                length += (bx[2] - bx[0]) if along_x else (bx[3] - bx[1])
+    return out[0], out[1], round(length / 1000, 2)
+
+
+def _hatch_spot(board, lights, size=600):
+    """Where a size x size access hatch fits on the board, as far from every light as possible (None if nowhere)."""
+    from shapely.geometry import Polygon, box
+
+    P_ = Polygon(board).buffer(-150)
+    if P_.is_empty:
+        return None
+    x0, y0, x1, y1 = P_.bounds
+    best, score = None, -1.0
+    for i in range(9):
+        for j in range(9):
+            cx, cy = x0 + (x1 - x0) * (i + 0.5) / 9, y0 + (y1 - y0) * (j + 0.5) / 9
+            h = box(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
+            if not P_.contains(h):
+                continue
+            d = min((math.dist((cx, cy), p) for p in lights), default=1e9)
+            if d > score:
+                best, score = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2), d
+    return best if best and score >= size / 2 + 38 + LIGHT_CLEAR else None
+
+
 # ---- Q8: stair ----------------------------------------------------------------------------------------------------
 TREAD, NOSING, WAIST, STRING_T, RAIL, BAL, BAL_GAP = 30, 25, 150, 30, 50, 18, 100
 HANDRAIL_H, GUARD_H = 900, 1000  # above the nosing line / the floor: typical values; check the local building code
@@ -830,6 +891,7 @@ def build(dump, profile, lod=2, design=None):
             report["skipped"][i["block"]] += 1
 
     typed, decided, ceiling_z, skirt_jobs = {}, {}, {}, []
+    lined = set()  # Q9: rooms whose walls carry a 6 mm lining (furniture stands off it)
     pendant_at = collections.defaultdict(list)  # pendants over dining tables (same points as built below): the downlight grid keeps clear
     for it in items:
         if it["kind"] == "dining_table" and it["room"] is not None:
@@ -885,6 +947,8 @@ def build(dump, profile, lod=2, design=None):
             skirt_edges, lining = [], []
             gaps = [(_gap_quad(o), o) for o in s["openings"]]
             pal = None if "walls" in dec["unresolved"] else dec["walls"]
+            if pal:
+                lined.add(id(r))
             for i in range(len(r)):
                 p0, p1 = r[i], r[(i + 1) % len(r)]
                 L = math.dist(p0, p1)
@@ -983,7 +1047,8 @@ def build(dump, profile, lod=2, design=None):
                    if not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
             if centre:
                 zc = z + H - cdrop
-                cut = [(p[0] - 38, p[1] - 38, p[0] + 38, p[1] + 38) for p in pts]  # 76 mm square cut-outs
+                hatch = _hatch_spot(centre, pts) if ctype == "false" else None  # Q7: access to the ceiling void
+                cut = [(p[0] - 38, p[1] - 38, p[0] + 38, p[1] + 38) for p in pts] + ([hatch] if hatch else [])  # 76 mm cut-outs
                 ops.append({"op": "furniture", "name": f"{'Cove centre board' if ctype == 'cove' else 'False ceiling'} - {s['name']} {kind}",
                             "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
                             "tree": P.node("Ceiling board", children=[P.node("Gypsum board", [(b, False)], role="ceiling", material=FINISHES["gypsum"])
@@ -991,6 +1056,25 @@ def build(dump, profile, lod=2, design=None):
                                            bom=[{"type": "item", "item": f"Gypsum board ceiling {round(abs(_area(centre)) / 1e6, 2)} m2, 12.5 mm, "
                                                  f"{len(cut)} downlight cut-outs, GI framing to be detailed", "qty": 1, "basis": "estimate"}]),
                             "item": {"type": "part", "category": "Ceiling - board", "kind": "ceiling"}})
+                secs, chans, glen = _framing(centre, pts, zc + 12, hatch)
+                if secs or chans:  # Q7: GI framing on the board, clear of every light and the hatch
+                    ops.append({"op": "furniture", "name": f"Ceiling framing - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
+                                "tree": P.node("GI framing", children=[P.node("Ceiling section", [(m, False)], role="framing", material=FINISHES["aluminium"]) for m in secs]
+                                               + [P.node("Intermediate channel", [(m, False)], role="framing", material=FINISHES["aluminium"]) for m in chans],
+                                               role="framing", bom=[{"type": "item", "item": f"GI ceiling sections {CEIL_SECTION} x {CEIL_SECTION_H} at {CEIL_PITCH} "
+                                                                     f"c/c and intermediate channels at {INTER_PITCH} c/c", "qty": glen, "unit": "m", "basis": "modelled"}]),
+                                "item": {"type": "part", "category": "Ceiling - framing", "kind": "ceiling"}})
+                if hatch:  # 600 mm access panel: a gypsum lid in an aluminium frame, flush with the board
+                    hx0, hy0, hx1, hy1 = hatch
+                    fr = [g.box(hx0, hy0, zc, hx1, hy0 + 20, zc + 12), g.box(hx0, hy1 - 20, zc, hx1, hy1, zc + 12),
+                          g.box(hx0, hy0 + 20, zc, hx0 + 20, hy1 - 20, zc + 12), g.box(hx1 - 20, hy0 + 20, zc, hx1, hy1 - 20, zc + 12)]
+                    ops.append({"op": "furniture", "name": f"Access panel - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
+                                "tree": P.node("Access panel", children=[P.node("Hatch frame", [(m, False)], role="ceiling", material=FINISHES["aluminium"]) for m in fr]
+                                               + [P.node("Hatch lid", [(g.box(hx0 + 22, hy0 + 22, zc, hx1 - 22, hy1 - 22, zc + 12), False)], role="ceiling",
+                                                         material=FINISHES["gypsum"])], role="ceiling",
+                                               bom=[P.hardware("Ceiling access panel 600 x 600 mm, aluminium frame, gypsum lid", 1, modelled=True)]),
+                                "item": {"type": "part", "category": "Ceiling - access panel", "kind": "ceiling"}})
+                    report.setdefault("access_panels", []).append(rid)
             for p in pts:
                 tree = downlight(p[0], p[1], z + H - cdrop) if centre else surface_downlight(p[0], p[1], z + H - 6)
                 ops.append({"op": "furniture", "tree": tree, "name": "Downlight", "at": [0, 0, 0], "rot": 0,
@@ -1073,17 +1157,44 @@ def build(dump, profile, lod=2, design=None):
         perp = (-back[1], back[0])
         half = (long_ if k in ("bed", "bed_single") else short) / 2  # depth of the item along `back`
         wall = _ray(c, room, back) if room else 1e9
+        if room is not None and id(room) in lined and wall - half < 7:  # Q9: off the 6 mm lining (1 mm clear)
+            c = (c[0] - back[0] * (7 - (wall - half)), c[1] - back[1] * (7 - (wall - half)))
+            wall = 7 + half
+        if room is not None and id(room) in lined:  # Q9: and off the side walls' linings
+            side = (short if k in ("bed", "bed_single") else long_) / 2
+            for dvec in (perp, (-perp[0], -perp[1])):
+                gap_ = _ray(c, room, dvec) - side
+                if gap_ < 7:
+                    c = (c[0] - dvec[0] * (7 - gap_), c[1] - dvec[1] * (7 - gap_))
         if k in ("bed", "bed_single", "sofa") and wall - half < 150:
             # feature wall: a fluted walnut panel on the wall behind, the item pulled forward to stand against it
             wp = (c[0] + back[0] * wall, c[1] + back[1] * wall)
             probe = (wp[0] - back[0] * 60, wp[1] - back[1] * 60)
-            room_w = 2 * min(_ray(probe, room, perp), _ray(probe, room, (-perp[0], -perp[1]))) - 20
-            pw = min((long_ if k == "sofa" else short) + 900, room_w)
+            lo_s = -_ray(probe, room, (-perp[0], -perp[1])) + 10  # free span along the wall, from the probe
+            hi_s = _ray(probe, room, perp) - 10
+            off = 7 if id(room) in lined else 0  # Q9: the panel stands on the 6 mm lining, not in it
+            ph = 2400 if k != "sofa" else 1100
+            for o in st["openings"]:  # Q9: a feature panel stops short of a window (its stone sill projects into the room)
+                if o["kind"] != "window" or ph <= o.get("sill_bottom", 880) - 20:
+                    continue
+                v = (o["centre"][0] - wp[0], o["centre"][1] - wp[1])
+                if abs(v[0] * back[0] + v[1] * back[1]) > o["thickness"] / 2 + 60:
+                    continue  # not in this wall
+                t_ = v[0] * perp[0] + v[1] * perp[1]
+                a_, b_ = t_ - o["width"] / 2 - 40, t_ + o["width"] / 2 + 40
+                if b_ <= 0:
+                    lo_s = max(lo_s, b_)
+                elif a_ >= 0:
+                    hi_s = min(hi_s, a_)
+                else:
+                    lo_s, hi_s = 0, 0  # the item stands in front of the window: no panel
+            want = (long_ if k == "sofa" else short) + 900
+            pw = min(want, 2 * min(-lo_s, hi_s)) if lo_s < 0 < hi_s else 0
             if pw > 600:
-                extra.append(place(FX.slatted_panel(round(pw), 2400 if k != "sofa" else 1100, lod=lod, material="rosewood" if k != "sofa" else "walnut"),
-                                   (wp[0] - back[0] * 17, wp[1] - back[1] * 17),
+                extra.append(place(FX.slatted_panel(round(pw), ph, lod=lod, material="rosewood" if k != "sofa" else "walnut"),
+                                   (wp[0] - back[0] * (17 + off), wp[1] - back[1] * (17 + off)),
                                    back, st["z"] + FIN))
-                shift = 34 - (wall - half) if wall - half < 34 else 0
+                shift = 34 + off - (wall - half) if wall - half < 34 + off else 0
                 c = (c[0] - back[0] * shift, c[1] - back[1] * shift)
             if k == "sofa":
                 extra.append(place(FX.art(round(min(1400, long_ * 0.6)), 800), (wp[0] - back[0] * 50, wp[1] - back[1] * 50), back, st["z"] + 1300))
@@ -1094,10 +1205,20 @@ def build(dump, profile, lod=2, design=None):
         if k in ("coffee_table", "side_table", "dining_table"):  # styling on the table top
             top = st["z"] + FIN + {"coffee_table": 420, "side_table": 500, "dining_table": 750}[k]
             ax = (1, 0) if w >= d else (0, 1)
-            extra.append(place(FX.vase(260 if k != "dining_table" else 320, lod), (c[0] - ax[0] * long_ / 5 * (k != "dining_table"),
-                                                                                      c[1] - ax[1] * long_ / 5 * (k != "dining_table")), (0, 1), top))
+            sgn_ = -1
+            lamps = [o_["c"] for o_ in items if o_["kind"] in ("table_lamp", "floor_lamp") and o_["storey"] is st]
+            vp = lambda sg: (c[0] + sg * ax[0] * long_ / 5 * (k != "dining_table"), c[1] + sg * ax[1] * long_ / 5 * (k != "dining_table"))
+            if lamps and k != "dining_table":  # Q9: the vase goes to the end away from a lamp, and is left out under one
+                sgn_ = max((-1, 1), key=lambda sg: min(math.dist(vp(sg), q) for q in lamps))
+            spot = vp(sgn_)
+            if k == "dining_table":  # Q9: between two pendants, never under a shade
+                pp = _pendant_points(it)
+                if len(pp) >= 2:
+                    spot = ((pp[0][0] + pp[1][0]) / 2, (pp[0][1] + pp[1][1]) / 2)
+            if not lamps or min(math.dist(spot, q) for q in lamps) > 350:
+                extra.append(place(FX.vase(260 if k != "dining_table" else 320, lod), spot, (0, 1), top))
             if k == "coffee_table":
-                extra.append(place(FX.books(lod), (c[0] + ax[0] * long_ / 5, c[1] + ax[1] * long_ / 5), (0, 1), top))
+                extra.append(place(FX.books(lod), vp(-sgn_), (0, 1), top))
             if k == "dining_table":  # three pendants over the table, shade bottoms 1.5 m above the floor
                 for px, py in _pendant_points(it):
                     cz = ceiling_z.get(id(room), st["z"] + H - 6)  # the finished ceiling (board or painted soffit)
@@ -1187,6 +1308,7 @@ def build(dump, profile, lod=2, design=None):
         op = _skirting(job, [] if job.get("no_obstacles") else obstacles)
         if op:
             ops.append(op)
+    report["circulation"] = _circulation(ops, obstacles)
 
     # eye-level views (1.5 m, level camera) of the first room of each main type: from the room's inner corner that
     # sees the most of it, towards the opposite corner
@@ -1225,6 +1347,10 @@ def _cove(face, ceiling, storey, kind, width=420, drop=220):
     kids = [P.node("Cove board", [(m, False)], role="ceiling", material=FINISHES["gypsum"]) for m in _band(face, inner, zb, zb + 12)]
     kids += [P.node("Cove lip", [(m, False)], role="ceiling", material=FINISHES["gypsum"]) for m in _band(inner, lip_in, zb + 12, zb + 90)]
     kids += [P.node("LED strip", [(m, False)], role="emitter", material=FINISHES["led_emitter"]) for m in _band(led_out, led_in, zb + 12, zb + 22)]
+    ch_o, ch_i = _offset(face, width - 66), _offset(face, width - 24)  # Q7: aluminium channel walls either side of the strip
+    if ch_o and ch_i:
+        kids += [P.node("LED channel", [(m, False)], role="ceiling", material=FINISHES["aluminium"]) for m in _band(ch_o, led_out, zb + 12, zb + 30)]
+        kids += [P.node("LED channel", [(m, False)], role="ceiling", material=FINISHES["aluminium"]) for m in _band(led_in, ch_i, zb + 12, zb + 30)]
     perim = round(sum(math.dist(inner[i], inner[(i + 1) % len(inner)]) for i in range(len(inner))) / 1000, 2)
     return {"op": "furniture", "name": f"Cove ceiling - {storey} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceiling",
             "tree": P.node("Cove ceiling", children=kids, role="ceiling",
@@ -1274,8 +1400,8 @@ def _kitchen(room, s, fin, lod, report, style=None):
     for k in range(n):
         for tpl in ("kitchen_base", "kitchen_wall"):
             r, item = _gen(tpl, {}, lod, style)
-            cx = start[0] + along[0] * (50 + 300 + k * 600) - back[0] * 300
-            cy = start[1] + along[1] * (50 + 300 + k * 600) - back[1] * 300
+            cx = start[0] + along[0] * (50 + 300 + k * 600) - back[0] * 307  # Q9: 7 mm off the wall (6 mm lining + 1)
+            cy = start[1] + along[1] * (50 + 300 + k * 600) - back[1] * 307
             blo, bhi = tree_bounds(r["tree"])
             depth = bhi[1] - blo[1]
             cx += back[0] * (300 - depth / 2)
@@ -1310,7 +1436,7 @@ def _system(op):
              ("Roof slab", "AI Structure"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
-             ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
+             ("Ceiling framing ", "AI Ceilings"), ("Access panel ", "AI Ceilings"), ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"))
     for prefix, tag in rules:
         if n.startswith(prefix):
             return tag
@@ -1449,6 +1575,32 @@ def _loft(start, end):
     return m
 
 
+def _circulation(ops, obstacles):
+    """Q9 circulation report: every door's swing (the quarter circle its leaf sweeps, closed through the hinge, from
+    its plan symbol) must be free of anything standing on the floor below 1.9 m."""
+    from shapely.geometry import Polygon
+
+    def world(op, p):
+        c_, s_ = math.cos(math.radians(op["rot"])), math.sin(math.radians(op["rot"]))
+        return (p[0] * c_ - p[1] * s_ + op["at"][0], p[0] * s_ + p[1] * c_ + op["at"][1])
+    foot = [(Polygon(cs).convex_hull, z, name) for cs, z, name in obstacles]
+    blocked, swings = [], 0
+    for op in ops:
+        if op["op"] != "furniture" or not op["name"].startswith("Door "):
+            continue
+        sym = next((c for c in op["tree"]["children"] if c["name"] == "Door swing"), None)
+        curves = (sym or {}).get("curves") or []
+        for arc, leaf in zip(curves[0::2], curves[1::2]):  # _swing: [arc, hinge -> open-leaf line] per leaf
+            sweep = Polygon([world(op, leaf[0])] + [world(op, q) for q in arc]).buffer(0)
+            swings += 1
+            dz = op["at"][2]
+            by = sorted({nm for f, z, nm in foot if dz - 100 <= z < dz + 1900 and f.intersection(sweep).area > 100})  # this floor, > 1 cm2
+            if by:
+                blocked.append({"door": op["name"], "by": by})
+    # furniture positions come from the drawing and are never moved: a conflict is reported for the designer to decide
+    return {"door_swings": swings, "door_swings_blocked": blocked}
+
+
 def _floor_obstacles(ops):
     """Plan footprints (4 corners) and lowest level of everything standing on the floor that is not a finish, light,
     ceiling, rug or curtain: the skirting stops behind these."""
@@ -1462,7 +1614,7 @@ def _floor_obstacles(ops):
         lo, hi = tree_bounds(op["tree"])
         c, sn = math.cos(math.radians(op["rot"])), math.sin(math.radians(op["rot"]))
         corners = [(x * c - y * sn + op["at"][0], x * sn + y * c + op["at"][1]) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
-        out.append((corners, lo[2] + op["at"][2]))
+        out.append((corners, lo[2] + op["at"][2], op["name"]))
     return out
 
 
@@ -1484,7 +1636,7 @@ def _skirting(job, obstacles):
         u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         nrm = (-u[1], u[0]) if ccw else (u[1], -u[0])  # into the room
         blocked = list(job["edges"][i])  # door and passage spans on this edge
-        for corners, zmin in obstacles:
+        for corners, zmin, _name in obstacles:
             if zmin > zf + h:
                 continue
             ts = [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] for q in corners]
