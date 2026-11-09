@@ -107,9 +107,9 @@ No model has razor edges. The coffee tables and cabinets have **0** edges sharpe
 |--------|--------|
 | Render-time bevel: 3 mm on hard finishes, 6 mm on fabric | done in `tools/blender_cycles.py` |
 | Geometry ease 1.5 mm with 1 segment is too small | needs 2 to 4 mm with 3 segments |
-| Upholstery radius 30 to 40 mm | raise to 50 to 80 |
-| Cushion welts (piping) as a 6 mm bead along cushion edges | to do |
-| Cushion crown and creases | normal map |
+| Upholstery radius 30 to 40 mm | **done**: sofa 45 to 85 mm |
+| Cushion welts (piping) as a 6 mm bead along cushion edges | **done**: `g.welt`, 5 mm cord on the sofa cushions, mattress and chair seat |
+| Cushion crown and creases | **crown done** (8 % of height, max 12 mm); creases still to do (normal map) |
 | Slatted fronts with contrasting backing | to do |
 | Recessed plinths and shadow lines under casework | to do |
 | Legs set in from the ends | to do |
@@ -156,3 +156,5 @@ No model has razor edges. The coffee tables and cabinets have **0** edges sharpe
 | 8 | SketchUp models, part by part | needs a 3D Warehouse sign-in, done by the owner in the Browser pane. Download, open in SketchUp, inspect with Ruby (components, sizes, joints) |
 
 Your other project's reviews of 13 real plans are not repeated here. They are in `Documents/Codex/architectural-cad-bim-automation/docs/knowledge/DRAWING_REVIEWS.md`: 6 houses, a 4 BHK, 2 offices, 2 hotels and a restaurant.
+
+- **Channel-tufted headboard** (vertical padded flutes about 200 mm wide on a backing board): **done** for upholstered beds at LOD 2+.

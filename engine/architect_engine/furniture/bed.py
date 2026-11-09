@@ -132,7 +132,17 @@ def bed(spec, std, lod):
             kids.append(P.node("Headboard - curved", [(m, True)], at=(0, hy, 0), role="headboard", material=mats["head"],
                                bom=[{"type": "fabric", "part": "Headboard", "area_m2": round(g.area(m) / 1e6 * 1.2, 2), "basis": "estimate"}]))
         elif head == "upholstered":
-            kids.append(P.upholstered("Headboard - upholstered", hb_w, hb_t, hb_h, 30, lod, mats["head"], (0, hy, 0), role="headboard"))
+            # channel tufting (L3, REVIEWS F): vertical padded flutes about 200 mm wide on a backing board, the
+            # professional headboard detail; LOD 1 keeps the single padded block
+            if lod >= 2:
+                n_ch = max(3, round(hb_w / 200))
+                cw = hb_w / n_ch
+                chans = [P.cushion(f"Channel {k + 1}", cw - 4, hb_t - 18, hb_h - 4, min(cw / 2 - 2, 70), lod, mats["head"],
+                                   (k * cw + 2, 0, 2), rz=45, role="headboard channel") for k in range(n_ch)]
+                back = P.board("Headboard backing", (hb_w, 18, hb_h), (0, hb_t - 18, 0), mats["head"], 1, (), bom_material=heavy)
+                kids.append(P.node("Headboard - channel tufted", children=[back] + chans, at=(0, hy, 0), role="headboard"))
+            else:
+                kids.append(P.upholstered("Headboard - upholstered", hb_w, hb_t, hb_h, 30, lod, mats["head"], (0, hy, 0), role="headboard"))
         else:
             kids.append(P.board("Headboard - panel", (hb_w, hb_t, hb_h), (0, hy, 0), mats["head"], 1, ("x", "z", "z"), bom_material=heavy))
         spec.assume("Headboard fixed to the head rail with bed fittings or bolts (typical; confirm)")
@@ -140,7 +150,7 @@ def bed(spec, std, lod):
 
     # mattress, pillows, bedding sit on the deck inside the rails
     kids.append(P.cushion("Mattress", mw, ml, mt, 40, lod, mats["mattress"], (rail_t + gap, rail_t + gap, deck), rz=30,
-                          role="mattress"))
+                          role="mattress", welt=True))
     kids[-1]["bom"] = [{"type": "item", "item": f"Mattress {round(mw)} x {round(ml)} x {round(mt)} mm", "qty": 1, "basis": "fabrication"}]
     n_p = 1 if mw < 1100 else 2
     pw = min(650, (mw - 60) / n_p - 20)

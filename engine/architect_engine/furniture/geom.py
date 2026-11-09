@@ -103,15 +103,17 @@ def wall(L, t, H, holes=()):
     return m
 
 
-def _axis_samples(length, r, n):
-    """Grid coordinates along one axis: arc-sampled rounding bands at both ends, flat middle."""
+def _axis_samples(length, r, n, mid=0):
+    """Grid coordinates along one axis: arc-sampled rounding bands at both ends, flat middle (mid: extra evenly
+    spaced lines across the flat middle, so the surface can be shaped, e.g. a crowned cushion)."""
     if r <= 0:
         return [0.0, length]
     arc = [r - r * math.cos(k * math.pi / 2 / n) for k in range(n + 1)]
-    return arc + [length - a for a in reversed(arc)]
+    inner = [r + (length - 2 * r) * k / (mid + 1) for k in range(1, mid + 1)] if length > 2 * r + 1 else []
+    return arc + inner + [length - a for a in reversed(arc)]
 
 
-def rounded_box(w, d, h, r, n=3, rz=None):
+def rounded_box(w, d, h, r, n=3, rz=None, mid=0):
     """Box [0,w]x[0,d]x[0,h] with edges rounded by r (rz: separate radius for vertical extent, e.g. cushions).
     n = segments per rounded edge (LOD). Points on a cube grid are projected onto the rounded surface."""
     r = max(0.0, min(r, w / 2 - 0.01, d / 2 - 0.01))
@@ -123,7 +125,7 @@ def rounded_box(w, d, h, r, n=3, rz=None):
         return extrude(rounded_rect(w, d, r, n + 1), h, "XY")
     if r <= 0:  # rounded only along the length (e.g. a bullnose edge)
         return translate(extrude(rounded_rect(d, h, rz, n + 1), w, "YZ"), 0, 0, 0)
-    xs, ys, zs = _axis_samples(w, r, n), _axis_samples(d, r, n), _axis_samples(h, rz, n)
+    xs, ys, zs = _axis_samples(w, r, n, mid), _axis_samples(d, r, n, mid), _axis_samples(h, rz, n)
 
     def project(p):
         x, y, z = p
@@ -231,6 +233,29 @@ def rounded_rect(w, h, r, seg=4):
         return [(0, 0), (w, 0), (w, h), (0, h)]
     return (arc_points(w - r, r, r, -90, 0, seg) + arc_points(w - r, h - r, r, 0, 90, seg)
             + arc_points(r, h - r, r, 90, 180, seg) + arc_points(r, r, r, 180, 270, seg))
+
+
+def welt(w, d, r, tube_r, seg=3, tube_seg=6, z=0.0):
+    """Piping (welt cord) of an upholstered seam: a closed tube of radius tube_r following a w x d rounded rectangle
+    (corner radius r) in the XY plane at height z. Watertight, no caps (a torus-like loop)."""
+    path = rounded_rect(w, d, r, seg)
+    n = len(path)
+    rings = []
+    for i, (x, y) in enumerate(path):
+        px, py = path[i - 1]
+        nx_, ny_ = path[(i + 1) % n]
+        tx, ty = nx_ - px, ny_ - py
+        L = math.hypot(tx, ty) or 1.0
+        ox, oy = ty / L, -tx / L  # outward normal of a counter-clockwise path
+        rings.append([(x + tube_r * math.cos(2 * math.pi * k / tube_seg) * ox, y + tube_r * math.cos(2 * math.pi * k / tube_seg) * oy,
+                       z + tube_r * math.sin(2 * math.pi * k / tube_seg)) for k in range(tube_seg)])
+    m = Mesh()
+    for i in range(n):
+        a, b = rings[i], rings[(i + 1) % n]
+        for k in range(tube_seg):
+            j = (k + 1) % tube_seg
+            m.poly([a[k], b[k], b[j], a[j]])
+    return m
 
 
 def translate(m, dx, dy, dz):

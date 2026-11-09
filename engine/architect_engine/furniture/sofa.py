@@ -18,7 +18,7 @@ def _section(spec, name, width, depth, arms, std, lod, mats, at=(0, 0, 0), rot=0
     arm_w = spec.number("arm_width", design=160 if arm == "track" else 220, lo=60, hi=400) if arm != "none" else 0
     leg_style = spec.choice("leg_style", P.LEG_STYLES, design="tapered_round")
     back_t = spec.number("back_thickness", design=180, lo=100, hi=350)
-    r = spec.number("corner_radius", design=25 if arm == "track" else 60, lo=0, hi=150)
+    r = spec.number("corner_radius", design=45 if arm == "track" else 80, lo=0, hi=150)  # measured: upholstery 35-100 mm (REVIEWS F)
     n_arms = {"both": 2, "left": 1, "right": 1, "none": 0}[arms] if arm != "none" else 0
     inner = width - n_arms * arm_w
     if inner < 400:
@@ -36,9 +36,9 @@ def _section(spec, name, width, depth, arms, std, lod, mats, at=(0, 0, 0), rot=0
                 kids.append(P.leg(leg_style, leg_h, 55, (x, y, 0), lod, mats["legs"]))
         spec.assume("Leg fixing: threaded insert into frame rail (typical; confirm)")
     base_z = leg_h if leg_style != "none" else 0
-    kids.append(P.upholstered("Seat base", inner, depth - back_t, base_top - base_z, min(r, 30), lod, mats["fabric"],
+    kids.append(P.upholstered("Seat base", inner, depth - back_t, base_top - base_z, min(r, 45), lod, mats["fabric"],
                               (x0, 0, base_z)))
-    kids.append(P.upholstered("Back frame", inner, back_t, back_h - base_z, min(r, 40), lod, mats["fabric"],
+    kids.append(P.upholstered("Back frame", inner, back_t, back_h - base_z, min(r, 60), lod, mats["fabric"],
                               (x0, depth - back_t, base_z)))
     for side, ax in (("left", 0), ("right", width - arm_w)):
         if arm != "none" and arms in ("both", side):
@@ -49,10 +49,10 @@ def _section(spec, name, width, depth, arms, std, lod, mats, at=(0, 0, 0), rot=0
     seat_d = depth - back_t - 30
     back_cush_h = back_h - seat_h - 30
     for i in range(n):
-        kids.append(P.cushion(f"Seat cushion {i + 1}", cw - 8, seat_d, cush_h, 35, lod, mats["fabric"],
-                              (x0 + i * cw + 4, 15, base_top), rz=45, role="seat cushion"))
-        kids.append(P.cushion(f"Back cushion {i + 1}", cw - 8, 190, back_cush_h, 60, lod, mats["fabric"],
-                              (x0 + i * cw + 4, depth - back_t - 175, seat_h + 5), rz=60, tilt=-8, role="back cushion"))
+        kids.append(P.cushion(f"Seat cushion {i + 1}", cw - 8, seat_d, cush_h, 50, lod, mats["fabric"],
+                              (x0 + i * cw + 4, 15, base_top), rz=55, role="seat cushion", welt=True))
+        kids.append(P.cushion(f"Back cushion {i + 1}", cw - 8, 190, back_cush_h, 80, lod, mats["fabric"],
+                              (x0 + i * cw + 4, depth - back_t - 175, seat_h + 5), rz=85, tilt=-8, role="back cushion", welt=True))
     spec.assume("Frame: kiln-dried hardwood and plywood with sinuous springs or webbing (not specified; confirm)")
     spec.assume("Foam densities: seat 32-40, back 23-28 (typical; confirm)")
     return P.node(name, children=kids, at=at, rot=rot, role="sofa section")

@@ -111,13 +111,27 @@ def leg(style, height, top, at, lod, material, splay=(0, 0)):
 
 # --- upholstery --------------------------------------------------------------------------------------
 
-def cushion(name, w, d, h, r, lod, material, at, rz=None, tilt=0.0, role="cushion", fabric_wastage=0.2):
-    m = g.rounded_box(w, d, h, r, SEGMENTS[lod], rz=rz)
+def cushion(name, w, d, h, r, lod, material, at, rz=None, tilt=0.0, role="cushion", fabric_wastage=0.2, welt=False):
+    """welt: piping cord (5 mm) on the top and bottom seams, as on tailored cushions (docs/mastery/REVIEWS.md F); LOD 2+."""
+    m = g.rounded_box(w, d, h, r, SEGMENTS[lod], rz=rz, mid=4 if welt and lod >= 2 else 0)
+    if welt and lod >= 2:  # filled cushions crown: the top rises toward the middle and is flat at the seams
+        crown = min(12.0, h * 0.08)
+
+        def _crown(p):
+            f = max(0.0, 1 - (2 * p[0] / w - 1) ** 2) * max(0.0, 1 - (2 * p[1] / d - 1) ** 2)
+            return (p[0], p[1], p[2] + crown * f * max(0.0, (p[2] - h / 2) / (h / 2)))
+        m = m.transformed(_crown)
+    meshes = [(m, True)]
+    if welt and lod >= 2:
+        rz_ = r if rz is None else rz
+        k = 0.29  # the seam sits on the 45 deg point of the rounded edge: offset r (1 - cos 45)
+        for z in (h - k * rz_, k * rz_):
+            meshes.append((g.translate(g.welt(w - 2 * k * r, d - 2 * k * r, r * (1 - k), 5, SEGMENTS[lod]), k * r, k * r, z), True))
     bom = [{"type": "foam", "part": name, "volume_m3": round(g.volume(m) / 1e9, 4), "basis": "estimate"},
            {"type": "fabric", "part": name, "area_m2": round(g.area(m) / 1e6 * (1 + fabric_wastage), 3), "basis": "estimate",
             "note": f"surface area + {int(fabric_wastage * 100)} % cutting allowance"}]
-    return node(name, [(m, True)], at=at, tilt=tilt, role=role, material=material,
-                k=key("cushion", w, d, h, r, rz, lod), bom=bom)
+    return node(name, meshes, at=at, tilt=tilt, role=role, material=material,
+                k=key("cushion", w, d, h, r, rz, lod, welt), bom=bom)
 
 
 def upholstered(name, w, d, h, r, lod, material, at, rz=None, role="upholstered frame", fabric_wastage=0.2):

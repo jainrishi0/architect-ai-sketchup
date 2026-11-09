@@ -239,7 +239,7 @@ def dining_chair(spec, std, lod):
         for name, x in (("Stretcher - left", ls / 2 - 10), ("Stretcher - right", sw - ls / 2 - 10)):
             kids.append(_member(name, (20, sd - 2 * ls, 30), (x, ls, 150), wood, 0))
     if seat_type == "upholstered":
-        kids.append(P.cushion("Seat", sw - 6, sd - 10, st, 18, lod, fabric, (3, 0, sh - st), rz=14, role="seat"))
+        kids.append(P.cushion("Seat", sw - 6, sd - 10, st, 30, lod, fabric, (3, 0, sh - st), rz=18, role="seat", welt=True))
         spec.assume("Upholstered seat: 12 mm ply pad with 40 mm foam (typical; confirm)")
     else:  # solid seat notched around the back legs (40 mm deep, leg-width notches at the back corners)
         nd = 40
@@ -257,7 +257,7 @@ def dining_chair(spec, std, lod):
     if back_type == "upholstered":
         # the pad is screwed through a back rail joined to both back legs
         kids.append(_member("Back rail", (sw - 2 * ls, 20, 40), (ls, post_y(bz - 20) - 10, bz - 40), wood, 1))
-        kids.append(P.cushion("Back pad", sw - 2 * ls - 4, 40, back_h, 14, lod, fabric,
+        kids.append(P.cushion("Back pad", sw - 2 * ls - 4, 40, back_h, 19, lod, fabric,
                               (ls + 2, sd - ls / 2 - 20 + lean * 0.4 / 1.0 * ((bz - sh) / (H - sh)), bz), rz=14, tilt=-rake, role="back"))
     else:
         top_y = sd - ls / 2 - 10 + lean * (H - sh - 60) / (H - sh)
