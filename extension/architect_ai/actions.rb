@@ -333,9 +333,9 @@ module ArchitectAI
             # uniform scale about the drawing origin, so coordinates stay where the drawing puts them.
             f = want[0] / got[0]
             next done.call(false, "Import size could not be verified (#{got.map { |g| Units.length(g) }.join(' × ')} imported, #{want.map { |w| Units.length(w) }.join(' × ')} expected); press Ctrl+Z") unless (want[1] / got[1] - f).abs < 1e-6 * f.abs
-            model.start_operation('ARCHITECT AI: Drawing to true size', true, false, true) # merges with the import
-            model.entities.transform_entities(Geom::Transformation.scaling(ORIGIN, f), added)
-            model.commit_operation
+            Builder.operation(model, 'Drawing to true size', transparent: true) do # merges with the import
+              model.entities.transform_entities(Geom::Transformation.scaling(ORIGIN, f), added)
+            end
             got = data['size_mm'] = measure(added)
             data['rescaled_by'] = f
           end

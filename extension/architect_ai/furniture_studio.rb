@@ -62,9 +62,7 @@ module ArchitectAI
                            attributes: { 'type' => 'furniture', 'template' => d['template'], 'status' => d['status'],
                                          'spec' => JSON.generate(d['spec']), 'schedule' => JSON.generate(d['schedule']) })
       if replacing&.valid?
-        model.start_operation('ARCHITECT AI: Replace furniture', true, false, true) # merged: one undo step
-        replacing.erase!
-        model.commit_operation
+        Builder.operation(model, 'Replace furniture', transparent: true) { replacing.erase! } # merged: one undo step
       end
       item
     end

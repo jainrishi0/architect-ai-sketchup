@@ -38,6 +38,18 @@ module ArchitectAI
       raise
     end
 
+    # One undo step, the Ruby API tutorials' pattern: an error aborts it, so the undo stack is never left open.
+    # transparent: merged into the previous step (one Ctrl+Z undoes both).
+    def self.operation(model, name, transparent: false)
+      model.start_operation("ARCHITECT AI: #{name}", true, false, transparent)
+      result = yield
+      model.commit_operation
+      result
+    rescue StandardError
+      model.abort_operation
+      raise
+    end
+
     # Existing containers under `root` (groups typed storey / zone), keyed like container() keys them.
     def self.seed(group, prefix, cache)
       group.entities.grep(Sketchup::Group).each do |g|

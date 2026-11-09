@@ -490,6 +490,22 @@ module ArchitectAI
             nxt.call
           end
         end,
+        sync('operation_aborts') do # Ruby API tutorials' pattern: an error inside an undo step aborts it
+          before = model.entities.size
+          begin
+            Builder.operation(model, 'test abort') do
+              model.entities.add_group.entities.add_cpoint(ORIGIN)
+              raise IOError, 'boom'
+            end
+          rescue IOError
+            nil
+          end
+          # a step left open would swallow this one; a clean stack commits it and Undo removes exactly it
+          Builder.operation(model, 'test commit') { model.entities.add_cpoint(Geom::Point3d.new(1, 1, 1)) }
+          added = model.entities.size
+          Sketchup.undo
+          [added == before + 1 && model.entities.size == before, "entities #{before}, after abort + commit #{added}, after undo #{model.entities.size}"]
+        end,
         sync('failed_build_rolls_back') do
           before = model.entities.size
           begin

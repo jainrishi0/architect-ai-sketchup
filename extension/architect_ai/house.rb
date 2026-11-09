@@ -158,12 +158,12 @@ module ArchitectAI
                             attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => plan['dump_path'],
                                           'profile_path' => plan['profile_path'], 'rooms' => JSON.generate(d['report']['rooms']),
                                           'history' => JSON.generate(hist) })
-      model.start_operation('ARCHITECT AI: tag house', true, false, true) # merged into the build step: one undo
-      house.layer = Builder.tag(model, 'AI House')
-      source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
-      model.entities.each { |e| e.layer = source if (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && !e.get_attribute(DICT, 'type') }
-      source.visible = false
-      model.commit_operation
+      Builder.operation(model, 'tag house', transparent: true) do # merged into the build step: one undo
+        house.layer = Builder.tag(model, 'AI House')
+        source = Builder.tag(model, 'AI Source drawing') # the imported drawing stays as the source (rebuilds read it)
+        model.entities.each { |e| e.layer = source if (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && !e.get_attribute(DICT, 'type') }
+        source.visible = false
+      end
       house
     end
 
@@ -233,9 +233,7 @@ module ArchitectAI
       history = read(house, 'history', [])
       history << { 'label' => (args['label'] || 'Kept').to_s[0, 60], 'time' => Time.now.strftime('%Y-%m-%d %H:%M'), 'design' => read(house, 'design', nil) }
       history = history.last(HISTORY_MAX)
-      model.start_operation('ARCHITECT AI: keep version', true)
-      house.set_attribute(DICT, 'history', JSON.generate(history))
-      model.commit_operation
+      Builder.operation(model, 'keep version') { house.set_attribute(DICT, 'history', JSON.generate(history)) }
       done.call(true, "Kept as version #{history.size}: #{history.last['label']}", 'history' => history_rows(history))
     end
 

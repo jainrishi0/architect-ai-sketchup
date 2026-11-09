@@ -36,7 +36,7 @@ workflow), Stage 3 (verification), Stage 4 (resume the AI work).
 2. In the MCP client (Claude Desktop `claude_desktop_config.json`, or `claude mcp add`), add a stdio server:
    ```json
    {"mcpServers": {"architect-ai": {"command": "python",
-     "args": ["C:\...\architect-ai-sketchup\engine\architect_engine\mcp_stdio.py"]}}}
+     "args": ["C:\\...\\architect-ai-sketchup\\engine\\architect_engine\\mcp_stdio.py"]}}}
    ```
    It uses only the Python standard library.
 
@@ -55,3 +55,14 @@ workflow), Stage 3 (verification), Stage 4 (resume the AI work).
   - refusals: `eval_ruby`, a file argument, an unlisted action, a wrong token, no token, a 64 MiB frame, garbage;
   - the bind address;
   - the token file being removed on stop.
+
+## Conformance audit against the official Ruby API tutorials (2026-11-09)
+| Tutorial pattern | ARCHITECT AI | Result |
+|------------------|--------------|--------|
+| Extension loader: `SketchupExtension` + `Sketchup.register_extension`, `file_loaded?` guard, everything in one module | `architect_ai.rb`, `main.rb`; all code in `module ArchitectAI` | conforms |
+| Hello cube: every model change in one `start_operation` / `commit_operation`, `abort_operation` on error | 4 operations had no abort, so an exception would have left the undo stack open: the import rescale, furniture replace, house tagging and keep version | **fixed**: shared `Builder.operation` (abort on error); SketchUp check `operation_aborts` |
+| Menus and toolbars created once; toolbar state restored | `main.rb` (`TB_NEVER_SHOWN` / `restore`) | conforms |
+| Custom tool, press-drag-release, VCB input, inference lock (`Sketchup::Tool` lifecycle) | ARCHITECT AI has no interactive drawing tool: input comes through the panel, with units parsed by `Units.parse` | not applicable yet. The pattern is noted for a future interactive placement tool (activate / deactivate / onCancel / draw / getExtents / `onUserText` for typed values). |
+| Selection handling | `Actions.selected_room`, the selection preserved across `Builder.apply` | conforms |
+| Licensing sample (`Sketchup::Licensing`) | free, private extension | not applicable |
+| Timers and callbacks never raise | engine HTTP, jobs and MCP poll all rescue and report | conforms |

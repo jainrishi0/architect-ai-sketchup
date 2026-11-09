@@ -36,7 +36,7 @@ foreach ($run in 1..$Runs) {
   if ($Review) { $env:ARCHITECT_AI_REVIEW = '1' } else { Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue }
   if ($Intake) { $env:ARCHITECT_AI_INTAKE = (Resolve-Path $Intake).Path } else { Remove-Item Env:ARCHITECT_AI_INTAKE -ErrorAction SilentlyContinue }
   if ($House) { $env:ARCHITECT_AI_HOUSE = (Resolve-Path $House).Path } else { Remove-Item Env:ARCHITECT_AI_HOUSE -ErrorAction SilentlyContinue }
-  if ($Flow) { $env:ARCHITECT_AI_FLOW = $Flow } else { Remove-Item Env:ARCHITECT_AI_FLOW -ErrorAction SilentlyContinue } # AI1: <base> of plan dump + profile
+  if ($Flow) { $env:ARCHITECT_AI_FLOW = [IO.Path]::GetFullPath([IO.Path]::Combine($PWD.Path, $Flow)) } else { Remove-Item Env:ARCHITECT_AI_FLOW -ErrorAction SilentlyContinue } # AI1: <base> of plan dump + profile
   # -StepLimit <s>: per-step watchdog in the extension (default 300 s); -InjectStall: proves the watchdog with a step that never finishes
   if ($StepLimit -gt 0) { $env:ARCHITECT_AI_STEP_LIMIT = "$StepLimit" } else { Remove-Item Env:ARCHITECT_AI_STEP_LIMIT -ErrorAction SilentlyContinue }
   if ($InjectStall) { $env:ARCHITECT_AI_INJECT_STALL = '1' } else { Remove-Item Env:ARCHITECT_AI_INJECT_STALL -ErrorAction SilentlyContinue }
