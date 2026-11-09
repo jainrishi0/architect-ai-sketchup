@@ -152,11 +152,12 @@ def _rom4(ctx):
 
 
 # ---- openings ------------------------------------------------------------------------------------------------------
-@rule("OPN-001", "openings", "warn", "Door clear widths 700-1300 mm (single leaf)", "schedule door width in 700..1300",
+@rule("OPN-001", "openings", "warn", "Door clear widths 700-1300 mm (single leaf), up to 1800 mm (double)", "width in 700..1300, double 1200..1800",
       "check the opening in the drawing", human_review=True, source="typical residential practice; confirm against NBC 2016 Part 3")
 def _opn1(ctx):
     """engine: report.schedule"""
-    bad = [f"{r['ref']}: {r['width_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "door" and not 700 <= r["width_mm"] <= 1300]
+    bad = [f"{r['ref']}: {r['width_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "door"
+           and not (1200 <= r["width_mm"] <= 1800 if r.get("family") == "double" else 700 <= r["width_mm"] <= 1300)]
     return _fail(bad) if bad else _pass()
 
 

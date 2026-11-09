@@ -73,6 +73,16 @@ CONCEPTS = {
         "room_types": _rt("walnut_panel", "warm_grey_paint", "marble_beige", "parquet_dark",
                           {"type": "cove", "width_mm": 500, "drop_mm": 260}, _COVE, {"profile": "bevel", "height_mm": 100},
                           kitchen=(_wet("marble_black", "white_paint"), "marble_beige"), bath=(_wet("marble_black", "warm_grey_paint"), "terrazzo_beige", _FALSE))},
+    "art_deco_neoclassical": {
+        "name": "Art Deco neoclassical", "style": "neoclassical",
+        "description": "Warm-white panelled walls with an upholstered, brass-inlaid feature wall; beige marble and dark "
+                       "parquet floors; deep coves; marble bathrooms; a charcoal fabric theatre.",
+        "room_types": {**_rt("paint_warm_white", "wallpaper_linen", "marble_beige", "parquet_dark",
+                             {"type": "cove", "width_mm": 500, "drop_mm": 260}, _COVE, {"profile": "rounded", "height_mm": 150},
+                             kitchen=(_wet("marble_statuario", "white_paint"), "marble_statuario"),
+                             bath=(_wet("marble_statuario", "warm_grey_paint"), "marble_black", _FALSE)),
+                       "theatre": {"walls": "fabric_charcoal", "floor": "rug_wool", "ceiling": {"type": "false", "drop_mm": 200}, "skirting": False}},
+        "panels": {"living": "art_deco", "dining": "neoclassical", "hall": "neoclassical", "bedroom": "art_deco"}},
 }
 
 
@@ -91,6 +101,7 @@ def apply(concept_id, design=None):
     for k, v in c["room_types"].items():
         out["room_types"][k].update(copy.deepcopy(v))
         out["room_types"][k]["style"] = None
+        out["room_types"][k]["panels"] = c.get("panels", {}).get(k)
     for rid, own in base["rooms"].items():
         src = own.get("sources", {})
         keep = {f: v for f, v in own.items() if f in ("type", "name") or (f != "sources" and src.get(f) == "user")}

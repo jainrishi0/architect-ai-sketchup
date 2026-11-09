@@ -56,11 +56,12 @@ STYLES = {
         "chair": [{"leg_style": "tapered_square", "back": "upholstered", "material_frame": "walnut", "material_fabric": "fabric_green"}],
     },
     "neoclassical": {
-        "sofa": [{"arm_style": "rounded", "leg_style": "turned", "corner_radius": 50, "material_fabric": "fabric_green", "material_legs": "walnut"}],
-        "bed": [{"headboard": "upholstered", "bed_type": "upholstered", "headboard_height": 1300, "material_frame": "fabric_green", "material_headboard": "fabric_green"}],
-        "casework": [{"handle_style": "knob", "material_shutter": "laminate_white", "material_hardware": "brass"}],
+        # Art Deco-neoclassical luxe (the owner's reference, 2026-11-10): ivory boucle and beige linen, walnut, brass
+        "sofa": [{"arm_style": "rounded", "leg_style": "turned", "corner_radius": 50, "material_fabric": "fabric_boucle", "material_legs": "walnut"}],
+        "bed": [{"headboard": "upholstered", "bed_type": "upholstered", "headboard_height": 1300, "material_frame": "fabric_beige", "material_headboard": "fabric_beige"}],
+        "casework": [{"handle_style": "knob", "material_shutter": "walnut", "material_hardware": "brass"}],
         "table": [{"leg_style": "turned", "material_top": "walnut", "material_legs": "walnut"}],
-        "chair": [{"leg_style": "turned", "back": "upholstered", "material_frame": "walnut", "material_fabric": "fabric_green"}],
+        "chair": [{"leg_style": "turned", "back": "upholstered", "material_frame": "walnut", "material_fabric": "fabric_beige"}],
     },
 }
 

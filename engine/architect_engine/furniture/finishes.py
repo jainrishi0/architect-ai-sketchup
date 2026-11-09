@@ -68,7 +68,7 @@ PBR = {
     "rug_wool": (1, 0, "poly_wool_herringbone", False), "parquet_oak": (1, 0, "herringbone_parquet", False),
     "terrazzo": (1, 0, "terrazzo_tiles", False), "marble_tile": (0.3, 0, "marble_01", False), "microcement": (0.6, 0, "Plaster001", True),  # Q11: marble_tile was a worn mosaic set and microcement a stained plaster (both read as dirt)
     "rosewood": (1, 0, "rosewood_veneer1", False), "accent_terracotta": (1, 0, "rough_linen", True),
-    "accent_sage": (1, 0, "rough_linen", True), "accent_ochre": (1, 0, "rough_linen", True), "fabric_boucle": (1, 0, "wool_boucle", False),
+    "accent_sage": (1, 0, "rough_linen", True), "accent_ochre": (1, 0, "rough_linen", True), "fabric_boucle": (1, 0, "curly_teddy_natural", False),
     "fabric_green": (1, 0, "velour_velvet", True), "leather_tan": (1, 0, "brown_leather", False),
     "mattress": (1, 0, "cotton_jersey", True), "bedding_white": (1, 0, "cotton_jersey", True),
     "bedding_sand": (1, 0, "cotton_jersey", True),

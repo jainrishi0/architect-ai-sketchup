@@ -1583,6 +1583,8 @@ module ArchitectAI
       src = ENV['ARCHITECT_AI_HOUSE']
       base = src.sub(/\.house_ops\.json\z/, '')
       d = JSON.parse(File.read(src))
+      # what this house should produce (the synthetic test house has 2 storeys, 6 views, 14 openings; a plan may differ)
+      n_st, n_views, n_sched = (d['storeys'] || []).size, (d['views'] || []).size, (d['report']['schedule'] || []).size
       [sync('house_units') { set_units('mm'); [true, 'project units mm'] },
        sync('house_build') do
          t = Time.now
@@ -1629,12 +1631,13 @@ module ArchitectAI
            pl = parts.select { |g| g.bounds.min.z.to_mm >= st['z'] - 600 && !g.hidden? } # Q3: the plinth reaches 450 below the ground floor
            pb = Geom::BoundingBox.new
            pl.each { |g| pb.add(g.bounds) }
-           shot.call("#{st['name'].downcase}_plan", pb.center.offset(Z_AXIS, 50_000.mm), pb.center, false, 60.0, [pb.width, pb.height * 1.6].max * 1.05)
            shot.call("#{st['name'].downcase}_cutaway", pb.center.offset(Geom::Vector3d.new(0.9, -1.1, 1.3), pb.diagonal * 1.15), pb.center)
            above.each { |g| g.hidden = false }
            # dollhouse: everything cut 1.4 m above this floor (black poche), isometric from two corners
            sp = model.entities.add_section_plane([Geom::Point3d.new(0, 0, (st['z'] + 1400).mm), Geom::Vector3d.new(0, 0, -1)])
            model.entities.active_section_plane = sp
+           # plan: straight down through the same 1.4 m cut (a ceiling or slab above the cut never covers the plan)
+           shot.call("#{st['name'].downcase}_plan", pb.center.offset(Z_AXIS, 50_000.mm), pb.center, false, 60.0, [pb.width, pb.height * 1.6].max * 1.05)
            %w[se sw].each do |corner|
              dir = corner == 'se' ? Geom::Vector3d.new(1, -1, 0.82) : Geom::Vector3d.new(-1, -1, 0.82) # true isometric, 30 deg
              shot.call("#{st['name'].downcase}_dollhouse_#{corner}", pb.center.offset(dir, 60_000.mm), pb.center, false, 60.0, pb.diagonal * 0.78)
@@ -1642,9 +1645,14 @@ module ArchitectAI
            model.entities.active_section_plane = nil
            sp.erase!
          end
+         # interiors: the room is in the slab's shadow all day, which flattens every face to the Dark value; without
+         # cast shadows SketchUp shades each face by its angle to the sun, so forms read (the owner's reference)
+         cast = si['DisplayShadows']
+         si['DisplayShadows'] = false
          d['views'].each do |v|
            shot.call("view_#{v['name'].downcase.tr(' ', '_')}", Geom::Point3d.new(*v['eye'].map(&:mm)), Geom::Point3d.new(*v['target'].map(&:mm)), true, (v['fov'] || 65).to_f)
          end
+         si['DisplayShadows'] = cast
          model.save("#{base}.house_3d.skp") # the fresh test model becomes the saved house file
          [true, "#{files.size} renders, model saved as #{File.basename(base)}.house_3d.skp: #{files.join(', ')}"]
        end,
@@ -1681,7 +1689,7 @@ module ArchitectAI
            File.exist?(f) ? f : nil
          end
          model.entities.active_section_plane = nil
-         d['scenes'].size == 2 && files.all? ? nil : "scenes #{d['scenes']}" # ground and first floor (not the roof)
+         d['scenes'].size == n_st && files.all? ? nil : "scenes #{d['scenes']}" # one per storey (not the roof)
        end,
        act('house_qa', {}, 'house_qa') do |d| # the Check tab: every rule's record, stored with the house
          d['results'].size == d['summary']['rules'] && d['summary']['rules'] >= 27 ? nil : "summary #{d['summary']}"
@@ -1689,11 +1697,11 @@ module ArchitectAI
        act('house_coohom_export', { 'dir' => File.dirname(base) }, 'house_coohom_export') do |d| # I1: Coohom import JSON
          @coohom_json = d['path'] # the import step at the end builds from this file
          plans = JSON.parse(File.read(d['path']))['plans']
-         plans.size == 2 && plans.all? { |p| p['walls'].any? && p['holes'].any? && p['rooms'].any? } ? nil : "plans #{plans.size}"
+         plans.size == n_st && plans.all? { |p| p['walls'].any? && p['holes'].any? && p['rooms'].any? } ? nil : "plans #{plans.size}"
        end,
        act('house_package', { 'dir' => "#{base}_package" }, 'house_package') do |d| # Q10: the whole package, every image checked
          csv = File.exist?(File.join(d['dir'], 'opening_schedule.csv'))
-         d['images'].size == 2 + 4 * 2 + 6 && d['images'].all? { |i| i['check']['ok'] } && csv && d['schedule_rows'] == 14 ? nil :            "images #{d['images'].size}, failed #{d['images'].reject { |i| i['check']['ok'] }.map { |i| i['file'] }}, schedule csv #{csv}"
+         d['images'].size == 2 + 4 * n_st + n_views && d['images'].all? { |i| i['check']['ok'] } && csv && d['schedule_rows'] == n_sched ? nil :            "images #{d['images'].size}, failed #{d['images'].reject { |i| i['check']['ok'] }.map { |i| i['file'] }}, schedule csv #{csv}"
        end,
        act('render_photoreal', { 'dry_run' => true }, 'house_photoreal_button') do |d| # the Rendering tab button: export done, Blender started
          rj = "#{base}.house_3d.photoreal.render.json"
@@ -1770,6 +1778,7 @@ module ArchitectAI
          { 'AI Lighting' => ->(e, up) { e.layer.name == 'AI Lighting' }, 'AI Storey - First' => ->(e, up) { up.any? { |a| a.layer.name == 'AI Storey - First' } },
            'AI Room - Ground living' => ->(e, up) { up.any? { |a| a.layer.name == 'AI Room - Ground living' } } }.each do |t, hit|
            layer = model.layers[t]
+           next unless layer # the synthetic house's tags; another plan has its own storeys and rooms
            layer.visible = false
            hidden_ok = partsets.none? { |e, up| hit.call(e, up) && shown?(e, up) }
            others_ok = partsets.all? { |e, up| hit.call(e, up) || shown?(e, up) }
@@ -1946,7 +1955,7 @@ module ArchitectAI
          end
        end,
        # AI3 design studio, through the panel actions: concepts, apply one, room ideas, try + keep, restore version 1
-       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 7 ? nil : "#{d['concepts'].size} concepts" },
+       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 8 ? nil : "#{d['concepts'].size} concepts" },
        act('house_apply_concept', { 'concept' => 'japandi_calm', 'name' => 'Japandi calm' }, 'studio_apply_concept') do |_d|
          h = House.find
          styles = house_parts(h).filter_map { |g| JSON.parse(g.get_attribute(DICT, 'spec')).fetch('style', nil) rescue nil if g.get_attribute(DICT, 'type') == 'furniture' }
@@ -2000,7 +2009,7 @@ module ArchitectAI
        end,
        act('house_reference', { 'image_path' => "#{base}.studio_japandi_living.png" }, 'studio_reference') do |d| # Stage 2: photo colours
          share = d['palette'].sum { |c| c['share'] }
-         d['palette'].size.between?(2, 5) && (share - 1).abs < 0.02 && d['concepts'].size == 7 ? nil : "palette #{d['palette']}"
+         d['palette'].size.between?(2, 5) && (share - 1).abs < 0.02 && d['concepts'].size == 8 ? nil : "palette #{d['palette']}"
        end,
        act('house_apply_concept', { 'concept' => 'modern_luxury', 'name' => 'Modern luxury' }, 'studio_luxury') { |_d| nil },
        sync('studio_luxury_renders') do # the ambientCG materials in place: walnut panelling, marble, dark parquet

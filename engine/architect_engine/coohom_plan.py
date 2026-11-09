@@ -260,7 +260,7 @@ def to_build(plans, storey_names=None, passages=None):
             given.append({"a": (ax - u[0] * t / 2, ay - u[1] * t / 2), "b": (ax + u[0] * t / 2, ay + u[1] * t / 2),
                           "c": (bx + u[0] * t / 2, by + u[1] * t / 2), "d": (bx - u[0] * t / 2, by - u[1] * t / 2),
                           "dir": d, "u": u, "width": round(L, 1), "thickness": round(t, 1),
-                          "centre": [round((ax + bx) / 2, 1), round((ay + by) / 2, 1)]})
+                          "centre": [round((ax + bx) / 2, 1), round((ay + by) / 2, 1)], "sill": h.get("sill", 0)})
             c = ((ax + bx) / 2 + ox, (ay + by) / 2)
             if h["kind"] == "door":
                 s = 1 if h["open_side"] == "LEFT" else -1

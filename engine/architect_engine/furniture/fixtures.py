@@ -2,6 +2,8 @@
 potted plant. Front faces -y like every generator; sizes are typical catalogue sizes, stated in each docstring.
 Bought-in items (sanitaryware, lamps) are scheduled as items, not designed for manufacture."""
 
+import math
+
 from . import geom as g
 from . import parts as P
 from .finishes import FINISHES
@@ -185,3 +187,160 @@ def shower(size=900, height=2000):
         P.node("Shower mixer", [(mixer, False)], role="hardware", material=FINISHES["chrome"])],
         role="shower", bom=[{"type": "item", "item": f"Walk-in shower {size} x {size} mm: tray, 8 mm toughened screen, rain head, mixer",
                              "qty": 1, "basis": "estimate"}])
+
+
+def bar_stool(lod=2, seat_h=650, material_seat="leather_tan", material_frame="brass"):
+    """Counter stool for a 900 mm island: a 380 mm upholstered round seat with a welt, four splayed metal legs and a
+    footrest ring at 300 mm (front faces -y, centred on x = y = 0)."""
+    seg = P.ROUND_SEG[lod] * 2
+    seat = g.lathe([(0, 0), (175, 0), (190, 20), (190, 55), (175, 70), (0, 72)], seg)  # poles on the axis: 0.01 mm rings left slivers SketchUp drops
+    legs, ring = [], []
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        legs.append(g.frustum((math.cos(a) * 210, math.sin(a) * 210, 0), (math.cos(a) * 130, math.sin(a) * 130, seat_h), 11, 9, P.ROUND_SEG[lod]))
+    rr = 180  # footrest ring radius at 300 mm (between the splayed legs)
+    for k in range(16):
+        a0, a1 = 2 * math.pi * k / 16, 2 * math.pi * (k + 1) / 16
+        ring.append(g.frustum((math.cos(a0) * rr, math.sin(a0) * rr, 300), (math.cos(a1) * rr, math.sin(a1) * rr, 300), 7, 7, 6))
+    return P.node("Counter stool", children=[
+        P.node("Stool seat", [(g.translate(seat, 0, 0, seat_h), True)], role="seat", material=FINISHES[material_seat]),
+        P.node("Stool frame", [(m, True) for m in legs + ring], role="frame", material=FINISHES[material_frame])],
+        role="stool", bom=[{"type": "item", "item": "Counter stool, 650 mm seat", "qty": 1, "basis": "estimate"}])
+
+
+def kitchen_island(length, depth=1000, lod=2, overhang=300, stools=None, shutter="laminate_oak", top="marble_statuario"):
+    """Kitchen island with a breakfast bar: real base cabinets (600 deep, 860 to the cabinet top) facing -y, a finished
+    18 mm back panel, one continuous 40 mm stone top (900 mm counter) overhanging `overhang` mm on the seating side
+    (+y) for knee room, and counter stools under the overhang (one per 600 mm, at most 4). x 0..length, y 0..depth."""
+    from .catalog import generate
+
+    cab_d = depth - overhang - 18
+    n = max(1, math.ceil(length / 900))
+    w = length / n
+    kids = []
+    for k in range(n):
+        r = generate("kitchen_base", {"width": round(w, 1), "depth": round(cab_d), "counter_height": 860, "counter_thickness": 10,
+                                      "material_shutter": shutter, "drawers": 3 if k % 2 == 0 else 0}, lod)
+        kids.append({**r["tree"], "at": [k * w, 0, 0], "rot": 0.0})
+    kids.append(P.node("Island back panel", [(g.box(0, cab_d, 100, length, cab_d + 18, 860), False)], role="panel", material=FINISHES[shutter]))
+    slab = g.rounded_box(length + 50, depth + 25, 40, 4, P.SEGMENTS[lod], rz=4)
+    kids.append(P.node("Island top", [(g.translate(slab, -25, -25, 860), False)], role="counter", material=FINISHES[top],
+                       bom=[{"type": "item", "item": f"Stone island top {round(length + 50)} x {round(depth + 25)} x 40 mm", "qty": 1, "basis": "fabrication"}]))
+    ns = stools if stools is not None else min(4, max(1, int(length // 600)))
+    for k in range(ns):
+        st = bar_stool(lod)
+        kids.append({**st, "at": [length * (k + 0.5) / ns, depth + 60, 0], "rot": 180.0})
+    return P.node("Kitchen island with breakfast bar", children=kids, role="kitchen island")
+
+
+def _ring(X0, Z0, X1, Z1, w, yf, yb):
+    """A closed rectangular frame (a picture-frame ring) in the XZ plane: outer X0..X1 x Z0..Z1, bars `w` wide, from
+    y = yf (front) to yb (back)."""
+    m = g.Mesh()
+    a0, a1, c0, c1 = X0 + w, X1 - w, Z0 + w, Z1 - w
+    for y, rev in ((yf, False), (yb, True)):  # front ring faces -y, back ring +y
+        for q in (((X0, Z0), (X1, Z0), (a1, c0), (a0, c0)), ((X1, Z0), (X1, Z1), (a1, c1), (a1, c0)),
+                  ((X1, Z1), (X0, Z1), (a0, c1), (a1, c1)), ((X0, Z1), (X0, Z0), (a0, c0), (a0, c1))):
+            pts = [(x, y, z) for x, z in q]
+            m.poly(pts[::-1] if rev else pts)
+    for x0, x1, z0, z1, inner in ((X0, X1, Z0, Z1, False), (a0, a1, c0, c1, True)):
+        sides = [[(x0, yf, z0), (x0, yb, z0), (x1, yb, z0), (x1, yf, z0)],  # bottom, normal -z
+                 [(x0, yf, z1), (x1, yf, z1), (x1, yb, z1), (x0, yb, z1)],  # top, +z
+                 [(x0, yf, z0), (x0, yf, z1), (x0, yb, z1), (x0, yb, z0)],  # left, -x
+                 [(x1, yf, z0), (x1, yb, z0), (x1, yb, z1), (x1, yf, z1)]]  # right, +x
+        for f in sides:
+            m.poly(f[::-1] if inner else f)  # the hole's faces look into the hole
+    return m
+
+
+def wall_mouldings(length, height, lod=2, dado=900, skirting=150, cornice=200, material="paint_warm_white", target=850):
+    """Neoclassical wall panelling for one wall span, as applied mouldings (painted with the wall, read by shadow):
+    a 50 mm dado rail at `dado`, framed lower panels between the skirting and the rail, and tall framed upper panels
+    from 150 mm above the rail to `cornice` below the ceiling. Frames are 30 mm wide, 12 mm proud, about `target` mm
+    apart, inset 90 mm from the span ends and the rails. x 0..length along the wall, back (wall face) at y = 20,
+    front faces -y."""
+    m = FINISHES[material]
+    D = 20  # the rail stands 20 mm proud of the wall; frames 12 mm
+    bars = []
+
+    def bar(x0, z0, x1, z1, proud=12):
+        return g.translate(g.rounded_box(x1 - x0, proud, z1 - z0, min(3.0, (x1 - x0) / 2 - 0.1, (z1 - z0) / 2 - 0.1), P.SEGMENTS[lod]),
+                           x0, D - proud, z0)
+
+    def frames(z0, z1):
+        n = max(1, round((length - 180) / target))
+        w = (length - 180 - (n - 1) * 90) / n  # 90 mm between frames
+        out = []
+        for k in range(n):
+            x0 = 90 + k * (w + 90)
+            out.append(_ring(x0, z0, x0 + w, z1, 30, D - 12, D))  # one closed solid per frame (four abutting bars are not manifold)
+        return out
+    rail = g.translate(g.rounded_box(length, D, 50, 6, P.SEGMENTS[lod], rz=6), 0, 0, dado - 25)
+    lower = frames(skirting + 90, dado - 25 - 90) if dado - skirting > 400 else []
+    upper = frames(dado + 25 + 150, height - cornice - 90) if height - cornice - dado > 900 else []
+    bars = [(rail, False)] + [(b, False) for b in lower + upper]
+    return P.node("Wall panelling", [], children=[P.node("Panel mouldings", bars, role="wall panelling", material=m)], role="wall panelling",
+                  bom=[{"type": "item", "item": f"Applied mouldings: dado rail {round(length)} mm and {len(lower + upper) // 4} framed panels", "qty": 1,
+                        "basis": "estimate"}])
+
+
+def deco_panels(length, height, lod=2, panel="fabric_beige", inlay="brass", target=600, split=0.68):
+    """Art Deco feature wall for one span: full-height upholstered panels, 25 mm proud of the wall, about `target` mm
+    wide with 12 mm reveals, a polished-metal inlay strip (8 mm, 4 mm proud of the panels) in each vertical reveal and
+    a horizontal joint at `split` of the height. Floor to `height` - 20 (a shadow gap under the ceiling). x 0..length
+    along the wall, back (wall face) at y = 20, front faces -y, like wall_mouldings."""
+    Wd, R, T = 12, 3.0, 25  # reveal, edge radius, panel thickness
+    n = max(1, round((length + Wd) / (target + Wd)))
+    w = (length - (n - 1) * Wd) / n
+    top = height - 20
+    zj = round(top * split)
+    seg = P.SEGMENTS[lod]
+    panels, strips = [], []
+    for k in range(n):
+        x0 = k * (w + Wd)
+        for z0, z1 in ((0, zj - Wd / 2), (zj + Wd / 2, top)):
+            panels.append((g.translate(g.rounded_box(w, T, z1 - z0, R, seg, rz=R), x0, 20 - T, z0), False))
+        if k:
+            strips.append((g.box(x0 - Wd / 2 - 4, 20 - T - 4, 0, x0 - Wd / 2 + 4, 20, top), False))
+    return P.node("Feature wall", [], children=[P.node("Upholstered panels", panels, role="feature wall", material=FINISHES[panel]),
+                                                  P.node("Inlay strips", strips, role="feature wall", material=FINISHES[inlay])],
+                  role="feature wall",
+                  bom=[{"type": "item", "item": f"Upholstered wall panels {n} x {round(w)} mm, {round(length)} mm run, with {max(0, n - 1)} metal inlays",
+                        "qty": 1, "basis": "estimate"}])
+
+
+def track_light(length, lod=2, spots=None, material="black_metal"):
+    """Surface magnetic track (24 x 40 mm, black) with adjustable spot heads hanging from it: x 0..length, the track's
+    top at z = 0 (fixed to the ceiling), the heads below it. Heads every ~900 mm, aimed 30 degrees down-outward."""
+    seg = P.SEGMENTS[lod]
+    m = FINISHES[material]
+    n = spots or max(2, round(length / 900))
+    rail = g.box(0, -12, -40, length, 12, 0)
+    heads = []
+    for k in range(n):
+        x = length * (k + 0.5) / n
+        a = math.radians(30 if k % 2 else -30)
+        stem = g.frustum((x, 0, -40), (x, 0, -90), 6, 6, 4 * seg)
+        tip = (x, 110 * math.sin(a), -90 - 110 * math.cos(a))
+        can = g.frustum((x, 0, -90), tip, 26, 30, 4 * seg)
+        heads += [(stem, False), (can, False)]
+    return P.node("Track light", [], children=[P.node("Track and heads", [(rail, False)] + heads, role="track light", material=m)],
+                  role="track light", bom=[{"type": "item", "item": f"Magnetic track {round(length)} mm with {n} spot heads", "qty": 1, "basis": "estimate"}])
+
+
+def with_screen(unit, width, z0=None):
+    """A TV unit tree with its screen on the wall above it (the tree's frame: front -y, back +y = the wall): a 16:9
+    panel `width` wide, 30 mm deep, against the wall, its bottom 250 mm above the unit (or at z0), centred on the unit.
+    Wider than the unit (a projection screen) it is still centred. Returns the same tree."""
+    from .catalog import tree_bounds
+    lo, hi = tree_bounds(unit)
+    h = round(width * 9 / 16)
+    zb = hi[2] + 250 if z0 is None else z0
+    cx = (lo[0] + hi[0]) / 2
+    frame = g.box(cx - width / 2, hi[1] - 60, zb, cx + width / 2, hi[1] - 30, zb + h)  # 30 mm off the wall: clears panelling
+    glass = g.box(cx - width / 2 + 12, hi[1] - 62, zb + 12, cx + width / 2 - 12, hi[1] - 60, zb + h - 12)
+    unit["children"].append(P.node("Screen", [], children=[P.node("Screen frame", [(frame, False)], role="screen", material=FINISHES["black_metal"]),
+                                                           P.node("Screen glass", [(glass, False)], role="screen", material=FINISHES["granite_black"])],
+                                   role="screen", bom=[{"type": "item", "item": f"{'Projection screen' if width > 2000 else 'TV'} {width} mm wide", "qty": 1,
+                                                        "basis": "estimate"}]))
+    return unit

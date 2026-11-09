@@ -14,8 +14,11 @@ from .furniture.finishes import FINISHES
 from .furniture.styles import STYLES
 
 SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
-ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room")
-FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style")
+ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room",
+              "wardrobe", "theatre", "utility", "pantry")  # walk-in wardrobe, home theatre, utility / laundry, pantry
+FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels")
+PANELS = ("neoclassical", "art_deco")  # wall panelling: neoclassical = dado rail, framed lower and upper panels (mouldings);
+# art_deco = the same mouldings plus one feature wall (bed head, else the longest span) of upholstered panels with metal inlays
 ROOM_ID = re.compile(r"^[A-Z0-9]{1,3}-R\d{1,3}$")  # G-R1 = ground floor, room 1 (plan order)
 
 _COVE = {"type": "cove", "width_mm": 420, "drop_mm": 220}
@@ -23,16 +26,19 @@ _FLAT = {"type": "flat"}
 _WALL_TYPES = {  # the pre-AI0 PALETTE, floor map, cove rule and skirting rule, as data
     "living": "microcement", "hall": "paint_warm_white", "landing": "paint_warm_white", "dining": "sage_paint",
     "bedroom": "warm_grey_paint", "study": "sage_paint", "kitchen": "white_paint", "room": "paint_warm_white", "garage": None, "shaft": None,
+    "wardrobe": "paint_warm_white", "theatre": "fabric_charcoal", "utility": "white_paint", "pantry": "white_paint",
     "bathroom": {"lower": "marble_tile", "upper": "white_paint", "split_mm": 1200},
 }
 DEFAULT = {
     "version": 1,
     "style": None,  # furniture construction style for the whole house (furniture/styles.py); None = template defaults
-    "room_types": {k: {"floor": {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete", "shaft": "concrete"}.get(k, "parquet_oak"),
+    "room_types": {k: {"floor": {"bathroom": "marble_tile", "kitchen": "terrazzo", "garage": "concrete", "shaft": "concrete",
+                                 "theatre": "rug_wool", "utility": "porcelain_white", "pantry": "terrazzo"}.get(k, "parquet_oak"),
                        "walls": _WALL_TYPES[k],
-                       "ceiling": dict(_COVE) if k in ("living", "dining", "bedroom") else dict(_FLAT),
-                       "skirting": k not in ("bathroom", "garage", "shaft"),
-                       "style": None} for k in ROOM_TYPES},
+                       # the theatre: a dark acoustic false ceiling over a carpeted floor
+                       "ceiling": dict(_COVE) if k in ("living", "dining", "bedroom") else {"type": "false", "drop_mm": 200} if k == "theatre" else dict(_FLAT),
+                       "skirting": k not in ("bathroom", "garage", "shaft", "utility"),
+                       "style": None, "panels": None} for k in ROOM_TYPES},
     "rooms": {},  # per room id: any of FIELDS, plus "sources": {field: one of SOURCES}
 }
 
@@ -88,6 +94,9 @@ def _decision(field, v, where):
             _range(v.get("height_mm", 80), 60, 200, where + ".height_mm")
         elif not isinstance(v, bool):
             raise ValueError(f"{where}: skirting is true, false or {{profile, height_mm}}")
+    elif field == "panels":
+        if v is not None and v not in PANELS:
+            raise ValueError(f"{where}: panels must be one of {', '.join(PANELS)} or null")
     elif field == "style":
         if v is not None and v not in STYLES:
             raise ValueError(f"{where}: style must be one of {', '.join(sorted(STYLES))} or null")
@@ -151,7 +160,7 @@ def room(design, rid, kind):
     kind = own.get("type", kind)
     rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
     out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
-    for f in ("name", "floor", "walls", "ceiling", "skirting"):
+    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels"):
         if f in own:
             out[f] = copy.deepcopy(own[f])
     if out["ceiling"]["type"] == "cove":

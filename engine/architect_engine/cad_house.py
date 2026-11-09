@@ -17,6 +17,7 @@ Geometry rules (stated, nothing guessed beyond them):
 
 import collections
 import math
+import re
 
 from .furniture import fixtures as FX
 from .furniture import geom as g
@@ -195,7 +196,8 @@ def _light_points(poly, margin, step=1500):
 
 # P1 lighting design: target maintained illuminance per room type (lux; SP 72 / EN 12464-1 residential practice),
 # a 10 W LED downlight of 850 lm, utilisation factor 0.5 (light-coloured room), maintenance factor 0.8
-LUX = {"kitchen": 300, "study": 200, "bathroom": 200, "living": 150, "dining": 150, "bedroom": 100, "hall": 100, "landing": 100, "room": 150}
+LUX = {"kitchen": 300, "study": 200, "bathroom": 200, "living": 150, "dining": 150, "bedroom": 100, "hall": 100, "landing": 100, "room": 150,
+       "wardrobe": 200, "theatre": 50, "utility": 200, "pantry": 150}  # dressing needs colour-true light; a theatre is dimmed
 DL_LUMENS, UF, MF = 850, 0.5, 0.8
 
 # Plaster (owner, 2026-11-09: walls are built "+ plaster"): internal cement plaster on every room face, external render
@@ -392,7 +394,7 @@ def storey(dump, component, dx, door_points, std=None):
         o["inside_sign"] = (1 if out[0] else -1) if o["exterior"] else 0  # interior is towards +u (1) or -u (-1)
         near = [p for p in door_points if abs((p[0] - mid[0]) * o["dir"][0] + (p[1] - mid[1]) * o["dir"][1]) <= o["width"] / 2 + 60
                 and abs((p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1]) <= t / 2 + o["width"] + 50]
-        o["kind"] = "door" if near and o["width"] <= 1300 else "window" if o["exterior"] else "passage"
+        o["kind"] = "door" if near and o["width"] <= 1800 else "window" if o["exterior"] else "passage"  # double doors to 1800 mm
         if near:  # the door leaf swings to the side where the door-layer lines are
             o["swing_sign"] = 1 if sum((p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1] for p in near) > 0 else -1
     ops = [o for o in ops if not o["detached"]]
@@ -796,10 +798,31 @@ def place(tree, centre, back, z=0.0):
     return {"op": "furniture", "tree": tree, "name": tree["name"], "at": [round(v, 2) for v in at], "rot": rot}
 
 
+_GEN_NOTES = []  # sizes clamped to a generator's range during the current build (copied into the report)
+
+
 def _gen(template, params, lod, style=None):
+    """A generator call for a plan block. A block outside the generator's range (a 450 mm side table, a 1600 mm basin
+    vanity) is clamped to the nearest valid size and noted in the report, not a failed build: one odd block in a
+    drawing must never stop the whole house."""
+    import re
     from .furniture.catalog import generate
 
-    r = generate(template, params, lod, style=style)
+    params = dict(params or {})
+    for _ in range(6):
+        try:
+            r = generate(template, params, lod, style=style)
+            break
+        except ValueError as e:
+            m = re.match(r"(\w+) must be a number between ([\d.]+) and ([\d.]+)", str(e))
+            if not m or m.group(1) not in params:
+                raise
+            key, lo, hi = m.group(1), float(m.group(2)), float(m.group(3))
+            new = min(max(float(params[key]), lo), hi)
+            _GEN_NOTES.append(f"{template}: {key} {params[key]} -> {new:g} mm (generator range {lo:g}-{hi:g})")
+            params[key] = new
+    else:
+        raise ValueError(f"{template}: parameters out of range after clamping: {params}")
     return r, {"type": "furniture", "template": r["template"], "status": r["status"], "spec": r["spec"], "schedule": r["schedule"]}
 
 
@@ -825,9 +848,15 @@ def _ray(p, room, d):
     return best
 
 
-def _decorate(tree, kind, lod):
+# soft-furnishing accents per style: (cushion 1, cushion 2, bed throw); others use the default
+ACCENTS = {None: ("accent_terracotta", "accent_ochre", "accent_sage"),
+           "neoclassical": ("bedding_sand", "fabric_beige", "leather_tan")}  # warm neutrals, a tan throw (the owner's reference)
+
+
+def _decorate(tree, kind, lod, style=None):
     """Soft furnishing on a generated tree, in its own frame (front -y, back +y): beds get two scatter cushions and a
-    throw; sofas two cushions on the seat at the arms."""
+    throw; sofas two cushions on the seat at the arms. Colours follow the style (ACCENTS)."""
+    acc = ACCENTS.get(style, ACCENTS[None])
     from .furniture.catalog import tree_bounds, world_meshes
 
     def bounds(pred):
@@ -839,14 +868,14 @@ def _decorate(tree, kind, lod):
         n_c = 2 if mw > 1100 else 1
         for k in range(n_c):
             cx = mx0 + mw * (k + 0.5) / n_c - 225
-            tree["children"].append(P.node("Scatter cushion", children=[FX.scatter_cushion(450, 150, ("accent_terracotta", "accent_ochre")[k], lod)],
+            tree["children"].append(P.node("Scatter cushion", children=[FX.scatter_cushion(450, 150, acc[k], lod)],
                                            at=(cx, my1 - 700, mtop + 30), tilt=-14, role="cushion"))
-        tree["children"].append(P.node("Bed throw", children=[FX.throw(mw + 16, 550, "accent_sage", lod)], at=(mx0 - 8, my0 + 140, mtop + 45),
+        tree["children"].append(P.node("Bed throw", children=[FX.throw(mw + 16, 550, acc[2], lod)], at=(mx0 - 8, my0 + 140, mtop + 45),
                                        role="bedding"))
     elif kind in ("sofa", "loveseat"):
         (sx0, sy0, _), (sx1, sy1, stop) = bounds(lambda n: n.get("role") == "seat cushion")
         for k, x in enumerate((sx0 + 40, sx1 - 440)):
-            tree["children"].append(P.node("Scatter cushion", children=[FX.scatter_cushion(400, 140, ("accent_terracotta", "accent_ochre")[k], lod)],
+            tree["children"].append(P.node("Scatter cushion", children=[FX.scatter_cushion(400, 140, acc[k], lod)],
                                            at=(x, sy1 - 260, stop - 20), tilt=-16, role="cushion"))
     return tree
 
@@ -869,6 +898,7 @@ def build(dump, profile, lod=2, design=None):
     H, SL = profile.get("wall_height", 2800), profile.get("slab_mm", 200)
     FIN = 12  # floor finish thickness
     spec = DS.complete(design)
+    _GEN_NOTES.clear()
     ops, report = [], {"storeys": [], "skipped": collections.Counter(), "placed": collections.Counter(), "rooms": [], "unresolved": [],
                        "cove_unsupported": [], "ceiling_notes": {}, "opening_zones": []}
     storeys = []
@@ -964,7 +994,7 @@ def build(dump, profile, lod=2, design=None):
                 # Q4: architraves on each room face (6 mm lining); an exterior door only on its inside face
                 ext_t = o["exterior"] and -o["inside_sign"] * (o["u"][0] * yax[0] + o["u"][1] * yax[1]) > 0  # y = t face is outside
                 faces = [f for f in ("t", "0") if not o["exterior"] or (f == "t") != ext_t]
-                fam = "panelled" if o["exterior"] else "flush"  # Q5: a panelled entrance door, flush doors inside
+                fam = "double" if w > 1250 else "panelled" if o["exterior"] else "flush"  # Q5: a panelled entrance door, flush doors inside; pairs over 1250
                 tree = door(fam, 0, w, profile.get("door_head", 2100), t, a, None, swing=swing,
                             architraves=[(f, PLASTER_IN) for f in faces], base=FIN)
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
@@ -972,7 +1002,7 @@ def build(dump, profile, lod=2, design=None):
             # Q5: opening schedule (door / window / passage), per storey, in plan order
             report.setdefault("schedule", []).append({
                 "ref": ref, "storey": name, "kind": o["kind"], "exterior": o["exterior"], "width_mm": round(w), "wall_mm": round(t),
-                "family": "panelled" if o["kind"] == "door" and o["exterior"] else "flush" if o["kind"] == "door"
+                "family": "double" if o["kind"] == "door" and w > 1250 else "panelled" if o["kind"] == "door" and o["exterior"] else "flush" if o["kind"] == "door"
                 else ("sliding" if w >= 1800 else "casement") if o["kind"] == "window" else "open passage",
                 "height_mm": profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) - profile.get("sill", 900)
                 if o["kind"] == "window" else profile.get("passage_head", 2400),
@@ -1300,7 +1330,10 @@ def build(dump, profile, lod=2, design=None):
         elif k == "wc":
             tree, back = FX.toilet(lod), _nearest_wall(c, room, ((1, 0), (-1, 0), (0, 1), (0, -1)))
         elif k == "basin":
-            tree, back = FX.basin_vanity(round(long_), round(short), lod), _nearest_wall(c, room, _axes(d, w))
+            vw = min(round(long_), 1200)  # the vanity unit's range; a longer drawn vanity is noted, not a failed build
+            if vw < round(long_):
+                _GEN_NOTES.append(f"basin vanity: width {round(long_)} -> {vw} mm (unit range up to 1200)")
+            tree, back = FX.basin_vanity(vw, round(short), lod), _nearest_wall(c, room, _axes(d, w))
         elif k == "table_lamp":
             under = [o for o in items if o["kind"] in ("bedside", "desk") and abs(o["c"][0] - c[0]) < o["w"] / 2 + 150 and abs(o["c"][1] - c[1]) < o["d"] / 2 + 150]
             z += 560 if under and under[0]["kind"] == "bedside" else 750 if under else 0
@@ -1309,13 +1342,20 @@ def build(dump, profile, lod=2, design=None):
             tree, back = FX.floor_lamp(lod), (0, 1)
         elif k == "plant":
             tree, back = FX.plant(round(long_), lod), (0, 1)
+        elif k == "kitchen_island":  # the bar (stool) side faces the block's rot + 90 deg: rot 0 = stools to +y
+            tree = FX.kitchen_island(round(long_), 1000, lod)
+            ra = math.radians(it.get("rot", 0) + 90)
+            back = (round(math.cos(ra)), round(math.sin(ra)))
         else:
             report["skipped"][it["block"]] += 1
             continue
         if tree is None:
             tree = r["tree"]
+        if k == "tv_unit":  # the screen on the wall above the unit: 65" in a living room, a 2.7 m projection screen in a theatre
+            theatre = (decided.get(id(room)) or {}).get("type") == "theatre"
+            tree = FX.with_screen(tree, 2700 if theatre else 1450, 600 if theatre else None)
         if k in ("bed", "bed_single", "sofa", "loveseat"):
-            tree = _decorate(tree, k, lod)
+            tree = _decorate(tree, k, lod, sty)
         extra = []
         perp = (-back[1], back[0])
         half = (long_ if k in ("bed", "bed_single") else short) / 2  # depth of the item along `back`
@@ -1329,7 +1369,8 @@ def build(dump, profile, lod=2, design=None):
                 gap_ = _ray(c, room, dvec) - side
                 if gap_ < PLASTER_IN + 1:
                     c = (c[0] - dvec[0] * (PLASTER_IN + 1 - gap_), c[1] - dvec[1] * (PLASTER_IN + 1 - gap_))
-        if k in ("bed", "bed_single", "sofa") and wall - half < 150:
+        deco = room is not None and (decided.get(id(room)) or {}).get("panels") == "art_deco"  # its feature wall takes this place
+        if k in ("bed", "bed_single", "sofa") and wall - half < 150 and not deco:
             # feature wall: a fluted walnut panel on the wall behind, the item pulled forward to stand against it
             wp = (c[0] + back[0] * wall, c[1] + back[1] * wall)
             probe = (wp[0] - back[0] * 60, wp[1] - back[1] * 60)
@@ -1444,7 +1485,7 @@ def build(dump, profile, lod=2, design=None):
             mid = o["centre"]
             face = (mid[0] + ins[0] * (t / 2 + S.CURTAIN_OFF_MM), mid[1] + ins[1] * (t / 2 + S.CURTAIN_OFF_MM))
             room = next((rm for rm in s["rooms"] if inside(face, rm)), None)
-            if typed.get(id(room)) in ("kitchen", "bathroom", "landing", "hall", "garage", "shaft"):
+            if typed.get(id(room)) in ("kitchen", "bathroom", "landing", "hall", "garage", "shaft", "utility", "pantry", "wardrobe", "theatre"):
                 report["skipped"]["curtains (kitchen, bathroom or circulation: none, by practice)"] += 1
                 continue
             # curtain frame: x along the wall, y into the room
@@ -1480,6 +1521,7 @@ def build(dump, profile, lod=2, design=None):
     # skirting: profiled, mitred at corners, on the finished wall face; stops at door openings and behind anything
     # standing against the wall (casework, panels) - furniture positions are never moved for it
     _decor(ops, storeys, typed, lined, FIN, H, lod, report)  # Q11 review: fuller rooms (before the skirting finds obstacles)
+    _panelling(ops, storeys, decided, FIN, H, lod, report)  # design "panels": wall mouldings on the free wall spans
     obstacles = _floor_obstacles(ops)
     for job in skirt_jobs:
         op = _skirting(job, [] if job.get("no_obstacles") else obstacles)
@@ -1496,12 +1538,12 @@ def build(dump, profile, lod=2, design=None):
     # principal piece too close (< 1.8 m); plus depth.
     MAIN = ("sofa", "bed", "dining", "kitchen", "vanity", "shower", "wardrobe", "desk", "tv", "bench", "armchair")
     HERO = {"bedroom": ("bed",), "living": ("sofa", "loveseat", "armchair"), "dining": ("dining table", "dining"),  # each view's subject
-            "kitchen": ("kitchen", "sink", "hob"), "study": ("desk",), "bathroom": ("vanity", "basin", "shower")}
+            "kitchen": ("kitchen", "sink", "hob"), "study": ("desk",), "bathroom": ("vanity", "basin", "shower"), "theatre": ("sofa",)}
     views, best_of = [], {}
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
             kind = typed.get(id(r))
-            if kind in ("room", "garage", "landing", None) or abs(_area(r)) < 6e6:
+            if kind in ("room", "garage", "landing", "wardrobe", "utility", "pantry", "shaft", None) or abs(_area(r)) < 6e6:
                 continue
             items = []
             for o in ops:
@@ -1609,6 +1651,7 @@ def build(dump, profile, lod=2, design=None):
                       "target": [e[0] + d[0] * 3000, e[1] + d[1] * 3000, s["z"] + 1200], "fov": 55, "score": round(score, 2)})
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
+    report["adjusted"] = list(_GEN_NOTES)  # plan blocks resized to a generator's range
     report["organisation"] = _organise(ops, storeys, typed, {k: d.get("name") for k, d in decided.items()})
     from . import validation  # V1: every rule over the finished build, with evidence
     report["validation"] = validation.run(ops, report)
@@ -1664,12 +1707,18 @@ def _kitchen(room, s, fin, lod, report, style=None, H=2800):
     sides = {"S": ((x0, y0), (1, 0), (0, -1), x1 - x0), "N": ((x1, y1), (-1, 0), (0, 1), x1 - x0),
              "W": ((x0, y1), (0, -1), (-1, 0), y1 - y0), "E": ((x1, y0), (0, 1), (1, 0), y1 - y0)}
 
+    over = {}  # side -> along-spans of windows high enough for the counter to run under (sill >= 1000 mm)
+
     def blocked(side):
         start, along, back, L = sides[side]
         for o in s["openings"]:
             c = o["centre"]
             v = (c[0] - start[0], c[1] - start[1])
             if abs(v[0] * back[0] + v[1] * back[1]) < o["thickness"] / 2 + 400 and -300 < v[0] * along[0] + v[1] * along[1] < L + 300:
+                if o["kind"] == "window" and o.get("sill", 0) >= 1000:  # the classic sink window: the base run passes under it
+                    a = v[0] * along[0] + v[1] * along[1]
+                    over.setdefault(side, []).append((a - o["width"] / 2, a + o["width"] / 2))
+                    continue
                 return True
         return False
     free = [sd for sd in sides if not blocked(sd)]
@@ -1695,10 +1744,17 @@ def _kitchen(room, s, fin, lod, report, style=None, H=2800):
             op["item"] = item
             out.append(op)
     report["placed"]["kitchen units"] += 2 * n
-    return _kitchen_fit_out(out, n, s, fin, H, report)
+    spans = over.get(side, [])
+    under = [k for k in range(n) if any(a - 50 < 50 + k * 600 + 300 < b + 50 for a, b in spans)]  # modules under the window
+    res = _kitchen_fit_out(out, n, s, fin, H, report, sink_at=under[len(under) // 2] if under else None)
+    if under:  # no wall cabinet in front of the glass
+        skip = {id(out[2 * k + 1]) for k in range(n) if any(a - 50 < 50 + (k + 1) * 600 and 50 + k * 600 < b + 50 for a, b in spans)}
+        res = [o for o in res if id(o) not in skip]
+        report["placed"]["kitchen units"] -= len(skip)
+    return res
 
 
-def _kitchen_fit_out(out, n, s, fin, H, report):
+def _kitchen_fit_out(out, n, s, fin, H, report, sink_at=None):
     """P2: a working kitchen on the unit run (ops alternate base, wall per 600 mm module): a sink and a hob set into the
     counter, a chimney hood in place of the wall unit over the hob, a fridge in place of the last module, a tiled
     backsplash between counter and wall units, and LED task light under the wall units. Each piece is built in its
@@ -1710,6 +1766,10 @@ def _kitchen_fit_out(out, n, s, fin, H, report):
     sink_k, hob_k = max(0, n // 3 - 1), n - 2 if n >= 4 else n - 1
     fridge_k = n - 1 if n >= 5 else None
     hob_k = hob_k - 1 if fridge_k is not None and hob_k == fridge_k else hob_k
+    if sink_at is not None and sink_at not in (hob_k, fridge_k):
+        sink_k = sink_at  # the sink under the window
+    elif sink_at is not None and sink_at == hob_k and hob_k > 0:
+        sink_k, hob_k = sink_at, max(0, sink_at - 2)  # never the hob under a window (curtain / draught); keep a landing between
     extra = []
 
     def unit_op(ref, name, tree, cat):
@@ -1937,6 +1997,98 @@ def _loft(start, end):
 # ---- Q11 review: fuller rooms -----------------------------------------------------------------------------------------
 DECOR = {"bathroom": ("shower", "mirror"), "living": ("plant", "art"), "dining": ("plant", "art"), "bedroom": ("plant", "art"),
          "study": ("plant", "art"), "hall": ("plant",)}
+
+
+def _panelling(ops, storeys, decided, fin, H, lod, report):
+    """Rooms whose design says panels = "neoclassical": applied mouldings (dado rail, framed lower and upper panels) on
+    every free span of every wall, 1 m or longer: spans stop 100 mm short of corners, 120 mm short of a door, window or
+    passage, and 50 mm short of anything over 1 m tall standing against the wall (wardrobes, shelving, kitchen units).
+    Low pieces (sofas, beds, consoles) stand in front of the panelling, as in a real room."""
+    from shapely.geometry import LineString, Polygon as SP
+    from .furniture.catalog import tree_bounds
+    for si, s in enumerate(storeys):
+        tall, beds = [], []
+        for o in ops:
+            if o["op"] != "furniture" or "tree" not in o or (o.get("_zone") or (None,))[0] != si:
+                continue
+            nm = o["name"]
+            if nm.startswith(("Wall finish", "Floor finish", "Ceiling", "Cove", "Skirting", "Cornice", "Curtains", "Rug", "External", "Wall panelling")):
+                continue
+            lo, hi = tree_bounds(o["tree"])
+            c2, s2 = math.cos(math.radians(o["rot"])), math.sin(math.radians(o["rot"]))
+            foot = SP([(x * c2 - y * s2 + o["at"][0], x * s2 + y * c2 + o["at"][1]) for x, y in
+                       ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]).buffer(0)
+            is_bed = (o["tree"].get("role") or "") == "bed" or re.search(r"\bbed\b", nm.lower()) is not None  # "Custom bed", not "Bedside"
+            if is_bed:
+                beds.append(foot)
+            # beds (a headboard is over 1 m), wall-hung TV units and their screens stand in front of the panelling
+            if hi[2] - lo[2] >= 1000 and not is_bed and not nm.startswith("TV unit"):
+                tall.append(foot)
+        gaps = [SP(_gap_quad(o)).buffer(0) for o in s["openings"]]
+        for ri, r in enumerate(s["rooms"]):
+            dec = decided.get(id(r))
+            if not dec or dec.get("panels") not in ("neoclassical", "art_deco") or not _orthogonal(r):
+                continue
+            face = _offset(r, PLASTER_IN + 1) or r
+            ccw = _area(face) > 0
+            n_sets = 0
+            todo = []  # (a, u, nn, t0, t1, score): the art_deco feature wall is the bed-head span, else the longest
+            rp = SP(face).buffer(0)
+            rbeds = [b for b in beds if rp.contains(b.centroid)]
+            for i in range(len(face)):
+                a, b = face[i], face[(i + 1) % len(face)]
+                L = math.dist(a, b)
+                if L < 1200:
+                    continue
+                u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+                nn = (-u[1], u[0]) if ccw else (u[1], -u[0])  # into the room
+                edge = LineString([a, b])
+                blocked = []
+                for q, pad in [(gq, 120) for gq in gaps] + [(tp, 50) for tp in tall]:
+                    if q.distance(edge) > (300 if pad == 120 else 150):
+                        continue
+                    ts = [((x - a[0]) * u[0] + (y - a[1]) * u[1]) for x, y in q.exterior.coords]
+                    blocked.append((min(ts) - pad, max(ts) + pad))
+                spans, t = [], 100.0
+                for b0, b1 in sorted(blocked):
+                    if b0 > t:
+                        spans.append((t, b0))
+                    t = max(t, b1)
+                if L - 100 > t:
+                    spans.append((t, L - 100))
+                for t0, t1 in spans:
+                    if t1 - t0 < 1000:
+                        continue
+                    seg = LineString([(a[0] + u[0] * t0, a[1] + u[1] * t0), (a[0] + u[0] * t1, a[1] + u[1] * t1)])
+                    near_bed = any(b.distance(seg) < 250 for b in rbeds)
+                    todo.append((a, u, nn, t0, t1, (2 if near_bed else 1) * 1e6 + (t1 - t0)))
+            # the feature wall only in rooms of 12 m2 or more (a staff room typed "bedroom" by its bed gets mouldings only)
+            feature = max(todo, key=lambda x: x[5]) if dec.get("panels") == "art_deco" and todo and abs(_area(face)) >= 12e6 else None
+            for a, u, nn, t0, t1, _sc in todo:
+                if True:  # keeps the placement block's indentation
+                    is_f = feature is not None and (a, t0) == (feature[0], feature[3])
+                    tree = FX.deco_panels(t1 - t0, H, lod) if is_f else FX.wall_mouldings(t1 - t0, H, lod)
+                    tm = (t0 + t1) / 2
+                    centre = (a[0] + u[0] * tm + nn[0] * 10, a[1] + u[1] * tm + nn[1] * 10)
+                    op = place(tree, centre, (-nn[0], -nn[1]), s["z"] + fin)
+                    lo_, hi_ = tree_bounds(tree)
+                    op["at"][2] = s["z"] + fin  # the tree's own z (dado and frames) is measured from the floor
+                    op.update({"name": f"{'Feature wall' if is_f else 'Wall panelling'} - {s['name']}", "tag": "AI Wall finishes", "_zone": (si, ri),
+                               "item": {"type": "part", "category": "Finish - feature wall (upholstered panels, metal inlays)" if is_f
+                                        else "Finish - wall panelling (applied mouldings)", "kind": "finish"}})
+                    ops.append(op)
+                    n_sets += 1
+                    if is_f:  # a magnetic track 1 m in front of the feature wall, washing it, 80 % of its length
+                        tl = 0.8 * (t1 - t0)
+                        tr = FX.track_light(tl, lod)
+                        tc = (a[0] + u[0] * tm + nn[0] * 1000, a[1] + u[1] * tm + nn[1] * 1000)
+                        top = place(tr, tc, (-nn[0], -nn[1]), s["z"] + H)
+                        top["at"][2] = s["z"] + H
+                        top.update({"name": f"Track light - {s['name']}", "tag": "AI Lighting", "_zone": (si, ri),
+                                    "item": {"type": "item", "category": "Lighting - magnetic track", "kind": "light"}})
+                        ops.append(top)
+                        report["placed"]["track lights"] += 1
+            report["placed"]["wall panelling sets"] += n_sets
 
 
 def _decor(ops, storeys, typed, lined, fin, H, lod, report):
@@ -2290,7 +2442,8 @@ def _room_kinds(storeys, items, profile, sr, void):
             kinds = {it["kind"] for it in items if it["room"] is r}
             kind = ("bedroom" if kinds & {"bed", "bed_single"} else "bathroom" if "wc" in kinds else "garage" if "car" in kinds
                     else "dining" if "dining_table" in kinds else "living" if kinds & {"sofa", "loveseat"} else "study" if "desk" in kinds
-                    else "bedroom" if "wardrobe" in kinds else "room")
+                    else ("wardrobe" if abs(_area(r)) < 9e6 and kinds <= {"wardrobe", "bench", "plant"} else "bedroom") if "wardrobe" in kinds
+                    else "room")  # a small room holding only wardrobes is a walk-in wardrobe, not a bedroom
             source = "plan furniture" if kind != "room" else "unknown"
             for rt, pts in profile.get("room_types", {}).items():
                 if any(p[0] == s["name"] and inside((p[1], p[2]), r) for p in pts):
