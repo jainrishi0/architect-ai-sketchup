@@ -77,5 +77,43 @@ class CeilingFeatures(unittest.TestCase):
                 self.assertFalse(x0 < cx < x1 and y0 < cy < y1, o["name"])
 
 
+
+class HerringboneFloors(unittest.TestCase):  # AI7-M2
+    def test_planks_cover_the_room_without_overlap_and_are_closed(self):
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        from architect_engine import floors as FL
+        pcs, info = FL.herringbone(FACE)
+        room = Polygon(FACE)
+        self.assertAlmostEqual(unary_union(pcs).area / room.area, 1.0, places=2)
+        self.assertLess(sum(p.area for p in pcs) - unary_union(pcs).area, 1.0)  # no plank over another
+        self.assertEqual(info["planks"], info["whole"] + info["cut"])
+        self.assertGreater(info["whole"], 0)
+        self.assertTrue(all(g.check(m) == (True, True) for m in FL.meshes(pcs, 0, 15)))
+
+    def test_spec_words_and_photos_set_the_pattern(self):
+        from architect_engine import instructions as I
+        DS.validate({"rooms": {"A-R1": {"floor_pattern": "herringbone"}}})
+        with self.assertRaises(ValueError):
+            DS.validate({"rooms": {"A-R1": {"floor_pattern": "basketweave"}}})
+        out = I.apply("herringbone floor in the living room", rooms=[{"id": "G-R1", "name": "Living", "type": "living"}])
+        self.assertTrue(any("herringbone" in a for a in out["applied"]), out)
+
+    def test_the_builder_lays_planks_in_place_of_the_slab(self):
+        d = tempfile.mkdtemp()
+        r = S.from_brief(BRIEFS["2bhk"], d)
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        base = C.build(dump, prof)
+        liv = next(x["id"] for x in base["report"]["rooms"] if x["type"] == "living")
+        out = C.build(dump, prof, design={"rooms": {liv: {"floor_pattern": "herringbone"}}})
+        fl = [o for o in out["operations"] if o["name"].startswith("Floor finish") and o.get("tree")
+              and "herringbone" in o["item"]["category"]]
+        self.assertEqual(len(fl), 1)
+        planks = list(meshes(fl[0]["tree"]))
+        self.assertGreater(len(planks), 100)
+        self.assertIn(liv, out["report"]["floor_patterns"])
+        self.assertEqual(len(out["operations"]), len(base["operations"]))  # replaced, not added
+
 if __name__ == "__main__":
     unittest.main()

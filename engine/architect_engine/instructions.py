@@ -155,6 +155,10 @@ def apply(text, design=None, rooms=(), ai=False, history=None):
                 for t in targets or everywhere:
                     _set(d, t, "ceiling", ceiling)
                 did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {ceiling['type']} ceiling" + (f" with {ceiling['feature']}" if ceiling.get('feature') else ""))
+            if "herringbone" in words or "chevron" in words:  # AI7-M2 (chevron is laid as herringbone)
+                for t in targets or everywhere:
+                    _set(d, t, "floor_pattern", "herringbone")
+                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: herringbone floor" + (" (chevron laid as herringbone)" if "chevron" in words else ""))
             if "skirting" in words:
                 on = not ({"no", "without", "remove"} & set(words))
                 for t in targets or everywhere:

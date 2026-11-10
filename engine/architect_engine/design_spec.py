@@ -16,7 +16,7 @@ from .furniture.styles import STYLES
 SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
 ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room",
               "wardrobe", "theatre", "utility", "pantry")  # walk-in wardrobe, home theatre, utility / laundry, pantry
-FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting")
+FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern")
 LIGHTING = {"downlights": ("grid", "few", "none"), "pendants": (True, False), "track": (True, False), "wall_lights": (True, False)}
 # lighting (AI5): null = the builder's own rules (a lumen-method downlight grid, pendants over a dining table, a track on a
 # feature wall); a dict overrides any of: downlights grid | few (half) | none, pendants (one over the room's centre, or
@@ -105,6 +105,9 @@ def _decision(field, v, where):
     elif field == "panels":
         if v is not None and v not in PANELS:
             raise ValueError(f"{where}: panels must be one of {', '.join(PANELS)} or null")
+    elif field == "floor_pattern":  # AI7-M2: laid as real planks (floors.py); null = laid plain
+        if v is not None and v not in ("herringbone",):
+            raise ValueError(f"{where}: floor_pattern must be herringbone or null")
     elif field == "lighting":
         if v is None:
             return
@@ -173,7 +176,7 @@ def room(design, rid, kind):
     kind = own.get("type", kind)
     rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
     out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
-    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting"):
+    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting", "floor_pattern"):
         if f in own:
             out[f] = copy.deepcopy(own[f])
     if out["ceiling"]["type"] == "cove":

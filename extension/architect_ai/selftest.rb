@@ -2379,6 +2379,33 @@ module ArchitectAI
             shots << f if File.file?(f)
           end
           [shots.size == 2, shots.join(', ')]
+        end,
+        # AI7-M2: a herringbone floor by plain instruction: every plank its own piece, then a picture looking down
+        ->(nxt) do
+          rid = (st['rooms'] || []).first
+          unless rid
+            check('ai7_herringbone_floor', false, 'no living room')
+            next nxt.call
+          end
+          Actions::PUBLIC['house_instruct'].call('text' => "herringbone floor in #{rid}") do |ok, msg, _d|
+            n = named_parts(/\APlank \d+\z/)
+            check('ai7_herringbone_floor', ok && n > 100, "#{msg} | planks #{n}")
+            nxt.call
+          end
+        end,
+        sync('ai7_herringbone_picture') do
+          house = House.find
+          rid = (st['rooms'] || []).first
+          z = rid && House.zones(house).find { |zz| zz.get_attribute(DICT, 'room_id') == rid }
+          next [false, 'room zone not found'] unless z
+          b = AIDesign.world_box(house, z)
+          c = b.center
+          eye = Geom::Point3d.new(b.min.x + b.width * 0.1, b.min.y + b.height * 0.1, b.min.z + 1700.mm)
+          model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(c.x, c.y, b.min.z), Z_AXIS, true, 75)
+          f = File.join(OUT_DIR, 'ai7_review', "floor_#{rid}.png")
+          FileUtils.mkdir_p(File.dirname(f))
+          model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
+          [File.file?(f), f]
         end
       ]
     end

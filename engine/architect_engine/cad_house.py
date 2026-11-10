@@ -1138,6 +1138,18 @@ def build(dump, profile, lod=2, design=None):
             if "floor" not in dec["unresolved"]:
                 ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
                                   qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
+            if dec.get("floor_pattern") == "herringbone" and "floor" not in dec["unresolved"] and ops and ops[-1]["name"].startswith("Floor finish") \
+                    and not (void and si == 1 and _overlap(void, r)):  # AI7-M2: every plank its own piece, clipped to the room
+                from . import floors as FL
+                pcs, info = FL.herringbone(r)
+                if pcs:
+                    ff = ops.pop()
+                    ops.append({"op": "furniture", "name": ff["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Floor finishes",
+                                "tree": P.node("Floor finish", children=[P.node(f"Plank {i + 1}", [(m, False)], role="floor finish", material=FINISHES[fin])
+                                                                         for i, m in enumerate(FL.meshes(pcs, z, z + FIN))], role="floor finish",
+                                               bom=[{"type": "item", "item": info["note"], "qty": info["planks"], "basis": "calculated"}]),
+                                "item": {"type": "part", "category": ff["category"] + " (herringbone)", "kind": "finish", "quantity": ff["quantity"]}})
+                    report.setdefault("floor_patterns", {})[rid] = info["note"]
             if _opening_cover(r, s["openings"]) >= 0.5:  # a passage zone inside a thick wall, not a room: floor finish only
                 report["opening_zones"].append(rid)
                 report["rooms"][-1]["opening_zone"] = True

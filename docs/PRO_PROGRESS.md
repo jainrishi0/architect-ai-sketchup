@@ -1497,3 +1497,24 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 **Visual review** (`tmp/ai7_review`): the walnut slatted living-room ceiling reads as a continuous timber ceiling with even gaps; the oak beams span the bedroom, with downlights between them.
 
 **Not yet:** linear lights along a slat panel that runs north-south (the linear-light part is drawn east-west only).
+
+## AI track - AI7-M2: herringbone floors (2026-11-11)
+
+- **`engine/architect_engine/floors.py`** lays a herringbone floor as real geometry: 600 x 100 mm planks at 90 degrees to each other in diagonal strands, the whole pattern turned 45 degrees and clipped to the room outline. Every plank is its own closed piece. Whole and cut planks are counted for the cutting list.
+- **The design spec** has a new room field, `floor_pattern` (`herringbone` or null), validated.
+- **The builder** replaces the room's floor-finish slab with the plank pieces in the same finish, and notes the pattern per room (`report.floor_patterns`). A floor over the stair well keeps the plain boards for now.
+- **Reference photos:** a herringbone floor in a reference is now built. It was reported as "laid as straight planks" before.
+- **Plain words:** "herringbone floor in the living room". "Chevron" is laid as herringbone, and the result says so.
+
+**Tests**
+
+- `tests/test_ai7.py`, 3 new tests (7 in all):
+  - the planks cover the room without overlapping, and every mesh is closed;
+  - design spec, words and photos set the pattern;
+  - the builder replaces the slab with more than 100 planks without adding operations.
+- `test_vision` is updated: herringbone now builds.
+- SketchUp flow: 54/54, including `ai7_herringbone_floor` (by instruction) and `ai7_herringbone_picture`.
+
+**Visual review** (`tmp/ai7_review/floor_G-R12.png`): the living-room floor reads as a herringbone parquet, cut cleanly at the walls.
+
+**Not yet:** chevron (mitred) planks, a border band, and herringbone over the stair well (CI-005).

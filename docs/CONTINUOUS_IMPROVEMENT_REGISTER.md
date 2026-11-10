@@ -38,13 +38,13 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Export library model meshes with the OBJ (AI10).
 - **Status:** open
 
-**CI-005: Herringbone floors are not built (slatted, beam, baffle and layered ceilings: done in AI7-M1)**
+**CI-005: Chevron and border-band floors are not built (herringbone: AI7-M2; slatted, beam, baffle and layered ceilings: AI7-M1)**
 
 - **Module:** builder
-- **Severity:** moderate
-- **Evidence:** AI5 reports "slats ceiling: not built yet" on real references.
-- **Proposed fix:** Add ceiling and floor pattern families (AI7).
-- **Status:** open
+- **Severity:** minor
+- **Evidence:** "chevron" is laid as herringbone, and the instruction result says so.
+- **Proposed fix:** A chevron layout (mitred planks) and a border band in `floors.py`, and herringbone clipped round the stair well (it keeps plain boards there now).
+- **Status:** open (herringbone and ceiling features closed by `test_ai7` and the `ai7_*` flow steps)
 
 **CI-006: Piece sheet has no exploded view, no joinery**
 

@@ -228,8 +228,8 @@ def room_design(reading, design=None, target="house", pal=None):
         edits.append(("floor", f_id, f"floor {FINISHES[f_id]['name'][3:]} ({fl['material']}, {fl.get('tone')})"))
     elif fl.get("material"):
         missed.append(f"floor {fl['material']}: no engine finish of that kind")
-    if fl.get("material") == "herringbone":
-        missed.append("herringbone pattern: laid as straight planks (no herringbone layout yet)")
+    if fl.get("material") == "herringbone":  # AI7-M2: laid as real herringbone planks
+        edits.append(("floor_pattern", "herringbone", "herringbone pattern"))
     w_id = _finish(WALL_CATEGORY.get(wl.get("treatment"), ()), _surface_colour(pal, wl.get("tone"), used), wl.get("tone"))
     if w_id:
         edits.append(("walls", w_id, f"walls {FINISHES[w_id]['name'][3:]} ({wl['treatment']}, {wl.get('tone')})"))
