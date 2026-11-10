@@ -864,8 +864,57 @@ The owner approved the local model ("you have permission ... build that AI setup
 
 The brief came back as 3 BHK, one floor, neoclassical, the Art Deco concept, and "avoid: rooms opening at the entrance".
 
-**Not done (AI4b):**
+**Not done in AI4a:** conversational follow-ups and brief → plan (both AI4b, below). Layout requests (moving furniture or walls) stay out of scope by design.
 
-- Conversational follow-ups with history.
-- Layout requests: moving furniture or walls stays out of scope by design.
-- Brief → plan generation.
+## AI track - AI4b: conversation and the room programme (2026-11-10)
+
+**Conversation.** An instruction can now refer back to the ones before it.
+
+- `instructions.apply(..., history)` reads the earlier turns. Each result carries a `turn`: what was said, the rooms it touched and the edits it made.
+- The SketchUp model keeps the last 8 turns in the house's `conversation` attribute. It is saved in the same undo step as the rebuild. The Design tab has a "New conversation" button that forgets them.
+- Without the model:
+  - "cove ceiling there" means the last turn's rooms;
+  - "the same in the living room" repeats the last turn's edits on the rooms it names.
+- With the model, the last 4 turns go into the prompt. The scope guard lets "it" or "there" mean only the last turn's rooms; an edit to any other room is rejected.
+- The history comes back from the model file, so it is untrusted. Unknown rooms, room types and fields are dropped.
+
+**Brief → room programme** (`engine/architect_engine/programme.py`, no model).
+
+- `from_brief(brief)` lists every room the brief implies, each with:
+  - its zone and target area;
+  - a minimum width and a suggested size;
+  - what it opens off.
+- It covers en-suites and dressing rooms, the powder room, utility, staff room and WC, pooja, theatre and so on.
+- Areas are scaled so that the rooms plus 12 % circulation fill the stated carpet area. No room goes below the NBC minimum.
+- Flags:
+  - a programme that cannot fit;
+  - a brief without an area;
+  - a tight or a generous fit;
+  - more than one floor.
+- The planning rules and the client's "avoid" items are carried through.
+- `ai.brief` now returns the brief and its programme. `ai.programme` takes a brief typed as a form.
+- It does not draw walls: the plan is still the designer's. `tools/premium_3bhk.py` is a plan built from such a programme.
+
+**Brief guard.** The model listed a study, a garage and a stair that the client never mentioned. Optional room types are now kept only when the client's words name them; otherwise they become a question in `unclear`.
+
+**Tests:** `tests/test_llm.py` has 16 tests, with recorded responses where a model is involved:
+
+- follow-ups without the model;
+- cleaning a bad history;
+- the model's prompt carrying the conversation;
+- edits to a room "it" does not mean being rejected;
+- the programme: fit, no fit, no area and malformed input;
+- unmentioned rooms becoming questions.
+
+**Live check (qwen3:14b)**
+
+| Said | Result |
+|---|---|
+| "make the master bedroom feel warm and cosy" | Oak floor and beige fabric walls in the master bedroom; ceiling and style edits rejected as out of scope (36 s) |
+| "make it a little darker" | Charcoal fabric walls in the master bedroom (4 s) |
+| "the same in bedroom 2" | Bedroom 2's walls as before (no model) |
+| "cove ceiling there too" | Cove ceiling in bedroom 2 (no model) |
+
+The premium 3BHK brief (about 3000 sq ft) gave 19 rooms, 246.5 m² of rooms plus 32.2 m² of circulation in 278.7 m². It fits.
+
+**Not done:** generating walls from the programme (a layout solver); undo of a single turn (SketchUp's Ctrl+Z undoes the rebuild).

@@ -429,7 +429,8 @@ DesignStudio.instruct = async function (button) {
   if (!text) return;
   button.disabled = true;
   button.classList.add("busy");
-  const res = await App.call("house_instruct", { text, ai: $("#instruct-ai").checked });
+  const res = await App.call("house_instruct", { text, ai: $("#instruct-ai").checked, new_conversation: this.fresh === true });
+  if (res.ok) this.fresh = false;
   button.classList.remove("busy");
   button.disabled = false;
   log(res.ok, res.text);
@@ -450,6 +451,7 @@ DesignStudio.reference = async function (button) {
   this.describe();
 };
 $("#instruct-apply").addEventListener("click", (e) => DesignStudio.instruct(e.currentTarget));
+$("#instruct-new").addEventListener("click", () => { DesignStudio.fresh = true; log(true, "The next instruction starts a new conversation."); });
 DesignStudio.aiStatus = async function () {
   const res = await App.call("ai_status", {});
   const d = res.ok ? res.data : null;

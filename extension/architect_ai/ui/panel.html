@@ -138,10 +138,12 @@
           <p class="hint" id="concept-desc"></p>
           <h2 class="sub">Tell it what to change</h2>
           <p class="hint">Plain words, one change per sentence: "cove ceiling in the bedrooms", "dark parquet floor in G-R1",
-            "no skirting in the kitchen", "make the house japandi". Anything it does not understand is listed, never guessed.</p>
+            "no skirting in the kitchen", "make the house japandi". Anything it does not understand is listed, never guessed.
+            It remembers the last few instructions: "make it darker", "the same in the bedrooms".</p>
           <div class="row wrap"><input id="instruct-text" type="text" maxlength="2000" aria-label="Design instruction"
             placeholder="e.g. travertine walls in the first bathroom">
-            <button id="instruct-apply" data-needs-engine>Apply</button></div>
+            <button id="instruct-apply" data-needs-engine>Apply</button>
+            <button id="instruct-new" class="link" title="Forget earlier instructions: the next one starts a new conversation">New conversation</button></div>
           <label class="row"><input id="instruct-ai" type="checkbox"> Let the local AI read what fixed phrasing cannot
             (runs on this computer; <span id="ai-status">checking…</span>)</label>
           <h2 class="sub">Match a reference photo</h2>

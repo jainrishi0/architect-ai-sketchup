@@ -44,14 +44,42 @@ def _finish(words, pool, single_ok=True):
     return best if score >= (1 if single_ok else 2) else None
 
 
-def _targets(clause, rooms):
-    """('room', id) / ('type', type) pairs named in the clause; [] = whole house."""
+FOLLOW = {"it", "there", "them", "those", "these", "that", "same", "too", "again"}  # AI4b: "make it darker", "same in the bedrooms"
+EDIT_FIELDS = ("floor", "walls", "ceiling", "skirting", "style", "panels")
+HISTORY_MAX = 8
+
+
+def _targets(clause, rooms, previous=()):
+    """('room', id) / ('type', type) pairs named in the clause; [] = whole house. A clause naming no room but pointing
+    back ("it", "there", "that room") means the previous turn's rooms."""
     low = " " + " ".join(_words(clause)) + " "
     out = [("room", r["id"]) for r in rooms if r["id"].lower().replace("-", " ") in low.replace("-", " ") or
            " " + " ".join(_words(r.get("name") or "")) + " " in low and r.get("name")]
     if out:
         return out
-    return [("type", t) for t in DS.ROOM_TYPES if f" {t} " in low]
+    out = [("type", t) for t in DS.ROOM_TYPES if f" {t} " in low]
+    return out or (list(previous) if FOLLOW & set(low.split()) else [])
+
+
+def _history(history, rooms):
+    """The conversation so far (oldest first, as `turn` returned it), cleaned: it comes back from the SketchUp model,
+    so only known targets and fields survive."""
+    ids = {r["id"] for r in rooms}
+    out = []
+    for h in (history if isinstance(history, list) else [])[-HISTORY_MAX:]:
+        if not isinstance(h, dict):
+            continue
+        tg = [(k, v) for k, v in (tuple(t) for t in h.get("targets") or [] if isinstance(t, (list, tuple)) and len(t) == 2)
+              if (k == "type" and v in DS.ROOM_TYPES) or (k == "room" and v in ids)]
+        ed = [{"field": e["field"], "value": e.get("value")} for e in h.get("edits") or []
+              if isinstance(e, dict) and e.get("field") in EDIT_FIELDS]
+        out.append({"said": str(h.get("said", ""))[:300], "targets": tg, "edits": ed,
+                    "applied": [str(a)[:160] for a in h.get("applied") or []][:10]})
+    return out
+
+
+def _entry(d, t):
+    return copy.deepcopy(d["rooms"].get(t[1], {}) if t[0] == "room" else d["room_types"].get(t[1], {}))
 
 
 def _set(design, target, field, value):
@@ -64,18 +92,40 @@ def _set(design, target, field, value):
         design["room_types"][key][field] = copy.deepcopy(value)
 
 
-def apply(text, design=None, rooms=(), ai=False):
-    """Returns {design, applied, not_understood}. `rooms`: the build report's rooms ({id, name, type}). With `ai`, the
-    clauses fixed phrasing cannot read go to the local model (llm.interpret, AI4); its edits pass the same validation."""
+def apply(text, design=None, rooms=(), ai=False, history=None):
+    """Returns {design, applied, not_understood, turn}. `rooms`: the build report's rooms ({id, name, type}). With `ai`,
+    the clauses fixed phrasing cannot read go to the local model (llm.interpret, AI4); its edits pass the same
+    validation. `history`: earlier `turn`s of this conversation (AI4b), so "make it darker" or "the same in the
+    bedrooms" refer back; the caller keeps the turns and sends them again."""
     if not isinstance(text, str) or not text.strip() or len(text) > 2000:
         raise ValueError("instruction: 1 to 2000 characters of text")
     d = DS.complete(design)
-    applied, unknown = [], []
+    hist = _history(history, rooms)
+    last = hist[-1] if hist else {"targets": [], "edits": []}
+    applied, unknown, used, edits = [], [], [], []
     for clause in [c.strip() for c in re.split(r"[.;\n]|,| then | also ", text) if c.strip()]:
         words = _words(clause)
-        targets = _targets(clause, rooms)
+        targets = _targets(clause, rooms, last["targets"])
         everywhere = [("type", t) for t in DRY]
         did = []
+        if "same" in words and last["edits"] and targets and not set(targets) <= set(last["targets"]):
+            for e in last["edits"]:  # "the same in the bedrooms": the last turn's edits on these rooms
+                trial = copy.deepcopy(d)
+                for t in targets:
+                    _set(trial, t, e["field"], e["value"])
+                try:
+                    DS.validate({k: v for k, v in trial.items() if k != "concept"})
+                except ValueError:
+                    continue
+                d = trial
+                edits.append(e)
+                did.append(f"{', '.join(t[1] for t in targets)}: {e['field']} as before")
+            if did:
+                used += [t for t in targets if t not in used]
+                applied.extend(did)
+                continue
+        t0 = (targets or everywhere)[0]
+        before = _entry(d, t0)
         concept = next((CONCEPT_WORDS[w] for w in words if w in CONCEPT_WORDS), None)
         if concept and not targets:
             d = DS.complete(C.apply(concept, d))
@@ -109,12 +159,23 @@ def apply(text, design=None, rooms=(), ai=False):
                     for t in targets or everywhere:
                         _set(d, t, field, f)
                     did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {field} {FINISHES[f]['name'][3:]}")
+        if did:
+            used += [t for t in (targets or everywhere) if t not in used]
+            after = _entry(d, t0)  # what this clause set, for a later "the same in ..."
+            edits += [{"field": f, "value": after[f]} for f in EDIT_FIELDS if f in after and after[f] != before.get(f)]
         (applied.extend(did) if did else unknown.append(clause))
     DS.validate({k: v for k, v in d.items() if k != "concept"} | ({"concept": d["concept"]} if d.get("concept") else {}))
     out = {"design": d, "applied": applied, "not_understood": unknown}
     if ai and unknown:
         from . import llm
-        r = llm.interpret(unknown, d, rooms)
+        r = llm.interpret(unknown, d, rooms, history=hist, previous=last["targets"])
         out.update(design=r["design"], applied=applied + r["applied"], ai={"model": r["model"], "rejected": r["rejected"]},
                    not_understood=[c for c in unknown if not any(c[:80] in a for a in r["applied"])])
+        for e in r.get("edits", []):
+            kind, _, key = e["target"].partition(":")
+            if kind in ("room", "type") and (kind, key) not in used:
+                used.append((kind, key))
+            if e["field"] in EDIT_FIELDS:
+                edits.append({"field": e["field"], "value": e["value"]})
+    out["turn"] = {"said": text[:300], "targets": [list(t) for t in used], "edits": edits[:12], "applied": out["applied"][:10]}
     return out

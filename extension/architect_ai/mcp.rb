@@ -37,7 +37,7 @@ module ArchitectAI
       'house_coohom_export' => ['Save the house plan as Coohom floor-plan import JSON next to the model (nothing is uploaded)', true],
       'house_instruct' => ['Change the design in plain language, e.g. "cove ceiling in the bedrooms; dark parquet floor in G-R1" (args: text, ai: true lets the local model read what fixed phrasing cannot)', true],
       'ai_status' => ['Local AI model status (Ollama on this computer): available, installed models, the one in use', false],
-      'ai_brief' => ['Read a client brief into a structured form with the local AI (args: text)', false],
+      'ai_brief' => ['Read a client brief into a structured form with the local AI, plus its room programme (args: text)', false],
       'house_rebuild_room' => ['Rebuild one room with its design (args: room_id, design)', true],
       'build_demo_room' => ['Build the demonstration room', true],
       'build_room' => ['Build a room shell (args: width_mm, depth_mm, height_mm)', true],

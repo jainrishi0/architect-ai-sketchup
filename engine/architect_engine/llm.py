@@ -1,7 +1,8 @@
 """AI4: the local language model (Ollama on this computer) for what fixed phrasing cannot read.
 
     status()                          -> is Ollama running, which models are installed, which one AI4 uses
-    interpret(clauses, design, rooms) -> design-specification edits for instruction clauses the rule parser left over
+    interpret(clauses, design, rooms, history) -> design-specification edits for instruction clauses the rule parser
+                                      left over, reading follow-ups ("make it darker") against the conversation so far
     extract_brief(text)               -> a structured brief (BHK, rooms, style, must-haves) from a client's words
 
 Trust boundary. The model never edits anything itself. It must answer in a JSON schema whose values are enums of
@@ -27,6 +28,7 @@ from .furniture.styles import STYLES
 
 PREFERRED = ("qwen3:14b", "qwen3:8b")  # the AI4 roadmap's models; the larger one when installed
 TIMEOUT_S = 180
+HISTORY_TURNS = 4  # earlier turns shown to the model (a short prompt keeps a local 14B model fast and on topic)
 CEILINGS = {"flat": {"type": "flat"}, "false": {"type": "false", "drop_mm": 120}, "cove": {"type": "cove", "width_mm": 420, "drop_mm": 220}}
 
 
@@ -131,12 +133,13 @@ FIELD_WORDS = {"floor": {"floor", "flooring"}, "walls": {"wall", "paint", "wallp
                "style": {"furniture", "style", "sofa", "chair", "bed", "table"}, "panels": {"panel", "panelling", "paneling", "moulding", "molding"}}
 
 
-def _out_of_scope(clause, target, field, rooms):
+def _out_of_scope(clause, target, field, rooms, previous=()):
     """Why an edit reaches beyond its clause (None when it does not). The model may only touch the rooms the clause
-    names and the fields it asks about; a clause naming no field (a mood, a material) may set floor and walls only."""
+    names (or, for "it" / "there", the previous turn's rooms) and the fields it asks about; a clause naming no field
+    (a mood, a material) may set floor and walls only."""
     from .instructions import _targets, _words
     words = set(_words(clause))
-    named = _targets(clause, rooms)
+    named = _targets(clause, rooms, previous)
     if field == "concept" or target == "house":
         return None if words & HOUSE_WORDS and not named else "a whole-house change needs a whole-house instruction"
     if named and tuple(target.split(":", 1)) not in {(k, v) for k, v in named}:
@@ -147,12 +150,14 @@ def _out_of_scope(clause, target, field, rooms):
     return None
 
 
-def interpret(clauses, design=None, rooms=(), model=None):
-    """Edits for the clauses the rule parser did not understand. Returns {design, applied, rejected, model}."""
+def interpret(clauses, design=None, rooms=(), model=None, history=(), previous=()):
+    """Edits for the clauses the rule parser did not understand. Returns {design, applied, rejected, edits, model}.
+    `history`: earlier turns (instructions._history), shown to the model so a follow-up can refer back; `previous`:
+    the last turn's targets, the only rooms "it" / "there" may mean."""
     clauses = [c for c in clauses if isinstance(c, str) and c.strip()][:20]
     d = DS.complete(design)
     if not clauses:
-        return {"design": d, "applied": [], "rejected": [], "model": None}
+        return {"design": d, "applied": [], "rejected": [], "edits": [], "model": None}
     floors, walls = _pools()
     room_lines = "\n".join(f"- room:{r['id']} = {r.get('name') or r['type']} ({r['type']})" for r in rooms) or "- (no rooms named)"
     system = (
@@ -170,15 +175,20 @@ def interpret(clauses, design=None, rooms=(), model=None):
         "expressible as finishes that create it (warm woods, linen, cove light). Pick the closest id for a material "
         "named in words (oak flooring -> an oak floor id).\n"
         "Rooms in this house:\n" + room_lines)
+    said = "".join(f"- said: {h['said']}\n  applied: {'; '.join(h['applied']) or 'nothing'}\n" for h in history[-HISTORY_TURNS:])
+    if said:
+        system += ("\nEarlier in this conversation (oldest first):\n" + said + "An instruction saying it / there / that "
+                   "room / again means the rooms of the last turn: " + (", ".join(f"{k}:{v}" for k, v in previous) or "none")
+                   + ". 'darker' / 'lighter' / 'warmer' change what the last turn set, in the same field.")
     out, model = _chat(system, "Instructions:\n" + "\n".join(f"- {c}" for c in clauses), _edit_schema(rooms), model)
-    applied, rejected = [], []
+    applied, rejected, done = [], [], []
     from .instructions import _set
     edits = [dict(e, clause=c.get("clause", "")) for c in (out.get("clauses") or [] if isinstance(out, dict) else [])
              if isinstance(c, dict) and c.get("expressible") is True for e in c.get("edits") or [] if isinstance(e, dict)]
     for e in edits:
         try:
             tgt, field = e["target"], e["field"]
-            why = _out_of_scope(e.get("clause", ""), tgt, field, rooms)
+            why = _out_of_scope(e.get("clause", ""), tgt, field, rooms, previous)
             if why:
                 raise ValueError(why)
             if field == "concept":
@@ -195,9 +205,11 @@ def interpret(clauses, design=None, rooms=(), model=None):
             DS.validate({k: v for k, v in trial.items() if k != "concept"} | ({"concept": trial["concept"]} if trial.get("concept") else {}))
             d = trial
             applied.append(f"{tgt}: {field} {e['value']} (AI, from: {e.get('clause', '')[:80]})")
+            if field != "concept":
+                done.append({"target": tgt, "field": field, "value": _value(field, e["value"])})
         except (KeyError, TypeError, ValueError) as err:
             rejected.append({"edit": e, "reason": str(err)})
-    return {"design": d, "applied": applied, "rejected": rejected, "model": model}
+    return {"design": d, "applied": applied, "rejected": rejected, "edits": done, "model": model}
 
 
 BRIEF_SCHEMA = {"type": "object", "required": ["bhk", "rooms", "style", "must_have", "avoid", "unclear"], "properties": {
@@ -212,6 +224,13 @@ BRIEF_SCHEMA = {"type": "object", "required": ["bhk", "rooms", "style", "must_ha
     "must_have": {"type": "array", "items": {"type": "string"}},
     "avoid": {"type": "array", "items": {"type": "string"}},
     "unclear": {"type": "array", "items": {"type": "string"}}}}
+
+
+# optional room types the model may only list when the client's words name them (the core rooms follow from the BHK)
+MENTION = {"study": ("study", "office", "library", "den", "work from home"), "garage": ("garage", "parking", "car "),
+           "landing": ("stair", "landing", "duplex", "floors", "storey", "level"), "theatre": ("theatre", "theater", "cinema", "media"),
+           "utility": ("utility", "laundry", "wash"), "pantry": ("pantry", "store"), "shaft": ("shaft",),
+           "room": ("staff", "maid", "servant", "guest", "pooja", "puja", "spare")}
 
 
 def extract_brief(text, model=None):
@@ -229,6 +248,10 @@ def extract_brief(text, model=None):
     if not isinstance(out, dict) or not isinstance(out.get("rooms"), list) or not isinstance(out.get("bhk"), int):
         raise ValueError(f"the model's brief is malformed: {str(out)[:200]}")
     rooms = [r for r in out["rooms"] if isinstance(r, dict) and r.get("type") in DS.ROOM_TYPES and isinstance(r.get("count"), int)]
+    low, unclear = text.lower(), [str(s)[:200] for s in out.get("unclear") or []][:30]
+    for r in [r for r in rooms if r["type"] in MENTION and not any(w in low for w in MENTION[r["type"]])]:
+        rooms.remove(r)  # a room the client never mentioned is a question for them, not part of the brief
+        unclear.append(f"add a {r['type']}? (not in the brief)")
     sqft = out.get("carpet_sqft") if isinstance(out.get("carpet_sqft"), int) else None
     if sqft is None:  # the model misses "about 3000 sq ft" at times: an area stated in the text is read, never invented
         m = re.search(r"(\d[\d,]{2,})\s*(?:sq\.?\s*ft|sqft|sft|square\s*feet)", text, re.I)
@@ -238,5 +261,5 @@ def extract_brief(text, model=None):
              "concept": out.get("concept") if out.get("concept") in C.CONCEPTS else None,
              "must_have": [str(s)[:200] for s in out.get("must_have") or []][:30],
              "avoid": [str(s)[:200] for s in out.get("avoid") or []][:30],
-             "unclear": [str(s)[:200] for s in out.get("unclear") or []][:30]}
+             "unclear": unclear}
     return {"brief": brief, "model": model}

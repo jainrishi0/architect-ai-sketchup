@@ -280,15 +280,24 @@ module ArchitectAI
 
     # Stage 2: plain-language instruction ("cove ceiling in the bedrooms; dark parquet in G-R1") -> design edits ->
     # house rebuilt in one undo step. Clauses not understood are reported, never guessed.
+    CONVERSATION_MAX = 8
+
     def self.instruct(args, &done)
       house = find or return done.call(false, 'Build the house first')
       rooms = read(house, 'rooms', []).map { |r| r.slice('id', 'name', 'type') }
+      talk = args['new_conversation'] == true ? [] : read(house, 'conversation', [])  # AI4b: earlier turns, so "make it darker" refers back
       Jobs.run('design.instruct', { 'text' => args['text'].to_s, 'design' => read(house, 'design', nil), 'rooms' => rooms,
-                                    'ai' => args['ai'] == true }, label: args['ai'] == true ? 'Instruction (local AI)' : 'Instruction') do |ok, d|
+                                    'ai' => args['ai'] == true, 'history' => talk },
+               label: args['ai'] == true ? 'Instruction (local AI)' : 'Instruction') do |ok, d|
         next done.call(false, d) unless ok
         next done.call(false, "Not understood: #{d['not_understood'].join('; ')}") if d['applied'].empty?
 
         rebuild_all(house, d['design'], "Instruction: #{args['text'].to_s[0, 40]}") do |ok2, text, data|
+          if ok2 && d['turn']
+            Builder.operation(model, 'conversation', transparent: true) do
+              house.set_attribute(DICT, 'conversation', JSON.generate((talk + [d['turn']]).last(CONVERSATION_MAX)))
+            end
+          end
           note = d['not_understood'].empty? ? '' : "; not understood: #{d['not_understood'].join('; ')}"
           done.call(ok2, "#{text}. Applied: #{d['applied'].join('; ')}#{note}", (data || {}).merge('applied' => d['applied'], 'not_understood' => d['not_understood']))
         end

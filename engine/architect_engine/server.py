@@ -102,13 +102,19 @@ def _design(action):
         if action == "instruct":
             from . import instructions
             rooms = [r for r in params.get("rooms") or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
-            return instructions.apply(params.get("text"), params.get("design"), rooms, ai=params.get("ai") is True)
+            return instructions.apply(params.get("text"), params.get("design"), rooms, ai=params.get("ai") is True,
+                                      history=params.get("history"))
         if action == "ai_status":  # AI4: the local model (Ollama on this computer)
             from . import llm
             return llm.status()
         if action == "brief":
             from . import llm
-            return llm.extract_brief(params.get("text"))
+            from . import programme
+            r = llm.extract_brief(params.get("text"))
+            return r | {"programme": programme.from_brief(r["brief"])}
+        if action == "programme":  # AI4b: a brief (read by ai.brief or typed as a form) -> the room programme, no model
+            from . import programme
+            return programme.from_brief(params.get("brief"))
         room = params.get("room") or {}
         if not isinstance(room, dict) or not isinstance(room.get("id"), str) or not isinstance(room.get("type"), str):
             raise ValueError("room: {id, type} from the room inventory")
@@ -125,6 +131,7 @@ KINDS = {
     "design.instruct": _design("instruct"),
     "ai.status": _design("ai_status"),
     "ai.brief": _design("brief"),
+    "ai.programme": _design("programme"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

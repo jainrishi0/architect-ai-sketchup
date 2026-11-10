@@ -685,7 +685,7 @@ module ArchitectAI
 
     def self.ai_brief(args, &done)
       Jobs.run('ai.brief', { 'text' => args['text'].to_s }, label: 'Read brief (local AI)') do |ok, d|
-        done.call(ok, ok ? "Brief read by #{d['model']}: #{d['brief']['bhk']} BHK, #{d['brief']['rooms'].size} room types" : d, ok ? d : nil)
+        done.call(ok, ok ? "Brief read by #{d['model']}: #{d['brief']['bhk']} BHK, #{d['brief']['rooms'].size} room types; programme of #{d['programme']['rooms'].size} rooms, #{d['programme']['rooms_m2']} m2#{d['programme']['fits'] ? '' : ' (does not fit)'}" : d, ok ? d : nil)
       end
     end
 
