@@ -492,6 +492,9 @@ DesignStudio.planEdit = async function (button) {
   button.classList.remove("busy");
   button.disabled = false;
   log(res.ok, res.text);
+  this.showPlanEdit(res, text);
+};
+DesignStudio.showPlanEdit = function (res, text) {
   const d = res.data || {};
   const qs = (d.questions || []).map((q) => `<p class="hint"><b>Question:</b> ${esc(q)}</p>`).join("");
   const no = (d.refused || []).map((r) => `<li>${esc(r.text)}: ${esc(r.why)}</li>`).join("");
@@ -529,7 +532,23 @@ $("#plan-edit-text").addEventListener("keydown", (e) => { if (e.key === "Enter")
 $("#plan-versions").addEventListener("click", () => DesignStudio.planVersions());
 // ---------- AI5: AI Design (references -> alternatives -> build; assistant; furniture from a photo) ----------
 const AIDesign = {
-  refs(list) { $("#aid-refs").textContent = list && list.length ? list.map((r) => `${r.index}: ${r.name}`).join(" · ") : "no photos yet"; },
+  ROLES: ["ceiling", "walls", "floor", "furniture", "lighting", "palette"],
+  refs(list) {
+    if (!list || !list.length) { $("#aid-refs").innerHTML = "no photos yet"; return; }
+    $("#aid-refs").innerHTML = list.map((r) => `<div class="row wrap" data-ref="${r.index}"><b>${r.index}: ${esc(r.name)}</b>
+      ${this.ROLES.map((k) => `<label class="row"><input type="checkbox" data-role="${k}" ${(r.roles || []).includes(k) ? "checked" : ""}> ${k}</label>`).join("")}
+      <select data-crop aria-label="Use part of the photo">${["whole", "left", "right", "top", "bottom", "centre"].map((c) =>
+        `<option ${(r.crop || "whole") === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>`).join("");
+    $$("#aid-refs [data-ref]").forEach((row) => {
+      const send = async (extra) => {
+        const roles = [...row.querySelectorAll("[data-role]:checked")].map((x) => x.dataset.role);
+        const r = await App.call("ai_design_set_ref", Object.assign({ index: +row.dataset.ref, roles }, extra || {}));
+        log(r.ok, r.text);
+      };
+      row.querySelectorAll("[data-role]").forEach((x) => x.addEventListener("change", () => send()));
+      row.querySelector("[data-crop]").addEventListener("change", (e) => send({ crop: e.target.value }));
+    });
+  },
   context(c) {
     if (!c) return;
     const room = c.room ? `${c.room.name || c.room.id} (${c.room.type || "room"}, ${c.room.area_m2 ?? "?"} m2)` : "no room";
@@ -546,7 +565,17 @@ const AIDesign = {
     const src = Object.entries(comp.sources || {}).map(([k, v]) => `${k}: image ${v}`).join(", ");
     const notes = [...(comp.conflicts || []), ...(comp.notes || [])].map((n) => `<li>${esc(n)}</li>`).join("");
     const ch = (c) => Object.entries(c).filter(([k]) => k !== "sources").map(([k, v]) => `<li>${esc(k)}: ${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}</li>`).join("");
-    $("#aid-result").innerHTML = `<p class="hint">${esc(src)}</p>${notes ? `<ul class="cons">${notes}</ul>` : ""}<div class="cards">${(d.alternatives || []).map((a) => `
+    const imgs = (d.images || []).map((im) => `<tr><td>${im.image}</td><td>${esc(im.room_type || "")} ${esc(im.style || "")}</td>${this.ROLES.slice(0, 5).map((k) =>
+      `<td title="${esc((im.parts[k] || {}).shows || "not shown")}">${Math.round(((im.parts[k] || {}).confidence || 0) * 100)}%</td>`).join("")}
+      <td>${(im.colours || []).map((c) => `<span class="chip" style="background:rgb(${c.rgb.join(",")})"><b>${Math.round(c.share * 100)}%</b></span>`).join("")}</td></tr>`).join("");
+    const table = imgs ? `<table><thead><tr><th>Image</th><th>Reads as</th>${this.ROLES.slice(0, 5).map((k) => `<th>${k}</th>`).join("")}<th>Colours</th></tr></thead><tbody>${imgs}</tbody></table>` : "";
+    const qs = (d.questions || []).map((q) => `<li>${esc(q)}</li>`).join("");
+    const as = (d.assumptions || []).map((q) => `<li>${esc(q)}</li>`).join("");
+    const miss = (d.missing_pieces || []).length ? `<div class="row wrap"><span class="hint">The references show pieces this room lacks: ${d.missing_pieces.map(esc).join(", ")}</span>
+      <button id="aid-pieces" data-needs-engine>Add them (plan preview)</button></div>` : "";
+    $("#aid-result").innerHTML = `${table}<p class="hint">${esc(src)}</p>${notes ? `<ul class="cons">${notes}</ul>` : ""}
+      ${qs ? `<p class="hint"><b>Before building, please confirm:</b></p><ul class="cons">${qs}</ul>` : ""}
+      ${as ? `<p class="hint"><b>Assumptions:</b></p><ul>${as}</ul>` : ""}${miss}<div class="cards">${(d.alternatives || []).map((a) => `
       <div class="card"><h3>${esc(a.key)}: ${esc(a.title)}</h3><p class="hint">${(a.why || []).map(esc).join("; ")}</p>
       <ul class="pros">${ch(a.changes || {})}</ul>${(a.not_applied || []).length ? `<ul class="cons">${a.not_applied.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <button data-alt="${esc(a.key)}" data-needs-engine ${Object.keys(a.changes || {}).filter((k) => k !== "sources").length ? "" : "disabled"}>Build ${esc(a.key)}</button></div>`).join("")}</div>`;
@@ -558,6 +587,12 @@ const AIDesign = {
       b.disabled = false;
       log(r.ok, r.text);
     }));
+    if ($("#aid-pieces")) $("#aid-pieces").addEventListener("click", async (e) => {
+      e.currentTarget.disabled = true;
+      const r = await App.call("ai_design_add_pieces", {});
+      log(r.ok, r.text);
+      DesignStudio.showPlanEdit(r, "AI Design: add the pieces the references show");
+    });
   },
   async run(button) {
     button.disabled = true;
@@ -617,6 +652,15 @@ $("#aid-run").addEventListener("click", (e) => AIDesign.run(e.currentTarget));
 $("#aid-send").addEventListener("click", (e) => AIDesign.chat(e.currentTarget));
 $("#aid-chat").addEventListener("keydown", (e) => { if (e.key === "Enter") AIDesign.chat($("#aid-send")); });
 $("#aid-furniture").addEventListener("click", (e) => AIDesign.furniture(e.currentTarget));
+$("#aid-restyle").addEventListener("click", async (e) => {
+  e.currentTarget.disabled = true;
+  e.currentTarget.classList.add("busy");
+  const r = await App.call("ai_restyle_piece", {});
+  e.currentTarget.classList.remove("busy");
+  e.currentTarget.disabled = false;
+  log(r.ok, r.text);
+});
+$("#aid-sheet").addEventListener("click", async () => { const r = await App.call("ai_piece_sheet", {}); log(r.ok, r.text); });
 window.AIDesign = AIDesign;
 $("#brief-plan").addEventListener("click", (e) => DesignStudio.draftPlan(e.currentTarget));
 DesignStudio.referenceAI = async function (button) {

@@ -13,6 +13,7 @@ TEMPLATES = {
     "sofa_straight": ("Living", "Sofa (straight)", sofa.straight, {}),
     "armchair": ("Living", "Armchair", sofa.straight, {"seats": 1}),
     "sofa_l": ("Living", "Sofa (L-shaped)", sofa.l_shape, {}),
+    "sofa_curved": ("Living", "Sofa (curved)", sofa.curved, {}),
     "bed": ("Bedroom", "Bed", bed.bed, {}),
     "wardrobe": ("Bedroom", "Wardrobe (hinged)", casework.wardrobe, {}),
     "bedside": ("Bedroom", "Bedside table", casework.bedside, {}),
@@ -82,6 +83,9 @@ FIELDS = {  # what the Studio form shows; empty fields use the style / standard 
                       ("arm_style", "Arms", C, ["track", "rounded", "none"]), ("leg_style", "Legs", C, LEGS)],
     "armchair": [("width", "Width", L, None), ("depth", "Depth", L, None), ("arm_style", "Arms", C, ["track", "rounded"]),
                  ("leg_style", "Legs", C, LEGS)],
+    "sofa_curved": [("seats", "Seats", I, None), ("width", "Width (across the back)", L, None), ("depth", "Depth", L, None),
+                    ("radius", "Radius of the back", L, None), ("seat_height", "Seat height", L, None),
+                    ("arm_style", "Arms", C, ["rounded", "track", "none"]), ("leg_style", "Legs", C, LEGS)],
     "sofa_l": [("width", "Width (back)", L, None), ("return_length", "Return length", L, None), ("depth", "Depth", L, None),
                ("arm_style", "Arms", C, ["track", "rounded", "none"]), ("leg_style", "Legs", C, LEGS)],
     "bed": [("size", "Size", C, ["single", "double", "queen", "king", "custom"]), ("mattress_width", "Mattress width (custom)", L, None),
@@ -113,7 +117,7 @@ ALT = {"leg_style": {"tapered_round": "tapered_square", "tapered_square": "taper
 
 
 ROLES = {  # finish roles each template exposes (material_<role> params)
-    "sofa_straight": ["fabric", "legs"], "armchair": ["fabric", "legs"], "sofa_l": ["fabric", "legs"],
+    "sofa_straight": ["fabric", "legs"], "armchair": ["fabric", "legs"], "sofa_l": ["fabric", "legs"], "sofa_curved": ["fabric", "legs"],
     "bed": ["frame", "headboard", "mattress", "bedding", "legs"],
     "wardrobe": ["carcass", "shutter", "hardware"], "bedside": ["carcass", "shutter", "hardware"],
     "dresser": ["carcass", "shutter", "hardware"], "tv_unit": ["carcass", "shutter", "hardware"],

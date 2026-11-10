@@ -1091,7 +1091,7 @@ module ArchitectAI
       [
         sync('studio_panel') do
           info = Panel.ui_info || {}
-          [info['studio_templates'].to_i == 16 && info['studio_fields'].to_i.positive?, # 12 F0-F3 + desk, office chair, bookcase, coffee table
+          [info['studio_templates'].to_i == 17 && info['studio_fields'].to_i.positive?, # 12 F0-F3 + desk, office chair, bookcase, coffee table, curved sofa (AI5)
            "Furniture Studio lists #{info['studio_templates']} furniture types; form fields #{info['studio_fields']}"]
         end,
         ->(nxt) do
@@ -2162,11 +2162,25 @@ module ArchitectAI
           end
         end,
         ->(nxt) do
+          next vision.call(nxt, 'ai5_reference_roles_and_crop') unless st['room']
+
+          Actions::PUBLIC['ai_design_set_ref'].call('index' => 2, 'roles' => %w[walls palette], 'crop' => 'left') do |ok, text, d|
+            ref = d && d['references'] && d['references'][1]
+            img = ref && File.file?(ref['path']) ? Sketchup::ImageRep.new(ref['path']) : nil
+            src = Sketchup::ImageRep.new(refs[1])
+            fine = ok && img && ref['roles'] == %w[walls palette] && (img.width - [[(src.width * 0.5).round, 32].max, 768].min).abs <= 1
+            check('ai5_reference_roles_and_crop', fine, "#{text} | crop #{img && "#{img.width} x #{img.height}"} from #{src.width} x #{src.height}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
           next vision.call(nxt, 'ai5_alternatives') unless st['room']
 
           Actions::PUBLIC['ai_design_run'].call('text' => 'take the ceiling from the first image and the walls from the second') do |ok, text, d|
             st['alts'] = d && d['alternatives']
-            fine = ok && st['alts'].size == 3 && st['alts'].all? { |a| (a['design']['rooms'] || {}).keys - [st['room']['id']] == [] }
+            fine = ok && st['alts'].size == 3 && st['alts'].all? { |a| (a['design']['rooms'] || {}).keys - [st['room']['id']] == [] } &&
+                   d['images'].size == 2 && d.key?('questions') && d.key?('assumptions')
+            st['missing'] = d && d['missing_pieces']
             check('ai5_alternatives', fine, "#{text} | #{st['alts'] && st['alts'].map { |a| "#{a['key']}: #{a['changes'].keys.join('/')}" }.join('; ')}")
             nxt.call
           end
@@ -2231,8 +2245,47 @@ module ArchitectAI
             size = d && d['size_mm']
             check('ai5_furniture_built_and_saved', ok && saved && (!dims.key?('width') || (size && (size[0] - 1900).abs <= 5)),
                   "#{text} | size #{size}, saved #{d && d['saved']}")
+            st['piece'] = ok
             nxt.call
           end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_restyle_selected_piece') unless st['piece']
+
+          before = model.selection.first&.bounds&.width
+          Actions::PUBLIC['ai_restyle_piece'].call('image_path' => sofa) do |ok, text, _d|
+            after = model.selection.first&.bounds&.width
+            check('ai5_restyle_selected_piece', ok && before && after && (before - after).abs < 5.mm, "#{text} | width kept: #{before&.to_mm&.round} -> #{after&.to_mm&.round}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_piece_sheet') unless st['piece']
+
+          pages = model.pages.size
+          Actions::PUBLIC['ai_piece_sheet'].call({}) do |ok, text, d|
+            check('ai5_piece_sheet', ok && model.pages.size == pages + 4 && d && File.file?(d['csv']) && d['parts'].size >= 5, text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_assistant_explain') unless st['alts']
+
+          Actions::PUBLIC['ai_design_chat'].call('message' => 'why this design?') do |ok, text, d|
+            check('ai5_assistant_explain', ok && d && (d['lines'] || []).any? { |l| l.include?('from image') }, text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_assistant_consistency') unless st['alts']
+
+          Actions::PUBLIC['ai_design_chat'].call('message' => 'check the house for consistency') do |ok, text, d|
+            check('ai5_assistant_consistency', ok && d && d['lines'].is_a?(Array) && !d['lines'].empty?, text)
+            nxt.call
+          end
+        end,
+        sync('ai5_context_menu') do
+          [AIDesign.respond_to?(:open_from_selection), 'right-click entry: ARCHITECT AI: Design from reference images']
         end
       ]
     end

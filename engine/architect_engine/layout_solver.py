@@ -112,8 +112,12 @@ def _layout(by, D_min=0):
     store = host is not None and hn - SMALL_D >= 1500  # small rooms on the hall, a store behind them
     widths = [max(r["min_width_mm"], r["area_m2"] * 1e6 / (SMALL_D if store and sm else hn)) for r, sm in zip(north, small)]
     a = max(A_liv / hs, sum(widths), 3600)
-    if a - sum(widths) >= 1800:  # spare north-row width: a store off the hall, not an oversized foyer
-        north.insert(0, {"name": "Store", "type": "pantry", "min_width_mm": 1500, "area_m2": 0})
+    if a - sum(widths) >= 1800:  # spare north-row width: not an oversized foyer
+        # wide enough to live in (>= 3 m: 7.5 m2 clear and a window on the north facade): a flexible room the owner can
+        # turn into a study, guest room or home office; narrower: a store off the hall (a 12 m2 store was a waste)
+        spare = {"name": "Flexible room", "type": "study", "min_width_mm": 3000, "area_m2": 0} if a - sum(widths) >= 3000 else \
+                {"name": "Store", "type": "pantry", "min_width_mm": 1500, "area_m2": 0}
+        north.insert(0, spare)
         small.insert(0, False)
         widths.insert(0, a - sum(widths))
         host = _host(north)
@@ -240,7 +244,7 @@ def solve(prog):
             _north_suite(r["suite"], len(suites) + 1, x, x + w, hs + HH, D, room, doors, windows, shafts, furn)
             x += w
             continue
-        rid = {"Foyer": "FOY", "Pooja": "POO", "Powder room": "PWD", "Store": "SRE", "Stair": "STR", "Lift": "LFT"}.get(r["name"]) or ("THR" if r["type"] == "theatre" else "STU")
+        rid = {"Foyer": "FOY", "Pooja": "POO", "Powder room": "PWD", "Store": "SRE", "Stair": "STR", "Lift": "LFT", "Flexible room": "FLX"}.get(r["name"]) or ("THR" if r["type"] == "theatre" else "STU")
         kind = "hall" if rid == "FOY" else "room" if rid == "POO" else r["type"]
         top = hs + HH + SMALL_D if L["store"] and r["name"] in SMALL else D
         if top < D:
@@ -258,14 +262,15 @@ def solve(prog):
         elif rid == "PWD":
             doors.append(("D-PWD", "PWD", "HAL", g(x + w / 2), hs + HH, 800))  # opens out: a small room
             furn.append(("wc", g(x + w / 2) - 325, top - 815, g(x + w / 2) + 325, top - 165, 180))
-            furn.append(("basin", x + 90, g(hs + HH + 1100), x + 590, g(hs + HH + 1700), 90)) if top - hs - HH >= 2400 else None
+            # the basin on the side wall between the door's 600 mm clear zone and the WC (never beside the WC)
+            furn.append(("basin", x + 90, top - 815 - 50 - 600, x + 590, top - 815 - 50, 90)) if top - hs - HH >= 2400 else None
             windows.append(_win(rid, x + w / 2, D, 600, 1500, 2100)) if top == D else None
         else:
             doors.append((f"D-{rid}", "HAL", rid, g(x + min(w / 2, 700)), hs + HH, 900 if rid != "POO" else 800))
             if rid == "THR":
                 furn.append(("tv unit", g(x + w / 2) - 1100, D - 565, g(x + w / 2) + 1100, D - 115, 180))
                 furn.append(("sofa 3s", g(x + w / 2) - 1150, g(D - 115 - 2600 - 950), g(x + w / 2) + 1150, g(D - 115 - 2600), 0))
-            elif rid == "STU":
+            elif rid in ("STU", "FLX"):
                 windows.append(_win(rid, x + w / 2, D, min(1800, w - 800), 900, 2400))
                 furn.append(("desk", g(x + w / 2) - 700, D - 795, g(x + w / 2) + 700, D - 115, 180))
                 furn.append(("office chair", g(x + w / 2) - 250, D - 1395, g(x + w / 2) + 250, D - 895, 0))
@@ -275,9 +280,14 @@ def solve(prog):
     if sx:
         hrid = "THR" if L["north"][L["host"]]["type"] == "theatre" else "STU"
         x0_, x1_ = min(sx), max(sx)
-        room("STO", "AV and store room" if hrid == "THR" else "Store", "pantry", "semi-private", x0_, hs + HH + SMALL_D, x1_, D)
+        big = (x1_ - x0_) * (D - hs - HH - SMALL_D) > 9e6  # a store over 9 m2 wastes floor: a daylit flexible room instead
+        room("STO", "Flexible room" if big else "AV and store room" if hrid == "THR" else "Store", "study" if big else "pantry",
+             "semi-private", x0_, hs + HH + SMALL_D, x1_, D)
         hx = x1_ if rooms[hrid][3] == x1_ else x0_
-        doors.append(("D-STO", hrid, "STO", hx, g((hs + HH + SMALL_D + D) / 2), 800))
+        doors.append(("D-STO", hrid, "STO", hx, g((hs + HH + SMALL_D + D) / 2), 800 if not big else 900))
+        if big:  # on the north facade: a window, and a desk under it
+            windows.append(_win("STO", (x0_ + x1_) / 2, D, min(1800, x1_ - x0_ - 800), 900, 2400))
+            furn.append(("desk", g((x0_ + x1_) / 2) - 700, D - 795, g((x0_ + x1_) / 2) + 700, D - 115, 180))
     doors.append(("D-PRV", "HAL", "COR", Ww, g(hs + HH / 2), 1000)) if suites else None
     passages.append(("HAL", "LIV", g(x0p + a / 2 - 1000), hs, g(x0p + a / 2 + 1000), hs))
     windows.append(_win("LIV", x0p + a / 2, 0, min(4800, a - 1200), 300, 2700))
@@ -505,9 +515,8 @@ def _bath(furn, shafts, windows, rid, box, door_wall, D):
     furn.append(("wc", x1 - 75 - 900 - 100 - 650, fy[0], x1 - 75 - 1000, fy[1], 180 if top else 0))
     if x1 - 75 - 1000 - 650 - 100 - (x0 + 75) >= 600:
         furn.append(("basin", x0 + 75 + 10, fy[0] + 150 if top else fy[0], x0 + 75 + 610, fy[1] if top else fy[1] - 150, 180 if top else 0))
-    else:  # a narrow bath: the basin on the side wall by the shower
-        mid = (y0 + y1) / 2
-        furn.append(("basin", x1 - 75 - 525, g(mid - 300), x1 - 75, g(mid + 300), 270))
+    else:  # a narrow bath: the basin on the opposite wall, at the shower's end (clear of the shower and the door's leaf)
+        furn.append(("basin", x1 - 75 - 600, y0 + 75 if top else y1 - 75 - 525, x1 - 75, y0 + 75 + 525 if top else y1 - 75, 0 if top else 180))
     if y0 == 0 or y1 == D:
         windows.append(_win(rid, (x0 + x1) / 2, 0 if y0 == 0 else D, 600, 1500, 2100))
     else:

@@ -750,6 +750,22 @@ module ArchitectAI
       guard(done) { AIDesign.furniture(args, &done) }
     end
 
+    def self.ai_design_set_ref(args, &done)
+      guard(done) { AIDesign.set_reference(args, &done) }
+    end
+
+    def self.ai_design_add_pieces(args, &done)
+      guard(done) { AIDesign.add_pieces(args, &done) }
+    end
+
+    def self.ai_restyle_piece(args, &done)
+      guard(done) { AIDesign.replace_piece(args, &done) }
+    end
+
+    def self.ai_piece_sheet(args, &done)
+      guard(done) { AIDesign.piece_sheet(args, &done) }
+    end
+
     def self.restart_engine(_args, &done)
       Engine.retry_now
       done.call(true, 'Checking the AI engine…')
@@ -759,7 +775,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo].freeze
+                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet].freeze
 
     def self.gated(name)
       m = method(name)
@@ -777,7 +793,8 @@ module ArchitectAI
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status ai_reference plan_edit plan_use plan_versions
-                ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo]
+                ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
+                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

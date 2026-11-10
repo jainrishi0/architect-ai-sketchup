@@ -101,11 +101,11 @@ class Design(unittest.TestCase):
         rd = V.clean({"piece": "sofa", "arm": "track", "legs": "plinth", "material": "boucle", "frame": "brass", "tone": "light",
                       "style": "contemporary", "shape": "curved"}, "furniture")
         s = V.furniture_spec(rd)
-        self.assertEqual(s["template"], "sofa_straight")
+        self.assertEqual(s["template"], "sofa_curved")  # a curved sofa is built curved (AI5), not substituted
         self.assertEqual(s["params"]["arm_style"], "track")
         self.assertEqual(s["params"]["leg_style"], "none")
         self.assertEqual(s["params"]["material_fabric"], "fabric_boucle")
-        self.assertTrue(any("curved" in n for n in s["notes"]))
+        self.assertEqual(V.furniture_spec(dict(rd, shape="rectangular"))["template"], "sofa_straight")
         from architect_engine.furniture.catalog import generate
         g = generate(s["template"], s["params"], 1, s["style"])
         self.assertGreater(g["faces"], 0)

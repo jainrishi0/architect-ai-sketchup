@@ -1320,3 +1320,67 @@ The owner's master command, part 2: select a room (or a wall, or a piece), give 
 - Cropping a region of a photo (crop the file first).
 - Technical documentation per reference piece beyond what the furniture generator already gives (spec, size, parts, schedule).
 - Library models cannot be resized by the assistant (generated pieces can).
+
+
+## AI track - AI5 continued: lighting, per-image control, missing pieces, curved sofa, piece sheets (2026-11-11)
+
+The owner: "First fully develop AI5, then we will do [the plan]". The plan-drafting fixes made just before this (spare north-row width becomes a daylit flexible room instead of a 12.8 m2 store; a check that sanitary fixtures never overlap; the powder-room basin moved clear of the WC; a guest room off the hall is semi-private) are kept, with all engine tests passing. The owner judged the drafted plans "totally wrong"; that rework comes after AI5.
+
+**Lighting as a design decision**
+
+- **The design spec** has a validated `lighting` field per room or room type:
+  - `downlights`: grid, few (every other point of the designed grid) or none;
+  - `pendants`: one over the room's centre, clear of the downlights;
+  - `track`: the feature-wall track on or off;
+  - `wall_lights`: a pair at 1800 mm on the longest wall with no opening near them.
+- **The builder honours it.** Null keeps the builder's own rules, so existing houses are unchanged.
+- **A reference's visible lighting becomes this decision:** pendant or chandelier, track, wall lights; downlights only if shown. Floor and table lamps stay with the furniture rules, and this is said.
+
+**Per-image control** (panel and `ai_design_set_ref`)
+
+- Each reference has role ticks (ceiling, walls, floor, furniture, lighting, palette), which win over the words.
+- A crop lets one photo give one detail: left, right, top, bottom, centre or a box.
+  - The crop is made by SketchUp's own ImageRep; no new dependency.
+  - The written picture is compared with the original at test points, so it is never flipped or colour-swapped.
+  - In SketchUp: 768 x 960 from 1920 x 1200.
+
+**Before building**
+
+- **Per-image analysis:** for each part, what the image shows and how clearly (0-100 %), its room type and style, and its measured colours.
+- **Questions:** clashing references, a named image that does not show its part, styles that disagree.
+- **Assumptions:** sizes are the room's own, no colours measured, parts no image shows.
+
+**Missing pieces**
+
+- For a drafted house, the plan room under the selection is found, and the pieces the references show that the room lacks are offered. "Add them" makes a previewed plan edit: the AI4 path with its checks and versions.
+
+**Assistant**
+
+- "Why this design?" explains the sources, clashes and each alternative's reasons.
+- "Suggest improvements" offers a feature wall, a cove where height and area allow, layered decorative light, and lighter walls in a small dark room.
+- "Check the house for consistency" reports rooms of one type that differ in style or floor, and rooms that drifted from their approved AI Design.
+
+**Furniture**
+
+- **A curved sofa generator** (`sofa_curved`): seat base, back band and cushions as sectors of rings, rounded end arms, legs along the arc; width across the back, depth and back radius.
+  - A photo of a curved sofa now builds a curved sofa; it is no longer a straight one with a note.
+  - The sizes asked for are width, depth and radius.
+- **Restyle the selected piece from a photo:** same generator and sizes kept, the photo's forms and materials applied. A photo of a different kind of piece is refused.
+- **Piece sheet** for the selected piece:
+  - front, side, top and 3D scenes framed on it;
+  - a CSV of every part (name, material, length x width x thickness), boards of 40 mm or less flagged for the cutting list.
+
+**Right-click** in the model: "ARCHITECT AI: Design from reference images" opens AI Design on the selection.
+
+**Tests**
+
+- Engine: `test_ai_design.py` (15 tests: analysis, questions, missing pieces, consistency, explain and suggest, lighting validated and built); `test_vision.py` (a curved sofa builds `sofa_curved`); furniture tests with the new template.
+- SketchUp flow, the run before the last fix: 42 of 43. The selected-piece check rejected generated furniture; fixed and rerun.
+
+**Still not done**
+
+- Exploded views.
+- Joinery details: the parts CSV is the cutting list basis; joinery is not inferred from a photo.
+- Reading furniture placement from a photo.
+- Perspective and scale detection: sizes are always the room's, the standards' or the user's.
+- Slatted and beam ceilings.

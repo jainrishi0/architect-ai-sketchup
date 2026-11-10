@@ -242,6 +242,13 @@ def room_design(reading, design=None, target="house", pal=None):
         edits.append(("ceiling", copy.deepcopy(CEILING[ct]), f"{ct} ceiling" + (" (built as a cove; an island raft where a cove cannot run)" if ct == "island" else "")))
     elif ct:
         missed.append(f"{ct} ceiling: not built yet (beams and slats are on the list)")
+    lights = set(reading.get("lighting") or [])
+    if lights:  # what the photo shows lit: pendants (or a chandelier), a track, wall lights; a grid only if it shows downlights
+        lt = {"downlights": "grid" if "downlights" in lights else "few", "pendants": bool(lights & {"pendant", "chandelier"}),
+              "track": "track" in lights, "wall_lights": "wall_light" in lights}
+        edits.append(("lighting", lt, "lighting " + ", ".join(f"{k} {v}" if isinstance(v, str) else k for k, v in lt.items() if v)))
+        if lights & {"floor_lamp", "table_lamp"}:
+            missed.append("floor and table lamps: placed with the furniture by the room's own rules (the model library)")
     for field, value, label in edits:
         trial = copy.deepcopy(d)
         for t in tgts:
@@ -282,7 +289,7 @@ def furniture_spec(reading, pal=None):
     """{template, params, style, notes} for a furniture reading: the generator and the parameters the photo implies.
     Sizes are left to the generator's standards (or to the planned slot)."""
     piece = reading.get("piece")
-    template = TEMPLATE.get(piece)
+    template = "sofa_curved" if piece == "sofa" and reading.get("shape") == "curved" else TEMPLATE.get(piece)
     if not template:
         raise ValueError(f"{piece}: no generator for this piece yet (lamps, plants, rugs and art come from the model library)")
     from .furniture.catalog import catalog
@@ -308,9 +315,7 @@ def furniture_spec(reading, pal=None):
         choose("headboard", reading.get("headboard"), "headboard")
         if reading.get("material") in FABRICS:
             choose("bed_type", "upholstered", "bed type")
-    if reading.get("shape") == "curved" and piece == "sofa":
-        notes.append("curved sofa: built straight with rounded arms (no curved-sofa generator yet); a curved library model is preferred")
-        params.setdefault("arm_style", "rounded")
+
     rgb = max(pal, key=lambda c: c["share"])["rgb"] if pal else None
     main = _material(reading.get("material"), reading.get("tone"), rgb)
     frame = _material(reading.get("frame"), None)

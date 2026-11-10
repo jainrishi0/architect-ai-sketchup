@@ -51,7 +51,7 @@ SIZES = {"sofa 3s": (2300, 950), "armchair": (850, 850), "coffee table": (1200, 
          "dining table": (1800, 1000), "dining chair": (450, 450), "bed single": (1000, 2050)}
 SATELLITES = {"bed king": ("bedside",), "bed queen": ("bedside",), "bed single": ("bedside",), "dining table": ("dining chair",),
               "desk": ("office chair",)}
-USES = {"guest bedroom": ("bedroom", "private", "Guest bedroom"), "bedroom": ("bedroom", "private", "Bedroom"),
+USES = {"guest bedroom": ("bedroom", "semi-private", "Guest bedroom"), "bedroom": ("bedroom", "private", "Bedroom"),
         "kids room": ("bedroom", "private", "Kids' bedroom"), "study": ("study", "semi-private", "Study"),
         "office": ("study", "semi-private", "Home office"), "library": ("study", "semi-private", "Library"),
         "store": ("pantry", "semi-private", "Store"), "pooja": ("room", "public", "Pooja"),
@@ -579,15 +579,40 @@ def furnish(p, room):
     if kind == "bedroom":
         blk = "bed queen" if min(bx1 - bx0, by1 - by0) >= 3000 else "bed single"
         w, d = SIZES[blk]
-        p.furniture.append((blk, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2, 0))
-        i = len(p.furniture) - 1
-        p.furniture += [("bedside", cx - w / 2 - 550, cy - d / 2, cx - w / 2 - 50, cy - d / 2 + 500, 0),
-                        ("bedside", cx + w / 2 + 50, cy - d / 2, cx + w / 2 + 550, cy - d / 2 + 500, 0)] if blk != "bed single" else []
-        _against(p, list(range(i, len(p.furniture))), room, best_wall(p, room, w + (1100 if blk != "bed single" else 0)))
+        first = best_wall(p, room, w + (1100 if blk != "bed single" else 0))
+        for side in [first] + [s for s in ("W", "E", "S", "N") if s != first]:  # the first wall that keeps every door clear
+            q = p.copy()
+            q.furniture.append((blk, cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2, 0))
+            i = len(q.furniture) - 1
+            q.furniture += [("bedside", cx - w / 2 - 550, cy - d / 2, cx - w / 2 - 50, cy - d / 2 + 500, 0),
+                            ("bedside", cx + w / 2 + 50, cy - d / 2, cx + w / 2 + 550, cy - d / 2 + 500, 0)] if blk != "bed single" else []
+            try:
+                _against(q, list(range(i, len(q.furniture))), room, side)
+            except Refuse:
+                continue
+            if _clear_of_doors(q, q.furniture[i:], room):
+                p.furniture = q.furniture
+                return
+        raise Refuse(f"no wall of {p.rooms[room][0]} takes a {nice(blk)} clear of its doors")
     elif kind == "study":
         op_furniture(p, "add", "desk", room, side=(window_side(p, room) or (None,))[0])
     elif kind == "theatre":
         op_furniture(p, "add", "tv unit", room)
+
+
+def _clear_of_doors(p, pieces_, room):
+    """True when no piece is in a door's 600 mm clear zone or under its leaf (the checks' own rules)."""
+    zones = []
+    for did, a, b, x, y, w in p.doors:
+        if room not in (a, b):
+            continue
+        hz = p.door_horiz(x, y)
+        zones.append((x - w / 2, y - 600, x + w / 2, y + 600) if hz else (x - 600, y - w / 2, x + 600, y + w / 2))
+        if b != "OUT" and w < 1200:
+            bx, by = (p.rect(b)[0] + p.rect(b)[2]) / 2, (p.rect(b)[1] + p.rect(b)[3]) / 2
+            zones.append(((x - w / 2, y, x + w / 2, y + w) if by > y else (x - w / 2, y - w, x + w / 2, y)) if hz else
+                         ((x, y - w / 2, x + w, y + w / 2) if bx > x else (x - w, y - w / 2, x, y + w / 2)))
+    return not any(f[1] < z[2] and z[0] < f[3] and f[2] < z[3] and z[1] < f[4] for f in pieces_ for z in zones)
 
 
 def op_open(p, a, b):

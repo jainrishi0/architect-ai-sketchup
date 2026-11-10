@@ -161,13 +161,41 @@ def _design(action):
                 px = params.get("pixels") or []
                 pals = [reference.palette(px[i]) if i < len(px) and px[i] else None for i in range(len(images))]
                 rl = A.roles(params.get("text") or "", len(readings))
+                given = params.get("roles") if isinstance(params.get("roles"), dict) else {}
+                for k, v in given.items():  # roles ticked per image in the panel win over the words
+                    if str(k).isdigit() and 0 <= int(k) < len(readings) and isinstance(v, list):
+                        rl[int(k)] = {x for x in v if x in A.ALL}
                 model = next((r.get("model") for r in reads if r.get("model")), None)
             alts, comp = A.alternatives(readings, rl, pals, room, params.get("design"), scope)
-            return {"alternatives": alts, "composition": comp, "readings": readings, "roles": {str(i): sorted(v) for i, v in rl.items()},
-                    "model": model, "scope": scope}
+            out = {"alternatives": alts, "composition": comp, "readings": readings, "roles": {str(i): sorted(v) for i, v in rl.items()},
+                   "model": model, "scope": scope, "images": A.analyse(readings, pals)} | A.questions(comp, room, readings)
+            folder, pt = params.get("plan_folder"), params.get("point")
+            if isinstance(folder, str) and os.path.isfile(os.path.join(folder, "plan.json")) and isinstance(pt, list) and len(pt) == 2:
+                from . import plan_edit as PE
+                from .rect_plan import Plan
+                b = PE.load(folder)
+                fl = b["floors"][min(int(params.get("floor") or 0), len(b["floors"]) - 1)]
+                ox, oy = fl.get("origin") or (0, 0)
+                plan = Plan.from_dict(fl["plan"])
+                prid = PE.room_of(plan, pt[0] - ox, pt[1] - oy)
+                if prid:
+                    present = [f[0] for f in plan.furniture if PE.room_of(plan, *PE.centre(f)) == prid]
+                    out["plan_room"] = prid
+                    out["missing_pieces"] = A.missing_pieces(comp["reading"], present)
+            return out
         if action == "assistant":  # AI5: the AI Design mini assistant: the next step for one message
             from . import ai_design as A
-            return A.assistant(params.get("context") or {}, params.get("message") or "")
+            ctx = params.get("context") or {}
+            r = A.assistant(ctx, params.get("message") or "")
+            last = ctx.get("last") or {}
+            if r["action"] == "explain":
+                r["lines"] = A.explain(last["composition"], last["alternatives"]) if last.get("composition") else ["design from references first"]
+            elif r["action"] == "suggest":
+                r["lines"] = A.suggest(ctx.get("reading") or {}, ctx.get("room") or {})
+            elif r["action"] == "consistency":
+                r["findings"] = A.consistency(ctx.get("design"), ctx.get("rooms"), ctx.get("memory"))
+                r["lines"] = [f"{f['finding']}: {f['fix']}" for f in r["findings"]] or ["the rooms of each type agree; approved designs are intact"]
+            return r
         if action == "furniture_ref":  # AI5: a furniture photo -> a generator spec and the sizes still to confirm
             from . import ai_design as A
             from . import reference

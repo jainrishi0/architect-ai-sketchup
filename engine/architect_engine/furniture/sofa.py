@@ -86,3 +86,71 @@ def l_shape(spec, std, lod):
                            min(v("corner_radius"), 40), lod, mats["fabric"], (width - depth, ret - v("back_thickness"), base_z),
                            role="back frame")
     return P.node("L-shaped sofa", children=[main, side, corner], role="sofa"), (width, ret)
+
+
+def _sector(cx, cy, r_out, r_in, a0, a1, seg):
+    """An annular sector in plan (x, y): the outer arc a0 -> a1, back along the inner arc."""
+    from .geom import arc_points
+    return arc_points(cx, cy, r_out, a0, a1, seg) + arc_points(cx, cy, r_in, a1, a0, seg)
+
+
+def curved(spec, std, lod):
+    """A curved sofa (AI5: built from a photo of one, not substituted by a straight one): seat base, back band, seat
+    and back cushions as sectors of rings around a centre in front of the sofa, so it hugs a coffee table; optional
+    rounded end arms; legs along the arc. width = the chord across the back; radius = the back's radius."""
+    import math
+
+    from . import geom as g
+    s = std["sofa"]
+    seats = int(spec.number("seats", design=3, lo=2, hi=6))
+    width = spec.number("width", design=seats * s["seat_width_per_person_mm"] + 200, lo=1400, hi=5000)
+    depth = spec.number("depth", "sofa.depth_mm", lo=700, hi=1300)
+    radius = spec.number("radius", design=max(width * 0.85, width / 2 + 100), lo=width / 2 + 50, hi=20000,
+                         note="radius of the back: smaller is more curved")
+    seat_h = spec.number("seat_height", "sofa.seat_height_mm")
+    back_h = spec.number("back_height", "sofa.back_height_mm")
+    leg_h = spec.number("leg_height", "sofa.leg_height_mm", lo=0, hi=400)
+    cush_h = spec.number("seat_cushion", "sofa.seat_cushion_mm", lo=60, hi=300)
+    arm = spec.choice("arm_style", ARMS, design="rounded")
+    leg_style = spec.choice("leg_style", P.LEG_STYLES, design="none")
+    back_t = spec.number("back_thickness", design=200, lo=120, hi=350)
+    mats = {"fabric": resolve(spec, "fabric", "fabric_boucle"), "legs": resolve(spec, "legs", "walnut")}
+    half = math.degrees(math.asin(min(1.0, width / 2 / radius)))  # half the arc's angle
+    sag = radius - math.sqrt(max(radius ** 2 - (width / 2) ** 2, 0))
+    cx, cy = width / 2, depth - radius  # the centre sits in front of the sofa: the back bows away from the room
+    seg = {0: 8, 1: 12, 2: 20, 3: 32}.get(lod, 20)
+    a0, a1 = 90 - half, 90 + half
+    base_z = leg_h if leg_style != "none" else 0
+    base_top = seat_h - cush_h
+    kids = []
+    arm_a = math.degrees(240 / radius) if arm != "none" else 0  # arm width as an angle at the back
+
+    def band(name, r_out, r_in, b0, b1, z0, z1, role, n=seg):
+        m = g.translate(g.extrude(_sector(cx, cy, r_out, r_in, b0, b1, max(2, n)), z1 - z0, "XY"), 0, 0, z0)
+        return P.node(name, [(m, True)], role=role, material=mats["fabric"],
+                      bom=[{"type": "fabric", "part": name, "area_m2": round(g.area(m) / 1e6 * 1.25, 3), "basis": "estimate"}])
+    r_out, r_back_in, r_front = radius, radius - back_t, radius - depth
+    kids.append(band("Seat base", r_back_in, r_front, a0, a1, base_z, base_top, "upholstered frame"))
+    kids.append(band("Back frame", r_out, r_back_in, a0, a1, base_z, back_h, "back frame"))
+    if arm != "none":
+        for nm, b0, b1 in (("Arm - left", a1 - arm_a, a1), ("Arm - right", a0, a0 + arm_a)):
+            kids.append(band(nm, r_back_in, r_front, b0, b1, base_z, seat_h + 160, "arm", 4))
+    inner0, inner1 = a0 + arm_a, a1 - arm_a
+    step = (inner1 - inner0) / seats
+    gap = math.degrees(8 / radius)
+    for i in range(seats):
+        b0, b1 = inner0 + i * step + gap, inner0 + (i + 1) * step - gap
+        kids.append(band(f"Seat cushion {i + 1}", r_back_in - 20, r_front + 15, b0, b1, base_top, seat_h, "seat cushion", 6))
+        kids.append(band(f"Back cushion {i + 1}", r_back_in, r_back_in - 170, b0, b1, seat_h + 5, back_h - 30, "back cushion", 6))
+    if leg_style != "none" and leg_h > 0:
+        for a in [a0 + 3, (a0 + a1) / 2, a1 - 3]:
+            for rr in (r_out - 80, r_front + 80):
+                x, y = cx + rr * math.cos(math.radians(a)), cy + rr * math.sin(math.radians(a))
+                kids.append(P.leg(leg_style, leg_h, 55, (x, y, 0), lod, mats["legs"]))
+    spec.assume("Curved frame: laminated plywood formers on a hardwood base, sinuous springs (typical; confirm)")
+    spec.assume("Foam densities: seat 32-40, back 23-28 (typical; confirm)")
+    name = f"Curved {seats}-seat sofa"
+    # footprint: across the chord, and from the front tips of the arc to the back's apex
+    tip_y = cy + r_front * math.sin(math.radians(a0))
+    return P.node(name, children=[P.node(name, children=kids, at=(0, -tip_y, 0), role="sofa section")], role="sofa"), \
+        (width, cy + r_out - tip_y)

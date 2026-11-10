@@ -900,7 +900,8 @@ def _axes(w, d):
 def build(dump, profile, lod=2, design=None):
     """design: an AI0 design specification (design_spec.py); None = the defaults, identical to the pre-AI0 house."""
     from . import design_spec as DS
-    from .detailing import downlight, pendant, surface_downlight
+    from .detailing import downlight, pendant, surface_downlight, wall_light
+    from shapely.geometry import Polygon as SP
     from .furniture.catalog import world_meshes
     from .furniture.spec import load_standards
     from .openings import door, window
@@ -1294,6 +1295,35 @@ def build(dump, profile, lod=2, design=None):
             grid, note = min(options, key=lambda gn: (abs(len(gn[0]) - need), -len(gn[0])))  # nearest to N, ties: brighter
             if kind == "shaft":
                 grid, note = [], None  # a service shaft gets no lighting
+            lt = dec.get("lighting") or {}  # AI5: the room's lighting decision (from a reference image or the user)
+            if lt.get("downlights") == "none":
+                grid, note = [], None
+            elif lt.get("downlights") == "few":
+                grid = grid[::2]  # every other point of the designed grid: a softer, darker room
+            if lt.get("pendants") and kind not in ("dining", "shaft", "bathroom") and abs(_area(r)) > 6e6:
+                pc = SP(r).representative_point() if not centre else SP(centre).centroid
+                pz = z + H - (cdrop if centre else 6)
+                ops.append({"op": "furniture", "tree": pendant(pc.x, pc.y, pz, max(500, pz - z - 2100)), "name": "Pendant",
+                            "at": [0, 0, 0], "rot": 0, "tag": "AI Lighting & Electrical", "_zone": (si, ri),
+                            "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
+                pendant_at[id(r)].append((pc.x, pc.y))
+            if lt.get("wall_lights") and _orthogonal(r):
+                xs, ys = [q[0] for q in r], [q[1] for q in r]
+                bx0, by0, bx1, by1 = min(xs) + PLASTER_IN, min(ys) + PLASTER_IN, max(xs) - PLASTER_IN, max(ys) - PLASTER_IN
+                horiz = bx1 - bx0 >= by1 - by0
+                ys_, xs_ = [("y", by1, -1, bx0, bx1), ("y", by0, 1, bx0, bx1)], [("x", bx1, -1, by0, by1), ("x", bx0, 1, by0, by1)]
+                spans = ys_ + xs_ if horiz else xs_ + ys_  # the longer walls first
+                for ax, f0, sg, lo, hi in spans:  # the longest wall with no opening near the two lights
+                    alongs = (lo + (hi - lo) / 3, lo + 2 * (hi - lo) / 3)
+                    near = [o for o in s["openings"] if abs((o["centre"][1] if ax == "y" else o["centre"][0]) - f0) < 400
+                            and any(abs((o["centre"][0] if ax == "y" else o["centre"][1]) - al) < o["width"] / 2 + 300 for al in alongs)]
+                    if near:
+                        continue
+                    for al in alongs:
+                        ops.append({"op": "furniture", "tree": wall_light((ax, f0, sg), al, z + 1800), "name": "Wall light", "at": [0, 0, 0],
+                                    "rot": 0, "tag": "AI Lighting & Electrical", "_zone": (si, ri),
+                                    "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
+                    break
             # a room too small for the lights it needs (600 mm from every wall leaves room for one) gets brighter ones
             lm = DL_LUMENS if not grid or len(grid) >= need else math.ceil(DL_LUMENS * need / len(grid) / 50) * 50
             report.setdefault("lighting", {})[rid] = {"type": kind, "area_m2": round(area_m2, 1), "target_lux": lux, "downlights": len(grid),
@@ -2193,7 +2223,7 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                         ops[:] = [o for o in ops if not (o.get("_zone") == (si, ri) and o.get("name") == "Wall art"
                                                          and wall_ln.distance(SP([(o["at"][0] - 1, o["at"][1] - 1), (o["at"][0] + 1, o["at"][1] - 1),
                                                                                   (o["at"][0], o["at"][1] + 1)])) < 400)]
-                    if is_f:  # a magnetic track in front of the feature wall, washing it, 80 % of its length
+                    if is_f and (dec.get("lighting") or {}).get("track", True):  # a magnetic track washing the feature wall, 80 % of its length
                         tl = 0.8 * (t1 - t0)
                         tr = FX.track_light(tl, lod)
                         tc = (a[0] + u[0] * tm + nn[0] * 600, a[1] + u[1] * tm + nn[1] * 600)  # 600: grazes the wall, clear of an island raft

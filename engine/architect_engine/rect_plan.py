@@ -428,6 +428,10 @@ class Plan:
         check("doors: no two leaves sweep the same floor", not clash, f"{clash}")
         hit = [f"{did}: {f[0]}" for did, z in sw for f in self.furniture if f[1] < z[2] and z[0] < f[3] and f[2] < z[3] and z[1] < f[4]]
         check("doors: every leaf sweeps clear of furniture", not hit, f"{hit}")
+        fx = [f for f in self.furniture if f[0] in ("wc", "basin", "shower", "bathtub")]
+        clash = [f"{a[0]} / {b[0]} at {a[1]:.0f},{a[2]:.0f}" for i, a in enumerate(fx) for b in fx[i + 1:]
+                 if a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1]
+        check("sanitary fixtures do not overlap", not clash, f"{clash}")
         # windows and daylight
         inner = [f"{r}" for r, x, y, *_ in self.windows if not (x in (0, W) or y in (0, D))]
         check("windows: every window is in an outer wall", not inner, f"{inner}")

@@ -181,7 +181,8 @@
           <div class="row wrap"><span id="aid-context" class="hint">Nothing selected yet.</span>
             <button id="aid-refresh" class="link">Use the selection</button></div>
           <div class="row wrap"><button id="aid-add" data-needs-engine>Add photo…</button>
-            <button id="aid-clear" class="link">Clear photos</button><span id="aid-refs" class="hint"></span></div>
+            <button id="aid-clear" class="link">Clear photos</button></div>
+          <div id="aid-refs" class="hint"></div>
           <textarea id="aid-text" rows="2" maxlength="2000" aria-label="What the design should take from the photos"
             placeholder="e.g. take the ceiling from the first image, the wall panelling from the second and the colours from the third"></textarea>
           <div class="row wrap"><button id="aid-run" class="primary" data-needs-engine>Design</button>
@@ -193,6 +194,8 @@
           <div class="row wrap"><button id="aid-furniture" data-needs-engine>Furniture from a photo…</button>
             <label class="row"><input id="aid-save" type="checkbox" checked> Save it to the model library</label></div>
           <div id="aid-furniture-form"></div>
+          <div class="row wrap"><button id="aid-restyle" data-needs-engine>Restyle the selected piece from a photo…</button>
+            <button id="aid-sheet" data-needs-engine>Piece sheet (views, parts, boards)</button></div>
           <h2 class="sub">Design from a reference photo (local AI)</h2>
           <p class="hint">A photo of a room you like restyles the house (style, floor, walls, panelling, ceiling); a photo of
             one piece of furniture builds that piece in its forms and materials, at standard size. Colours are measured

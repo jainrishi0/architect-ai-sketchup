@@ -131,5 +131,54 @@ class Assistant(unittest.TestCase):
         self.assertEqual(r["floor"], LIVING["floor"])
 
 
+class More(unittest.TestCase):
+    def test_analysis_questions_and_missing_pieces(self):
+        im = A.analyse([LIVING, PANELLED], [PAL, None])
+        self.assertEqual(im[0]["parts"]["ceiling"]["confidence"], 1.0)
+        self.assertEqual(im[1]["parts"]["ceiling"]["confidence"], 0.0)
+        self.assertEqual(len(im[0]["colours"]), 3)
+        comp = A.compose([PANELLED, LIVING], {0: {"ceiling"}, 1: {"walls"}}, None)
+        q = A.questions(comp, ROOM, [PANELLED, LIVING])
+        self.assertTrue(any("is that right" in x for x in q["questions"]))
+        self.assertTrue(any("nothing is scaled from a photo" in x for x in q["assumptions"]))
+        self.assertEqual(A.missing_pieces(LIVING, ["sofa 3s", "coffee table"]), ["armchair"])
+
+    def test_consistency_explain_suggest(self):
+        rooms = [{"id": "A-R1", "type": "bedroom"}, {"id": "A-R2", "type": "bedroom"}]
+        design = {"rooms": {"A-R1": {"floor": "marble_tile", "sources": {"floor": "user"}}}}
+        f = A.consistency(design, rooms, {"rooms": {"A-R2": {"changes": {"floor": "terrazzo"}}}})
+        self.assertTrue(any("differ in floor" in x["finding"] for x in f))
+        self.assertTrue(any("A-R2 no longer matches" in x["finding"] for x in f))
+        alts, comp = A.alternatives([LIVING], {0: A.ALL}, [None], ROOM)
+        self.assertTrue(any(line.startswith("ceiling: from image 1") for line in A.explain(comp, alts)))
+        s = A.suggest(DARK, dict(SMALL, height_mm=3000, area_m2=10))
+        self.assertTrue(any("feature wall" in x for x in s) and any("lighter walls" in x for x in s))
+        self.assertEqual(A.assistant({"room": ROOM}, "why this design?")["action"], "explain")
+        self.assertEqual(A.assistant({"room": ROOM}, "check the house for consistency")["action"], "consistency")
+
+    def test_lighting_from_a_reference_is_a_validated_decision(self):
+        alts, _ = A.alternatives([dict(LIVING, lighting=["pendant", "wall_light"])], {0: A.ALL}, [None], ROOM)
+        lt = alts[0]["changes"]["lighting"]
+        self.assertEqual(lt, {"downlights": "few", "pendants": True, "track": False, "wall_lights": True})
+        DS.validate({k: v for k, v in DS.complete(alts[0]["design"]).items() if k != "concept"})
+        with self.assertRaises(ValueError):
+            DS.validate({"rooms": {"A-R1": {"lighting": {"downlights": "lots"}}}})
+
+    def test_the_builder_honours_the_lighting_decision(self):
+        import json
+        from architect_engine import cad_house as C, layout_solver as S
+        from tests.test_layout_solver import BRIEFS
+        d = tempfile.mkdtemp()
+        r = S.from_brief(BRIEFS["1bhk"], d)
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        base = C.build(dump, prof)
+        lit = C.build(dump, prof, design={"rooms": {"A-R1": {"lighting": {"downlights": "few", "pendants": True, "wall_lights": True}}}})
+        self.assertLess(lit["report"]["lighting"]["A-R1"]["downlights"], base["report"]["lighting"]["A-R1"]["downlights"])
+        names = [o["name"] for o in lit["operations"]]
+        self.assertEqual(sum(n.startswith("Wall light") for n in names), 2)
+        self.assertGreater(sum(n.startswith("Pendant") for n in names), sum(o["name"].startswith("Pendant") for o in base["operations"]))
+
+
 if __name__ == "__main__":
     unittest.main()

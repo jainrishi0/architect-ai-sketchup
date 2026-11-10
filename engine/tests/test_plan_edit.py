@@ -109,8 +109,8 @@ class Edits(unittest.TestCase):
     def test_unsupported_requests_say_why(self):
         r = self.run_edit("replace the kitchen with an L-shaped kitchen")
         self.assertIn("counters", r["refused"][0]["why"])
-        r = self.run_edit("make the study a guest bedroom")
-        self.assertIn("no study", r["refused"][0]["why"])
+        r = self.run_edit("make the gym a guest bedroom")
+        self.assertIn("no gym", r["refused"][0]["why"])
 
     def test_facing_turns_the_whole_plan_and_rechecks(self):
         r = self.run_edit("face the plan east")

@@ -16,7 +16,11 @@ from .furniture.styles import STYLES
 SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
 ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room",
               "wardrobe", "theatre", "utility", "pantry")  # walk-in wardrobe, home theatre, utility / laundry, pantry
-FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels")
+FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting")
+LIGHTING = {"downlights": ("grid", "few", "none"), "pendants": (True, False), "track": (True, False), "wall_lights": (True, False)}
+# lighting (AI5): null = the builder's own rules (a lumen-method downlight grid, pendants over a dining table, a track on a
+# feature wall); a dict overrides any of: downlights grid | few (half) | none, pendants (one over the room's centre, or
+# none over a dining table), track (the feature-wall track), wall_lights (a pair on the longest free wall)
 PANELS = ("neoclassical", "art_deco", "wainscot", "niche")  # wall panelling: neoclassical = dado rail, framed lower and upper panels (mouldings);
 # art_deco = the same mouldings plus one feature wall (bed head, else the longest span) of upholstered panels with metal inlays
 ROOM_ID = re.compile(r"^[A-Z0-9]{1,3}-R\d{1,3}$")  # G-R1 = ground floor, room 1 (plan order)
@@ -97,6 +101,11 @@ def _decision(field, v, where):
     elif field == "panels":
         if v is not None and v not in PANELS:
             raise ValueError(f"{where}: panels must be one of {', '.join(PANELS)} or null")
+    elif field == "lighting":
+        if v is None:
+            return
+        if not isinstance(v, dict) or set(v) - set(LIGHTING) or any(v[k] not in LIGHTING[k] for k in v):
+            raise ValueError(f"{where}: lighting is null or {{downlights: grid|few|none, pendants, track, wall_lights: true|false}}")
     elif field == "style":
         if v is not None and v not in STYLES:
             raise ValueError(f"{where}: style must be one of {', '.join(sorted(STYLES))} or null")
@@ -160,7 +169,7 @@ def room(design, rid, kind):
     kind = own.get("type", kind)
     rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
     out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
-    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels"):
+    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting"):
         if f in own:
             out[f] = copy.deepcopy(own[f])
     if out["ceiling"]["type"] == "cove":

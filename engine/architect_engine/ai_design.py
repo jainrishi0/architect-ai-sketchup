@@ -250,7 +250,7 @@ def cached_read(image_path, kind="room"):
 
 
 # ---- furniture from a photo: the sizes the user must confirm ----------------------------------------------------------
-SIZE_FIELDS = {"sofa_straight": ("width", "depth", "seat_height"), "armchair": ("width", "depth"), "bed": ("size",),
+SIZE_FIELDS = {"sofa_straight": ("width", "depth", "seat_height"), "sofa_curved": ("width", "depth", "radius"), "armchair": ("width", "depth"), "bed": ("size",),
                "wardrobe": ("width", "depth", "height"), "bedside": ("width", "height"), "dining_table": ("length", "depth", "seats"),
                "desk": ("width", "depth", "height"), "tv_unit": ("width", "height"), "bookcase": ("width", "height", "depth"),
                "coffee_table": ("length", "depth", "height"), "dining_chair": ("seat_height",), "office_chair": ("seat_height",),
@@ -317,6 +317,12 @@ def assistant(ctx, message):
         if any(v != ALL for v in r.values()) or re.search(r"\b(mix|combine|blend)\b", low):
             return {"action": "roles", "roles": {i: sorted(v) for i, v in r.items()},
                     "say": "; ".join(f"image {i + 1}: {', '.join(sorted(v)) or 'not used'}" for i, v in sorted(r.items()))}
+    if re.search(r"\b(why|explain|reason)\b", low):
+        return {"action": "explain", "say": "why the design is what it is"}
+    if re.search(r"\b(suggest|improve|improvement|ideas|what else|better)\b", low):
+        return {"action": "suggest", "say": "improvements worth considering"}
+    if re.search(r"\b(consistent|consistency|match the house|clash|check the house)\b", low):
+        return {"action": "consistency", "say": "a design check across the house"}
     if re.search(r"\b(alternative|alternatives|options|show me)\b", low):
         return {"action": "alternatives", "say": "A: closest, B: adapted to this room, C: a creative combination"}
     m = re.search(r"\b(apply|build|use|go with|choose|pick)\b\s+(option\s+)?([abc])\b", low)
@@ -373,3 +379,113 @@ def restyle(reading, edit):
         else:
             r[k] = v
     return r
+
+
+# ---- what each image says, what to ask before building, what the room lacks ---------------------------------------
+PART_WORDS = {"ceiling": lambda r: (r.get("ceiling") or {}).get("type"),
+              "walls": lambda r: " / ".join(x for x in ((r.get("walls") or {}).get("treatment"), (r.get("feature_wall") or {}).get("treatment")) if x),
+              "floor": lambda r: " ".join(x for x in ((r.get("floor") or {}).get("tone"), (r.get("floor") or {}).get("material")) if x),
+              "furniture": lambda r: ", ".join([r.get("style") or ""] + [p["piece"] for p in r.get("furniture") or []]).strip(", "),
+              "lighting": lambda r: ", ".join(r.get("lighting") or [])}
+
+
+def analyse(readings, pals=None):
+    """Per image: what it shows for each part and how clearly (0..1), its room type and its main colours: the user sees
+    what each reference can contribute before choosing roles."""
+    pals = pals or [None] * len(readings)
+    out = []
+    for i, (r, pal) in enumerate(zip(readings, pals), 1):
+        parts = {k: {"shows": f(r) or None, "confidence": round(_confidence(r, k), 2)} for k, f in PART_WORDS.items()}
+        colours = [{"rgb": c["rgb"], "share": round(c["share"], 2)} for c in (pal or [])[:5]]
+        best = max(parts, key=lambda k: parts[k]["confidence"])
+        out.append({"image": i, "room_type": r.get("room_type"), "style": r.get("style"), "parts": parts, "colours": colours,
+                    "best_for": best if parts[best]["confidence"] > 0 else None})
+    return out
+
+
+def questions(comp, room, readings):
+    """What to confirm before building: clashing references, parts no image shows, assumptions the design makes."""
+    qs, assume = [], []
+    for c in comp["conflicts"]:
+        qs.append(c.replace("used (named first)", "used (named first): keep it, or name the other image?"))
+    for n in comp["notes"]:
+        if "does not show" in n:
+            qs.append(n + ": is that right?")
+        else:
+            assume.append(n)
+    if not comp.get("palette"):
+        assume.append("no colours measured: the finishes follow the tones the model read (light / mid / dark)")
+    assume.append(f"sizes are this room's own ({room.get('area_m2', '?')} m2, {room.get('height_mm', '?')} mm high): nothing is scaled from a photo")
+    styles = {r.get("style") for r in readings if r.get("style")}
+    if len(styles) > 1 and "furniture" not in comp["sources"]:
+        qs.append(f"the references show different styles ({', '.join(sorted(styles))}): which should the furniture follow?")
+    return {"questions": qs, "assumptions": assume}
+
+
+PIECE_BLOCK = {"sofa": "sofa", "armchair": "armchair", "coffee_table": "coffee table", "side_table": "side table", "console": "console",
+               "tv_unit": "tv unit", "desk": "desk", "office_chair": "office chair", "bed": "bed", "bedside": "bedside",
+               "wardrobe": "wardrobe", "dining_table": "dining table", "dining_chair": "dining chair"}
+
+
+def missing_pieces(reading, present):
+    """The pieces the composed reference shows that the room has none of (plan block names in `present`), as the
+    plan-edit words to add them; lamps, rugs, plants and art are placed by the builder's own rules."""
+    have = " ".join(present)
+    out = []
+    for p in reading.get("furniture") or []:
+        w = PIECE_BLOCK.get(p["piece"])
+        if w and w.split()[0] not in have and w not in out:
+            out.append(w)
+    return out
+
+
+def consistency(design, rooms, memory=None):
+    """House-wide checks of the design: rooms of one type that disagree (style, floor), and rooms that drifted from an
+    approved AI Design. Returns findings, each with the rooms concerned."""
+    d = DS.complete(design)
+    by_type, out = {}, []
+    for r in rooms or []:
+        if not isinstance(r, dict) or not r.get("id"):
+            continue
+        dec = DS.room(d, r["id"], r.get("type") or "room")
+        by_type.setdefault(dec["type"], []).append((r["id"], dec))
+    for t, lst in by_type.items():
+        if t in ("bathroom", "hall", "landing", "shaft", "garage", "utility", "pantry", "wardrobe") or len(lst) < 2:
+            continue
+        for field in ("style", "floor"):
+            vals = {}
+            for rid, dec in lst:
+                vals.setdefault(json.dumps(dec.get(field), sort_keys=True), []).append(rid)
+            if len(vals) > 1:
+                out.append({"finding": f"{t} rooms differ in {field}", "rooms": vals, "fix": f"use the same design in the other {t}s"})
+    for rid, m in ((memory or {}).get("rooms") or {}).items():
+        own = (d.get("rooms") or {}).get(rid) or {}
+        drift = sorted(k for k, v in (m.get("changes") or {}).items() if k != "sources" and own.get(k) != v)
+        if drift:
+            out.append({"finding": f"{rid} no longer matches its approved AI Design ({', '.join(drift)})", "rooms": {rid: [rid]},
+                        "fix": "rebuild its approved alternative"})
+    return out
+
+
+def explain(comp, alts):
+    """Why the alternatives are what they are, in plain words."""
+    lines = [f"{k}: from image {v}" for k, v in comp["sources"].items()]
+    lines += comp["conflicts"] + comp["notes"]
+    for a in alts:
+        lines.append(f"{a['key']} ({a['title']}): " + "; ".join(a["why"]) + (f"; not built: {'; '.join(a['not_applied'])}" if a["not_applied"] else ""))
+    return lines
+
+
+def suggest(reading, room):
+    """Improvements worth offering for this room (never applied without the user's yes)."""
+    out = []
+    fw = (reading.get("feature_wall") or {}).get("treatment")
+    if not fw or fw == "paint":
+        out.append("a feature wall (fluted or upholstered panels) behind the " + ("bed" if room.get("type") == "bedroom" else "sofa or TV"))
+    if (reading.get("ceiling") or {}).get("type") in (None, "flat") and (room.get("height_mm") or 0) >= 2900 and (room.get("area_m2") or 0) >= 12:
+        out.append("a lit cove ceiling: the room is high and large enough for one")
+    if not set(reading.get("lighting") or []) & {"pendant", "chandelier", "wall_light"}:
+        out.append("a decorative light (a pendant or a pair of wall lights) to layer the downlights")
+    if (reading.get("walls") or {}).get("tone") == "dark" and (room.get("area_m2") or 99) < 12:
+        out.append("lighter walls: a dark finish closes in a small room")
+    return out

@@ -18,7 +18,46 @@ module ArchitectAI
     def self.model = Sketchup.active_model
 
     def self.refs_view
-      @refs.each_with_index.map { |r, i| { 'index' => i + 1, 'name' => File.basename(r['path']), 'path' => r['path'] } }
+      @refs.each_with_index.map do |r, i|
+        { 'index' => i + 1, 'name' => File.basename(r['source'] || r['path']), 'path' => r['path'], 'roles' => r['roles'], 'crop' => r['crop'] }
+      end
+    end
+
+    ROLES = %w[ceiling walls floor furniture lighting palette].freeze
+    CROPS = { 'left' => [0, 0, 0.5, 1], 'right' => [0.5, 0, 1, 1], 'top' => [0, 0, 1, 0.5], 'bottom' => [0, 0.5, 1, 1],
+              'centre' => [0.2, 0.2, 0.8, 0.8] }.freeze
+
+    # One part of a reference photo, saved as its own picture (ImageRep: no extra library): box = [x0, y0, x1, y1] as
+    # fractions from the top-left. The written picture is read back and compared with the original at test points,
+    # and the pixel order that matches is kept, so the crop is never flipped or colour-swapped.
+    def self.crop(path, box)
+      x0, y0, x1, y1 = box.map(&:to_f)
+      raise ArgumentError, 'crop: fractions with x0 < x1 and y0 < y1 inside 0..1' unless x0 >= 0 && x0 < x1 && x1 <= 1 && y0 >= 0 && y0 < y1 && y1 <= 1
+
+      rep = Sketchup::ImageRep.new(path)
+      w = [[((x1 - x0) * rep.width).round, 32].max, 768].min
+      h = [[(w * (y1 - y0) * rep.height / ((x1 - x0) * rep.width)).round, 32].max, 1024].min
+      # texture UV: v = 0 at the bottom; the box is from the top
+      uv = ->(u, v) { [x0 + u * (x1 - x0), (1 - y1) + v * (y1 - y0)] }
+      rows = (0...h).map { |j| (0...w).map { |i| rep.color_at_uv(*uv.call((i + 0.5) / w, (j + 0.5) / h)).to_a.first(3) } }
+      dir = File.join(Dir.tmpdir, 'ArchitectAI', 'crops')
+      FileUtils.mkdir_p(dir)
+      out = File.join(dir, "#{File.basename(path, '.*')}_#{box.map { |f| (f.to_f * 100).round }.join('-')}.png")
+      tests = [[0.2, 0.2], [0.8, 0.3], [0.5, 0.8]]
+      [[false, false], [true, false], [false, true], [true, true]].each do |flip, bgr|
+        data = (flip ? rows.reverse : rows).map { |row| row.map { |c| (bgr ? c.reverse : c).pack('C3') }.join }.join
+        img = Sketchup::ImageRep.new
+        img.set_data(w, h, 24, 0, data)
+        img.save_file(out)
+        back = Sketchup::ImageRep.new(out)
+        ok = tests.all? do |u, v|
+          a = back.color_at_uv(u, v).to_a.first(3)
+          b = rep.color_at_uv(*uv.call(u, v)).to_a.first(3)
+          a.zip(b).all? { |p, q| (p - q).abs <= 24 }
+        end
+        return out if ok
+      end
+      raise 'the cropped picture did not match its source at the test points'
     end
 
     # The room (and scope) the selection is in: the zone group in the active path or selection, else the zone whose
@@ -33,7 +72,7 @@ module ArchitectAI
       sel = model.selection.to_a.reject { |e| e.respond_to?(:get_attribute) && %w[house storey].include?(e.get_attribute(DICT, 'type')) }
       path = (model.active_path || [])
       zone = (path + sel).find { |e| e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'type') == 'zone' }
-      piece = sel.size == 1 && sel[0].respond_to?(:definition) && sel[0].get_attribute(DICT, 'type').nil? &&
+      piece = sel.size == 1 && sel[0].respond_to?(:definition) && !%w[zone storey house].include?(sel[0].get_attribute(DICT, 'type')) &&
               (sel[0].get_attribute(DICT, 'spec') || sel[0].get_attribute(DICT, 'role') == 'library model') ? sel[0] : nil
       wall = sel.size == 1 && sel[0].respond_to?(:name) && sel[0].name.to_s.start_with?('Walls -')
       unless zone || sel.empty?
@@ -48,8 +87,11 @@ module ArchitectAI
       rid = zone.get_attribute(DICT, 'room_id')
       r = rooms.find { |x| x['id'] == rid } || { 'id' => rid }
       height = (JSON.parse(File.read(house.get_attribute(DICT, 'profile_path')))['wall_height'] rescue 3000)
+      c = world_box(house, zone).center
+      floors = House.read(house, 'storeys', []).map { |st| st['name'] }
       { 'room' => r.slice('id', 'type', 'name', 'area_m2', 'storey').merge('height_mm' => height), 'piece' => piece && piece_view(piece),
-        'scope' => piece ? 'piece' : wall ? 'wall' : 'room' }
+        'scope' => piece ? 'piece' : wall ? 'wall' : 'room', 'point' => [c.x.to_mm.round, c.y.to_mm.round],
+        'floor' => [floors.index(r['storey']) || 0, 0].max }
     end
 
     def self.world_box(house, zone)
@@ -82,8 +124,31 @@ module ArchitectAI
       path = args['image_path'] || UI.openpanel('Reference photo', '', 'Images|*.jpg;*.jpeg;*.png;*.bmp;*.webp||')
       return done.call(false, 'No photo chosen') unless path && File.file?(path)
 
-      @refs << { 'path' => path, 'pixels' => pixels_of(path) }
+      @refs << { 'path' => path, 'pixels' => pixels_of(path), 'source' => path }
       done.call(true, "Reference #{@refs.size}: #{File.basename(path)}", 'references' => refs_view)
+    end
+
+    # args: index (1-based), roles ([] = use the instruction's words), crop (left|right|top|bottom|centre|whole or
+    # [x0, y0, x1, y1] fractions from the top-left). A crop makes the image only that part (one object, one detail).
+    def self.set_reference(args, &done)
+      r = @refs[args['index'].to_i - 1] or return done.call(false, 'No such reference')
+      r['roles'] = (args['roles'] & ROLES) if args['roles'].is_a?(Array)
+      if args.key?('crop')
+        c = args['crop']
+        if c.nil? || c == 'whole'
+          r['path'] = r['source']
+          r['crop'] = nil
+        else
+          box = CROPS[c] || (c.is_a?(Array) && c.size == 4 ? c : nil) or return done.call(false, 'crop: left, right, top, bottom, centre, whole or [x0, y0, x1, y1]')
+          r['path'] = crop(r['source'], box)
+          r['crop'] = c
+        end
+        r['pixels'] = pixels_of(r['path'])
+      end
+      done.call(true, "Reference #{args['index']}: #{(r['roles'] || []).empty? ? 'roles from your words' : r['roles'].join(', ')}#{r['crop'] ? "; cropped (#{r['crop']})" : ''}",
+                'references' => refs_view)
+    rescue StandardError => e
+      done.call(false, "Reference #{args['index']}: #{e.message}")
     end
 
     def self.clear_references(_args, &done)
@@ -109,11 +174,18 @@ module ArchitectAI
 
       scope = args['scope'] || (ctx['scope'] == 'wall' ? 'wall' : 'room')
       job = { 'images' => @refs.map { |r| r['path'] }, 'pixels' => @refs.map { |r| r['pixels'] }, 'text' => args['text'].to_s,
-              'room' => ctx['room'], 'design' => House.read(house, 'design', nil), 'scope' => scope }
+              'room' => ctx['room'], 'design' => House.read(house, 'design', nil), 'scope' => scope,
+              'roles' => @refs.each_with_index.to_h { |r, i| [i.to_s, r['roles']] }.reject { |_, v| v.nil? || v.empty? } }
+      folder = house.get_attribute(DICT, 'plan_folder')
+      if folder && ctx['point']
+        job['plan_folder'] = folder
+        job['point'] = ctx['point']
+        job['floor'] = ctx['floor'] || 0
+      end
       Jobs.run('ai.design', job, label: "AI Design: #{ctx['room']['id']} from #{@refs.size} reference(s)") do |ok, d|
         next done.call(false, d) unless ok
 
-        @last = d.merge('room' => ctx['room'], 'scope' => scope, 'text' => args['text'].to_s)
+        @last = d.merge('room' => ctx['room'], 'scope' => scope, 'text' => args['text'].to_s, 'floor' => ctx['floor'])
         src = d['composition']['sources'].map { |k, v| "#{k} from image #{v}" }.join(', ')
         extra = (d['composition']['conflicts'] + d['composition']['notes']).join('; ')
         done.call(true, "Three alternatives for #{ctx['room']['name'] || ctx['room']['id']} (#{scope}): #{src}#{extra.empty? ? '' : ". #{extra}"}",
@@ -165,7 +237,9 @@ module ArchitectAI
       msg = args['message'].to_s
       job = { 'message' => msg, 'context' => { 'room' => ctx['room'], 'piece' => ctx['piece'], 'references' => @refs.map { |_| {} },
                                                'rooms' => House.read(house, 'rooms', []), 'memory' => House.read(house, 'ai_memory', {}),
-                                               'reading' => @last && @last['composition']['reading'] } }
+                                               'reading' => @last && @last['composition']['reading'], 'design' => House.read(house, 'design', nil),
+                                               'last' => @last && { 'composition' => @last['composition'],
+                                                                    'alternatives' => @last['alternatives'].map { |a| a.reject { |k, _| k == 'design' } } } } }
       Jobs.run('ai.assistant', job, label: 'AI Design assistant') do |ok, d|
         next done.call(false, d) unless ok
 
@@ -200,12 +274,110 @@ module ArchitectAI
         return done.call(false, 'That piece is a library model: its sizes come from the file; a generated piece can be resized') if ctx.dig('piece', 'library')
 
         Actions::PUBLIC['update_furniture'].call('params' => d['params'] || {}) { |ok, t, data| done.call(ok, "#{say}. #{t}", data) }
+      when 'explain', 'suggest', 'consistency'
+        done.call(true, "#{say}: #{(d['lines'] || []).join('; ')}", d)
       when 'instruct'
         args = { 'text' => ctx['room'] ? "#{msg} in #{ctx['room']['id']}" : msg, 'ai' => true }
         Actions::PUBLIC['house_instruct'].call(args) { |ok, t, data| done.call(ok, t, data) }
       else
         done.call(true, say || 'Tell me what to change', d)
       end
+    end
+
+    # The pieces the references show and the room lacks, added through the drafted plan (a previewed plan version).
+    def self.add_pieces(args, &done)
+      return done.call(false, 'Design from references first') unless @last && @last['plan_room']
+
+      pieces = Array(args['pieces'] || @last['missing_pieces']) & AIDesign::PIECES
+      return done.call(false, 'No pieces to add') if pieces.empty?
+
+      text = pieces.map { |w| "add a #{w}" }.join('; ')
+      House.plan_edit({ 'text' => text, 'selected' => @last['plan_room'], 'floor' => @last['floor'] || 0 }, &done)
+    end
+    PIECES = ['sofa', 'armchair', 'coffee table', 'side table', 'console', 'tv unit', 'desk', 'office chair', 'bed', 'bedside',
+              'wardrobe', 'dining table', 'dining chair'].freeze
+
+    # A furniture photo applied to the SELECTED generated piece: same generator, its sizes kept, the photo's forms and
+    # materials (arm and leg style, upholstery, frame). A photo of another kind of piece is refused, not forced.
+    def self.replace_piece(args, &done)
+      house = House.find
+      ctx = house && context(house)
+      piece = ctx && ctx['piece'] or return done.call(false, 'Select the generated piece to restyle first')
+      return done.call(false, 'That piece is a library model: restyle a generated piece, or replace the model file') if piece['library']
+
+      path = args['image_path'] || UI.openpanel('Furniture photo', '', 'Images|*.jpg;*.jpeg;*.png;*.bmp;*.webp||')
+      return done.call(false, 'No photo chosen') unless path && File.file?(path)
+
+      Jobs.run('ai.furniture_ref', { 'image_path' => path, 'pixels' => pixels_of(path), 'dims' => {} }, label: 'Read furniture photo (local AI)') do |ok, d|
+        next done.call(false, d) unless ok
+        next done.call(false, "The photo shows a #{d['spec']['template']}; the selected piece is a #{piece['template']}") if d['spec']['template'] != piece['template']
+
+        keep = %w[width depth height length seat_height seats size mattress_width mattress_length]
+        params = d['spec']['params'].reject { |k, _| keep.include?(k) }
+        Actions::PUBLIC['update_furniture'].call('params' => params, 'style' => d['spec']['style']) do |ok2, text, data|
+          done.call(ok2, ok2 ? "#{text}. Restyled from the photo (sizes kept): #{params.map { |k, v| "#{k} #{v}" }.join(', ')}" : text, data)
+        end
+      end
+    end
+
+    # The selected piece documented: front, side, top and 3D scenes framed on it, and a CSV of its parts (name,
+    # material, size) and of its boards (a cutting list: parts no thicker than 40 mm, length x width x thickness).
+    def self.piece_sheet(_args, &done)
+      house = House.find
+      ctx = context(house) if house
+      sel = model.selection.to_a
+      item = sel.size == 1 && sel[0].respond_to?(:definition) ? sel[0] : nil
+      return done.call(false, 'Select one piece of furniture') unless item
+
+      bb = Geom::BoundingBox.new
+      (0..7).each { |i| bb.add(model.edit_transform * item.bounds.corner(i)) }
+      c = bb.center
+      r = bb.diagonal * 1.6
+      views = { 'Front' => [0, -1, 0], 'Side' => [1, 0, 0], 'Top' => [0, 0, 1], '3D' => [1, -1, 0.8] }
+      name = item.name.to_s.empty? ? item.definition.name : item.name
+      model.start_operation('ARCHITECT AI: piece sheet', true)
+      views.each do |v, dir|
+        eye = c.offset(Geom::Vector3d.new(*dir).normalize, r)
+        up = v == 'Top' ? Y_AXIS : Z_AXIS
+        model.active_view.camera = Sketchup::Camera.new(eye, c, up, v != '3D')
+        page = model.pages.add("Piece - #{name[0, 30]} - #{v}")
+        page.use_camera = true
+      end
+      model.commit_operation
+      parts = []
+      walk = lambda do |ents, tr|
+        ents.each do |e|
+          next unless e.respond_to?(:definition)
+
+          t = tr * e.transformation
+          kids = e.definition.entities.select { |x| x.respond_to?(:definition) }
+          if kids.empty?
+            b = e.bounds
+            dims = [b.width, b.height, b.depth].map { |x| x.to_mm.round }.sort.reverse
+            mat = e.material&.display_name || e.definition.entities.grep(Sketchup::Face).map { |f| f.material&.display_name }.compact.first
+            parts << { 'part' => (e.name.to_s.empty? ? e.definition.name : e.name), 'material' => mat.to_s, 'mm' => dims }
+          else
+            walk.call(e.definition.entities, t)
+          end
+        end
+      end
+      walk.call(item.definition.entities, IDENTITY)
+      dir = model.path.empty? ? File.join(Dir.tmpdir, 'ArchitectAI') : File.dirname(model.path)
+      FileUtils.mkdir_p(dir)
+      csv = File.join(dir, "#{name.gsub(/[^\w\- ]/, '_')[0, 40]}_parts.csv")
+      File.open(csv, 'w') do |f|
+        f.puts 'part,material,length_mm,width_mm,thickness_mm,cutting_list'
+        parts.each { |pt| f.puts [pt['part'], pt['material'], *pt['mm'], pt['mm'][2] <= 40 ? 'board' : ''].map { |x| %("#{x.to_s.gsub('"', "'")}") }.join(',') }
+      end
+      boards = parts.count { |pt| pt['mm'][2] <= 40 }
+      done.call(true, "#{name}: 4 scenes (front, side, top, 3D) and #{parts.size} parts (#{boards} boards for the cutting list) in #{csv}",
+                'csv' => csv, 'parts' => parts.first(200), 'scenes' => views.keys)
+    end
+
+    # Right-click in the model: the AI Design workflow on what is selected (room, wall or piece).
+    def self.open_from_selection
+      Panel.show('ai')
+      Panel.js("AIDesign.status(); var el = document.getElementById('aid-add'); if (el) el.scrollIntoView();")
     end
 
     # ---- a furniture photo: the piece itself, once its sizes are known ----------------------------------------------
@@ -252,5 +424,15 @@ module ArchitectAI
       warn "ARCHITECT AI save to library: #{e.message}"
       nil
     end
+  end
+
+  unless file_loaded?(__FILE__)
+    UI.add_context_menu_handler do |menu|
+      next unless Sketchup.active_model && House.find
+
+      menu.add_separator
+      menu.add_item('ARCHITECT AI: Design from reference images') { AIDesign.open_from_selection }
+    end
+    file_loaded(__FILE__)
   end
 end
