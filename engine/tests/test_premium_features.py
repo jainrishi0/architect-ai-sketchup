@@ -43,6 +43,27 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(len(meshes(t)), 17)
 
 
+class Walls(unittest.TestCase):  # the owner's references: niche walls and timber wainscot
+    def test_niche_wall_and_wainscot_are_watertight_and_proportioned(self):
+        n = FX.niche_wall(8000, 3000)
+        w = FX.wainscot(4000, 3000)
+        for t in (n, w, FX.niche_wall(1500, 2700)):
+            self.assertTrue(all(closed(m) for m in meshes(t)), t["name"])
+        lo, hi = tree_bounds(n)
+        self.assertEqual([round(lo[0]), round(hi[0]), round(hi[1])], [0, 8000, 20])  # the span's length, back on the wall face
+        self.assertEqual(round(hi[2]), 2980)  # a shadow gap under the ceiling
+        names = [c["name"] for c in n["children"]]
+        self.assertEqual(names[:4], ["Veneer panels", "Niche backs", "Divider strips", "Niche shelves"])
+        self.assertEqual(len(n["children"][1]["meshes"]), 3)  # 8 m: three niches between four panels
+        self.assertEqual(round(tree_bounds(w)[1][2]), 1000)  # a third of a 3 m wall
+
+    def test_every_panel_style_has_a_generator(self):
+        self.assertEqual(set(cad_house.PANEL_STYLES), set(DS.PANELS))
+        for plain, feat in cad_house.PANEL_STYLES.values():
+            for f in (plain, feat):
+                self.assertTrue(f is None or (hasattr(FX, f) and f in cad_house.PANEL_NAMES))
+
+
 class Concept(unittest.TestCase):
     def test_art_deco_concept_sets_panels_and_validates(self):
         d = concepts.apply("art_deco_neoclassical")

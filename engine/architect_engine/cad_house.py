@@ -199,6 +199,7 @@ def _light_points(poly, margin, step=1500):
 LUX = {"kitchen": 300, "study": 200, "bathroom": 200, "living": 150, "dining": 150, "bedroom": 100, "hall": 100, "landing": 100, "room": 150,
        "wardrobe": 200, "theatre": 50, "utility": 200, "pantry": 150}  # dressing needs colour-true light; a theatre is dimmed
 DL_LUMENS, UF, MF = 850, 0.5, 0.8
+COVE_SHARE = 0.5  # downlights still needed under a lit cove: the cove carries half the ambient light (KNOWLEDGE_BASE: how many lights)
 
 # Plaster (owner, 2026-11-09: walls are built "+ plaster"): internal cement plaster on every room face, external render
 PLASTER_IN, PLASTER_EXT = 12, 18  # mm: 12 mm internal (incl. putty / paint), 18 mm external sand-faced render
@@ -1226,7 +1227,7 @@ def build(dump, profile, lod=2, design=None):
             # until it holds no more than N, so the ceiling reads as designed, not as an office grid.
             area_m2 = abs(_area(r)) / 1e6
             lux = LUX.get(kind, 150)
-            need = max(1, math.ceil(lux * area_m2 / (DL_LUMENS * UF * MF) * (0.7 if ctype == "cove" and centre else 1.0)))
+            need = max(1, math.ceil(lux * area_m2 / (DL_LUMENS * UF * MF) * (COVE_SHARE if ctype == "cove" and centre else 1.0)))
             options = [_light_points(*lights_in, step=st_) for st_ in range(900, 4001, 100)]  # 900: small rooms can reach their lux
             grid, note = min(options, key=lambda gn: (abs(len(gn[0]) - need), -len(gn[0])))  # nearest to N, ties: brighter
             if kind == "shaft":
@@ -1555,8 +1556,14 @@ def build(dump, profile, lod=2, design=None):
             kind = typed.get(id(r))
             if kind in ("room", "garage", "landing", "wardrobe", "utility", "pantry", "shaft", None) or abs(_area(r)) < 6e6:
                 continue
-            items, fronts = [], []
+            items, fronts, features = [], [], []  # features: centres of this room's feature walls
             for o in ops:
+                if o.get("_zone") == (si, ri) and o["op"] == "furniture" and o["name"].startswith("Feature wall"):
+                    from .furniture.catalog import tree_bounds as _tb  # the view should show the room's designed wall
+                    flo, fhi = _tb(o["tree"])
+                    fc, fs = math.cos(math.radians(o["rot"])), math.sin(math.radians(o["rot"]))
+                    fx, fy = (flo[0] + fhi[0]) / 2, (flo[1] + fhi[1]) / 2
+                    features.append((fx * fc - fy * fs + o["at"][0], fx * fs + fy * fc + o["at"][1]))
                 if o.get("_zone") != (si, ri) or o["op"] != "furniture" or (o.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim", "structure"):
                     continue
                 nm = o["name"].lower()
@@ -1623,7 +1630,7 @@ def build(dump, profile, lod=2, design=None):
                         for (c, w, rad, nm_), front in zip(items, fronts):
                             v = (c[0] - e[0], c[1] - e[1])
                             dist = math.hypot(*v)
-                            if front and dist < 6000 and d[0] * front[0] + d[1] * front[1] > 0.5 and (v[0] * d[0] + v[1] * d[1]) > 0:
+                            if front and dist < 6000 and d[0] * front[0] + d[1] * front[1] > 0.8 and (v[0] * d[0] + v[1] * d[1]) > 0:
                                 behind += 1  # in front of the lens and facing away from it
                             ang = abs(math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])))
                             half_ang = math.degrees(math.atan2(rad, max(dist, 1)))
@@ -1655,6 +1662,11 @@ def build(dump, profile, lod=2, design=None):
                             score -= 1.5  # the principal piece too close: it fills the frame instead of the room
                         score -= 4.0 * fore  # a cut-off piece spoils the frame more than any extra piece in it adds
                         score -= 3.0 * behind  # the back of a sofa or a bed head is not the room's best side
+                        for fc_ in features:  # the feature wall well inside the frame, far enough to read whole
+                            fv = (fc_[0] - e[0], fc_[1] - e[1])
+                            fd = math.hypot(*fv)
+                            if fd > 2500 and (fv[0] * d[0] + fv[1] * d[1]) / fd > 0.9:
+                                score += 6.0
                         score += min(sum(fan) / len(fan), 7000) / 2500  # a deep, open frame reads the room
                         if best is None or score > best[0]:
                             best = (score, e, d)
@@ -2015,6 +2027,13 @@ DECOR = {"bathroom": ("shower", "mirror"), "living": ("plant", "art"), "dining":
          "study": ("plant", "art"), "hall": ("plant",)}
 
 
+# wall panelling styles (design_spec.PANELS): (the treatment of every free span, the feature wall's), as FX generators
+PANEL_STYLES = {"neoclassical": ("wall_mouldings", None), "art_deco": ("wall_mouldings", "deco_panels"),
+                "wainscot": ("wainscot", None), "niche": (None, "niche_wall")}
+PANEL_NAMES = {"wall_mouldings": "wall panelling (applied mouldings)", "deco_panels": "feature wall (upholstered panels, metal inlays)",
+               "wainscot": "timber wainscot", "niche_wall": "feature wall (veneer panels, stone-backed shelf niches)"}
+
+
 def _panelling(ops, storeys, decided, fin, H, lod, report):
     """Rooms whose design says panels = "neoclassical": applied mouldings (dado rail, framed lower and upper panels) on
     every free span of every wall, 1 m or longer: spans stop 100 mm short of corners, 120 mm short of a door, window or
@@ -2043,7 +2062,7 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
         gaps = [SP(_gap_quad(o)).buffer(0) for o in s["openings"]]
         for ri, r in enumerate(s["rooms"]):
             dec = decided.get(id(r))
-            if not dec or dec.get("panels") not in ("neoclassical", "art_deco") or not _orthogonal(r):
+            if not dec or dec.get("panels") not in PANEL_STYLES or not _orthogonal(r):
                 continue
             face = _offset(r, PLASTER_IN + 1) or r
             ccw = _area(face) > 0
@@ -2079,19 +2098,21 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                     near_bed = any(b.distance(seg) < 250 for b in rbeds)
                     todo.append((a, u, nn, t0, t1, (2 if near_bed else 1) * 1e6 + (t1 - t0)))
             # the feature wall only in rooms of 12 m2 or more (a staff room typed "bedroom" by its bed gets mouldings only)
-            feature = max(todo, key=lambda x: x[5]) if dec.get("panels") == "art_deco" and todo and abs(_area(face)) >= 12e6 else None
+            plain, feat = PANEL_STYLES[dec["panels"]]  # (every span, the feature wall)
+            feature = max(todo, key=lambda x: x[5]) if feat and todo and abs(_area(face)) >= 12e6 else None
             for a, u, nn, t0, t1, _sc in todo:
-                if True:  # keeps the placement block's indentation
-                    is_f = feature is not None and (a, t0) == (feature[0], feature[3])
-                    tree = FX.deco_panels(t1 - t0, H, lod) if is_f else FX.wall_mouldings(t1 - t0, H, lod)
+                is_f = feature is not None and (a, t0) == (feature[0], feature[3])
+                make = feat if is_f else plain
+                if make:  # a style without a plain treatment (niche) leaves the other walls painted
+                    tree = getattr(FX, make)(t1 - t0, H, lod)
                     tm = (t0 + t1) / 2
-                    centre = (a[0] + u[0] * tm + nn[0] * 10, a[1] + u[1] * tm + nn[1] * 10)
-                    op = place(tree, centre, (-nn[0], -nn[1]), s["z"] + fin)
                     lo_, hi_ = tree_bounds(tree)
+                    off = max(10.0, (hi_[1] - lo_[1]) / 2 - 4.5)  # place() centres the tree: its back stays 4.5 mm in the wall face
+                    centre = (a[0] + u[0] * tm + nn[0] * off, a[1] + u[1] * tm + nn[1] * off)
+                    op = place(tree, centre, (-nn[0], -nn[1]), s["z"] + fin)
                     op["at"][2] = s["z"] + fin  # the tree's own z (dado and frames) is measured from the floor
                     op.update({"name": f"{'Feature wall' if is_f else 'Wall panelling'} - {s['name']}", "tag": "AI Wall finishes", "_zone": (si, ri),
-                               "item": {"type": "part", "category": "Finish - feature wall (upholstered panels, metal inlays)" if is_f
-                                        else "Finish - wall panelling (applied mouldings)", "kind": "finish"}})
+                               "item": {"type": "part", "category": f"Finish - {PANEL_NAMES[make]}", "kind": "finish"}})
                     ops.append(op)
                     n_sets += 1
                     if is_f:  # a magnetic track 1 m in front of the feature wall, washing it, 80 % of its length
@@ -2139,6 +2160,8 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
             mine = [footprint(o) for o in ops if o["op"] == "furniture" and o.get("_zone") == (si, storeys[si]["rooms"].index(r)) and "tree" in o
                     and (o.get("item") or {}).get("kind") not in ("lighting", "finish", "ceiling", "trim")
                     and not o["name"].startswith(("Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling", "Skirting", "Cornice", "Rug", "Downlight", "Pendant"))]
+            feats = [footprint(o)[0] for o in ops if o["op"] == "furniture" and o.get("_zone") == (si, storeys[si]["rooms"].index(r))
+                     and o["name"].startswith("Feature wall")]  # a designed wall carries no extra art
             n = len(r)
             ccw = _area(r) > 0
             corners = []
@@ -2221,6 +2244,8 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
                             continue  # a door or window in this wall's middle
                         if any(fp.distance(band) < 50 and zh > z + 900 for fp, zl, zh in mine):
                             continue  # something tall stands against it
+                        if any(fp.distance(band) < 150 for fp in feats):
+                            continue  # the feature wall: its panels and niches are the composition
                         at = (mid[0] + nn[0] * (inset + 15), mid[1] + nn[1] * (inset + 15))
                         op = place(FX.art(1200, 800, "accent_sage" if kind in ("bedroom", "study") else "accent_ochre"), at, (-nn[0], -nn[1]), z + fin + 1100)
                         break

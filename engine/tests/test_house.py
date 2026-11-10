@@ -255,7 +255,7 @@ class HouseTest(unittest.TestCase):
         living = {o["name"]: o["tag"] for o in self.ops if o["path"][1]["name"] == "Living"}
         self.assertEqual((living["3-seat sofa"], living["Floor lamp"], living["Wall art"], living["Floor finish - Ground living"]),
                          ("AI Furniture", "AI Lighting", "AI Decor", "AI Floor finishes"))
-        self.assertEqual(tags["AI Lighting"], 73)  # finer grids (900 mm) reach the lux targets; P1: 60 downlights by the lumen method (84 in the AI2a grid), 3 pendants, 2 lamps; P2: 4 under-cabinet LEDs
+        self.assertEqual(tags["AI Lighting"], 71)  # P1 premium: a lit cove carries half the ambient light (2 fewer downlights); finer grids (900 mm) reach the lux targets; P1: 60 downlights by the lumen method (84 in the AI2a grid), 3 pendants, 2 lamps; P2: 4 under-cabinet LEDs
 
     def test_ceilings(self):
         """AI2a: cove rooms have a raised centre board with one cut-out per downlight; recessed downlights sit in a board,

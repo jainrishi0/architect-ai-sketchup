@@ -17,7 +17,7 @@ SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
 ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room",
               "wardrobe", "theatre", "utility", "pantry")  # walk-in wardrobe, home theatre, utility / laundry, pantry
 FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels")
-PANELS = ("neoclassical", "art_deco")  # wall panelling: neoclassical = dado rail, framed lower and upper panels (mouldings);
+PANELS = ("neoclassical", "art_deco", "wainscot", "niche")  # wall panelling: neoclassical = dado rail, framed lower and upper panels (mouldings);
 # art_deco = the same mouldings plus one feature wall (bed head, else the longest span) of upholstered panels with metal inlays
 ROOM_ID = re.compile(r"^[A-Z0-9]{1,3}-R\d{1,3}$")  # G-R1 = ground floor, room 1 (plan order)
 

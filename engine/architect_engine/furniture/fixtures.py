@@ -354,3 +354,59 @@ def with_screen(unit, width, z0=None):
                                    role="screen", bom=[{"type": "item", "item": f"{'Projection screen' if width > 2000 else 'TV'} {width} mm wide", "qty": 1,
                                                         "basis": "estimate"}]))
     return unit
+
+
+def niche_wall(length, height, lod=2, panel="walnut", back="marble_white", strip="black_metal", niche=650):
+    """Feature wall with shelf niches (the owner's references, 2026-11-10): full-height veneer panels 30 mm proud of the
+    wall alternate with stone-backed niches; three floating shelves in each niche from 1.4 m up (clear of a sofa back or
+    a headboard) carry a vase or books; a slim dark strip marks every junction. Panels at both ends, so the rhythm is
+    panel - niche - panel. x 0..length along the wall, back (wall face) at y = 20, front faces -y, like deco_panels."""
+    T, SD, top = 30, 260, height - 20  # panel thickness, shelf depth (a book lies flat on it), shadow gap under the ceiling
+    n = max(1, round(length / 2400))
+    while n > 1 and (length - n * niche) / (n + 1) < 500:
+        n -= 1
+    pw = (length - n * niche) / (n + 1)
+    seg = P.SEGMENTS[lod]
+    panels, backs, strips, shelves, objects = [], [], [], [], []
+    for k in range(n + 1):
+        x0 = k * (pw + niche)
+        panels.append((g.translate(g.rounded_box(pw, T, top, 2.0, seg, rz=2.0), x0, 20 - T, 0), False))
+        if k == n:
+            break
+        nx0, nx1 = x0 + pw, x0 + pw + niche
+        backs.append((g.box(nx0, 20 - 12, 0, nx1, 20, top), False))
+        for xs in (nx0, nx1):
+            strips.append((g.box(xs - 5, 20 - T - 6, 0, xs + 5, 20 - T, top), False))
+        for j, z in enumerate((1400, 1850, 2300)):
+            if z + 330 > top:
+                break
+            shelves.append((g.box(nx0 + 5, 20 - SD, z, nx1 - 5, 20 - 12, z + 30), False))
+            piece = vase(260, lod, "fabric_charcoal" if k % 2 else "light_white") if (j + k) % 2 == 0 else books(lod)
+            objects.append(P.node(f"Niche object {k + 1}.{j + 1}", children=[piece], at=((nx0 + nx1) / 2, 20 - 12 - (SD - 12) / 2, z + 30)))
+    return P.node("Niche wall", [], children=[
+        P.node("Veneer panels", panels, role="feature wall", material=FINISHES[panel]),
+        P.node("Niche backs", backs, role="feature wall", material=FINISHES[back]),
+        P.node("Divider strips", strips, role="feature wall", material=FINISHES[strip]),
+        P.node("Niche shelves", shelves, role="feature wall", material=FINISHES[panel])] + objects,
+        role="feature wall",
+        bom=[{"type": "item", "item": f"Niche wall {round(length)} mm: {n + 1} veneer panels {round(pw)} mm, {n} stone-backed niches {niche} mm "
+                                      f"with {len(shelves)} shelves", "qty": 1, "basis": "estimate"}])
+
+
+def wainscot(length, height, lod=2, material="walnut", bay=600):
+    """Timber wainscot for one span (the owner's references): boards to about a third of the wall (900 to 1100 mm, cap
+    included), battens at about `bay` centres, a bottom rail and a projecting cap. x 0..length, back at y = 20, front
+    faces -y. The wall above stays painted."""
+    h = min(1100, max(900, round(height / 3 / 50) * 50))
+    n = max(1, round(length / bay))
+    w = length / n
+    board = [(g.box(0, 20 - 18, 0, length, 20, h - 40), False)]
+    xs = [min(max(k * w - 30, 0), length - 60) for k in range(n + 1)]
+    battens = [(g.box(x, 20 - 30, 100, x + 60, 20 - 18, h - 40), False) for x in xs]
+    rails = [(g.box(0, 20 - 30, 0, length, 20 - 18, 100), False), (g.box(0, 20 - 45, h - 40, length, 20, h), False)]
+    m = FINISHES[material]
+    return P.node("Wainscot", [], children=[P.node("Wainscot board", board, role="wall panelling", material=m),
+                                            P.node("Wainscot battens", battens, role="wall panelling", material=m),
+                                            P.node("Wainscot rails", rails, role="wall panelling", material=m)],
+                  role="wall panelling",
+                  bom=[{"type": "item", "item": f"Timber wainscot {round(length)} mm run, {h} mm high, {n} bays", "qty": 1, "basis": "estimate"}])

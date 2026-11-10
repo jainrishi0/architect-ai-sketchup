@@ -82,7 +82,7 @@ CONCEPTS = {
                              kitchen=(_wet("marble_statuario", "white_paint"), "marble_statuario"),
                              bath=(_wet("marble_statuario", "warm_grey_paint"), "marble_black", _FALSE)),
                        "theatre": {"walls": "fabric_charcoal", "floor": "rug_wool", "ceiling": {"type": "false", "drop_mm": 200}, "skirting": False}},
-        "panels": {"living": "art_deco", "dining": "neoclassical", "hall": "neoclassical", "bedroom": "art_deco"}},
+        "panels": {"living": "niche", "dining": "neoclassical", "hall": "neoclassical", "bedroom": "art_deco", "study": "wainscot"}},
 }
 
 

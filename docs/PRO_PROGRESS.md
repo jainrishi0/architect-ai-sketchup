@@ -1000,3 +1000,40 @@ The engine QA of the drafted premium plan flags only DEC-001 and CEL-001, both i
 - 1–2 BHK need a compact layout.
 - The theatre has no sound lock in the drafted plan.
 - The designer reviews and edits the draft. The model does not move walls.
+
+## Premium model track - P1: the un-rendered drawing (2026-11-10)
+
+The owner sent 13 references (avadaspace, Lilmalvi.design and others) and said the SketchUp model itself must look like them, high-end before any render. Verdict on the model then: "way too basic". The lessons are in `docs/mastery/KNOWLEDGE_BASE.md` ("What makes an un-rendered SketchUp drawing look designed").
+
+**Done**
+
+- **Style (`style.rb`):** thin warm-dark edges, no profiles; shading Light 38 / Dark 64. Tested values:
+  - 85 / 42 burnt off-white walls to pure white, with grey ceilings;
+  - 62 / 66 still burnt the sun-facing wall;
+  - 30 / 72 washed everything flat.
+- **Views:**
+  - never from behind a sofa or a bed head (within about 35° of the way it faces);
+  - a view that holds the room's feature wall in frame scores higher.
+- **Fittings and styling:**
+  - surface downlights are slim 14 mm discs (they read flush);
+  - wall art is a composed abstract on a linen mount;
+  - the rug takes the whole seating group;
+  - a feature wall carries no extra art.
+- **Wall types (`design_spec.PANELS`):**
+  - `niche`: a feature wall of full-height walnut panels alternating with stone-backed shelf niches (three shelves from 1.4 m, vases and books), slim dark strips at each junction, washed by a track light;
+  - `wainscot`: timber boards and battens to a third of the wall, with a cap rail.
+- **Panelling code:** `_panelling` now reads a table of styles (`PANEL_STYLES`); a feature wall deeper than 30 mm is offset by its real depth (it was buried in the masonry).
+- **Concept:** in the Art Deco concept the living room uses the niche wall and the study the wainscot, so both rooms have a dark element against the pale walls.
+- **Lighting:** under a lit cove the downlight count is halved (`COVE_SHARE`), as the cove carries the ambient layer.
+- **Knowledge base:** paint (sheens, system, 60/30/10, LRV), partitions and screens, panelling types and layout rules, TV placement, false-ceiling designs, how many lights.
+
+**Not done yet (the gap to the references)**
+
+- Ceilings: island raft with rounded corners, beams, slats, peripheral band; only flat, false and cove exist.
+- Bedding layers (duvet folds, bolster, two rows of pillows), drum bedsides, table lamps on every bedside, full-height sheers behind drapes.
+- Floors: herringbone and patterned tile.
+- Curves: rounded island ends, curved sofa, arched niches.
+- TV placement rules applied by the layout solver (the rules are in the knowledge base only).
+- Paint schedule (system, sheen, litres) in the BOQ.
+- Slat screens, jali and glass partitions as objects.
+- Labels, dimensions and a material palette on the dollhouse and axonometric views.
