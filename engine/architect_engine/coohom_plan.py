@@ -299,4 +299,7 @@ def to_build(plans, storey_names=None, passages=None):
     profile = {"root_block": "coohom", "wall_height": H or 2800, "slab_mm": SLAB_MM, "sill": sill, "head": head, "door_head": 2100,
                "passage_head": 2400, "storeys": storeys, "room_types": room_types, "blocks": {}, "unbuilt": unbuilt,
                "source": "Coohom floor-plan import JSON"}
-    return {"wall_faces": faces, "edges": edges, "inserts": inserts, "texts": [], "openings": openings}, profile
+    # with our own passages list every opening is stated: detection then only finds false gaps (column nubs facing
+    # each other across a room split it in two); a plain Coohom plan has no passages, so detection still finds them
+    return {"wall_faces": faces, "edges": edges, "inserts": inserts, "texts": [], "openings": openings,
+            "openings_complete": passages is not None}, profile

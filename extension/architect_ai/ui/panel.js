@@ -429,7 +429,7 @@ DesignStudio.instruct = async function (button) {
   if (!text) return;
   button.disabled = true;
   button.classList.add("busy");
-  const res = await App.call("house_instruct", { text });
+  const res = await App.call("house_instruct", { text, ai: $("#instruct-ai").checked });
   button.classList.remove("busy");
   button.disabled = false;
   log(res.ok, res.text);
@@ -450,6 +450,14 @@ DesignStudio.reference = async function (button) {
   this.describe();
 };
 $("#instruct-apply").addEventListener("click", (e) => DesignStudio.instruct(e.currentTarget));
+DesignStudio.aiStatus = async function () {
+  const res = await App.call("ai_status", {});
+  const d = res.ok ? res.data : null;
+  $("#ai-status").textContent = !d ? "engine not running" : !d.available ? "Ollama is not running" :
+    d.model ? `model ${d.model}` : (d.note || "no model installed");
+  $("#instruct-ai").disabled = !(d && d.model);
+};
+DesignStudio.aiStatus();
 $("#instruct-text").addEventListener("keydown", (e) => { if (e.key === "Enter") DesignStudio.instruct($("#instruct-apply")); });
 $("#reference-pick").addEventListener("click", (e) => DesignStudio.reference(e.currentTarget));
 $("#concept").addEventListener("change", () => DesignStudio.describe());

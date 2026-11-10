@@ -124,7 +124,7 @@ def _self_crossing(poly):
     return False
 
 
-def _orthogonal(poly, tol=1.5):  # drawings carry half-millimetre jitter; 1.5 mm still rejects any real skew
+def _orthogonal(poly, tol=3.0):  # drawings and stated openings carry 1-2 mm jitter; 3 mm (0.07 deg over 2.4 m) still rejects any real skew
     return all(abs(poly[i][0] - poly[i - 1][0]) < tol or abs(poly[i][1] - poly[i - 1][1]) < tol for i in range(len(poly)))
 
 
@@ -378,8 +378,9 @@ def storey(dump, component, dx, door_points, std=None):
     ops = openings(tris)
     given = dump.get("openings", {}).get(component)  # I1: openings the plan states (Coohom holes) win over detection;
     if given:  # detected gaps no stated opening covers (open passages, which Coohom has no hole type for) stay
-        ops = [{**o, **{k: tuple(o[k]) for k in ("a", "b", "c", "d", "dir", "u")}} for o in given] + [o for o in ops if all(math.dist(o["centre"], g["centre"]) > max(o["width"], g["width"]) / 2
-                                                               for g in given)]
+        ops = [{**o, **{k: tuple(o[k]) for k in ("a", "b", "c", "d", "dir", "u")}} for o in given] + ([] if dump.get("openings_complete") else
+                                                               [o for o in ops if all(math.dist(o["centre"], g["centre"]) > max(o["width"], g["width"]) / 2
+                                                                                      for g in given)])
     closed = tris + [q for o in ops for q in (_gap_quad(o)[:3], [_gap_quad(o)[0]] + _gap_quad(o)[2:])]
     lps = [_simplify(lp) for lp in loops(boundary(closed))]
     lps = [lp for lp in lps if len(lp) >= 3]
@@ -1230,8 +1231,10 @@ def build(dump, profile, lod=2, design=None):
             grid, note = min(options, key=lambda gn: (abs(len(gn[0]) - need), -len(gn[0])))  # nearest to N, ties: brighter
             if kind == "shaft":
                 grid, note = [], None  # a service shaft gets no lighting
+            # a room too small for the lights it needs (600 mm from every wall leaves room for one) gets brighter ones
+            lm = DL_LUMENS if not grid or len(grid) >= need else math.ceil(DL_LUMENS * need / len(grid) / 50) * 50
             report.setdefault("lighting", {})[rid] = {"type": kind, "area_m2": round(area_m2, 1), "target_lux": lux, "downlights": len(grid),
-                                                     "lumens_each": DL_LUMENS, "design_lux": round(len(grid) * DL_LUMENS * UF * MF / max(area_m2, 0.1)),
+                                                     "lumens_each": lm, "design_lux": round(len(grid) * lm * UF * MF / max(area_m2, 0.1)),
                                                      "plus": "cove LED" if ctype == "cove" and centre else None}
             if note:
                 report["ceiling_notes"].setdefault(rid, note)

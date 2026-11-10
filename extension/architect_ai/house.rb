@@ -283,7 +283,8 @@ module ArchitectAI
     def self.instruct(args, &done)
       house = find or return done.call(false, 'Build the house first')
       rooms = read(house, 'rooms', []).map { |r| r.slice('id', 'name', 'type') }
-      Jobs.run('design.instruct', { 'text' => args['text'].to_s, 'design' => read(house, 'design', nil), 'rooms' => rooms }, label: 'Instruction') do |ok, d|
+      Jobs.run('design.instruct', { 'text' => args['text'].to_s, 'design' => read(house, 'design', nil), 'rooms' => rooms,
+                                    'ai' => args['ai'] == true }, label: args['ai'] == true ? 'Instruction (local AI)' : 'Instruction') do |ok, d|
         next done.call(false, d) unless ok
         next done.call(false, "Not understood: #{d['not_understood'].join('; ')}") if d['applied'].empty?
 

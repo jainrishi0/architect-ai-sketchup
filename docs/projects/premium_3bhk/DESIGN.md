@@ -1,8 +1,8 @@
-# Premium 3BHK: Art Deco with Neoclassical accents
+# Premium 3BHK: Art Deco with Neoclassical accents (plan v4)
 
-This is a design exercise from 2026-11-10, designed from scratch rather than from an existing drawing.
+This is a design exercise from 2026-11-10, designed from scratch rather than from an existing drawing, on a single floor.
 
-- **Source of truth:** `tools/premium_3bhk.py`. It holds the plan data and 81 automated plan checks.
+- **Source of truth:** `tools/premium_3bhk.py`. It holds the plan data and 96 automated plan checks.
 - **Build:** `tools/house_from_plan.py tmp/premium_3bhk/plan tmp/premium_3bhk/design.json`, then the SketchUp `-House` mode.
 - **Concept:** `art_deco_neoclassical` in `engine/architect_engine/concepts.py`.
 
@@ -10,136 +10,171 @@ This is a design exercise from 2026-11-10, designed from scratch rather than fro
 
 | Asked for | Where it is |
 |---|---|
-| 3 bedrooms, each with an en-suite and a walk-in wardrobe | Every suite runs corridor → dressing room → bedroom. The bath opens off the dressing room. |
-| A spacious kitchen with an island and a breakfast bar | Kitchen 24.2 m². A 2.4 m island has its bar facing the family lounge through a 2.5 m opening. |
-| Dedicated dining | Dining 20.2 m² on the south-east corner, with windows on two sides. It is linked to the kitchen by a 1.8 m double door. |
-| An expansive living room | Living 52.9 m² plus the family lounge and bar 18.7 m², making 71.6 m² of connected living. |
-| A private home theatre | Theatre 28.1 m², built room-in-room with 300 mm walls. It is entered through a sound lock off the gallery. |
-| Art Deco with Neoclassical accents | See section 5. |
+| 3 bedrooms, each with an en-suite and a walk-in wardrobe | Every suite runs corridor → dressing room → bedroom, with the bath off the dressing room. The master bath also opens from the bedroom. |
+| A spacious kitchen with an island and a breakfast bar | Kitchen 32.7 m², closed. A 3 m island has its breakfast bar inside the kitchen, and a hob wall stands between the two windows. |
+| Dedicated dining | Dining 23.9 m² on the south-east corner, with windows on two sides. It has glazed doors to the living room, a service door to the kitchen, and a sideboard wall. It seats 10. |
+| An expansive living room | Living 56.9 m², closed to the gallery. A solid west feature wall with the formal group facing it, a reading corner and a bar console. |
+| A private home theatre | Theatre 25.2 m², built room-in-room with 300 mm walls. It sits on the north side behind a sound lock. |
+| Art Deco with Neoclassical accents | See section 6. |
+| The owner's rules: no room opening at the entrance, no lobbies for the bedrooms, a single floor | The foyer has only the front door and the open way into the reception hall. There are no lobbies. The plan is one floor. |
 
-**Size:** carpet area 353 m² (3,803 sq ft) on a 24 × 16 m footprint. Floor to ceiling is 3.0 m.
+**Size:** carpet area 368 m² (3,958 sq ft) on a 25 × 16 m footprint. Floor to ceiling is 3.0 m.
 
 ## 2. Zoning
 
 ```
- north (y = 16 m)
- +---------------+---------------+-----------+---------+------+-----+-------+
- | Bedroom 2     | Bedroom 3     |  Foyer    | Powder  |Pantry|Util-| Staff |
- | 25.0          | 25.2          |  28.1     | Cloak   |      |ity  | WC    |
- +-----+---------+---------+-----+  (entry   +---------+------+-----+ Staff |
- |B2 bath|B2 dress|B3 dress|B3 bath  axis)   |  Family lounge  |       room  |
- +-----+---------+---------+-----+-----------+  and bar        | Kitchen     |
- | Master bath |  Corridor (private) ] Gallery                 | + island    |
- |       +-----------------+------+----------+-----------------+             |
- |       | Master dressing |Theatre  |sound  |                 +-------------+
- |       +-----------------+  28.1   |lock   |  Living 52.9    |  Dining     |
- | Master bedroom 31.9     |  room-in-room   |                 |  20.2       |
- +-------------------------+-----------------+-----------------+-------------+
- south (y = 0)          main glazing: living, dining, master
+ north (y = 16 m): entry from the lift lobby at x = 18.4 m; service door at x = 20.65 m
+ +-----------+-------------+---------------+-----+-------+-----+------+--------+
+ | Bedroom 2 | Bedroom 3   | Home theatre  | AV  | Foyer |Util-|Store |Staff WC|
+ | 25.0      | 24.9        | 25.2          +-----+  8.8  |ity  +------+--------+
+ +--+---+----+---+---+-----+  (screen N)   |Pwdr |       |     | Staff room 8.6 |
+ |B2|B2 |Corr|B3 |B3 |     |               +-----+-------+-----+----------------+
+ |ba|dr |idor|dr |ba |     +--+ sound lock | Reception hall    |                |
+ +--+---+    +---+---+-----+--+------------+ 15.1  (pooja)    | Kitchen 32.7   |
+ |Master|dr  |] Gallery (glazed doors to reception)  ]          | island + bar   |
+ | bath |+vty+---------+-------------------------------+--------+----------------+
+ |      |    | Library | Living room 56.9               | Dining 23.9           |
+ +------+----+  26.2   | (west feature wall)             | 10 seats              |
+ | Master bedroom 32.8 |                                |                        |
+ +---------------------+--------------------------------+------------------------+
+ south (y = 0): living, dining, library and master bedroom all face south
 ```
 
-**Three zones, by depth from the front door.** Depth counts the rooms crossed, with the foyer at 1.
+**Zones, by depth from the front door.** Depth counts the rooms crossed, with the foyer at 1.
 
-- **Public, depth 1–4.** The foyer opens on a gallery, which opens on to the living room, the family lounge and the theatre's sound lock. The powder room and the cloak store open off the foyer, so guests never enter the private wing.
-- **Service, depths 4–6.** The kitchen, pantry, utility, staff room and staff WC have their own service door to the utility. Staff reach the kitchen without crossing the living or dining rooms.
-- **Private, depth 3–5.** A privacy door at the gallery leads to the bedroom corridor. Each suite's dressing room is its threshold: the corridor leads to the dressing room, which leads to the bedroom. The bath opens off the dressing room only.
-- **The entrance axis.** At x = 14 m the axis runs from the front door through the foyer and gallery to the living room's south window. No tall piece stands on it. This is checked.
+- **Public (depths 1–4).** The foyer opens on the reception hall, which distributes to:
+  - the living room (south, open);
+  - the gallery (glazed doors);
+  - the kitchen (a solid door);
+  - the powder room.
+
+  The dining room is off the living room.
+- **Service (depths 3–6).** The kitchen opens to the utility, which has its own service door from the lobby. The staff room has its own WC.
+- **Semi-private (depths 4–6).** Off the gallery: the library (beside the master suite, a quiet buffer), and the theatre through its sound lock.
+- **Private (depths 4–6).** A privacy door at the gallery leads to the bedroom corridor. It has no dead ends: the south end became the master's vanity room.
+- **Separation.** There is no all-open path from the kitchen or living room to the bedroom wing; a door is always closed between them (checked).
+- **The entrance axis.** At x = 18.4 m the axis runs from the front door through the foyer, the reception hall and the living room to the south window. No tall piece stands on it.
 
 ## 3. Room schedule
 
-All dimensions are clear interior, in mm, measured wall face to wall face.
+All dimensions are clear interior, in mm.
 
-| Room | Clear size | m² | Depth |
-|---|---|---|---|
-| Foyer | 3850 × 7310 | 28.1 | 1 |
-| Gallery | 5350 × 1275 | 6.8 | 2 |
-| Living room | 7775 × 6810 | 52.9 | 3 |
-| Family lounge and bar | 3850 × 4850 | 18.7 | 3 |
-| Dining | 3810 × 5310 | 20.2 | 4 |
-| Powder room | 1850 × 2350 | 4.3 | 2 |
-| Cloak and store | 1850 × 1310 | 2.4 | 2 |
-| Kitchen | 3810 × 6350 | 24.2 | 4 |
-| Pantry | 1850 × 3810 | 7.0 | 4 |
-| Utility | 1650 × 3810 | 6.3 | 5 |
-| Staff room | 2010 × 2150 | 4.3 | 6 |
-| Staff WC | 2010 × 1510 | 3.0 | 6 |
-| Home theatre | 4200 × 6700 | 28.1 | 4 |
-| Theatre sound lock | 1775 × 1475 | 2.6 | 3 |
-| Bedroom corridor | 7350 × 1275 | 9.4 | 3 |
-| Master bedroom | 7235 × 4410 | 31.9 | 5 |
-| Master dressing | 4275 × 2250 | 9.6 | 4 |
-| Master bath | 2810 × 3750 | 10.5 | 5 |
-| Bedroom 2 / 3 | about 5830 × 4310 | 25.0 / 25.2 | 5 |
-| Bedroom 2 / 3 dressing | 3150 × 2850 | 9.0 | 4 |
-| Bedroom 2 / 3 bath | about 2530 × 2850 | 7.2 / 7.3 | 5 |
+| Room | Zone | Clear size | m² | Depth |
+|---|---|---|---|---|
+| Foyer | public | 2050 × 4310 | 8.8 | 1 |
+| Reception hall | public | 3475 × 4350 | 15.1 | 2 |
+| Powder room | public | 1275 × 2150 | 2.7 | 3 |
+| Gallery | public | 8650 × 1275 | 11.0 | 3 |
+| Living room | public | 8350 × 6810 | 56.9 | 3 |
+| Dining | public | 5310 × 4510 | 23.9 | 4 |
+| Library | semi-private | 3850 × 6810 | 26.2 | 4 |
+| Kitchen | service | 5310 × 6150 | 32.7 | 3 |
+| Utility | service | 1650 × 4810 | 7.9 | 4 |
+| Staff room | service | 3510 × 2450 | 8.6 | 5 |
+| Staff WC | service | 1810 × 2210 | 4.0 | 6 |
+| Store | service | 1550 × 2210 | 3.4 | 5 |
+| Home theatre | semi-private | 3500 × 7200 | 25.2 | 5 |
+| Theatre sound lock | semi-private | 1575 × 1475 | 2.3 | 4 |
+| AV and store room | semi-private | 1275 × 2010 | 2.6 | 6 |
+| Bedroom corridor | private | 1350 × 4550 | 6.1 | 4 |
+| Master bedroom | private | 6810 × 4810 | 32.8 | 6 |
+| Master dressing + vanity | private | 2350 × 3350 + 1350 × 1650 | 7.9 + 2.2 | 5–6 |
+| Master bath | private | 2810 × 3350 | 9.4 | 6 |
+| Bedroom 2 / dressing / bath | private | 5810 × 4310 / 2350 × 2850 / 2810 × 2850 | 25.0 / 6.7 / 8.0 | 6 / 5 / 6 |
+| Bedroom 3 / dressing / bath | private | 5775 × 4310 / 2150 × 2850 / 2475 × 2850 | 24.9 / 6.1 / 7.1 | 6 / 5 / 6 |
 
-Circulation (foyer, gallery, corridor and sound lock) takes 13.4 % of the carpet area. The check limit is 15 %. The foyer is deliberately generous: it is the reception hall.
+Circulation (foyer, reception, gallery, corridor and sound lock) takes 11.8 % of the carpet area.
 
 ## 4. Verification
 
-### 4.1 Plan checks: 81 of 81 pass
+### 4.1 Plan checks: 96 of 96 pass
 
 `tools/premium_3bhk.py` writes `tmp/premium_3bhk/checks.json`. The checks cover:
 
-- **Sizes:** the NBC 2016 minimum for every habitable room, kitchen and bath.
-- **The brief:** expansive living; master bath at least 3.0 × 2.7 m; secondary baths at least 2.4 × 2.7 m; hanging runs of at least 4.5 m in the master and 3 m in the other suites; no suite lobbies.
-- **Hierarchy:** the master bedroom is the largest bedroom, and the dining room is no larger than the kitchen or any bedroom.
+- **Sizes:**
+  - NBC minimums for habitable rooms, kitchen and baths;
+  - the staff room at 7.5 m² or more and 2.1 m wide or more.
+- **The brief:**
+  - living room of 50 m² or more;
+  - master bath fits a tub and a double vanity;
+  - secondary baths fit a shower;
+  - walk-in hanging runs: master 4.65 m, bedroom 2 3.95 m, bedroom 3 3.1 m.
+- **Hierarchy:** the master bedroom is the largest bedroom; dining is no larger than the kitchen or any bedroom.
 - **Doors:**
-  - widths: entrance at least 1000 mm, bedrooms 900, baths 750;
-  - a nib of at least 100 mm to every corner, in both rooms;
+  - widths;
+  - a nib of at least 100 mm to every corner;
   - 600 mm clear on both faces.
-- **Windows:**
-  - every window sits in the envelope;
-  - every habitable room has glazing of at least 1/10 of its floor area;
-  - the theatre has none, by design.
-- **Zoning graph:**
-  - every room is reachable from the entrance;
-  - bedrooms sit deeper than every public room;
-  - bedrooms are reached without crossing the living room, lounge, dining room or kitchen;
-  - the theatre is reached without passing the privacy door;
-  - staff reach the kitchen from the service door;
-  - the powder room opens off the foyer;
-  - no bathroom opens to a living space;
-  - the theatre has a sound lock, with two doors in series;
-  - each suite follows the corridor → dressing → bedroom sequence, with the bath off the dressing room.
-- **Services:** every wet room pairs with another on a shared wall or has its own shaft.
-- **Acoustics:** no bed head stands on a bedroom wall or a wet wall.
-- **Beds:** at least 600 mm of access along both long sides.
-- **Theatre:** 300 mm walls; a screen of at least 2.7 m; every row centred on the screen to within 400 mm.
-- **Kitchen:** the aisle between the run and the island is at least 1070 mm (NKBA, one cook).
-- **Structure:** every column span is 8 m or less.
+- **Windows:** in the envelope; daylight of at least 1/10 of the floor area in every habitable room.
+- **Zoning:**
+  - reachability; bedrooms deeper than every public room;
+  - bedrooms reached without crossing the living room, dining room or kitchen;
+  - the theatre reached without passing the privacy door, through a sound lock;
+  - the staff route to the kitchen through the service door;
+  - the powder room off the reception hall;
+  - **no room opens off the foyer**;
+  - **the theatre is off the prime south façade**;
+  - **a closed door between the kitchen or living room and the bedroom wing**;
+  - no bathroom opens to a living room, dining room or kitchen.
+- **Planning:**
+  - no suite lobbies;
+  - **no corridor dead ends**;
+  - **the gallery does not open into the living room**;
+  - **the kitchen is a closed room**.
+- **Services:** every wet room pairs with another or has its own shaft.
+- **Acoustics:** bed heads only on outer or buffer walls.
+- **Beds:** at least 600 mm on both long sides.
+- **Theatre:**
+  - 300 mm walls;
+  - rows centred on the screen;
+  - **front row at least 1.1 × the screen width away (3.1 m for a 2.2 m screen)**;
+  - **an aisle of at least 900 mm (1.1 m)**.
+- **Kitchen:** an aisle of at least 1070 mm.
+- **Structure:** spans of 8 m or less.
+- **Circulation:** at most 15 %.
+
+The checks in bold were added in v3 and v4 for faults found in review.
 
 ### 4.2 Engine QA: 27 rules
 
-- **Passing:** all rules except two informational ones.
-- **DEC-001** (informational) lists decor the engine added: art, plants and a mirror.
-- **CEL-001** (informational) reports four rooms where a cove cannot run under an open passage's beam (2.4 m head). That beam is the real structure. The cove stops and returns at the beam, which is how it is built on site.
-- **Fixed along the way:**
-  - the sound lock was 1.7 m² (ROM-002) and is now 2.6 m²;
-  - a wardrobe sat in the master door's swing;
-  - a basin sat in the powder-room door's swing;
-  - the staff room and staff WC doors now swing out into the utility, because a bed and a WC left no clear swing inside.
+Every rule passes except two informational notes:
+
+- **DEC-001** lists the decor the engine added.
+- **CEL-001** reports where a cove stops at a passage beam, and two rooms too narrow for a cove. Both are by design.
+
+Fixed along the way:
+
+- A sound lock that was too small.
+- Door swings blocked by a wardrobe, a WC and a dining chair.
+- The vanity room's lighting: the engine now gives a room too small for its light count brighter downlights.
+- **An engine bug:** two columns at mid-wall T-junctions split the theatre in two (a false opening detected between the column nubs). The engine now trusts a plan's own complete list of openings.
 
 ## 5. Review and revisions
 
-An independent reviewer (a separate AI agent) critiqued v1. Here is each finding and what v2 did about it.
+**v2, from the owner** ("still issues with layout and space planning") **and my own critique, became v3:**
 
-| v1 problem | v2 resolution |
+- The windowless theatre took the middle of the south façade. It moved to the north side, behind the gallery.
+- The 28 m² foyer was a dead hall with rooms opening off it. Now a compact foyer has no side doors.
+- The staff room was 4.3 m², below the NBC minimum for a habitable room. It is now 8.6 m² with its own WC.
+- The breakfast bar looked into the lounge across an open 2.5 m gap. The kitchen is now closed.
+- A buffer room now separates the master suite from the living room.
+
+**v3, after an independent planner's review (15 points), became v4:**
+
+| Review point | v4 |
 |---|---|
-| Theatre had 150 mm walls, no sound lock, a small screen and an off-axis back row | 300 mm room-in-room walls (double stud, insulated cavity). A 2.6 m² sound lock. A 2.7 m screen, with both rows centred on it (checked). |
-| Baths too small for a shower | Secondary baths are 2.5 × 2.85 m, enough for a 900 × 1200 shower beside the WC and vanity. The master bath is 2.8 × 3.75 m, with a tub and a double vanity in the specification. |
-| Walk-ins had short hanging runs | Dressing rooms are 9–9.6 m². Hanging runs are 4.6 m in each secondary suite and 4.9 m in the master (checked). |
-| Dining had no window | Dining is on the south-east corner, with south and east windows. |
-| Kitchen was open 3.6 m to the dining room | The kitchen is closed to the dining room by a 1.8 m double door. Its open side faces the family lounge, where the breakfast bar sits. |
-| Pantry opened only to the dining room | The pantry opens to the family lounge (bar stock) and to the utility (deliveries). |
-| Beds had less than 600 mm access on one side | Both long sides of every double bed now have at least 600 mm (checked). |
-| Bed heads backed onto wet walls | The master's bed head is on the dressing-room wall (a buffer). Bedroom 2's is on the outer wall. Bedroom 3's is on the lined foyer wall (checked). |
-| Master had no sitting area | A pair of armchairs and a side table sit at the south window. |
-| Living had an empty south-east quadrant | A reading chair and side table stand at the south window and a plant in the corner. The dining room is beyond the 3.2 m opening. |
-| No balcony, AC ledge, staff room, pooja or foyer storage | Added a staff room and WC, a service door, a pooja console in the foyer, a 3 m shoe and coat cabinet, and a cloak store. Balcony and AC ledge: see section 9. |
-| Entry axis ended on an armchair | The axis is clear to the living window (checked). |
-| Transfer beams and columns needed | A 450 × 450 RCC column grid stands in the walls, with spans of 8 m or less (checked). |
-| My own critique: suite lobbies wasted space | Lobbies are removed. The dressing room is now the threshold. |
+| Kitchen smell and noise path through the open reception and gallery to the bedrooms | A solid 900 mm kitchen door; glazed doors between reception and gallery (checked: no all-open path) |
+| Gallery open 3.9 m into the living room: no focal wall, and the bedroom doors visible from the sofa | The opening is closed. The living room is entered only from the reception hall. Its solid west wall is the Art Deco feature wall, with the formal group facing it. |
+| Bedroom corridor had two dead ends, and the dressing-room doors faced each other | The south stub became the master's vanity room. Bedroom 2's door moved north. Checked: no dead end. |
+| Theatre front row 2.3 m from a 2.7 m screen, 650 mm aisles | A 2.2 m screen. Rows at 3.1 m and 4.6 m from it. A 1.1 m aisle. The sound lock is in the corner. |
+| Theatre plumbing on the theatre walls | The bedroom 3 basin moved to the south wall. A full-height duct serves the internal bath. |
+| Staff WC without a window, and the store reached through the staff room | The staff WC is the staff room's own and is on the façade with a window. The store opens off the utility. |
+| No hob wall in the kitchen, and the island too small for the room | Windows re-sited to leave a 2.35 m hob wall. The island is 3 m. The dining door is off the island line. |
+| Living room had one seating group, with its TV back to back with the lounge TV | A formal group on the feature wall, a reading corner and a bar console. No TV (the theatre carries it). |
+| Dining not dedicated: open 2.9 m, a chair on the service axis, no sideboard | Glazed 1.5 m doors. A 10-seat table. The service door is off the table axis. A sideboard wall. |
+| Master suite not premium enough: bath only through the dressing room | The bath also opens from the bedroom. A vanity room is added. Hanging is 4.65 m. |
+| The lounge beside the master bedroom was noisy | It became a library, a quiet buffer. |
+| Columns off grid, and a column in the corridor | (15.5, 0) moved to (15.8, 0) on its grid line. The corridor column moved to the corner at (5.5, 11.5). |
+| No balcony or deck | Not modelled: the engine has no balcony object. Specified in section 9. |
 
 ## 6. Interior specification: Art Deco with Neoclassical accents
 
@@ -205,14 +240,15 @@ The feature wall is chosen per room. In a bedroom it is the span behind the bed 
 
 | Room | Pieces |
 |---|---|
-| Living | A 3-seat sofa facing the TV wall (the theatre's acoustic wall). Two armchairs facing each other across the coffee table. Side tables, a floor lamp, and a reading chair and a plant in the south-east corner. |
-| Family lounge and bar | A loveseat, an armchair and a coffee table. A 1.9 m bar unit on the north wall. |
-| Dining | An 8-seat table (2.4 × 1.0 m) on the room's long axis. |
-| Kitchen | A run on the east wall with the sink under the window. A 2.4 m island with a marble top and a breakfast bar for brass stools on the lounge side. |
-| Foyer | A 3 m shoe and coat cabinet. A pooja console. A plant. |
-| Theatre | A 2.7 m screen wall. Two 3-seat rows, the back row on a 300 mm riser. |
-| Master suite | A king bed on the dressing-room wall, with bedsides. Two armchairs and a side table at the window. A full-height wardrobe on the theatre wall, which doubles as a sound buffer. 4.9 m of hanging in the dressing room. |
-| Bedrooms 2 and 3 | A queen bed, bedsides, a desk and a chair under the north window. 4.6 m of hanging in the dressing room. |
+| Living | A formal group facing the west feature wall: a 3 m sofa, a coffee table, two armchairs facing each other, side tables, a floor lamp. A reading chair and side table at the south-east window. A 2 m bar console on the east wall. No TV. |
+| Library | A reading sofa, two armchairs and a coffee table. A desk under the south window. A full-height book wall on the west wall. |
+| Reception hall | The pooja unit (a console) on the theatre wall, facing east. |
+| Dining | A 10-seat table (3.0 × 1.1 m) on the room's long axis. A 1.8 m sideboard on the north wall. |
+| Kitchen | A run on the east wall, with the hob between the windows and the sink under one. A 3 m island with a marble top and brass stools on its west side. Tall units on the west wall. |
+| Foyer | A shoe and coat cabinet on the east wall, clear of the entrance axis. |
+| Theatre | A 2.2 m screen on the north wall. Two rows of 3 recliners, the back row on a 300 mm riser. A 1.1 m aisle on the east side. |
+| Master suite | A king bed on the outer (west) wall, with bedsides. Two armchairs and a side table at the south window. 4.65 m of hanging across the dressing room and the vanity room. |
+| Bedrooms 2 and 3 | A queen bed on an outer wall, bedsides, a desk and a chair under the north window. 4.6 m of hanging in the dressing room. |
 | Staff room | A single bed. |
 
 ### 6.5 Lighting layers

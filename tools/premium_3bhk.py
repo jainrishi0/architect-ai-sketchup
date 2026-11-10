@@ -1,12 +1,21 @@
-"""Premium 3BHK apartment, v2 (design exercise, 2026-11-10): plan, verification, and the engine's build input.
+"""Premium 3BHK apartment, v4 (design exercise, 2026-11-10): plan, verification, and the engine's build input.
 
     engine\\.venv\\Scripts\\python tools/premium_3bhk.py            # writes tmp/premium_3bhk/plan.* and prints the checks
 
-v2 answers the independent review of v1 (docs/projects/premium_3bhk/DESIGN.md, "Review and revisions"): no suite
-lobbies (a walk-through dressing room is each suite's threshold), a room-in-room theatre with a sound lock, a closed
-kitchen with an island whose breakfast bar faces the family lounge, dining on the corner with windows on two sides,
-a service band (utility, staff room and WC, service entrance), larger en-suites, a column grid, and bed heads only on
-buffer or outer walls.
+v3 answered the owner's verdict on v2 ("still issues with layout and space planning"; "no room at the entrance"): the
+theatre left the south facade, a compact foyer with no side doors opens on a reception hall, the staff room reached
+NBC size, the island moved into a closed kitchen, and a buffer room separates the master suite from the living room.
+v4 answers an independent planner's review of v3 (docs/projects/premium_3bhk/DESIGN.md):
+- the kitchen is closed by a solid door off the reception, and the gallery by glazed doors: no smell or noise path
+  from kitchen or living room to the bedroom wing;
+- the gallery no longer opens into the living room: the living room keeps a solid north feature wall and one formal
+  seating group on it, a second conversation group and a bar console in its east half; its TV went (theatre);
+- the bedroom corridor lost its dead ends: the south stub is a master dressing extension, B2's door moved north;
+- the theatre has a 950 mm aisle, recliner rows 2.5 m and 4.0 m from a 2.2 m screen, the sound lock in the corner;
+- the master bath also opens from the bedroom; the staff WC is the staff room's own, on the facade, with a window;
+- dining is its own room behind 1.5 m glazed doors, a 10-seat table and a sideboard wall, the service door off the
+  table axis; the kitchen has a 2.35 m hob wall between its windows and a 3 m island;
+- the room beside the master suite is a library (a quiet buffer, not a TV room).
 
 The plan is defined once, as rooms on wall centrelines (mm, x east, y north), doors, windows, open passages, columns
 and furniture. From it this script derives the walls (230 outer, 150 partitions, 300 room-in-room theatre walls),
@@ -24,113 +33,130 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
 OUT = ROOT / "tmp" / "premium_3bhk"
 EXT, INT, ACOUSTIC = 230, 150, 300
-W, D, CEIL = 24000, 16000, 3000
+W, D, CEIL = 25000, 16000, 3000
+AXIS = 18400  # the entrance axis: front door -> foyer -> reception -> living -> south window
 
 # ---- rooms: id -> (name, engine type, zone, x0, y0, x1, y1) on wall centrelines --------------------------------------
 ROOMS = {
-    # public: foyer -> gallery -> living / family lounge; dining on the south-east corner
-    "FOY": ("Foyer", "hall", "public", 12000, 8500, 16000, 16000),
-    "GAL": ("Gallery", "hall", "public", 10500, 7000, 16000, 8500),
-    "LIV": ("Living room", "living", "public", 12000, 0, 20000, 7000),
-    "BAR": ("Family lounge and bar", "living", "public", 16000, 7000, 20000, 12000),
-    "DIN": ("Dining", "dining", "public", 20000, 0, 24000, 5500),
-    "PWD": ("Powder room", "bathroom", "public", 16000, 12000, 18000, 14500),
-    "CLK": ("Cloak and store", "pantry", "public", 16000, 14500, 18000, 16000),
-    # service: kitchen, pantry, utility, staff room and WC, own entrance
-    "KIT": ("Kitchen", "kitchen", "service", 20000, 5500, 24000, 12000),
-    "PAN": ("Pantry", "pantry", "service", 18000, 12000, 20000, 16000),
-    "UTL": ("Utility", "utility", "service", 20000, 12000, 21800, 16000),
-    "STF": ("Staff room", "room", "service", 21800, 12000, 24000, 14300),
-    "STT": ("Staff WC", "bathroom", "service", 21800, 14300, 24000, 16000),
-    # semi-private: the theatre, reached from the gallery through a sound lock
-    "THR": ("Home theatre", "theatre", "semi-private", 7500, 0, 12000, 7000),
-    "SLK": ("Theatre sound lock", "hall", "semi-private", 10000, 5300, 12000, 7000),
+    # public: foyer (entry from the lift lobby, north) -> reception hall -> living (south) / gallery / kitchen
+    "FOY": ("Foyer", "hall", "public", 17300, 11500, 19500, 16000),
+    "REC": ("Reception hall", "hall", "public", 15800, 7000, 19500, 11500),
+    "PWD": ("Powder room", "bathroom", "public", 15800, 11500, 17300, 13800),
+    "GAL": ("Gallery", "hall", "public", 7000, 7000, 15800, 8500),
+    "LIV": ("Living room", "living", "public", 11000, 0, 19500, 7000),
+    "DIN": ("Dining", "dining", "public", 19500, 0, 25000, 4700),
+    # a library between the living room and the master suite: a quiet buffer
+    "LIB": ("Library", "study", "semi-private", 7000, 0, 11000, 7000),
+    # service: kitchen with island and breakfast bar, utility with the service door, staff room with its WC, store
+    "KIT": ("Kitchen", "kitchen", "service", 19500, 4700, 25000, 11000),
+    "UTL": ("Utility", "utility", "service", 19500, 11000, 21300, 16000),
+    "STF": ("Staff room", "room", "service", 21300, 11000, 25000, 13600),
+    "STT": ("Staff WC", "bathroom", "service", 23000, 13600, 25000, 16000),
+    "STR": ("Store", "pantry", "service", 21300, 13600, 23000, 16000),
+    # semi-private: the theatre on the north side, through a sound lock off the gallery; its AV and store room
+    "THR": ("Home theatre", "theatre", "semi-private", 12000, 8500, 15800, 16000),
+    "SLK": ("Theatre sound lock", "hall", "semi-private", 12000, 8500, 13800, 10200),
+    "AVR": ("AV and store room", "pantry", "semi-private", 15800, 13800, 17300, 16000),
     # private: corridor behind the privacy door; each suite = dressing (threshold) -> bedroom, dressing -> bath
-    "COR": ("Bedroom corridor", "landing", "private", 3000, 7000, 10500, 8500),
-    "MBR": ("Master bedroom", "bedroom", "private", 0, 0, 7500, 4600),
-    "MDR": ("Master dressing", "wardrobe", "private", 3000, 4600, 7500, 7000),
-    "MBA": ("Master bath", "bathroom", "private", 0, 4600, 3000, 8500),
+    "PC": ("Bedroom corridor", "landing", "private", 5500, 6800, 7000, 11500),
+    "MBR": ("Master bedroom", "bedroom", "private", 0, 0, 7000, 5000),
+    "MDR": ("Master dressing", "wardrobe", "private", 3000, 5000, 5500, 8500),
+    "MDX": ("Master dressing - vanity", "wardrobe", "private", 5500, 5000, 7000, 6800),
+    "MBA": ("Master bath", "bathroom", "private", 0, 5000, 3000, 8500),
     "B2R": ("Bedroom 2", "bedroom", "private", 0, 11500, 6000, 16000),
-    "B2D": ("Bedroom 2 dressing", "wardrobe", "private", 2700, 8500, 6000, 11500),
-    "B2B": ("Bedroom 2 bath", "bathroom", "private", 0, 8500, 2700, 11500),
+    "B2D": ("Bedroom 2 dressing", "wardrobe", "private", 3000, 8500, 5500, 11500),
+    "B2B": ("Bedroom 2 bath", "bathroom", "private", 0, 8500, 3000, 11500),
     "B3R": ("Bedroom 3", "bedroom", "private", 6000, 11500, 12000, 16000),
-    "B3D": ("Bedroom 3 dressing", "wardrobe", "private", 6000, 8500, 9300, 11500),
+    "B3D": ("Bedroom 3 dressing", "wardrobe", "private", 7000, 8500, 9300, 11500),
     "B3B": ("Bedroom 3 bath", "bathroom", "private", 9300, 8500, 12000, 11500),
 }
 ACOUSTIC_ROOMS = {"THR"}  # their partitions are built 300 mm (room in room: two leaves, insulated cavity)
 # doors: (id, from room or "OUT", into room, x, y, width): on the wall the two rooms share; the leaf swings into room b
-# (the staff room and WC doors swing out into the utility: the rooms are too small to keep a swing clear of the bed and WC)
+# (the staff room door swings out into the utility, an inward leaf would hit the bed; the dining doors open into the
+# living room, clear of the table)
 DOORS = [
-    ("D-ENT", "OUT", "FOY", 14000, 16000, 1500), ("D-PRV", "GAL", "COR", 10500, 7750, 1000),
-    ("D-SLK", "GAL", "SLK", 11250, 7000, 900), ("D-THR", "SLK", "THR", 10000, 6100, 900),
-    ("D-MDR", "COR", "MDR", 6750, 7000, 1000), ("D-MBR", "MDR", "MBR", 6750, 4600, 900), ("D-MBA", "MDR", "MBA", 3000, 5800, 800),
-    ("D-B2D", "COR", "B2D", 4350, 8500, 1000), ("D-B2R", "B2D", "B2R", 4350, 11500, 900), ("D-B2B", "B2D", "B2B", 2700, 10900, 800),
-    ("D-B3D", "COR", "B3D", 7650, 8500, 1000), ("D-B3R", "B3D", "B3R", 7650, 11500, 900), ("D-B3B", "B3D", "B3B", 9300, 10900, 800),
-    ("D-PWD", "FOY", "PWD", 16000, 12700, 800), ("D-CLK", "FOY", "CLK", 16000, 15250, 800),
-    ("D-PAN", "BAR", "PAN", 19000, 12000, 800), ("D-PNU", "UTL", "PAN", 20000, 13500, 800),
-    ("D-KDN", "DIN", "KIT", 22000, 5500, 1800), ("D-UTL", "KIT", "UTL", 21000, 12000, 900), ("D-SRV", "OUT", "UTL", 21000, 16000, 900),
-    ("D-STF", "STF", "UTL", 21800, 13300, 800), ("D-STT", "STT", "UTL", 21800, 15150, 800),
+    ("D-ENT", "OUT", "FOY", AXIS, 16000, 1500), ("D-PWD", "REC", "PWD", 16450, 11500, 800),
+    ("D-GAL", "REC", "GAL", 15800, 7700, 1000), ("D-KIT", "REC", "KIT", 19500, 10350, 900),
+    ("D-DLV", "DIN", "LIV", 19500, 2350, 1500), ("D-KDN", "DIN", "KIT", 23300, 4700, 900),
+    ("D-UTL", "KIT", "UTL", 20400, 11000, 900), ("D-SRV", "OUT", "UTL", 20650, 16000, 900),
+    ("D-STF", "STF", "UTL", 21300, 11800, 800), ("D-STT", "STF", "STT", 24300, 13600, 800), ("D-STR", "UTL", "STR", 21300, 15000, 800),
+    ("D-LIB", "GAL", "LIB", 9000, 7000, 1500), ("D-SLK", "GAL", "SLK", 12900, 8500, 900), ("D-THR", "SLK", "THR", 13800, 9450, 900),
+    ("D-AVR", "THR", "AVR", 15800, 14900, 800),
+    ("D-PRV", "GAL", "PC", 7000, 7750, 1000),
+    ("D-MDR", "PC", "MDR", 5500, 7500, 1000), ("D-MBR", "MDR", "MBR", 4250, 5000, 900), ("D-MBA", "MDR", "MBA", 3000, 6000, 800),
+    ("D-MBA2", "MBR", "MBA", 2000, 5000, 800),
+    ("D-B2D", "PC", "B2D", 5500, 10800, 900), ("D-B2R", "B2D", "B2R", 4250, 11500, 900), ("D-B2B", "B2D", "B2B", 3000, 10900, 800),
+    ("D-B3D", "PC", "B3D", 7000, 10000, 1000), ("D-B3R", "B3D", "B3R", 7650, 11500, 900), ("D-B3B", "B3D", "B3B", 9300, 10900, 800),
 ]
 # open passages (no wall, no leaf): (room a, room b, x0, y0, x1, y1) along the shared wall
-PASSAGES = [("GAL", "LIV", 12600, 7000, 15400, 7000), ("GAL", "FOY", 12600, 8500, 15400, 8500), ("GAL", "BAR", 16000, 7100, 16000, 8400),
-            ("BAR", "LIV", 16400, 7000, 19600, 7000), ("LIV", "DIN", 20000, 1200, 20000, 4400), ("KIT", "BAR", 20000, 8000, 20000, 10500)]
+PASSAGES = [("FOY", "REC", 17450, 11500, 19100, 11500), ("REC", "LIV", 16200, 7000, 19100, 7000),
+            ("MDR", "MDX", 5500, 5100, 5500, 6700)]
 # windows: (room, x, y, width, sill, head)
-WINDOWS = [("LIV", 14000, 0, 2400, 300, 2700), ("LIV", 17800, 0, 2400, 300, 2700), ("DIN", 22000, 0, 2400, 300, 2700),
-           ("DIN", 24000, 2750, 1800, 750, 2550), ("KIT", 24000, 9000, 1800, 1050, 2400), ("MBR", 3750, 0, 2400, 450, 2550),
-           ("MBR", 0, 2300, 1500, 900, 2550), ("MBA", 0, 6500, 900, 1500, 2400), ("B2R", 3500, 16000, 1800, 900, 2550),
-           ("B2B", 0, 10000, 900, 1500, 2400), ("B3R", 9000, 16000, 1800, 900, 2550), ("STF", 24000, 13200, 900, 900, 2400),
-           ("STT", 24000, 15500, 600, 1500, 2400)]
+WINDOWS = [("LIV", 13500, 0, 2400, 300, 2700), ("LIV", 18100, 0, 2400, 300, 2700), ("DIN", 22250, 0, 2400, 300, 2700),
+           ("DIN", 25000, 2350, 1800, 750, 2550), ("KIT", 25000, 5700, 1500, 1050, 2400), ("KIT", 25000, 9700, 1800, 1050, 2400),
+           ("LIB", 9000, 0, 2400, 300, 2700), ("MBR", 3500, 0, 2400, 450, 2550), ("MBA", 0, 6000, 900, 1500, 2400),
+           ("B2R", 2500, 16000, 1800, 900, 2550), ("B2B", 0, 10000, 900, 1500, 2400), ("B3R", 10800, 16000, 1800, 900, 2550),
+           ("STF", 25000, 12300, 900, 900, 2400), ("STT", 25000, 14800, 600, 1500, 2400)]
 # RCC columns, 450 x 450, at the frame's junctions (spans <= 8 m); they stand in the walls
-COLUMNS = [(x, y) for y, xs in ((0, (0, 7500, 12000, 16000, 20000, 24000)), (7000, (0, 7500, 12000, 16000, 20000, 24000)),
-                                (11500, (0, 6000, 12000)), (12000, (20000, 24000)), (16000, (0, 6000, 12000, 16000, 20000, 24000)))
+COLUMNS = [(x, y) for y, xs in ((0, (0, 7000, 11000, 15800, 19500, 25000)), (7000, (0, 7000, 11000, 15800, 19500, 25000)),
+                                (11500, (0, 5500, 12000, 15800, 19500, 25000)), (16000, (0, 6000, 12000, 15800, 19500, 25000)))
            for x in xs]
 # vertical service shafts for wet rooms that do not pair with another: (room, x0, y0, x1, y1)
-SHAFTS = [("B3B", 11400, 8650, 11850, 9250), ("PWD", 17400, 12150, 17850, 12650)]
+SHAFTS = [("B3B", 11000, 10000, 11850, 11350), ("PWD", 16950, 13250, 17200, 13700), ("STT", 23100, 15500, 23500, 15900)]
 # furniture: (block, x0, y0, x1, y1, rot) in plan mm; block names map to engine kinds in BLOCKS
 FURNITURE = [
-    # living: TV on the theatre's acoustic wall, the sofa facing it, two armchairs facing each other across the
-    # coffee table - nothing tall on the entrance axis (x = 14000), which runs foyer -> gallery -> living -> window
-    ("tv unit", 12225, 2200, 12675, 4800, 90), ("sofa 3s", 16300, 1900, 17250, 4900, 90), ("coffee table", 14600, 2900, 15300, 4100, 90),
-    ("armchair", 14550, 600, 15400, 1450, 0), ("armchair", 14550, 5350, 15400, 6200, 180),
-    ("side table", 16450, 1300, 16950, 1800, 0), ("side table", 16450, 5000, 16950, 5500, 0), ("floor lamp", 12300, 6400, 12450, 6550, 0),
-    ("armchair", 18200, 500, 19050, 1350, 0), ("side table", 19150, 650, 19650, 1150, 0), ("plant", 19300, 5900, 19800, 6400, 0),
-    # family lounge and bar: loveseat and chairs, the bar unit on the north wall
-    ("loveseat", 16300, 9200, 17200, 10900, 90), ("armchair", 18300, 8800, 19150, 9650, 180), ("coffee table", 17500, 9500, 18100, 10500, 90),
-    ("tv unit", 16500, 11400, 18400, 11850, 180),
-    # dining: an 8-seat table on the room's long axis
-    ("dining table", 21450, 1550, 22450, 3950, 90),
-    ("dining chair", 20950, 1750, 21400, 2250, 90), ("dining chair", 20950, 2550, 21400, 3050, 90), ("dining chair", 20950, 3350, 21400, 3850, 90),
-    ("dining chair", 22500, 1750, 22950, 2250, 270), ("dining chair", 22500, 2550, 22950, 3050, 270), ("dining chair", 22500, 3350, 22950, 3850, 270),
-    ("dining chair", 21725, 1000, 22175, 1500, 0), ("dining chair", 21725, 4000, 22175, 4500, 180),
-    # kitchen: the run on the east wall (sink under the window), the island parallel to it, its breakfast bar facing
-    # the family lounge through the 2.5 m opening (stools on the west side, rot 90)
-    ("island", 20935, 7600, 22210, 10000, 90),
-    # foyer: shoe and coat cabinet on the bedroom-side wall, a pooja console, a plant
-    ("wardrobe", 12100, 11800, 12550, 14800, 90), ("console", 15400, 9300, 15850, 10700, 270), ("plant", 12200, 9200, 12700, 9700, 0),
-    # theatre: a 2.7 m screen wall, two rows centred on it (the back row on a 300 mm riser, in the specification)
-    ("tv unit", 7850, 150, 10550, 600, 0), ("sofa 3s", 8000, 3000, 10400, 3950, 180), ("sofa 3s", 8000, 4500, 9800, 5450, 180),
-    # master suite: bed head on the dressing wall (buffer), a sitting pair at the south window, a full-height
-    # wardrobe on the theatre wall as a further sound buffer
-    ("bed king", 3500, 2300, 5500, 4500, 180), ("bedside", 2900, 3950, 3450, 4450, 0), ("bedside", 5550, 3950, 6050, 4450, 0),
-    ("armchair", 600, 500, 1450, 1350, 0), ("armchair", 2200, 500, 3050, 1350, 0), ("side table", 1550, 650, 2050, 1150, 0),
-    ("wardrobe", 6800, 600, 7400, 3100, 90),
-    ("wardrobe", 3200, 6300, 6100, 6900, 180), ("wardrobe", 3200, 4700, 5200, 5300, 0),
-    ("wc", 2150, 7700, 2800, 8350, 180), ("basin", 100, 5100, 650, 6300, 90),
+    # living: the formal group faces the solid west feature wall (upholstered panels, brass inlays) with armchairs
+    # facing each other across the coffee table; a reading corner at the south-east window and a bar console on the
+    # east wall; the entrance axis (x = 18400) stays clear to the south window
+    ("sofa 3s", 15100, 1900, 16050, 4900, 90), ("coffee table", 13500, 2900, 14200, 4100, 90),
+    ("armchair", 13450, 600, 14300, 1450, 0), ("armchair", 13450, 5350, 14300, 6200, 180),
+    ("side table", 15250, 1300, 15750, 1800, 0), ("side table", 15250, 5000, 15750, 5500, 0), ("floor lamp", 11300, 6400, 11450, 6550, 0),
+    ("armchair", 16500, 400, 17350, 1250, 0), ("side table", 17400, 550, 17850, 1000, 0),
+    ("console", 18950, 4400, 19400, 6400, 270), ("plant", 11200, 300, 11700, 800, 0),
+    # library: reading sofa, two armchairs, desk under the window, book wall (tall cabinets) on the west wall
+    ("sofa 3s", 9900, 2000, 10850, 4800, 270), ("coffee table", 8800, 2800, 9500, 4000, 90),
+    ("armchair", 7900, 2500, 8750, 3350, 90), ("armchair", 7900, 3500, 8750, 4350, 90),
+    ("desk", 8300, 150, 9700, 850, 0), ("office chair", 8750, 900, 9250, 1400, 180),
+    ("wardrobe", 7100, 1300, 7500, 5900, 90),
+    # reception hall: the pooja unit (a console) on the theatre wall, facing east
+    ("console", 15900, 8800, 16350, 10300, 90),
+    # dining: a 10-seat table on the room's long (east-west) axis, a sideboard on the north wall
+    ("dining table", 20750, 1500, 23750, 2600, 0),
+    ("dining chair", 20925, 950, 21375, 1400, 0), ("dining chair", 21625, 950, 22075, 1400, 0),
+    ("dining chair", 22425, 950, 22875, 1400, 0), ("dining chair", 23125, 950, 23575, 1400, 0),
+    ("dining chair", 20925, 2700, 21375, 3150, 180), ("dining chair", 21625, 2700, 22075, 3150, 180),
+    ("dining chair", 22425, 2700, 22875, 3150, 180), ("dining chair", 23125, 2700, 23575, 3150, 180),
+    ("dining chair", 20280, 1825, 20730, 2275, 90), ("dining chair", 23800, 1825, 24250, 2275, 270),
+    ("console", 20300, 4220, 22100, 4670, 180),
+    # kitchen: the run on the east wall (hob between the windows, sink under one), a 3 m island parallel to it with
+    # its breakfast bar (stools) on the west side
+    ("island", 21785, 7400, 23185, 10400, 90),
+    # foyer: shoe and coat cabinet on the east wall, clear of the entrance axis
+    ("wardrobe", 18950, 11800, 19400, 14200, 270),
+    # theatre: a 2.2 m screen on the north wall, two rows of recliners centred on it (the back row on a 300 mm riser,
+    # in the spec), a 950 mm aisle on the east side from the sound lock
+    ("tv unit", 12300, 15350, 14500, 15800, 180), ("sofa 3s", 12250, 11900, 14550, 12850, 0), ("sofa 3s", 12250, 10400, 14550, 11350, 0),
+    # master suite: bed head on the outer (west) wall, a sitting pair at the south window, bath from bed and dressing
+    ("bed king", 120, 1400, 2320, 3400, 90), ("bedside", 120, 850, 620, 1350, 0), ("bedside", 120, 3450, 620, 3950, 0),
+    ("armchair", 5300, 400, 6150, 1250, 0), ("armchair", 5300, 2400, 6150, 3250, 180), ("side table", 5450, 1500, 5950, 2000, 0),
+    ("wardrobe", 3100, 6550, 3700, 8400, 90), ("wardrobe", 4800, 5100, 5400, 6300, 270),
+    ("wardrobe", 6350, 5100, 6900, 6700, 270),
+    ("wc", 2150, 7700, 2800, 8350, 180), ("basin", 120, 6900, 650, 8100, 90),
     # bedroom 2: bed head on the outer (west) wall, desk under the north window
-    ("bed queen", 75, 12900, 2175, 14600, 90), ("bedside", 100, 12350, 600, 12850, 0), ("bedside", 100, 14650, 600, 15150, 0),
-    ("desk", 4500, 15200, 5900, 15900, 180), ("office chair", 4950, 14600, 5450, 15100, 0),
-    ("wardrobe", 2800, 8600, 3400, 10400, 90), ("wardrobe", 5300, 8600, 5900, 11400, 270),
-    ("wc", 900, 8600, 1550, 9250, 0), ("basin", 100, 9500, 650, 10700, 90),
-    # bedroom 3: bed head on the foyer wall (a quiet wall, lined), desk under the north window
-    ("bed queen", 9825, 13000, 11925, 14700, 270), ("bedside", 11400, 12450, 11900, 12950, 0), ("bedside", 11400, 14750, 11900, 15250, 0),
-    ("desk", 7300, 15200, 8700, 15900, 180), ("office chair", 7750, 14600, 8250, 15100, 0),
-    ("wardrobe", 8600, 8600, 9200, 10400, 270), ("wardrobe", 6100, 8600, 6700, 11400, 90),
-    ("wc", 10200, 8600, 10850, 9250, 0), ("basin", 11350, 9600, 11900, 10800, 270),
+    ("bed queen", 120, 12900, 2220, 14600, 90), ("bedside", 120, 12350, 620, 12850, 0), ("bedside", 120, 14650, 620, 15150, 0),
+    ("desk", 1800, 15200, 3200, 15880, 180), ("office chair", 2250, 14600, 2750, 15100, 0),
+    ("wardrobe", 3100, 8600, 4700, 9200, 0), ("wardrobe", 3100, 9250, 3700, 10400, 90), ("wardrobe", 4800, 8600, 5400, 9800, 270),
+    ("wc", 900, 8600, 1550, 9250, 0), ("basin", 120, 9600, 650, 10800, 90),
+    # bedroom 3: bed head on the outer (north) wall beside the window, desk under the window
+    ("bed queen", 7300, 13780, 9000, 15880, 180), ("bedside", 6750, 15380, 7250, 15880, 0), ("bedside", 9050, 15380, 9550, 15880, 0),
+    ("desk", 10100, 15200, 11500, 15880, 180), ("office chair", 10550, 14600, 11050, 15100, 0),
+    ("wardrobe", 7100, 8600, 8500, 9200, 0), ("wardrobe", 8600, 8600, 9200, 10300, 270),
+    ("wc", 10200, 8600, 10850, 9250, 0), ("basin", 9400, 8600, 10100, 9150, 0),
     # powder room and staff WC
-    ("wc", 17150, 13700, 17800, 14350, 180), ("basin", 16300, 13950, 16950, 14400, 180),
-    ("wc", 23200, 14450, 23850, 15050, 270), ("basin", 22800, 15450, 23350, 15900, 180),
+    ("wc", 16500, 13050, 17150, 13700, 180), ("basin", 15960, 13100, 16410, 13700, 90),
+    ("wc", 24200, 15250, 24850, 15880, 270), ("basin", 23550, 15400, 24100, 15850, 180),
     # staff room
-    ("bed single", 22850, 12100, 23880, 14200, 0),
+    ("bed single", 21800, 12450, 23850, 13500, 90),
 ]
 BLOCKS = {"island": "kitchen_island", "sofa 3s": "sofa", "loveseat": "loveseat", "armchair": "armchair", "coffee table": "coffee_table",
           "tv unit": "tv_unit", "side table": "side_table", "floor lamp": "floor_lamp", "plant": "plant", "dining table": "dining_table",
@@ -278,7 +304,7 @@ def checks():
             amin, wmin = mins[kind]
             check(f"size {name}", w * d / 1e6 >= amin and min(w, d) >= wmin, f"{w:.0f} x {d:.0f} = {w * d / 1e6:.1f} m2")
     # 2. the brief and the room hierarchy (the owner: dining must not outsize the kitchen or a bedroom)
-    check("brief: living + family lounge are expansive (>= 70 m2 together)", area("LIV") + area("BAR") >= 70, f"{area('LIV') + area('BAR'):.1f} m2")
+    check("brief: the living room is expansive (>= 50 m2 on its own)", area("LIV") >= 50, f"{area('LIV'):.1f} m2")
     check("hierarchy: master bedroom is the largest bedroom", area("MBR") > max(area("B2R"), area("B3R")),
           f"master {area('MBR'):.1f}, others {area('B2R'):.1f} / {area('B3R'):.1f}")
     check("hierarchy: dining no larger than the kitchen or any bedroom", area("DIN") <= min(area("KIT"), area("B2R"), area("B3R")),
@@ -288,10 +314,10 @@ def checks():
     for b in ("B2B", "B3B"):
         check(f"brief: {ROOMS[b][0]} fits a 900 x 1200 shower beside WC and vanity (>= 2.4 x 2.7 m clear)",
               min(interior(b)) >= 2400 and max(interior(b)) >= 2700, f"{interior(b)[0]:.0f} x {interior(b)[1]:.0f}")
-    for dr, need in (("MDR", 4500), ("B2D", 3000), ("B3D", 3000)):
-        x0, y0, x1, y1 = rect(dr)
-        run = sum(max(f[3] - f[1], f[4] - f[2]) for f in FURNITURE if f[0] == "wardrobe" and x0 <= (f[1] + f[3]) / 2 <= x1 and y0 <= (f[2] + f[4]) / 2 <= y1)
-        check(f"brief: {ROOMS[dr][0]} is a real walk-in (hanging run >= {need} mm)", run >= need, f"{run:.0f} mm of wardrobe")
+    for drs, need in ((("MDR", "MDX"), 4500), (("B2D",), 3000), (("B3D",), 3000)):
+        run = sum(max(f[3] - f[1], f[4] - f[2]) for f in FURNITURE for dr in drs if f[0] == "wardrobe"
+                  and rect(dr)[0] <= (f[1] + f[3]) / 2 <= rect(dr)[2] and rect(dr)[1] <= (f[2] + f[4]) / 2 <= rect(dr)[3])
+        check(f"brief: {ROOMS[drs[0]][0]} is a real walk-in (hanging run >= {need} mm)", run >= need, f"{run:.0f} mm of wardrobe")
     check("planning: no suite lobbies (each suite's threshold is its dressing room)",
           not [r for r in ROOMS if ROOMS[r][2] == "private" and ROOMS[r][1] == "hall"], "")
     # 3. doors: widths, nibs (>= 100 mm to every corner, in both rooms), and 600 mm clear on both faces
@@ -316,7 +342,7 @@ def checks():
     # 4. windows in the envelope, daylight >= 1/10 of the floor in habitable rooms (the theatre: none by design)
     inner_w = [f"{r} at ({x}, {y})" for r, x, y, w, sill, head in WINDOWS if not (x in (0, W) or y in (0, D))]
     check("windows: every window is in an exterior wall", not inner_w, f"{inner_w}")
-    for r in ("LIV", "DIN", "KIT", "MBR", "B2R", "B3R", "STF"):
+    for r in ("LIV", "LIB", "DIN", "KIT", "MBR", "B2R", "B3R", "STF"):
         wa = sum(w * (head - sill) for rr, x, y, w, sill, head in WINDOWS if rr == r) / 1e6
         check(f"daylight {ROOMS[r][0]}", wa >= area(r) / 10, f"glazing {wa:.1f} m2 for {area(r):.1f} m2")
     # 5. zoning graph from the entrance
@@ -348,20 +374,45 @@ def checks():
                     qq.append(v)
         return False
     check("zoning: bedrooms reached without crossing living, lounge, dining or kitchen",
-          all(reach("FOY", r, {"LIV", "BAR", "DIN", "KIT"}) for r in ("MBR", "B2R", "B3R")))
-    check("zoning: theatre reached without passing the privacy door", reach("FOY", "THR", {"COR", "MBR", "MDR", "B2R", "B2D", "B3R", "B3D"}))
+          all(reach("FOY", r, {"LIV", "DIN", "KIT"}) for r in ("MBR", "B2R", "B3R")))
+    check("zoning: theatre reached without passing the privacy door", reach("FOY", "THR", {"PC", "MBR", "MDR", "B2R", "B2D", "B3R", "B3D"}))
     check("zoning: kitchen reached by staff without crossing living or dining (service door)",
           {v for v, _ in g["UTL"]} >= {"KIT"} and any(d[1] == "OUT" and d[2] == "UTL" for d in DOORS))
-    check("zoning: guest toilet opens off the foyer", "FOY" in {v for v, _ in g["PWD"]})
+    check("zoning: guest toilet opens off the reception hall (public, near the entrance)", "REC" in {v for v, _ in g["PWD"]})
+    check("zoning: no room opens off the foyer (only the front door and the open way in)",
+          not [d[0] for d in DOORS if "FOY" in (d[1], d[2]) and d[1] != "OUT"], f"{[d[0] for d in DOORS if 'FOY' in (d[1], d[2]) and d[1] != 'OUT']}")
+    check("zoning: the windowless theatre is off the south (prime) facade", rect("THR")[1] > 0)
+    opened = {r: set() for r in ROOMS}  # rooms joined by open passages only (no door to close)
+    for a_, b_, *_ in PASSAGES:
+        opened[a_].add(b_)
+        opened[b_].add(a_)
+
+    def open_reach(u, seen=None):
+        seen = seen or {u}
+        for v in opened[u] - seen:
+            seen.add(v)
+            open_reach(v, seen)
+        return seen
+    check("zoning: a closed door between kitchen / living room and the bedroom wing (no all-open path)",
+          not ({"PC", "GAL"} & (open_reach("KIT") | open_reach("LIV"))), f"open from living: {sorted(open_reach('LIV'))}")
+    check("planning: the bedroom corridor has no dead end longer than 1 m past its last door",
+          (rect("PC")[3] - max(d[4] for d in DOORS if "PC" in (d[1], d[2]))) <= 1000 and (min(d[4] for d in DOORS if "PC" in (d[1], d[2])) - rect("PC")[1]) <= 1500,
+          f"{rect('PC')[1]}..{rect('PC')[3]}, doors at {sorted(d[4] for d in DOORS if 'PC' in (d[1], d[2]))}")
+    open_rooms = {a for a, b, *_ in PASSAGES} | {b for a, b, *_ in PASSAGES}
+    check("planning: the gallery does not open into the living room (living keeps its walls)", ("GAL", "LIV") not in {(a, b) for a, b, *_ in PASSAGES}
+          and ("LIV", "GAL") not in {(a, b) for a, b, *_ in PASSAGES})
+    check("planning: the kitchen is a closed room (no open passage)", "KIT" not in open_rooms)
+    sw, sd = interior("STF")
+    check("size: staff room >= 7.5 m2 and >= 2.1 m wide (NBC, any habitable room)", sw * sd / 1e6 >= 7.5 and min(sw, sd) >= 2100, f"{sw:.0f} x {sd:.0f}")
     check("zoning: no bathroom opens to living, lounge, dining or kitchen",
-          not any(ROOMS[v][1] == "bathroom" for r in ("LIV", "BAR", "DIN", "KIT") for v, _ in g[r]))
-    check("zoning: the theatre has a sound lock (two doors in series)", g["THR"] == {("SLK", "D-THR")} and len(g["SLK"]) == 2)
+          not any(ROOMS[v][1] == "bathroom" for r in ("LIV", "LIB", "DIN", "KIT") for v, _ in g[r]))
+    check("zoning: the theatre has a sound lock (two doors in series)", {v for v, _ in g["THR"]} - {"AVR"} == {"SLK"} and len(g["SLK"]) == 2)
     for b, dr, ba in (("MBR", "MDR", "MBA"), ("B2R", "B2D", "B2B"), ("B3R", "B3D", "B3B")):
         pairs = {(x, y) for x, y, _ in edges}
         check(f"suite {ROOMS[b][0]}: corridor -> dressing -> bedroom, dressing -> bath",
-              ("COR", dr) in pairs and (dr, b) in pairs and (dr, ba) in pairs and len(g[ba]) == 1)
+              ("PC", dr) in pairs and (dr, b) in pairs and (dr, ba) in pairs and {v for v, _ in g[ba]} <= {dr, b})
     adj = {frozenset((a, b)) for a, b, _ in edges}
-    for a, b in (("DIN", "KIT"), ("DIN", "LIV"), ("KIT", "UTL"), ("FOY", "PWD"), ("KIT", "BAR"), ("UTL", "STF"), ("UTL", "STT")):
+    for a, b in (("DIN", "KIT"), ("DIN", "LIV"), ("KIT", "UTL"), ("REC", "PWD"), ("REC", "KIT"), ("FOY", "REC"), ("REC", "LIV"), ("UTL", "STF"), ("STF", "STT")):
         check(f"adjacency {ROOMS[a][0]} - {ROOMS[b][0]}", frozenset((a, b)) in adj)
     # 6. services: wet rooms paired on a wall or with their own shaft
     wet = [r for r in ROOMS if ROOMS[r][1] == "bathroom" or r in ("KIT", "UTL")]
@@ -399,16 +450,22 @@ def checks():
         if min(gap) < 600:
             tight_beds.append(f"{blk} in {own}: {min(gap):.0f} mm")
     check("beds: >= 600 mm access on both long sides", not tight_beds, f"{tight_beds}")
-    # 9. the entrance axis (x = 14000) ends on the living window, with nothing tall standing on it
-    on_axis = [f[0] for f in FURNITURE if f[0] in TALL and f[1] < 14500 and 13500 < f[3] and f[4] > 0 and f[2] < 16000]
-    check("view: the entrance axis is clear to the living window", not on_axis and any(w[0] == "LIV" and abs(w[1] - 14000) < 600 for w in WINDOWS), f"{on_axis}")
+    # 9. the entrance axis (x = AXIS) ends on the living window, with nothing tall standing on it
+    on_axis = [f[0] for f in FURNITURE if f[0] in TALL and f[1] < AXIS + 500 and AXIS - 500 < f[3]]
+    check("view: the entrance axis is clear to the living window", not on_axis and any(w[0] == "LIV" and abs(w[1] - AXIS) < 600 for w in WINDOWS), f"{on_axis}")
     # 10. theatre: room-in-room walls, a 2.7 m screen, rows centred on it
     scr = next(f for f in FURNITURE if f[0] == "tv unit" and rect("THR")[1] <= f[2] <= rect("THR")[3] and rect("THR")[0] <= f[1] <= rect("THR")[2])
     rows = [f for f in FURNITURE if f[0] == "sofa 3s" and rect("THR")[0] <= f[1] <= rect("THR")[2] and rect("THR")[1] <= f[2] <= rect("THR")[3]]
     sc = (scr[1] + scr[3]) / 2
     check("theatre: 300 mm room-in-room walls", "THR" in ACOUSTIC_ROOMS)
-    check("theatre: screen >= 2.7 m and every row centred on it (+-400 mm)", scr[3] - scr[1] >= 2700 and all(abs((r[1] + r[3]) / 2 - sc) <= 400 for r in rows),
+    check("theatre: screen >= 2.2 m and every row centred on it (+-400 mm)", scr[3] - scr[1] >= 2200 and all(abs((r[1] + r[3]) / 2 - sc) <= 400 for r in rows),
           f"screen {scr[3] - scr[1]} mm at x {sc:.0f}; rows at {[round((r[1] + r[3]) / 2) for r in rows]}")
+    # seated eye (the row's back third) to the screen: front row >= 1.1 x the screen width (about 45 degrees of view)
+    scr_face = scr[2] if scr[2] > max(r[4] for r in rows) else scr[4]
+    eye = [abs(scr_face - (r[2] + (r[4] - r[2]) * 0.33)) for r in rows]
+    check("theatre: front row at least 1.1 x the screen width from it", min(eye) >= 1.1 * (scr[3] - scr[1]), f"rows at {[round(e) for e in eye]} mm")
+    aisle = max(inner_box("THR")[2] - max(r[3] for r in rows), min(r[1] for r in rows) - inner_box("THR")[0])
+    check("theatre: an aisle of at least 900 mm beside the rows", aisle >= 900, f"{aisle:.0f} mm")
     # 11. kitchen: island aisles (NKBA one cook 1070, two 1220) and a breakfast bar
     isl = next(f for f in FURNITURE if f[0] == "island")
     kx0, ky0, kx1, ky1 = inner_box("KIT")

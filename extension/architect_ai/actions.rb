@@ -678,6 +678,17 @@ module ArchitectAI
       guard(done) { House.instruct(args, &done) }
     end
 
+    # AI4: the local model (Ollama on this computer). Status for the Design tab; a client's brief read into a form.
+    def self.ai_status(_args, &done)
+      Jobs.run('ai.status', {}, label: 'Local AI status') { |ok, d| done.call(ok, ok ? (d['model'] ? "Local AI: #{d['model']}" : (d['note'] || 'Ollama is not running')) : d, ok ? d : nil) }
+    end
+
+    def self.ai_brief(args, &done)
+      Jobs.run('ai.brief', { 'text' => args['text'].to_s }, label: 'Read brief (local AI)') do |ok, d|
+        done.call(ok, ok ? "Brief read by #{d['model']}: #{d['brief']['bhk']} BHK, #{d['brief']['rooms'].size} room types" : d, ok ? d : nil)
+      end
+    end
+
     def self.restart_engine(_args, &done)
       Engine.retry_now
       done.call(true, 'Checking the AI engine…')
@@ -704,7 +715,7 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import]
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

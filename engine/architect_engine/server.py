@@ -102,7 +102,13 @@ def _design(action):
         if action == "instruct":
             from . import instructions
             rooms = [r for r in params.get("rooms") or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
-            return instructions.apply(params.get("text"), params.get("design"), rooms)
+            return instructions.apply(params.get("text"), params.get("design"), rooms, ai=params.get("ai") is True)
+        if action == "ai_status":  # AI4: the local model (Ollama on this computer)
+            from . import llm
+            return llm.status()
+        if action == "brief":
+            from . import llm
+            return llm.extract_brief(params.get("text"))
         room = params.get("room") or {}
         if not isinstance(room, dict) or not isinstance(room.get("id"), str) or not isinstance(room.get("type"), str):
             raise ValueError("room: {id, type} from the room inventory")
@@ -117,6 +123,8 @@ KINDS = {
     "design.alternatives": _design("alternatives"),
     "design.reference": _design("reference"),
     "design.instruct": _design("instruct"),
+    "ai.status": _design("ai_status"),
+    "ai.brief": _design("brief"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

@@ -31,8 +31,9 @@ def _words(s):
     return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in re.findall(r"[a-z0-9]+", s.lower())]
 
 
-def _finish(words, pool):
-    """Best finish in `pool` by shared name words; None unless at least one meaningful word matches."""
+def _finish(words, pool, single_ok=True):
+    """Best finish in `pool` by shared name words; None unless at least one meaningful word matches (two when not
+    `single_ok`: one adjective alone, "warm", "light", is a mood, not a material)."""
     want = set(words) - STOP
     best, score = None, 0
     for f in pool:
@@ -40,7 +41,7 @@ def _finish(words, pool):
         s = len(want & name)
         if s > score:
             best, score = f, s
-    return best
+    return best if score >= (1 if single_ok else 2) else None
 
 
 def _targets(clause, rooms):
@@ -63,8 +64,9 @@ def _set(design, target, field, value):
         design["room_types"][key][field] = copy.deepcopy(value)
 
 
-def apply(text, design=None, rooms=()):
-    """Returns {design, applied, not_understood}. `rooms`: the build report's rooms ({id, name, type})."""
+def apply(text, design=None, rooms=(), ai=False):
+    """Returns {design, applied, not_understood}. `rooms`: the build report's rooms ({id, name, type}). With `ai`, the
+    clauses fixed phrasing cannot read go to the local model (llm.interpret, AI4); its edits pass the same validation."""
     if not isinstance(text, str) or not text.strip() or len(text) > 2000:
         raise ValueError("instruction: 1 to 2000 characters of text")
     d = DS.complete(design)
@@ -101,7 +103,7 @@ def apply(text, design=None, rooms=()):
             floorish = {"floor", "flooring"} & set(_words(clause.replace("floors", "floor")))
             wallish = {"wall", "paint", "wallpaper"} & set(words)
             for field, pool, hint in (("floor", FLOOR_POOL, floorish), ("walls", WALL_POOL, wallish)):
-                f = _finish(words, pool)
+                f = _finish(words, pool, single_ok=bool(hint))
                 other = _finish(words, WALL_POOL if field == "floor" else FLOOR_POOL)
                 if f and (hint or (not floorish and not wallish and not other)):
                     for t in targets or everywhere:
@@ -109,4 +111,10 @@ def apply(text, design=None, rooms=()):
                     did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {field} {FINISHES[f]['name'][3:]}")
         (applied.extend(did) if did else unknown.append(clause))
     DS.validate({k: v for k, v in d.items() if k != "concept"} | ({"concept": d["concept"]} if d.get("concept") else {}))
-    return {"design": d, "applied": applied, "not_understood": unknown}
+    out = {"design": d, "applied": applied, "not_understood": unknown}
+    if ai and unknown:
+        from . import llm
+        r = llm.interpret(unknown, d, rooms)
+        out.update(design=r["design"], applied=applied + r["applied"], ai={"model": r["model"], "rejected": r["rejected"]},
+                   not_understood=[c for c in unknown if not any(c[:80] in a for a in r["applied"])])
+    return out

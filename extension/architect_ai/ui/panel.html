@@ -142,6 +142,8 @@
           <div class="row wrap"><input id="instruct-text" type="text" maxlength="2000" aria-label="Design instruction"
             placeholder="e.g. travertine walls in the first bathroom">
             <button id="instruct-apply" data-needs-engine>Apply</button></div>
+          <label class="row"><input id="instruct-ai" type="checkbox"> Let the local AI read what fixed phrasing cannot
+            (runs on this computer; <span id="ai-status">checking…</span>)</label>
           <h2 class="sub">Match a reference photo</h2>
           <p class="hint">Pick a photo you like: its colours are matched to the concepts and finishes. Only colours are read,
             never sizes or layout; the house geometry stays as built from your drawing.</p>
@@ -151,9 +153,10 @@
           <h2 class="sub">Versions</h2>
           <div id="history"></div>
         </div>
-        <div class="notice"><strong>Free conversation needs an AI model.</strong> The instruction box above understands
-          fixed phrasing (rooms, finishes, ceilings, skirting, concepts). Open-ended requests ("make it feel warmer")
-          need a local AI model, installed only after you approve it (AI Design audit, milestone AI4).</div>
+        <div class="notice"><strong>Local AI (AI4).</strong> With the box ticked, clauses the fixed phrasing cannot read
+          ("make the bedrooms feel warmer") go to a model running in Ollama on this computer. It can only choose from the
+          finishes, ceilings, styles and concepts the engine knows; every edit is validated, and anything it cannot do
+          is listed, never guessed. Nothing leaves the computer.</div>
       </section>
 
       <section id="tab-materials" class="tab">

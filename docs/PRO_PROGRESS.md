@@ -807,3 +807,65 @@ The "Marble Floor Tile" finish used a worn mosaic texture that read as dirt; it 
 **Sharper:** `render_cycles.py` now defaults to 192 samples (`--size 3840x2400` for 4K), and the Photoreal button renders at 2560 × 1600 with 256 samples on the GPU. 8 views at 1600 × 1000 take 6 min on the RTX 3080 Ti.
 
 **Results:** engine 117/117; SketchUp standard 83/83, house 12/12, flow 19/19; 8/8 renders pass the image checks.
+
+## AI track - AI4a: local language model for instructions and briefs (2026-11-10)
+
+The owner approved the local model ("you have permission ... build that AI setup").
+
+**Setup**
+
+- Ollama 0.40.15 was already installed, with `qwen3:8b`.
+- `qwen3:14b` (9.3 GB) was pulled for AI4. It fits the RTX 3080 Ti's 16 GB.
+- Nothing else was installed.
+
+**`engine/architect_engine/llm.py`**
+
+- `status()` reports Ollama, the installed models and the model in use. It prefers `qwen3:14b`, then `qwen3:8b`.
+- Only the loopback address is ever called. `ARCHITECT_AI_OLLAMA` can move the port, but never the host, so a brief never leaves the computer.
+- `interpret(clauses, design, rooms)` handles the clauses the rule parser leaves over. The model answers once per clause:
+  - first it states whether the clause is expressible at all;
+  - then it gives edits whose target, field and value are enums of what the engine knows (finish ids with their names, categories and colours; room types; room ids; styles; concepts).
+- Each edit is then checked in code before it is applied:
+  - a clause that names rooms cannot change other rooms or the whole house;
+  - a clause can only touch the fields it asks about (a mood or a material alone: floor and walls only);
+  - the value must suit the field (for example, no upholstery fabric as a floor);
+  - the whole design must pass `design_spec.validate`.
+  - Anything else is rejected and listed with the reason.
+- `extract_brief(text)` turns a client's words into a form: BHK, carpet sq ft, floors, rooms by type, style, concept, must-have, avoid and unclear.
+  - Values are cleaned to known enums.
+  - A stated area the model misses is read by pattern, never invented.
+
+**Panel and integration**
+
+- `instructions.apply(..., ai=True)` sends the left-over clauses to the model.
+- The rule parser no longer reads a lone mood word ("warm") as a finish ("Warm White Paint").
+- Engine jobs `ai.status` and `ai.brief` are available, plus panel and MCP actions `ai_status` and `ai_brief`.
+- `house_instruct` takes an `ai` flag. The Design tab has a "let the local AI read what fixed phrasing cannot" box, which shows the model in use.
+
+**Tests:** `tests/test_llm.py` has 10 recorded-response tests and needs no model. They cover:
+
+- model choice;
+- Ollama down;
+- the remote-host refusal;
+- valid, invalid and out-of-scope edits;
+- non-expressible clauses;
+- non-JSON answers;
+- brief cleaning;
+- the area fallback.
+
+**Live check (qwen3:14b, about 60 s for five clauses plus a brief)**
+
+| Instruction | Result |
+|---|---|
+| "make the master bedroom feel warm and cosy" | Fabric-panelled walls; the out-of-scope ceiling edit was rejected |
+| "the kitchen should look like white marble" | White marble floor and walls |
+| "give the whole house a calm japanese feel" | The Japandi concept |
+| "move the sofa" | Honestly reported as not understood |
+
+The brief came back as 3 BHK, one floor, neoclassical, the Art Deco concept, and "avoid: rooms opening at the entrance".
+
+**Not done (AI4b):**
+
+- Conversational follow-ups with history.
+- Layout requests: moving furniture or walls stays out of scope by design.
+- Brief → plan generation.
