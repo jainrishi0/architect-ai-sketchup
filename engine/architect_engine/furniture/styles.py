@@ -56,12 +56,13 @@ STYLES = {
         "chair": [{"leg_style": "tapered_square", "back": "upholstered", "material_frame": "walnut", "material_fabric": "fabric_green"}],
     },
     "neoclassical": {
-        # Art Deco-neoclassical luxe (the owner's reference, 2026-11-10): ivory boucle and beige linen, walnut, brass
-        "sofa": [{"arm_style": "rounded", "leg_style": "turned", "corner_radius": 50, "material_fabric": "fabric_boucle", "material_legs": "walnut"}],
+        # Art Deco-neoclassical luxe (the owner's references, 2026-11-10): low track-arm seating on a plinth in a greige weave,
+        # block-leg walnut tables, brass (turned legs and cream boucle read dated beside the references)
+        "sofa": [{"arm_style": "track", "leg_style": "none", "corner_radius": 70, "material_fabric": "fabric_weave", "material_legs": "walnut"}],
         "bed": [{"headboard": "upholstered", "bed_type": "upholstered", "headboard_height": 1300, "material_frame": "fabric_beige", "material_headboard": "fabric_beige"}],
         "casework": [{"handle_style": "knob", "material_shutter": "walnut", "material_hardware": "brass"}],
-        "table": [{"leg_style": "turned", "material_top": "walnut", "material_legs": "walnut"}],
-        "chair": [{"leg_style": "turned", "back": "upholstered", "material_frame": "walnut", "material_fabric": "fabric_beige"}],
+        "table": [{"leg_style": "block", "material_top": "walnut", "material_legs": "walnut"}],
+        "chair": [{"leg_style": "tapered_square", "back": "upholstered", "material_frame": "walnut", "material_fabric": "fabric_beige"}],
     },
 }
 

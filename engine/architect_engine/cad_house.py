@@ -204,6 +204,7 @@ COVE_SHARE = 0.5  # downlights still needed under a lit cove: the cove carries h
 # Plaster (owner, 2026-11-09: walls are built "+ plaster"): internal cement plaster on every room face, external render
 PLASTER_IN, PLASTER_EXT = 12, 18  # mm: 12 mm internal (incl. putty / paint), 18 mm external sand-faced render
 
+RAFT_INSET, RAFT_DROP, RAFT_THICK = 900, 170, 50  # island ceiling: off the walls, underside below the soffit, thickness
 CENTRE_DROP = 100  # raised centre / false ceiling board underside below the slab soffit: room for an 80 mm downlight body
 
 
@@ -852,7 +853,7 @@ def _ray(p, room, d):
 
 # soft-furnishing accents per style: (cushion 1, cushion 2, bed throw); others use the default
 ACCENTS = {None: ("accent_terracotta", "accent_ochre", "accent_sage"),
-           "neoclassical": ("bedding_sand", "fabric_beige", "leather_tan")}  # warm neutrals, a tan throw (the owner's reference)
+           "neoclassical": ("accent_terracotta", "fabric_charcoal", "leather_tan")}  # rust and charcoal on greige, a tan throw (the references)
 
 
 def _decorate(tree, kind, lod, style=None):
@@ -1206,6 +1207,28 @@ def build(dump, profile, lod=2, design=None):
                 centre, lights_in = wall_face, (wall_face, 600)
             if ctype == "flat":
                 centre, lights_in = None, (r, 600)
+            raft = None
+            if ceil["type"] == "cove" and ctype == "flat" and lintels and not well and _orthogonal(r) and abs(_area(r)) >= 20e6:
+                # a cove cannot run past a passage beam: an island ceiling instead (KNOWLEDGE_BASE, false ceilings): a raft
+                # with rounded corners hung 120 mm under the slab, 900 mm off the walls, an LED line on its top edge
+                from shapely.geometry import Polygon as _SP, box as _sbox
+                xs_, ys_ = [q[0] for q in wall_face], [q[1] for q in wall_face]
+                rb = (min(xs_) + RAFT_INSET, min(ys_) + RAFT_INSET, max(xs_) - RAFT_INSET, max(ys_) - RAFT_INSET)
+                if rb[2] - rb[0] >= 1800 and rb[3] - rb[1] >= 1800 and _SP(wall_face).buffer(0).contains(_sbox(*rb)) \
+                        and not any(lb[0] - 300 < rb[2] and rb[0] < lb[2] + 300 and lb[1] - 300 < rb[3] and rb[1] < lb[3] + 300 for lb in lintels):
+                    raft = rb + (z + H - RAFT_DROP,)
+                    w_, d_ = rb[2] - rb[0], rb[3] - rb[1]
+                    raft_slab = g.translate(g.rounded_box(w_, d_, RAFT_THICK, 220, 6, rz=0), rb[0], rb[1], raft[4])
+                    raft_led = g.translate(g.rounded_box(w_ - 80, d_ - 80, 10, 180, 6, rz=0), rb[0] + 40, rb[1] + 40, raft[4] + RAFT_THICK)
+                    ops.append({"op": "furniture", "name": f"Island ceiling - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
+                                "tree": P.node("Island ceiling", children=[
+                                    P.node("Raft", [(raft_slab, False)], role="ceiling", material=FINISHES["gypsum"]),
+                                    P.node("Raft LED line", [(raft_led, False)], role="emitter", material=FINISHES["led_emitter"])], role="ceiling",
+                                    bom=[{"type": "item", "item": f"Island ceiling raft {round(w_)} x {round(d_)} mm, gypsum on GI frame, "
+                                                                  f"rounded corners, LED strip {round(2 * (w_ + d_) / 1000, 1)} m on its top edge",
+                                          "qty": 1, "basis": "estimate"}]),
+                                "item": {"type": "part", "category": "Ceiling - island raft", "kind": "ceiling"}})
+                    report["ceiling_notes"][rid] += "; an island ceiling raft instead"
             cdrop = ceil.get("drop_mm", 100) if ctype == "false" else CENTRE_DROP
             ceiling_z[id(r)] = z + H - cdrop if centre else z + H - 6
             if any(e is not None for e in skirt_edges) and dec["skirting"] and "skirting" not in dec["unresolved"]:  # built once the furniture stands
@@ -1273,7 +1296,8 @@ def build(dump, profile, lod=2, design=None):
                                 "item": {"type": "part", "category": "Ceiling - access panel", "kind": "ceiling"}})
                     report.setdefault("access_panels", []).append(rid)
             for p in pts:
-                tree = downlight(p[0], p[1], z + H - cdrop) if centre else surface_downlight(p[0], p[1], z + H - 6)
+                on_raft = raft and raft[0] + 150 < p[0] < raft[2] - 150 and raft[1] + 150 < p[1] < raft[3] - 150
+                tree = downlight(p[0], p[1], z + H - cdrop) if centre else surface_downlight(p[0], p[1], raft[4] if on_raft else z + H - 6)
                 ops.append({"op": "furniture", "tree": tree, "name": "Downlight", "at": [0, 0, 0], "rot": 0,
                             "tag": "AI Lighting & Electrical", "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
             report["placed"][f"room:{kind}"] += 1
@@ -1380,7 +1404,7 @@ def build(dump, profile, lod=2, design=None):
                 gap_ = _ray(c, room, dvec) - side
                 if gap_ < PLASTER_IN + 1:
                     c = (c[0] - dvec[0] * (PLASTER_IN + 1 - gap_), c[1] - dvec[1] * (PLASTER_IN + 1 - gap_))
-        deco = room is not None and (decided.get(id(room)) or {}).get("panels") == "art_deco"  # its feature wall takes this place
+        deco = room is not None and bool(PANEL_STYLES.get((decided.get(id(room)) or {}).get("panels"), (None, None))[1])  # a feature wall takes this place
         if k in ("bed", "bed_single", "sofa") and wall - half < 150 and not deco:
             # feature wall: a fluted walnut panel on the wall behind, the item pulled forward to stand against it
             wp = (c[0] + back[0] * wall, c[1] + back[1] * wall)
@@ -1517,11 +1541,17 @@ def build(dump, profile, lod=2, design=None):
                 if bottom > profile.get("sill", 900) + 20:
                     report["skipped"]["curtains (tall furniture in front of the window)"] += 1
                     continue
-            h = profile.get("head", 2100) + 150 - 40 - bottom
+            # hung high (the references): the rod 280 mm under the ceiling, never lower than 150 mm above the window head
+            top = min(H - 60, max(profile.get("head", 2100) + 150, H - 280))
+            h = top - 40 - bottom
             pw = round(max(350.0, stack + w * 0.12))  # each open drape: the stack plus 12 % of the glass
             panel = S.pleats(pw, h)
             kids = [P.node(f"Curtain - {sd}", [(panel, True)], at=(x, 0, bottom), role="curtain", material=cur_m, k=P.key("curtain", pw, h))
                     for sd, x in (("left", 0), ("right", span - pw))]
+            # a full-width sheer behind the drapes, floor length: daylight through it, the window never bare
+            # (between the open drapes, inside the curtain band already checked clear of sills, panels and furniture)
+            kids.append(P.node("Sheer curtain", [(S.pleats(span - 2 * pw, h, depth=45, fold_mm=60.0), True)], at=(pw, 30, bottom), role="curtain",
+                               material=FINISHES["sheer_white"], k=P.key("sheer", round(span - 2 * pw), round(h))))
             kids.append(P.node("Curtain rod", [(g.frustum((0, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), (span, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), 12, 12, 16), True)],
                                role="curtain rod", material=rod_m, k=P.key("rod", span)))
             ops.append({"op": "furniture", "tree": P.node("Curtains", children=kids, role="curtains"), "name": f"Curtains - {o['ref']}",
@@ -2115,10 +2145,16 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                                "item": {"type": "part", "category": f"Finish - {PANEL_NAMES[make]}", "kind": "finish"}})
                     ops.append(op)
                     n_sets += 1
-                    if is_f:  # a magnetic track 1 m in front of the feature wall, washing it, 80 % of its length
+                    if is_f:  # art hung on this wall earlier comes off: the panels and niches are the composition
+                        wa, wb = (a[0] + u[0] * t0, a[1] + u[1] * t0), (a[0] + u[0] * t1, a[1] + u[1] * t1)
+                        wall_ln = LineString([wa, wb])
+                        ops[:] = [o for o in ops if not (o.get("_zone") == (si, ri) and o.get("name") == "Wall art"
+                                                         and wall_ln.distance(SP([(o["at"][0] - 1, o["at"][1] - 1), (o["at"][0] + 1, o["at"][1] - 1),
+                                                                                  (o["at"][0], o["at"][1] + 1)])) < 400)]
+                    if is_f:  # a magnetic track in front of the feature wall, washing it, 80 % of its length
                         tl = 0.8 * (t1 - t0)
                         tr = FX.track_light(tl, lod)
-                        tc = (a[0] + u[0] * tm + nn[0] * 1000, a[1] + u[1] * tm + nn[1] * 1000)
+                        tc = (a[0] + u[0] * tm + nn[0] * 600, a[1] + u[1] * tm + nn[1] * 600)  # 600: grazes the wall, clear of an island raft
                         top = place(tr, tc, (-nn[0], -nn[1]), s["z"] + H)
                         top["at"][2] = s["z"] + H
                         top.update({"name": f"Track light - {s['name']}", "tag": "AI Lighting", "_zone": (si, ri),

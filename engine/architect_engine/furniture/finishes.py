@@ -34,6 +34,7 @@ FINISHES = dict([
     _f("switch_white", "Switch Plate White", "Electrical", [244, 244, 242]), _f("sandstone", "Sandstone Cladding", "Stone", [196, 168, 128]), _f("lampshade_linen", "Linen Lampshade", "Fabric", [232, 222, 200]),
 ])
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
+FINISHES["sheer_white"] = {"id": "sheer_white", "name": "AI Sheer Curtain", "category": "Fabric", "color": [246, 243, 236], "alpha": 0.55}
 FINISHES["mesh_grey"] = {"id": "mesh_grey", "name": "AI Insect Mesh", "category": "Mesh", "color": [60, 62, 66], "alpha": 0.55}
 # milestone A5 soft furnishings
 FINISHES.update(dict([_f("rug_wool", "Wool Rug", "Fabric", [150, 138, 120]), _f("curtain_linen", "Linen Curtain", "Fabric", [226, 218, 202]),
@@ -99,6 +100,7 @@ PBR = {
     "aluminium": (0.3, 1, None, False), "gi_steel": (0.45, 1, None, False), "black_metal": (0.7, 0, None, False),
     "light_white": (0.5, 0, None, False), "led_emitter": (0.5, 0, None, False), "switch_white": (0.4, 0, None, False),
     "clear_glass": (0.05, 0, None, False), "mesh_grey": (0.8, 0, None, False), "foliage": (0.7, 0, None, False),
+    "sheer_white": (0.9, 0, None, False),
 }
 
 

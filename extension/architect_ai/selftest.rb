@@ -418,7 +418,7 @@ module ArchitectAI
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
           ok = Panel.visible? && tabs.size == 9 && off.empty? && # AI1: the AI Design tab has the house workspace (no model needed)
-               info['swatches'].to_i == 74 && # 60 + 14 ambientCG finishes (2026-11-09)
+               info['swatches'].to_i == 75 && # 60 + 14 ambientCG finishes (2026-11-09) + the sheer curtain (2026-11-10)
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
