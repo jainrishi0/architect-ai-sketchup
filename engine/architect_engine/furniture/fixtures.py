@@ -142,8 +142,18 @@ def art(width=1000, height=700, material="accent_ochre"):
     canvas = g.box(f, 5, f, width - f, 25, height - f)
     frame = [P.node(f"Frame rail - {k}", [(g.extrude(pts, 30, "XZ"), False)], role="frame", material=FINISHES["black_metal"])
              for k, pts in rails.items()]
+    # an abstract composition on a linen mount, 2 mm proud of it: a large accent field, a dark block overlapping its
+    # corner and a thin brass line (a flat tinted rectangle read as a placeholder in the viewport)
+    iw, ih = w - 2 * f, h - 2 * f
+    mx, mz = f + iw * 0.12, f + ih * 0.14  # the mount's margin
+    aw, ah = iw - 2 * iw * 0.12, ih - 2 * ih * 0.14
+    shapes = [("Field", (mx, mz, mx + aw * 0.62, mz + ah), material),
+              ("Block", (mx + aw * 0.5, mz + ah * 0.22, mx + aw, mz + ah * 0.78), "fabric_charcoal"),
+              ("Line", (mx + aw * 0.08, mz + ah * 0.30, mx + aw * 0.92, mz + ah * 0.30 + max(6, ah * 0.018)), "brass")]
+    comp = [P.node(f"Art - {n}", [(g.box(x0, 3 - 2 * (i + 1) * 0.5, z0, x1, 5, z1), False)], role="art", material=FINISHES[m])
+            for i, (n, (x0, z0, x1, z1), m) in enumerate(shapes)]
     return P.node("Wall art", children=[P.node("Frame", children=frame, role="frame"),
-                                        P.node("Canvas", [(canvas, False)], role="art", material=FINISHES[material])],
+                                        P.node("Canvas", [(canvas, False)], role="art", material=FINISHES["fabric_beige"])] + comp,
                   role="art", bom=[{"type": "item", "item": f"Framed art {width} x {height} mm", "qty": 1, "basis": "estimate"}])
 
 

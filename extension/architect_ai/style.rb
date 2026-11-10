@@ -12,8 +12,9 @@ module ArchitectAI
   # Only keys SketchUp reports are set; apply returns what was set and what this SketchUp lacks.
   module Style
     RENDER = {
-      # no edge lines (the owner's reference, 2026-11-10: a draft reads by texture and shadow, like a render)
-      'EdgeDisplayMode' => 0, 'EdgeColorMode' => 1, 'ForegroundColor' => Sketchup::Color.new(112, 106, 100),
+      # thin warm-dark edges, no profiles (the owner's 13 references, 2026-11-10: an un-rendered drawing reads as an
+      # illustration: fine lines on textured, softly shaded faces; without lines pale walls and joinery merge)
+      'EdgeDisplayMode' => 1, 'EdgeColorMode' => 1, 'ForegroundColor' => Sketchup::Color.new(72, 64, 58),
       'DrawSilhouettes' => false, 'DrawDepthQue' => false, 'ExtendLines' => false, 'DrawLineEnds' => false, 'JitterEdges' => false,
       'SectionCutFilled' => true, 'SectionDefaultFillColor' => Sketchup::Color.new(214, 208, 198),
       'SectionDefaultCutColor' => Sketchup::Color.new(60, 56, 52), 'SectionCutWidth' => 1, 'DisplaySectionPlanes' => false,
@@ -21,7 +22,9 @@ module ArchitectAI
       'SkyColor' => Sketchup::Color.new(200, 218, 234), 'BackgroundColor' => Sketchup::Color.new(238, 236, 232),
       'AmbientOcclusion' => true, 'Texture' => true
     }.freeze
-    SHADOW = { 'DisplayShadows' => true, 'UseSunForAllShading' => true, 'Light' => 85, 'Dark' => 42,
+    # Light / Dark: at 85 / 42 off-white walls burnt to pure white (mouldings vanished) and ceilings went grey; a softer
+    # sun with a strong ambient keeps panel joints, mouldings and fabric readable inside and out
+    SHADOW = { 'DisplayShadows' => true, 'UseSunForAllShading' => true, 'Light' => 38, 'Dark' => 64,
                'DisplayOnGroundPlane' => true, 'DisplayOnAllFaces' => true }.freeze
 
     def self.apply(model)

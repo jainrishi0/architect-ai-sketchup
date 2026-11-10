@@ -1472,7 +1472,7 @@ def build(dump, profile, lod=2, design=None):
     rug_m, cur_m, rod_m = S.materials()
     for it in items:
         if it["kind"] in ("bed", "coffee_table", "dining_table") and it["room"]:
-            m = {"bed": 600, "coffee_table": 700, "dining_table": 700}[it["kind"]]
+            m = {"bed": 600, "coffee_table": 1300, "dining_table": 750}[it["kind"]]  # seating: the group's front legs on the rug
             c, w, d, room = it["c"], it["w"], it["d"], it["room"]
             xs, ys = [p[0] for p in room], [p[1] for p in room]
             rx0, ry0 = max(c[0] - w / 2 - m, min(xs) + 300), max(c[1] - d / 2 - m, min(ys) + 300)
@@ -1555,7 +1555,7 @@ def build(dump, profile, lod=2, design=None):
             kind = typed.get(id(r))
             if kind in ("room", "garage", "landing", "wardrobe", "utility", "pantry", "shaft", None) or abs(_area(r)) < 6e6:
                 continue
-            items = []
+            items, fronts = [], []
             for o in ops:
                 if o.get("_zone") != (si, ri) or o["op"] != "furniture" or (o.get("item") or {}).get("kind") in ("lighting", "finish", "ceiling", "trim", "structure"):
                     continue
@@ -1568,6 +1568,8 @@ def build(dump, profile, lod=2, design=None):
                 cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
                 items.append(((cx * c_ - cy * s_ + o["at"][0], cx * s_ + cy * c_ + o["at"][1]), 3 if any(m in nm for m in MAIN) else 1,
                               max(hi[0] - lo[0], hi[1] - lo[1]) / 2, nm))
+                # the way a sofa or a bed faces (its back is the tree's +y): a view from behind it shows its back
+                fronts.append((s_, -c_) if ("sofa" in nm or "loveseat" in nm or nm.split()[-1:] == ["bed"] or " bed " in f" {nm} ") else None)
             xs, ys = [p[0] for p in r], [p[1] for p in r]
             # everything standing on this storey (the stair too, which belongs to the shell): the eye keeps 400 mm from
             # it, and anything over 1 m high blocks the view
@@ -1617,9 +1619,12 @@ def build(dump, profile, lod=2, design=None):
                         score, nearest_main, fore = 0.0, None, 0
                         hero_seen = not any(any(h in it[3] for h in HERO.get(kind, ())) for it in items)  # nothing to show: free
                         framed = []  # (signed angle, half angle, distance, is the subject, is small) of pieces in frame
-                        for c, w, rad, nm_ in items:
+                        behind = 0
+                        for (c, w, rad, nm_), front in zip(items, fronts):
                             v = (c[0] - e[0], c[1] - e[1])
                             dist = math.hypot(*v)
+                            if front and dist < 6000 and d[0] * front[0] + d[1] * front[1] > 0.5 and (v[0] * d[0] + v[1] * d[1]) > 0:
+                                behind += 1  # in front of the lens and facing away from it
                             ang = abs(math.degrees(math.atan2(v[0] * d[1] - v[1] * d[0], v[0] * d[0] + v[1] * d[1])))
                             half_ang = math.degrees(math.atan2(rad, max(dist, 1)))
                             small = rad < 250 or any(t in nm_ for t in ("art", "mirror", "vase", "lamp", "plant", "rug"))
@@ -1644,11 +1649,12 @@ def build(dump, profile, lod=2, design=None):
                             if not (is_hero or is_small) and any(h_ and dh > d_ + 500 and abs(a_ - ah) < ha_ + hh * 0.6
                                                                  for ah, hh, dh, h_, _ in framed):
                                 fore += 1
-                        if strict and fore:
-                            continue  # a piece cut off by the frame edge in the foreground: only accepted if nothing else frames the room
+                        if strict and (fore or behind):
+                            continue  # a piece cut off in the foreground, or a sofa seen from behind: only if nothing else frames the room
                         if nearest_main is not None and nearest_main < 1800:
                             score -= 1.5  # the principal piece too close: it fills the frame instead of the room
                         score -= 4.0 * fore  # a cut-off piece spoils the frame more than any extra piece in it adds
+                        score -= 3.0 * behind  # the back of a sofa or a bed head is not the room's best side
                         score += min(sum(fan) / len(fan), 7000) / 2500  # a deep, open frame reads the room
                         if best is None or score > best[0]:
                             best = (score, e, d)
