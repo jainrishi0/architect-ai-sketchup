@@ -67,5 +67,17 @@ class Generator(unittest.TestCase):
         self.assertTrue(cad_house._GEN_NOTES and "width" in cad_house._GEN_NOTES[0])
 
 
+class Plan(unittest.TestCase):
+    def test_premium_plan_passes_its_own_checks(self):  # the plan data (tools/premium_3bhk.py) after the v5 review
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import premium_3bhk as P
+
+        res, _depth, _carpet = P.checks()
+        self.assertEqual([n for n, ok, _ in res if not ok], [])
+        self.assertGreaterEqual(len(res), 105)
+
+
 if __name__ == "__main__":
     unittest.main()

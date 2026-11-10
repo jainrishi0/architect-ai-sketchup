@@ -1337,6 +1337,13 @@ def build(dump, profile, lod=2, design=None):
             if vw < round(long_):
                 _GEN_NOTES.append(f"basin vanity: width {round(long_)} -> {vw} mm (unit range up to 1200)")
             tree, back = FX.basin_vanity(vw, round(short), lod), _nearest_wall(c, room, _axes(d, w))
+        elif k == "shower":  # a corner shower: the tree's +y to the nearest wall, its +x (the screen's open end) to the other
+            dirs = sorted(((1, 0), (-1, 0), (0, 1), (0, -1)), key=lambda v: _ray(c, room, v))
+            back = dirs[0]
+            side_ = next(v for v in dirs[1:] if v[0] * back[0] + v[1] * back[1] == 0)
+            if (back[1], -back[0]) != side_:
+                back = side_
+            tree = FX.shower(round(short))
         elif k == "table_lamp":
             under = [o for o in items if o["kind"] in ("bedside", "desk") and abs(o["c"][0] - c[0]) < o["w"] / 2 + 150 and abs(o["c"][1] - c[1]) < o["d"] / 2 + 150]
             z += 560 if under and under[0]["kind"] == "bedside" else 750 if under else 0
@@ -2149,6 +2156,8 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
             zone = (si, storeys[si]["rooms"].index(r))
             have = {o["name"] for o in ops if o.get("_zone") == zone}
             for what in want:
+                if what == "shower" and "Walk-in shower" in have:
+                    continue  # the plan drew its own shower
                 if what == "art" and "Wall art" in have:
                     continue  # the room already has its art (above the sofa)
                 op = None

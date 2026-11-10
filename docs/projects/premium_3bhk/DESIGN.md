@@ -1,8 +1,8 @@
-# Premium 3BHK: Art Deco with Neoclassical accents (plan v4)
+# Premium 3BHK: Art Deco with Neoclassical accents (plan v5)
 
 This is a design exercise from 2026-11-10, designed from scratch rather than from an existing drawing, on a single floor.
 
-- **Source of truth:** `tools/premium_3bhk.py`. It holds the plan data and 96 automated plan checks.
+- **Source of truth:** `tools/premium_3bhk.py`. It holds the plan data and 105 automated plan checks.
 - **Build:** `tools/house_from_plan.py tmp/premium_3bhk/plan tmp/premium_3bhk/design.json`, then the SketchUp `-House` mode.
 - **Concept:** `art_deco_neoclassical` in `engine/architect_engine/concepts.py`.
 
@@ -87,7 +87,7 @@ Circulation (foyer, reception, gallery, corridor and sound lock) takes 11.8 % of
 
 ## 4. Verification
 
-### 4.1 Plan checks: 96 of 96 pass
+### 4.1 Plan checks: 105 of 105 pass
 
 `tools/premium_3bhk.py` writes `tmp/premium_3bhk/checks.json`. The checks cover:
 
@@ -96,9 +96,10 @@ Circulation (foyer, reception, gallery, corridor and sound lock) takes 11.8 % of
   - the staff room at 7.5 m² or more and 2.1 m wide or more.
 - **The brief:**
   - living room of 50 m² or more;
-  - master bath fits a tub and a double vanity;
+  - master bath fits a tub and a double vanity (room size only; the tub is not modelled, see section 9);
+  - every bath has a WC, a basin and a shower drawn in it;
   - secondary baths fit a shower;
-  - walk-in hanging runs: master 4.65 m, bedroom 2 3.95 m, bedroom 3 3.1 m.
+  - walk-in hanging runs: master 4.75 m (at least 4.5 m), bedroom 2 3.95 m and bedroom 3 3.1 m (at least 3.0 m).
 - **Hierarchy:** the master bedroom is the largest bedroom; dining is no larger than the kitchen or any bedroom.
 - **Doors:**
   - widths;
@@ -126,13 +127,17 @@ Circulation (foyer, reception, gallery, corridor and sound lock) takes 11.8 % of
 - **Theatre:**
   - 300 mm walls;
   - rows centred on the screen;
-  - **front row at least 1.1 × the screen width away (3.1 m for a 2.2 m screen)**;
+  - **front row at least 1.1 × the screen width away (2.4 m for a 2.2 m screen; seated eyes at 2.7 m and 4.6 m)**;
+  - **at least 900 mm of legroom between rows**;
   - **an aisle of at least 900 mm (1.1 m)**.
 - **Kitchen:** an aisle of at least 1070 mm.
-- **Structure:** spans of 8 m or less.
+- **Structure:** spans of 8 m or less, along both axes.
+- **Doors (v5):** an open passage also keeps 600 mm clear on both faces; no two leaves sweep the same floor; no leaf sweeps furniture.
+- **Kitchen (v5):** at least 1000 mm round both ends of the island.
+- **Ventilation (v5):** every bath without a window has its own shaft for a mechanical exhaust.
 - **Circulation:** at most 15 %.
 
-The checks in bold were added in v3 and v4 for faults found in review.
+The checks in bold were added in v3 to v5 for faults found in review.
 
 ### 4.2 Engine QA: 27 rules
 
@@ -165,16 +170,36 @@ Fixed along the way:
 | Kitchen smell and noise path through the open reception and gallery to the bedrooms | A solid 900 mm kitchen door; glazed doors between reception and gallery (checked: no all-open path) |
 | Gallery open 3.9 m into the living room: no focal wall, and the bedroom doors visible from the sofa | The opening is closed. The living room is entered only from the reception hall. Its solid west wall is the Art Deco feature wall, with the formal group facing it. |
 | Bedroom corridor had two dead ends, and the dressing-room doors faced each other | The south stub became the master's vanity room. Bedroom 2's door moved north. Checked: no dead end. |
-| Theatre front row 2.3 m from a 2.7 m screen, 650 mm aisles | A 2.2 m screen. Rows at 3.1 m and 4.6 m from it. A 1.1 m aisle. The sound lock is in the corner. |
+| Theatre front row 2.3 m from a 2.7 m screen, 650 mm aisles | A 2.2 m screen. Seated eyes at 2.7 m and 4.6 m from it. A 1.1 m aisle. The sound lock is in the corner. |
 | Theatre plumbing on the theatre walls | The bedroom 3 basin moved to the south wall. A full-height duct serves the internal bath. |
 | Staff WC without a window, and the store reached through the staff room | The staff WC is the staff room's own and is on the façade with a window. The store opens off the utility. |
 | No hob wall in the kitchen, and the island too small for the room | Windows re-sited to leave a 2.35 m hob wall. The island is 3 m. The dining door is off the island line. |
 | Living room had one seating group, with its TV back to back with the lounge TV | A formal group on the feature wall, a reading corner and a bar console. No TV (the theatre carries it). |
 | Dining not dedicated: open 2.9 m, a chair on the service axis, no sideboard | Glazed 1.5 m doors. A 10-seat table. The service door is off the table axis. A sideboard wall. |
-| Master suite not premium enough: bath only through the dressing room | The bath also opens from the bedroom. A vanity room is added. Hanging is 4.65 m. |
+| Master suite not premium enough: bath only through the dressing room | The bath also opens from the bedroom. A vanity room is added. (v5: its wardrobe blocked the way in; fixed.) |
 | The lounge beside the master bedroom was noisy | It became a library, a quiet buffer. |
 | Columns off grid, and a column in the corridor | (15.5, 0) moved to (15.8, 0) on its grid line. The corridor column moved to the corner at (5.5, 11.5). |
 | No balcony or deck | Not modelled: the engine has no balcony object. Specified in section 9. |
+
+**v4, after a second independent review (18 points), became v5.** The reviewer recomputed the geometry from the plan data; the points that held up:
+
+| Review point | v5 |
+|---|---|
+| The master vanity room was unreachable: a wardrobe stood 100 mm in front of its open way | The wardrobe is cut to 600 mm, the way in is 900 mm clear, and a second wardrobe stands inside the vanity room. A check now keeps 600 mm clear in front of open passages too. |
+| The island left a 525 mm dead-end aisle at its north end | The island moved 1 m south: 1.6 m and 1.5 m round its ends (checked). |
+| Baths drawn with only a WC and a basin; three showers failed to fit | A shower is drawn in every bath (the engine builds the plan's own shower), and each bath is checked for WC, basin and shower. |
+| Internal baths without ventilation | Every bath without a window has its own exhaust shaft (checked). The powder room was rearranged: WC on the shaft wall, basin off the theatre wall, door opening out. |
+| Theatre rows 550 mm apart | 950 mm of legroom (checked). |
+| Door leaves sweeping each other (master bath; utility and staff room) | Master bath door from the bedroom moved west; the staff room door now opens inward, clear of the bed. Checked for every pair of leaves. |
+| Bedroom 2 and 3 dressing-room doors facing each other | Bedroom 3's door moved south and narrowed to 800 mm; the openings no longer overlap. |
+| Library seating did not fit (50 mm between chairs and table) | Sofa and coffee table moved: 400 mm and 450 mm clear. |
+| Living armchairs in front of the French windows; the group too spread | Armchairs pulled to 250 mm from the coffee table, clear of the windows. The reading corner moved 1.1 m in from the glass. |
+| Sideboard and pooja console overlapping the wall finish | Pulled clear; the pooja console shortened so the powder room door has room. |
+| Foyer with no arrival moment | A console on the west wall facing the shoe cabinet. |
+| Structural grid irregular; doc claimed an 8 m span | Columns added on the x = 7 m line; spans checked along both axes; section 7 rewritten. |
+| Doc claims that were wrong (hanging 4.6 m, "independent of the frame", utility beside the staff WC) | Corrected. |
+
+Not taken: the utility is still a passage (no washer generator), and there is still no balcony (section 9). The kitchen work triangle depends on where the generator puts the fridge, so it is not checked.
 
 ## 6. Interior specification: Art Deco with Neoclassical accents
 
@@ -247,8 +272,8 @@ The feature wall is chosen per room. In a bedroom it is the span behind the bed 
 | Kitchen | A run on the east wall, with the hob between the windows and the sink under one. A 3 m island with a marble top and brass stools on its west side. Tall units on the west wall. |
 | Foyer | A shoe and coat cabinet on the east wall, clear of the entrance axis. |
 | Theatre | A 2.2 m screen on the north wall. Two rows of 3 recliners, the back row on a 300 mm riser. A 1.1 m aisle on the east side. |
-| Master suite | A king bed on the outer (west) wall, with bedsides. Two armchairs and a side table at the south window. 4.65 m of hanging across the dressing room and the vanity room. |
-| Bedrooms 2 and 3 | A queen bed on an outer wall, bedsides, a desk and a chair under the north window. 4.6 m of hanging in the dressing room. |
+| Master suite | A king bed on the outer (west) wall, with bedsides. Two armchairs and a side table at the south window. 4.75 m of hanging across the dressing room and the vanity room. |
+| Bedrooms 2 and 3 | A queen bed on an outer wall, bedsides, a desk and a chair under the north window. 3.95 m (bedroom 2) and 3.1 m (bedroom 3) of hanging in the dressing room. |
 | Staff room | A single bed. |
 
 ### 6.5 Lighting layers
@@ -270,27 +295,28 @@ The feature wall is chosen per room. In a bedroom it is the span behind the bed 
 
 **Master bath.**
 
-- A freestanding tub.
+- A freestanding tub (specified, not modelled: no tub generator yet).
 - A 1.8 m double vanity. The model clamps it to the generator's 1200 mm maximum (section 9).
 - A WC in its own niche.
-- A walk-in shower.
+- A 1.0 m walk-in shower in the north-west corner (modelled).
 
-**Secondary baths.** A 900 × 1200 shower, a WC, a 1200 vanity, and a high window.
+**Secondary baths.** A 900 mm walk-in shower, a WC and a vanity, all modelled. Bedroom 2's bath has a high window; bedroom 3's bath and the powder room are internal, with mechanical exhaust up their own shafts. The staff WC has an 800 mm shower and a window.
 
 ### 6.7 MEP
 
 - **Wet rooms pair across walls:**
   - the master bath sits beside the bedroom 2 bath line;
   - the kitchen sits beside the utility;
-  - the utility sits beside the staff WC and pantry.
+  - the utility sits beside the store and the staff room; the staff WC stacks with the store wall.
 - **Shafts:** two dedicated shafts, one for the bedroom 3 bath and one for the powder room.
 - **AC:** ducted, concealed in the coves. Return grilles sit in the cove face, which keeps the ceilings clean.
 
 ## 7. Structure
 
-- **Columns:** 450 × 450 RCC, at the frame junctions on grid lines y = 0, 7, 11.5, 12 and 16 m. The longest span is 8 m (the living room).
+- **Columns:** 450 × 450 RCC on lines y = 0, 7, 11.5 and 16 m. The longest span is 7 m. The south bays are a regular grid (x = 0, 7, 11, 15.8, 19.5, 25 m). The north bays are not: x = 5.5 / 6 and 12 m follow the bedroom and theatre walls, so beams there transfer onto the x = 7 m line (added in v5) and the 11 m line ends at y = 7 m. A structural engineer must confirm the frame.
+- **Living room:** the 15.8 m line puts a 7 m beam across the living ceiling. It is expressed as a coffer between the two seating zones, not hidden.
 - **Beams:** these sit over the passages and are expressed as bulkheads, which is why the cove returns there (CEL-001).
-- **Theatre:** its 300 mm walls are a double stud on resilient isolation, independent of the RCC frame.
+- **Theatre:** its 300 mm walls are two leaves. Four columns stand in the outer leaf; the inner leaf, the ceiling and the riser sit on resilient mounts and never touch the frame.
 
 ## 8. Viewport and render target
 
@@ -312,6 +338,8 @@ The owner's reference is a bedroom by avadaspace, drafted in SketchUp and render
 ## 9. Limitations (honest)
 
 - **Balcony and AC ledge:** not modelled, because the engine has no balcony object. They belong on the south face off the living room and the master bedroom.
+- **Tub, washer and laundry sink:** no generator for them; the utility is drawn as a passage with its service door, and the laundry fit-out is in the specification only.
+- **Kitchen run:** the generator places the sink, hob, fridge and tall units, so the work triangle is not checked by the plan.
 - **Double vanity:** the master's 1.8 m double vanity is built as 1200 mm. The engine clamps it to the generator's range and notes this in the build report.
 - **Theatre riser and acoustic panels:** in the specification only, not modelled.
 - **Coves:** they stop at passage beams; this is CEL-001, informational.
