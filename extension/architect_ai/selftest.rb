@@ -2003,8 +2003,9 @@ module ArchitectAI
          act('house_instruct', { 'text' => text }, 'studio_instruct') do |d|
            design = JSON.parse(House.find.get_attribute(DICT, 'design'))
            floor = design.dig('rooms', st[:bed], 'floor')
-           d['applied'].size == 2 && d['not_understood'] == ['build me a pool'] && floor == 'parquet_dark' &&
-             design.dig('room_types', 'bathroom', 'ceiling', 'type') == 'cove' ? nil : "applied #{d['applied']}; not understood #{d['not_understood']}; floor #{floor}"
+           talk = JSON.parse(House.find.get_attribute(DICT, 'conversation') || '[]') # AI4b: the turn is kept for follow-ups
+           d['applied'].size == 2 && d['not_understood'] == ['build me a pool'] && floor == 'parquet_dark' && talk.size == 1 &&
+             design.dig('room_types', 'bathroom', 'ceiling', 'type') == 'cove' ? nil : "applied #{d['applied']}; not understood #{d['not_understood']}; floor #{floor}; turns #{talk.size}"
          end.call(nxt)
        end,
        act('house_reference', { 'image_path' => "#{base}.studio_japandi_living.png" }, 'studio_reference') do |d| # Stage 2: photo colours
@@ -2025,6 +2026,12 @@ module ArchitectAI
            File.basename(f)
          end
          [(want - used).empty? && shots.size >= 2, "materials in use #{want - used == [] ? 'all four' : "missing #{want - used}"}; renders #{shots.join(', ')}"]
+       end,
+       act('ai_plan', { 'brief' => { 'bhk' => 2, 'carpet_sqft' => 1400, 'floors' => 1, 'rooms' => [], 'must_have' => ['walk-in wardrobe'],
+                                     'avoid' => [], 'unclear' => [] } }, 'ai_draft_plan') do |d| # AI4c: brief -> plan -> house (no model)
+         types = d['rooms'].map { |r| r['type'] }
+         d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') &&
+           File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}"
        end]
     end
 

@@ -112,6 +112,17 @@ def _design(action):
             from . import programme
             r = llm.extract_brief(params.get("text"))
             return r | {"programme": programme.from_brief(r["brief"])}
+        if action == "plan":  # AI4c: a brief (or the client's words, read by the local model) -> a drafted plan on disk
+            from . import layout_solver, llm
+            out_dir = params.get("out_dir")
+            if not isinstance(out_dir, str) or not out_dir:
+                raise ValueError("out_dir: the folder for the drafted plan")
+            brief = params.get("brief")
+            read = None
+            if not isinstance(brief, dict):
+                read = llm.extract_brief(params.get("text"))
+                brief = read["brief"]
+            return layout_solver.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
         if action == "programme":  # AI4b: a brief (read by ai.brief or typed as a form) -> the room programme, no model
             from . import programme
             return programme.from_brief(params.get("brief"))
@@ -132,6 +143,7 @@ KINDS = {
     "ai.status": _design("ai_status"),
     "ai.brief": _design("brief"),
     "ai.programme": _design("programme"),
+    "ai.plan": _design("plan"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

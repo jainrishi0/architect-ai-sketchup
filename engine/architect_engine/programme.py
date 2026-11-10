@@ -63,8 +63,7 @@ def from_brief(brief):
 
     add("hall", "Foyer")
     add("living", "Living room")
-    if _count(brief, "dining") or bhk >= 2 or _wants(brief, "dining"):
-        add("dining", "Dining")
+    add("dining", "Dining")  # every Indian home plans a dining space, even a 1 BHK
     add("kitchen", "Kitchen", note="island: aisles >= 1070 mm all round" if _wants(brief, "island") else "")
     if _wants(brief, "island"):
         rooms[-1]["base"], rooms[-1]["min_width_mm"] = 16.0, 3600
@@ -81,7 +80,7 @@ def from_brief(brief):
         add("bathroom", "Common bath")
     if bhk >= 3 or _wants(brief, "powder", "guest toilet"):
         rooms.append({"name": "Powder room", "type": "bathroom", "zone": "public", "base": 2.5, "nbc": 1.1,
-                      "min_width_mm": 1200, "opens_off": "the public hall, out of sight of the front door", "note": ""})
+                      "min_width_mm": 1500, "opens_off": "the public hall, out of sight of the front door", "note": ""})
     for t, name in (("study", "Study"), ("theatre", "Home theatre"), ("utility", "Utility"), ("pantry", "Pantry"), ("garage", "Garage")):
         for i in range(_count(brief, t) or (1 if _wants(brief, name.split()[-1].lower()) else 0)):
             add(t, name if i == 0 else f"{name} {i + 1}")

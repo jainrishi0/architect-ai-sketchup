@@ -451,6 +451,18 @@ DesignStudio.reference = async function (button) {
   this.describe();
 };
 $("#instruct-apply").addEventListener("click", (e) => DesignStudio.instruct(e.currentTarget));
+DesignStudio.draftPlan = async function (button) {
+  const text = $("#brief-text").value.trim();
+  if (!text) return;
+  button.disabled = true;
+  button.classList.add("busy");
+  const res = await App.call("ai_plan", { text });
+  button.classList.remove("busy");
+  button.disabled = false;
+  log(res.ok, res.text);
+  if (res.ok) this.refresh(res);
+};
+$("#brief-plan").addEventListener("click", (e) => DesignStudio.draftPlan(e.currentTarget));
 $("#instruct-new").addEventListener("click", () => { DesignStudio.fresh = true; log(true, "The next instruction starts a new conversation."); });
 DesignStudio.aiStatus = async function () {
   const res = await App.call("ai_status", {});

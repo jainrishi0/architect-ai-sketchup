@@ -176,6 +176,37 @@ module ArchitectAI
       end
     end
 
+    # AI4c: a client's brief -> room programme -> a drafted plan (layout solver) -> the house, in one undo step.
+    # args: text (the client's words, read by the local model) or brief (the form, no model). The plan files go to a
+    # new folder beside the model (or the temp folder); the folder is chosen here, never by the caller.
+    def self.from_brief(args, &done)
+      dir = File.join(model.path.empty? ? File.join(Dir.tmpdir, 'ArchitectAI') : File.dirname(model.path),
+                      'drafted_plans', Time.now.strftime('%Y%m%d-%H%M%S'))
+      params = { 'out_dir' => dir }
+      args['brief'].is_a?(Hash) ? params['brief'] = args['brief'] : params['text'] = args['text'].to_s
+      Jobs.run('ai.plan', params, label: params['text'] ? 'Draft a plan (local AI)' : 'Draft a plan') do |ok, d|
+        next done.call(false, d) unless ok
+
+        plan = { 'dump_path' => d['dump_path'], 'profile_path' => d['profile_path'] }
+        Jobs.run('house.build', plan.merge('design' => d['design']), label: 'Build drafted plan') do |ok2, b|
+          next done.call(false, b) unless ok2
+
+          @plan = plan
+          place(b, plan, 'Drafted from a brief', [])
+          rep = d['report']
+          failed = d['checks'].reject { |c| c['pass'] }.map { |c| c['check'] }
+          text = "Plan drafted from the brief: #{rep['rooms'].size} rooms, #{rep['carpet_m2']} m2 carpet; " \
+                 "#{rep['checks_passed']}/#{rep['checks']} planning checks pass"
+          text += " (failing: #{failed.join('; ')})" unless failed.empty?
+          text += "; #{rep['fit']}" if rep['fit'] && !rep['fit'].start_with?('within')
+          text += "; not placed: #{rep['not_placed'].join(', ')}" unless rep['not_placed'].empty?
+          done.call(true, "#{text}. A draft to review and edit (Ctrl+Z to undo)",
+                    'parts' => b['operations'].size, 'rooms' => b['report']['rooms'], 'design' => b['design'], 'choices' => b['choices'],
+                    'brief' => d['brief'], 'programme' => d['programme'], 'report' => rep, 'checks' => d['checks'], 'folder' => dir)
+        end
+      end
+    end
+
     # The house from a build result, in one undo step: tagged, its design, plan files, room inventory and version history
     # stored on it; an imported drawing (anything in the model that is not ARCHITECT AI geometry) goes to a hidden tag.
     HISTORY_MAX = 30
@@ -293,9 +324,10 @@ module ArchitectAI
         next done.call(false, "Not understood: #{d['not_understood'].join('; ')}") if d['applied'].empty?
 
         rebuild_all(house, d['design'], "Instruction: #{args['text'].to_s[0, 40]}") do |ok2, text, data|
-          if ok2 && d['turn']
+          rebuilt = ok2 && d['turn'] && find # the rebuild replaced the house group: write to the new one
+          if rebuilt
             Builder.operation(model, 'conversation', transparent: true) do
-              house.set_attribute(DICT, 'conversation', JSON.generate((talk + [d['turn']]).last(CONVERSATION_MAX)))
+              rebuilt.set_attribute(DICT, 'conversation', JSON.generate((talk + [d['turn']]).last(CONVERSATION_MAX)))
             end
           end
           note = d['not_understood'].empty? ? '' : "; not understood: #{d['not_understood'].join('; ')}"

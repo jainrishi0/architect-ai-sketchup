@@ -918,3 +918,85 @@ The brief came back as 3 BHK, one floor, neoclassical, the Art Deco concept, and
 The premium 3BHK brief (about 3000 sq ft) gave 19 rooms, 246.5 m² of rooms plus 32.2 m² of circulation in 278.7 m². It fits.
 
 **Not done:** generating walls from the programme (a layout solver); undo of a single turn (SketchUp's Ctrl+Z undoes the rebuild).
+
+## AI track - AI4c: a drafted plan from a brief (layout solver) (2026-11-10)
+
+The owner: "keep upgrading and build our AI". The room programme from AI4b now becomes a plan, built in SketchUp.
+
+**`engine/architect_engine/rect_plan.py`.** The plan model is shared by hand-made plans and the solver:
+
+- rooms as rectangles on wall centrelines, doors, open passages, windows, columns, shafts and furniture;
+- geometry, walls and the Coohom-schema output;
+- the engine's build input;
+- generic planning checks.
+
+`tools/premium_3bhk.py` now delegates to it. Its outputs are byte-identical to before (verified by hash).
+
+**Generic checks (`Plan.checks`):**
+
+- NBC sizes;
+- rooms do not overlap and tile the footprint;
+- door widths and nibs;
+- 600 mm clear at doorways and passages;
+- no two door leaves sweep the same floor, and no leaf sweeps furniture;
+- windows in outer walls, with daylight of at least 1/10 in habitable rooms;
+- every room reachable;
+- nothing opens off the foyer;
+- bedrooms deeper than every public room, reached without crossing the living room, dining room or kitchen;
+- no bath opens to the living room, dining room or kitchen;
+- a closed door between kitchen or living and the bedroom wing;
+- wet rooms paired or with their own shaft, and ventilation;
+- 600 mm beside beds;
+- circulation of 18 % or less.
+
+**`engine/architect_engine/layout_solver.py`.** `solve(programme)` drafts a single-floor plan in the layout the premium 3BHK review converged on:
+
+- **Bedroom wing (west):** suites stacked along a private corridor, each corridor → dressing → bedroom, dressing → bath. The master suite is on the south façade; bedrooms are on the outer wall. Baths of neighbouring suites share walls.
+- **Public column:** living on the south façade, then a hall (privacy door west, kitchen door east), then a north row of theatre / study / pooja / powder / foyer. The entrance is on the north and the foyer opens only into the hall.
+- **Service column:** dining on the south-east corner, the kitchen with an island when wide enough, then utility / staff room / staff WC with the service door.
+- **Sizing:** depths are worked out directly from the programme's areas and minimum widths. The living room and the north row share one width.
+- **Special cases:**
+  - small rooms (pooja, powder) sit on the hall with an AV / store room behind them;
+  - spare north-row width becomes a store;
+  - a fourth suite moves into the north row beside the corridor;
+  - a suite with a bath but no dressing room gets a wardrobe passage, so no bath opens from the corridor;
+  - a two-suite corridor is 1.2 m wide.
+- **Daylight:** windows are widened until each habitable room has 1/10 of its floor in glazing.
+- **Furniture:** beds and bedsides, wardrobes, WC, basin and shower, sofa group, dining table and chairs, island, theatre screen and seats, desk, staff bed, consoles.
+- **Report:** the plan's checks, the footprint, carpet against the brief, and rooms not placed.
+
+**Sweep of 8 briefs (1BHK 650 sq ft to 4BHK 5500 sq ft):**
+
+- Every check passes in all 8.
+- 3BHK and larger come out within 5–13 % of the brief's carpet area.
+- 1BHK and 2BHK come out 1.2–2 × larger: this layout has a minimum depth stack. The report says so, and suggests a compact plan.
+
+The engine QA of the drafted premium plan flags only DEC-001 and CEL-001, both informational. It fixed:
+
+- a console in the entrance leaf's zone;
+- the service door on the kitchen run;
+- a staff WC without a basin;
+- two kitchen door leaves sweeping the same floor.
+
+**App.**
+
+- Engine job `ai.plan`: the brief as a form, or the client's text read by the local model. It returns the build input written to a folder, the checks, the report and the brief's concept as the design.
+- Action and MCP tool `ai_plan`: SketchUp drafts the plan and builds the house in one undo step. The folder is beside the model and chosen by the extension, never by the caller.
+- The Design tab has "Draft a plan from a client brief".
+- `tools/plan_from_brief.py` does the same from the command line and adds a plan sketch (`plan.svg`).
+
+**Tests.**
+
+- `tests/test_layout_solver.py`, 4 tests:
+  - all 8 briefs pass their checks;
+  - the premium plan keeps the owner's rules (foyer, master south, suite sequence, carpet within 10 %, island);
+  - a small home reports its overshoot;
+  - files and concept are written.
+- The SketchUp selftest has a new `ai_draft_plan` step: a 2BHK form drafted and built, with all its checks passing.
+
+**Not done.**
+
+- Only one layout: multi-floor, plots with a façade other than south-prime, curved or non-rectangular rooms, and balconies are not handled.
+- 1–2 BHK need a compact layout.
+- The theatre has no sound lock in the drafted plan.
+- The designer reviews and edits the draft. The model does not move walls.

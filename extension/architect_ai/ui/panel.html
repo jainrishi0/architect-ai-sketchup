@@ -146,6 +146,13 @@
             <button id="instruct-new" class="link" title="Forget earlier instructions: the next one starts a new conversation">New conversation</button></div>
           <label class="row"><input id="instruct-ai" type="checkbox"> Let the local AI read what fixed phrasing cannot
             (runs on this computer; <span id="ai-status">checking…</span>)</label>
+          <h2 class="sub">Draft a plan from a client brief</h2>
+          <p class="hint">The client's words, as they wrote them: the local AI reads the brief, the room programme is sized to
+            the stated area, and a single-floor plan is drafted and built (bedrooms off a private corridor, nothing opening
+            off the foyer). It is a draft to review: the planning checks it fails are listed.</p>
+          <textarea id="brief-text" rows="3" maxlength="6000" aria-label="Client brief"
+            placeholder="e.g. premium 3BHK on one floor, about 3000 sq ft, island kitchen, home theatre, pooja, staff room"></textarea>
+          <div class="row"><button id="brief-plan" data-needs-engine>Draft the plan</button></div>
           <h2 class="sub">Match a reference photo</h2>
           <p class="hint">Pick a photo you like: its colours are matched to the concepts and finishes. Only colours are read,
             never sizes or layout; the house geometry stays as built from your drawing.</p>
