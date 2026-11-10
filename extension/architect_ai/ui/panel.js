@@ -460,8 +460,164 @@ DesignStudio.draftPlan = async function (button) {
   button.classList.remove("busy");
   button.disabled = false;
   log(res.ok, res.text);
-  if (res.ok) this.refresh(res);
+  if (!res.ok) return;
+  this.refresh(res);
+  this.planOptions(res.data.options || [], res.data.recommended);
 };
+// AI4-2: the drafted options side by side (engine-drawn plan SVG), each with its advantages and disadvantages
+DesignStudio.planOptions = function (opts, current) {
+  const li = (xs) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("#plan-options").innerHTML = opts.map((o, i) => `<div class="card${o.key === current ? " current" : ""}">
+    <h3>Option ${esc(o.key)}${o.key === current ? " (built)" : ""}</h3><p class="hint">${esc(o.title)}; ${o.floors > 1 ? o.floors + " floors; " : ""}${o.checks_passed}/${o.checks} checks, ${o.carpet_m2} m2</p>
+    <div class="plan-svg">${o.svg_text || ""}</div><ul class="pros">${li(o.pros || [])}</ul><ul class="cons">${li(o.cons || [])}</ul>
+    ${o.key === current ? "" : `<button data-use="${i}" data-needs-engine>Build option ${esc(o.key)}</button>`}</div>`).join("");
+  $$("#plan-options [data-use]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    b.classList.add("busy");
+    const o = opts[+b.dataset.use];
+    const r = await App.call("plan_use", { folder: o.folder, label: `Plan option ${o.key}` });
+    b.classList.remove("busy");
+    b.disabled = false;
+    log(r.ok, r.text);
+    if (r.ok) { this.refresh(r); this.planOptions(opts, o.key); }
+  }));
+};
+// AI4-1 / AI4-6: a plan change in words -> a checked preview version -> build it
+DesignStudio.planEdit = async function (button) {
+  const text = $("#plan-edit-text").value.trim();
+  if (!text) return;
+  button.disabled = true;
+  button.classList.add("busy");
+  const res = await App.call("plan_edit", { text, ai: $("#instruct-ai").checked, floor: +$("#plan-floor").value });
+  button.classList.remove("busy");
+  button.disabled = false;
+  log(res.ok, res.text);
+  const d = res.data || {};
+  const qs = (d.questions || []).map((q) => `<p class="hint"><b>Question:</b> ${esc(q)}</p>`).join("");
+  const no = (d.refused || []).map((r) => `<li>${esc(r.text)}: ${esc(r.why)}</li>`).join("");
+  if (!res.ok || !d.folder) { $("#plan-edit-result").innerHTML = qs + (no ? `<ul class="cons">${no}</ul>` : ""); return; }
+  const rows = (d.compare || []).map((c) => `<tr><td>${esc(c.name)}${c.was ? ` (was ${esc(c.was)})` : ""}</td><td>${c.area_before ?? "-"}</td><td>${c.area_after ?? "-"}</td></tr>`).join("");
+  $("#plan-edit-result").innerHTML = `<div class="pair"><div><p class="hint">Before</p><div class="plan-svg">${d.before_svg_text}</div></div>
+    <div><p class="hint">After (version ${d.version})</p><div class="plan-svg">${d.after_svg_text}</div></div></div>
+    <ul class="pros">${(d.applied || []).map((a) => `<li>${esc(a.done)}</li>`).join("")}</ul>${no ? `<ul class="cons">${no}</ul>` : ""}${qs}
+    ${rows ? `<table><thead><tr><th>Room</th><th>m2 before</th><th>m2 after</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
+    <div class="row"><button id="plan-edit-build" class="primary" data-needs-engine>Build this version</button></div>`;
+  $("#plan-edit-build").addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    const r = await App.call("plan_use", { folder: d.folder, label: `Plan edit: ${text.slice(0, 60)}` });
+    log(r.ok, r.text);
+    if (r.ok) { this.refresh(r); $("#plan-edit-result").innerHTML = ""; $("#plan-edit-text").value = ""; }
+  });
+};
+DesignStudio.planVersions = async function () {
+  const res = await App.call("plan_versions", {});
+  log(res.ok, res.text);
+  if (!res.ok) return;
+  const rows = res.data.versions.slice().reverse();
+  $("#plan-edit-result").innerHTML = `<table><tbody>${rows.map((v, i) => `<tr><td>${v.option ? "Option " + esc(v.option) + ", " : ""}v${v.version}</td>
+    <td>${esc(v.label)}</td><td>${esc(v.time)}</td><td>${v.current ? "built" : `<button data-v="${i}">Build</button>`}</td></tr>`).join("")}</tbody></table>`;
+  $$("#plan-edit-result [data-v]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    const v = rows[+b.dataset.v];
+    const r = await App.call("plan_use", { folder: v.folder, label: `Plan version: ${v.label}` });
+    log(r.ok, r.text);
+    if (r.ok) { this.refresh(r); this.planVersions(); }
+  }));
+};
+$("#plan-edit-preview").addEventListener("click", (e) => DesignStudio.planEdit(e.currentTarget));
+$("#plan-edit-text").addEventListener("keydown", (e) => { if (e.key === "Enter") DesignStudio.planEdit($("#plan-edit-preview")); });
+$("#plan-versions").addEventListener("click", () => DesignStudio.planVersions());
+// ---------- AI5: AI Design (references -> alternatives -> build; assistant; furniture from a photo) ----------
+const AIDesign = {
+  refs(list) { $("#aid-refs").textContent = list && list.length ? list.map((r) => `${r.index}: ${r.name}`).join(" · ") : "no photos yet"; },
+  context(c) {
+    if (!c) return;
+    const room = c.room ? `${c.room.name || c.room.id} (${c.room.type || "room"}, ${c.room.area_m2 ?? "?"} m2)` : "no room";
+    $("#aid-context").textContent = `Selected: ${room}${c.piece ? ", piece: " + c.piece.name : ""}; scope: ${c.scope}`;
+  },
+  async status() {
+    const r = await App.call("ai_design_status", {});
+    if (!r.ok) return;
+    this.context(r.data.context);
+    this.refs(r.data.references);
+  },
+  show(d) {
+    const comp = d.composition || {};
+    const src = Object.entries(comp.sources || {}).map(([k, v]) => `${k}: image ${v}`).join(", ");
+    const notes = [...(comp.conflicts || []), ...(comp.notes || [])].map((n) => `<li>${esc(n)}</li>`).join("");
+    const ch = (c) => Object.entries(c).filter(([k]) => k !== "sources").map(([k, v]) => `<li>${esc(k)}: ${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}</li>`).join("");
+    $("#aid-result").innerHTML = `<p class="hint">${esc(src)}</p>${notes ? `<ul class="cons">${notes}</ul>` : ""}<div class="cards">${(d.alternatives || []).map((a) => `
+      <div class="card"><h3>${esc(a.key)}: ${esc(a.title)}</h3><p class="hint">${(a.why || []).map(esc).join("; ")}</p>
+      <ul class="pros">${ch(a.changes || {})}</ul>${(a.not_applied || []).length ? `<ul class="cons">${a.not_applied.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <button data-alt="${esc(a.key)}" data-needs-engine ${Object.keys(a.changes || {}).filter((k) => k !== "sources").length ? "" : "disabled"}>Build ${esc(a.key)}</button></div>`).join("")}</div>`;
+    $$("#aid-result [data-alt]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      b.classList.add("busy");
+      const r = await App.call("ai_design_apply", { key: b.dataset.alt });
+      b.classList.remove("busy");
+      b.disabled = false;
+      log(r.ok, r.text);
+    }));
+  },
+  async run(button) {
+    button.disabled = true;
+    button.classList.add("busy");
+    const r = await App.call("ai_design_run", { text: $("#aid-text").value.trim(), scope: $("#aid-wall").checked ? "wall" : undefined });
+    button.classList.remove("busy");
+    button.disabled = false;
+    log(r.ok, r.text);
+    if (r.ok) { this.context(r.data.context); this.show(r.data); }
+  },
+  async chat(button) {
+    const message = $("#aid-chat").value.trim();
+    if (!message) return;
+    button.disabled = true;
+    button.classList.add("busy");
+    const r = await App.call("ai_design_chat", { message });
+    button.classList.remove("busy");
+    button.disabled = false;
+    log(r.ok, r.text);
+    $("#aid-log").innerHTML = `<p><b>You:</b> ${esc(message)}</p><p><b>AI Design:</b> ${esc(r.text)}</p>` + $("#aid-log").innerHTML;
+    $("#aid-chat").value = "";
+    if (r.ok && r.data && r.data.alternatives) this.show(r.data);
+  },
+  async furniture(button, dims) {
+    button.disabled = true;
+    button.classList.add("busy");
+    const args = { save: $("#aid-save").checked };
+    if (dims) { args.dims = dims; args.image_path = this.lastPhoto; }
+    const r = await App.call("ai_furniture_photo", args);
+    button.classList.remove("busy");
+    button.disabled = false;
+    log(r.ok, r.text);
+    if (!r.ok) return;
+    if (!r.data.ask) { $("#aid-furniture-form").innerHTML = ""; return; }
+    this.lastPhoto = r.data.image_path;
+    $("#aid-furniture-form").innerHTML = `<p class="hint">${esc(r.text)}</p>${r.data.needs.map((n) => `<label class="row">${esc(n.label)}
+      ${n.choices && n.choices.length ? `<select data-dim="${esc(n.key)}">${n.choices.map((c) => `<option ${c === n.suggested ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`
+        : `<input data-dim="${esc(n.key)}" type="number" value="${n.suggested ?? ""}"> ${n.kind === "length" ? "mm" : ""}`}</label>`).join("")}
+      <button id="aid-furniture-build" class="primary" data-needs-engine>Build with these sizes</button>`;
+    $("#aid-furniture-build").addEventListener("click", (e) => {
+      const dims = {};
+      $$("#aid-furniture-form [data-dim]").forEach((el) => { dims[el.dataset.dim] = el.tagName === "SELECT" ? el.value : +el.value; });
+      this.furniture(e.currentTarget, dims);
+    });
+  },
+};
+$("#aid-refresh").addEventListener("click", () => AIDesign.status());
+$("#aid-add").addEventListener("click", async (e) => {
+  e.currentTarget.disabled = true;
+  const r = await App.call("ai_design_add_ref", {});
+  e.currentTarget.disabled = false;
+  log(r.ok, r.text);
+  if (r.ok) AIDesign.refs(r.data.references);
+});
+$("#aid-clear").addEventListener("click", async () => { const r = await App.call("ai_design_clear", {}); log(r.ok, r.text); AIDesign.refs([]); $("#aid-result").innerHTML = ""; });
+$("#aid-run").addEventListener("click", (e) => AIDesign.run(e.currentTarget));
+$("#aid-send").addEventListener("click", (e) => AIDesign.chat(e.currentTarget));
+$("#aid-chat").addEventListener("keydown", (e) => { if (e.key === "Enter") AIDesign.chat($("#aid-send")); });
+$("#aid-furniture").addEventListener("click", (e) => AIDesign.furniture(e.currentTarget));
+window.AIDesign = AIDesign;
 $("#brief-plan").addEventListener("click", (e) => DesignStudio.draftPlan(e.currentTarget));
 DesignStudio.referenceAI = async function (button) {
   button.disabled = true;

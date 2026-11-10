@@ -256,7 +256,12 @@ def extract_brief(text, model=None):
     if sqft is None:  # the model misses "about 3000 sq ft" at times: an area stated in the text is read, never invented
         m = re.search(r"(\d[\d,]{2,})\s*(?:sq\.?\s*ft|sqft|sft|square\s*feet)", text, re.I)
         sqft = int(m.group(1).replace(",", "")) if m else None
-    brief = {"bhk": out["bhk"], "carpet_sqft": sqft, "floors": out.get("floors"), "rooms": rooms,
+    floors = out.get("floors") if isinstance(out.get("floors"), int) and 1 <= out["floors"] <= 5 else None
+    if floors is None and re.search(r"\b(duplex|two[- ]stor(e)?y|2[- ]stor(e)?y|g\s*\+\s*1|two floors|2 floors)\b", text, re.I):
+        floors = 2  # stated in words the model may miss: read, never invented
+    m = re.search(r"\b(north|south|east|west)[- ]?(facing|face)\b|\bfacing (the )?(north|south|east|west)\b", text, re.I)
+    facing = ((m.group(1) or m.group(4)) or "").upper()[:1] if m else None
+    brief = {"bhk": out["bhk"], "carpet_sqft": sqft, "floors": floors, "facing": facing, "rooms": rooms,
              "style": out.get("style") if out.get("style") in STYLES else None,
              "concept": out.get("concept") if out.get("concept") in C.CONCEPTS else None,
              "must_have": [str(s)[:200] for s in out.get("must_have") or []][:30],

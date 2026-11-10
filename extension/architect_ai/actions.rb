@@ -708,6 +708,48 @@ module ArchitectAI
       guard(done) { House.from_brief(args, &done) }
     end
 
+    # AI4-1 / AI4-6: edit the drafted plan in words (a preview version), build a version or option, list them
+    def self.plan_edit(args, &done)
+      guard(done) { House.plan_edit(args, &done) }
+    end
+
+    def self.plan_use(args, &done)
+      guard(done) { House.plan_use(args, &done) }
+    end
+
+    def self.plan_versions(args, &done)
+      guard(done) { House.plan_versions(args, &done) }
+    end
+
+    # AI5: AI Design from reference images (selected room / wall / piece), its assistant, furniture from a photo
+    def self.ai_design_status(args, &done)
+      guard(done) { AIDesign.status(args, &done) }
+    end
+
+    def self.ai_design_add_ref(args, &done)
+      guard(done) { AIDesign.add_reference(args, &done) }
+    end
+
+    def self.ai_design_clear(args, &done)
+      guard(done) { AIDesign.clear_references(args, &done) }
+    end
+
+    def self.ai_design_run(args, &done)
+      guard(done) { AIDesign.design(args, &done) }
+    end
+
+    def self.ai_design_apply(args, &done)
+      guard(done) { AIDesign.apply(args, &done) }
+    end
+
+    def self.ai_design_chat(args, &done)
+      guard(done) { AIDesign.assistant(args, &done) }
+    end
+
+    def self.ai_furniture_photo(args, &done)
+      guard(done) { AIDesign.furniture(args, &done) }
+    end
+
     def self.restart_engine(_args, &done)
       Engine.retry_now
       done.call(true, 'Checking the AI engine…')
@@ -717,7 +759,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference].freeze
+                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo].freeze
 
     def self.gated(name)
       m = method(name)
@@ -734,7 +776,8 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status ai_reference]
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status ai_reference plan_edit plan_use plan_versions
+                ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

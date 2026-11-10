@@ -8,6 +8,7 @@ generic planning checks. Shared by hand-made plans (tools/premium_3bhk.py) and t
     columns:   (x, y); shafts: (room, x0, y0, x1, y1); furniture: (block, x0, y0, x1, y1, rot)
 """
 
+import math
 from collections import deque
 
 EXT, INT, ACOUSTIC = 230, 150, 300
@@ -17,13 +18,158 @@ HABITABLE = ("bedroom", "living", "dining", "study", "kitchen")
 PUBLIC_HEAVY = ("living", "dining", "kitchen")
 
 
+SIDES = ("S", "N", "W", "E")  # outer walls: y = 0, y = D, x = 0, x = W
+BAY_GLASS = (450, 2400)  # sill, head of a bay's glazing
+
+
+def _corner(two):
+    """A corner name from two side letters in any order: "N" / "S" first ("ES" -> "SE")."""
+    ns = next(c for c in two if c in "NS")
+    return ns + next(c for c in two if c in "EW")
+
+
 class Plan:
+    """balconies: (room, side, a, b, depth)          clear depth beyond the outer wall's face, a..b along the wall
+    bays:      (room, side, a, b, depth, shape)    the outer wall between a and b pushed out by depth: "angled" (45 deg
+                                                  sides) or "curved" (an arc, built as facets as SketchUp draws arcs)"""
+
     def __init__(self, name, W, D, rooms, doors, passages, windows, columns=(), shafts=(), furniture=(), blocks=None,
-                 acoustic=(), ceiling=3000):
+                 acoustic=(), ceiling=3000, balconies=(), bays=(), chamfers=()):
         self.name, self.W, self.D, self.ceiling = name, W, D, ceiling
         self.rooms, self.doors, self.passages, self.windows = dict(rooms), list(doors), list(passages), list(windows)
         self.columns, self.shafts, self.furniture = list(columns), list(shafts), list(furniture)
         self.blocks, self.acoustic = dict(blocks or {}), set(acoustic)
+        self.balconies, self.bays = [tuple(b) for b in balconies], [tuple(b) for b in bays]
+        self.chamfers = [tuple(c) for c in chamfers]  # (room, corner "SW" | "SE" | "NW" | "NE", size): an outer corner cut at 45 deg
+
+    # ---- saving and loading (a drafted plan is edited later: plan_edit.py) ----------------------------------------------
+    def to_dict(self):
+        return {"name": self.name, "W": self.W, "D": self.D, "ceiling": self.ceiling,
+                "rooms": {k: list(v) for k, v in self.rooms.items()}, "doors": [list(d) for d in self.doors],
+                "passages": [list(p) for p in self.passages], "windows": [list(w) for w in self.windows],
+                "columns": [list(c) for c in self.columns], "shafts": [list(s) for s in self.shafts],
+                "furniture": [list(f) for f in self.furniture], "blocks": self.blocks, "acoustic": sorted(self.acoustic),
+                "balconies": [list(b) for b in self.balconies], "bays": [list(b) for b in self.bays],
+                "chamfers": [list(c) for c in self.chamfers]}
+
+    @classmethod
+    def from_dict(cls, d):
+        t = lambda xs: [tuple(x) for x in xs or []]  # noqa: E731
+        return cls(d["name"], d["W"], d["D"], {k: tuple(v) for k, v in d["rooms"].items()}, t(d["doors"]), t(d["passages"]),
+                   t(d["windows"]), t(d.get("columns")), t(d.get("shafts")), t(d.get("furniture")), d.get("blocks"),
+                   d.get("acoustic", ()), d.get("ceiling", 3000), t(d.get("balconies")), t(d.get("bays")), t(d.get("chamfers")))
+
+    def copy(self):
+        return Plan.from_dict(self.to_dict())
+
+    # ---- orientation: the whole plan turned anticlockwise by 90, 180 or 270 degrees (x east, y north) -----------------
+    def transformed(self, turn):
+        """A copy turned anticlockwise by `turn` degrees about the plan, back on the origin: the solver's south (prime)
+        facade then faces east (90), north (180) or west (270). Doors, windows, furniture, bays and balconies turn with it."""
+        turn %= 360
+        if turn == 0:
+            return self.copy()
+        W, D = self.W, self.D
+        f = {90: lambda x, y: (D - y, x), 180: lambda x, y: (W - x, D - y), 270: lambda x, y: (y, W - x)}[turn]
+
+        def rect(x0, y0, x1, y1):
+            (a, b), (c, d) = f(x0, y0), f(x1, y1)
+            return min(a, c), min(b, d), max(a, c), max(b, d)
+        side = {90: {"S": "E", "E": "N", "N": "W", "W": "S"}, 180: {"S": "N", "N": "S", "E": "W", "W": "E"},
+                270: {"S": "W", "W": "N", "N": "E", "E": "S"}}[turn]
+
+        def along(s, a, b):  # a..b along side s, in the turned plan's coordinates along its new side
+            pts = [self._side_point(s, a), self._side_point(s, b)]
+            q = [f(*p) for p in pts]
+            k = 0 if side[s] in ("S", "N") else 1
+            return min(q[0][k], q[1][k]), max(q[0][k], q[1][k])
+        p = self.copy()
+        p.W, p.D = (D, W) if turn in (90, 270) else (W, D)
+        p.rooms = {r: v[:3] + tuple(int(c) for c in rect(*v[3:7])) for r, v in self.rooms.items()}
+        p.doors = [(i, a, b, *f(x, y), w) for i, a, b, x, y, w in self.doors]
+        p.passages = [(a, b, *rect(x0, y0, x1, y1)) for a, b, x0, y0, x1, y1 in self.passages]
+        p.windows = [(r, *f(x, y), w, s, h) for r, x, y, w, s, h in self.windows]
+        p.columns = [f(x, y) for x, y in self.columns]
+        p.shafts = [(r, *rect(x0, y0, x1, y1)) for r, x0, y0, x1, y1 in self.shafts]
+        p.furniture = [(b, *rect(x0, y0, x1, y1), (rot + turn) % 360) for b, x0, y0, x1, y1, rot in self.furniture]
+        p.balconies = [(r, side[s], *along(s, a, b), dp) for r, s, a, b, dp in self.balconies]
+        p.bays = [(r, side[s], *along(s, a, b), dp, sh) for r, s, a, b, dp, sh in self.bays]
+        p.chamfers = [(r, _corner(side[c[0]] + side[c[1]]), n) for r, c, n in self.chamfers]
+        return p
+
+    def mirrored(self):
+        """A copy mirrored east-west (the bedroom wing on the other side): x -> W - x."""
+        W = self.W
+        p = self.copy()
+        side = {"W": "E", "E": "W", "S": "S", "N": "N"}
+        p.rooms = {r: v[:3] + (W - v[5], v[4], W - v[3], v[6]) for r, v in self.rooms.items()}
+        p.doors = [(i, a, b, W - x, y, w) for i, a, b, x, y, w in self.doors]
+        p.passages = [(a, b, min(W - x0, W - x1), y0, max(W - x0, W - x1), y1) for a, b, x0, y0, x1, y1 in self.passages]
+        p.windows = [(r, W - x, y, w, s, h) for r, x, y, w, s, h in self.windows]
+        p.columns = [(W - x, y) for x, y in self.columns]
+        p.shafts = [(r, W - x1, y0, W - x0, y1) for r, x0, y0, x1, y1 in self.shafts]
+        p.furniture = [(b, W - x1, y0, W - x0, y1, (360 - rot) % 360) for b, x0, y0, x1, y1, rot in self.furniture]
+        flip = lambda s, a, b: (a, b) if s in ("W", "E") else (W - b, W - a)  # noqa: E731
+        p.balconies = [(r, side[s], *flip(s, a, b), d) for r, s, a, b, d in self.balconies]
+        p.bays = [(r, side[s], *flip(s, a, b), d, sh) for r, s, a, b, d, sh in self.bays]
+        p.chamfers = [(r, c[0] + side[c[1]], n) for r, c, n in self.chamfers]
+        return p
+
+    def chamfer_points(self, ch):
+        """(corner point, point along the horizontal wall, point along the vertical wall) of a corner cut."""
+        r, c, n = ch
+        cx, cy = (0 if c[1] == "W" else self.W), (0 if c[0] == "S" else self.D)
+        dx, dy = (1 if c[1] == "W" else -1), (1 if c[0] == "S" else -1)
+        return (cx, cy), (cx + dx * n, cy), (cx, cy + dy * n)
+
+    # ---- bays and balconies: outlines beyond the outer walls ------------------------------------------------------------
+    def _side_point(self, side, u, v=0):
+        """A point `u` along outer wall `side` and `v` outward from its centreline."""
+        return {"S": (u, -v), "N": (u, self.D + v), "W": (-v, u), "E": (self.W + v, u)}[side]
+
+    @staticmethod
+    def bay_profile(a, b, depth, shape):
+        """(u, v) points of a bay's wall centreline from a to b: v outward from the wall line."""
+        if shape == "curved":  # a circular arc through a, the apex (depth out) and b, in facets of about 700 mm (glazed)
+            c = (b - a) / 2
+            r = (c * c + depth * depth) / (2 * depth)
+            half = math.asin(min(1.0, c / r))
+            n = max(3, round(2 * half * r / 700))
+            return [((a + b) / 2 + r * math.sin(t), depth - r + r * math.cos(t))
+                    for t in (-half + 2 * half * i / n for i in range(n + 1))]
+        d = min(depth, (b - a) / 2 - 300)  # angled: 45 degree cheeks, a flat front at least 600 wide
+        return [(a, 0), (a + d, d), (b - d, d), (b, 0)]
+
+    def _on_side(self, win, side):
+        return {"S": win[2] == 0, "N": win[2] == self.D, "W": win[1] == 0, "E": win[1] == self.W}[side]
+
+    def bay_points(self, bay):
+        r, side, a, b, depth, shape = bay
+        return [self._side_point(side, u, v) for u, v in self.bay_profile(a, b, depth, shape)]
+
+    def bay_area(self, bay):
+        pts = self.bay_profile(*bay[2:6])
+        return abs(sum(u0 * v1 - u1 * v0 for (u0, v0), (u1, v1) in zip(pts, pts[1:]))) / 2 / 1e6  # closed by the wall line
+
+    def bay_glass(self, bay):
+        """(start, end) glazing on each bay facet long enough for one (150 mm frames at the ends)."""
+        import math
+        pts = self.bay_points(bay)
+        out = []
+        for p, q in zip(pts, pts[1:]):
+            L = math.dist(p, q)
+            if L >= 600:
+                k = 150 / L
+                out.append(((p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k), (q[0] - (q[0] - p[0]) * k, q[1] - (q[1] - p[1]) * k)))
+        return out
+
+    def balcony_outline(self, bal):
+        """The balcony's floor outline (from the outer wall's face out) and its railing, as world points."""
+        r, side, a, b, depth = bal
+        f = EXT / 2
+        poly = [self._side_point(side, u, v) for u, v in ((a, f), (b, f), (b, f + depth), (a, f + depth))]
+        rail = [self._side_point(side, u, v) for u, v in ((a, f), (a, f + depth - 25), (b, f + depth - 25), (b, f))]
+        return poly, rail
 
     # ---- geometry ------------------------------------------------------------------------------------------------
     def rect(self, r):
@@ -49,7 +195,7 @@ class Plan:
 
     def area(self, r):
         w, d = self.interior(r)
-        return w * d / 1e6
+        return w * d / 1e6 + sum(self.bay_area(b) for b in self.bays if b[0] == r) - sum(n * n / 2e6 for rr, c, n in self.chamfers if rr == r)
 
     def door_horiz(self, x, y):
         return any(y in (self.rect(r)[1], self.rect(r)[3]) and self.rect(r)[0] < x < self.rect(r)[2] for r in self.rooms)
@@ -104,6 +250,40 @@ class Plan:
                     continue
                 for pa, pb in cut(o, c, a, b):
                     segs.append((pa, c, pb, c, ACOUSTIC) if o == "h" else (c, pa, c, pb, ACOUSTIC))
+        for bay in self.bays:  # the outer wall between a and b gives way to the bay's facets
+            r, side, a, b, *_ = bay
+            hz, c = side in ("S", "N"), {"S": 0, "N": D, "W": 0, "E": W}[side]
+            out = []
+            for s in segs:
+                x0, y0, x1, y1, t = s
+                on = (hz and y0 == y1 == c) or (not hz and x0 == x1 == c)
+                lo, hi = (min(x0, x1), max(x0, x1)) if hz else (min(y0, y1), max(y0, y1))
+                if not on or hi <= a or lo >= b:
+                    out.append(s)
+                    continue
+                for pa, pb in ((lo, a), (b, hi)):
+                    if pb - pa >= 1:
+                        out.append((pa, c, pb, c, t) if hz else (c, pa, c, pb, t))
+            pts = self.bay_points(bay)
+            segs = out + [(p[0], p[1], q[0], q[1], EXT) for p, q in zip(pts, pts[1:])]
+        for ch in self.chamfers:  # the two outer walls stop short of the corner; a 45 deg wall joins them
+            (cx, cy), a, b = self.chamfer_points(ch)
+            out = []
+            for s_ in segs:
+                x0, y0, x1, y1, t = s_
+                if y0 == y1 == cy and min(x0, x1) < max(cx, a[0]) and max(x0, x1) > min(cx, a[0]):
+                    lo, hi = min(x0, x1), max(x0, x1)
+                    keep = (max(lo, max(cx, a[0])), hi) if cx < a[0] else (lo, min(hi, min(cx, a[0])))
+                    if keep[1] - keep[0] >= 1:
+                        out.append((keep[0], cy, keep[1], cy, t))
+                elif x0 == x1 == cx and min(y0, y1) < max(cy, b[1]) and max(y0, y1) > min(cy, b[1]):
+                    lo, hi = min(y0, y1), max(y0, y1)
+                    keep = (max(lo, max(cy, b[1])), hi) if cy < b[1] else (lo, min(hi, min(cy, b[1])))
+                    if keep[1] - keep[0] >= 1:
+                        out.append((cx, keep[0], cx, keep[1], t))
+                else:
+                    out.append(s_)
+            segs = out + [(a[0], a[1], b[0], b[1], EXT)]
         return segs
 
     # ---- the Coohom-schema plan (metres) and the engine build input -------------------------------------------------
@@ -125,7 +305,28 @@ class Plan:
             s, e = ((x - w / 2, y), (x + w / 2, y)) if y in (0, self.D) else ((x, y - w / 2), (x, y + w / 2))
             plan["holes"].append({"start": pt(*s), "end": pt(*e), "openSide": "LEFT", "height": m(head - sill),
                                   "groundClearance": m(sill), "type": "FRENCH_WINDOW" if sill <= 300 else "WINDOW"})
+        for bay in self.bays:
+            sill, head = BAY_GLASS
+            for s, e in self.bay_glass(bay):
+                plan["holes"].append({"start": pt(*s), "end": pt(*e), "openSide": "LEFT", "height": m(head - sill),
+                                      "groundClearance": m(sill), "type": "WINDOW"})
+            # mitred corners: the facets' flat-ended rectangles leave wedges at each bend, this outline fills them
+            from shapely.geometry import LineString
+            r_, side, a, b, *_ = bay
+            prof = self.bay_profile(*bay[2:6])
+            line = [self._side_point(side, a - 300)] + [self._side_point(side, u, v) for u, v in prof] + [self._side_point(side, b + 300)]
+            poly = LineString(line).buffer(EXT / 2, cap_style="flat", join_style="mitre", mitre_limit=3)
+            plan["pillars"].append({"polygon": [pt(x, y) for x, y in list(poly.exterior.coords)[:-1]]})
+        for ch in self.chamfers:  # mitred joints at both ends of the corner cut
+            from shapely.geometry import LineString
+            (cx, cy), a, b = self.chamfer_points(ch)
+            ux, uy = (a[0] - cx) / max(abs(a[0] - cx), 1), (b[1] - cy) / max(abs(b[1] - cy), 1)
+            line = [(a[0] + ux * 300, cy), a, b, (cx, b[1] + uy * 300)]
+            poly = LineString(line).buffer(EXT / 2, cap_style="flat", join_style="mitre", mitre_limit=3)
+            plan["pillars"].append({"polygon": [pt(x, y) for x, y in list(poly.exterior.coords)[:-1]]})
         for x, y in self.columns:
+            if any((x, y) == self.chamfer_points(ch)[0] for ch in self.chamfers):
+                continue  # no column in a corner that is cut away
             plan["pillars"].append({"polygon": [pt(x - 225, y - 225), pt(x + 225, y - 225), pt(x + 225, y + 225), pt(x - 225, y + 225)]})
         from .coohom_plan import ROOM_TYPE_IDS
         for rid, (name, kind, zone, x0, y0, x1, y1) in self.rooms.items():
@@ -134,15 +335,9 @@ class Plan:
         return plan, passages
 
     def build_input(self):
-        from .coohom_plan import to_build
-        plan, passages = self.coohom_plan()
-        dump, profile = to_build([plan], storey_names=["Apartment"], passages=passages)
-        for i, (blk, x0, y0, x1, y1, rot) in enumerate(self.furniture):
-            dump["inserts"].append({"id": 10_000 + i, "block": blk, "tag": "furniture", "path": "plan#0",
-                                    "world_mm": [[x0, y0, 0], [x1, y1, 0]], "rot_deg": rot, "mirrored": False})
-        profile["blocks"] = self.blocks
-        profile["root_block"] = "plan"
-        return plan, passages, dump, profile
+        plans, passages, dump, profile = build_floors([self], ["Apartment"])
+        return plans[0], passages, dump, profile
+
 
     # ---- generic planning checks -------------------------------------------------------------------------------------
     def graph(self):
@@ -195,6 +390,9 @@ class Plan:
         overlap = [f"{a}/{b}" for i, a in enumerate(R) for b in list(R)[i + 1:]
                    if self.rect(a)[0] < self.rect(b)[2] and self.rect(b)[0] < self.rect(a)[2] and self.rect(a)[1] < self.rect(b)[3] and self.rect(b)[1] < self.rect(a)[3]]
         check("rooms do not overlap", not overlap, f"{overlap}")
+        narrow = [f"{name}: {min(self.interior(r)):.0f}" for r, (name, kind, *_rest) in R.items()
+                  if kind in ("hall", "landing") and min(self.interior(r)) < 1000]
+        check("corridors and halls: clear width >= 1000 mm", not narrow, f"{narrow}")
         cover = sum((x1 - x0) * (y1 - y0) for *_, x0, y0, x1, y1 in R.values())
         check("rooms tile the footprint (no left-over space)", abs(cover - W * D) < 1e3, f"{cover / 1e6:.1f} of {W * D / 1e6:.1f} m2")
         # doors: widths, nibs, 600 mm clear, swings
@@ -237,9 +435,23 @@ class Plan:
         for r in R:
             if self.kind(r) in HABITABLE or self.rooms[r][0].lower().startswith("staff room"):
                 wa = sum(w * (head - sill) for rr, x, y, w, sill, head in self.windows if rr == r) / 1e6
+                wa += sum(math.dist(s, e) * (BAY_GLASS[1] - BAY_GLASS[0]) for b in self.bays if b[0] == r for s, e in self.bay_glass(b)) / 1e6
                 if wa < self.area(r) / 10:
                     dark.append(f"{r} {wa:.1f} m2 for {self.area(r):.1f}")
         check("daylight: glazing >= 1/10 of the floor in every habitable room", not dark, f"{dark}")
+        if self.balconies or self.bays:  # outdoor spaces and bays: on an outer wall of their own room, usable, reached
+            bad = []
+            for r, side, a, b, *rest in self.balconies + self.bays:
+                x0, y0, x1, y1 = self.rect(r)
+                lo, hi, line = ((x0, x1, {"S": y0, "N": y1}.get(side)) if side in ("S", "N") else (y0, y1, {"W": x0, "E": x1}.get(side)))
+                if line != {"S": 0, "N": D, "W": 0, "E": W}[side] or a < lo + 100 or b > hi - 100:
+                    bad.append(f"{r} {side}: not on its own outer wall")
+            for r, side, a, b, depth in self.balconies:
+                if depth < 1200 or b - a < 1500:
+                    bad.append(f"{r} balcony {b - a:.0f} x {depth:.0f} (usable: >= 1500 x 1200)")
+                if not any(w[0] == r and w[4] <= 300 and self._on_side(w, side) and a <= (w[1] if side in ("S", "N") else w[2]) <= b for w in self.windows):
+                    bad.append(f"{r} balcony: no door onto it")
+            check("balconies and bays: on the room's outer wall, usable, a door onto each balcony", not bad, f"{bad}")
         # zoning
         depth = self.depths(entry)
         check("every room reachable from the entrance", len(depth) == len(R), f"unreached {sorted(set(R) - set(depth))}")
@@ -296,3 +508,62 @@ class Plan:
         check("circulation <= 18 % of carpet", circ / carpet <= 0.18, f"{100 * circ / carpet:.1f} %")
         return res
 
+
+
+def _shift_body(body, passages, dx, dy):
+    """A Coohom plan body (metres) and its passages moved by (dx, dy) mm: an upper floor placed over the ground floor."""
+    mx, my = dx / 1000, dy / 1000
+
+    def mv(pt):
+        pt["x"], pt["y"] = round(pt["x"] + mx, 4), round(pt["y"] + my, 4)
+    for w in body["walls"] + body["holes"]:
+        mv(w["start"])
+        mv(w["end"])
+    for r in body["rooms"]:
+        mv(r["position"])
+    for pl in body["pillars"]:
+        for pt in pl["polygon"]:
+            mv(pt)
+    for q in passages:
+        mv(q["start"])
+        mv(q["end"])
+
+
+def build_floors(plans, names, stair=None, origins=None, terraces=()):
+    """The engine's build input for one or more floors (lowest first, one coordinate system: walls stack where they
+    line up). `origins`: each floor's (x, y) offset over the ground floor. `stair`: {rect: the stair's clear rectangle
+    on the lowest floor with flights along y, turn, W0, D0} (the stair is drawn in that frame and turned into place), or a
+    plain rectangle. `terraces`: guard rails on a floor's roof terrace. Returns (coohom plans, passages, dump, profile)."""
+    from .coohom_plan import SHEET_GAP, to_build
+    origins = origins or [(0, 0)] * len(plans)
+    bodies, passages = [], []
+    for k, p in enumerate(plans):
+        body, ps = p.coohom_plan()
+        ps = [dict(q, plan=k) for q in ps]
+        if tuple(origins[k]) != (0, 0):
+            _shift_body(body, ps, *origins[k])
+        bodies.append(body)
+        passages += ps
+    dump, profile = to_build(bodies, storey_names=list(names), passages=passages)
+    # to_build lays floors side by side on its sheet, k * 2 * span apart (span: the widest wall x + the gap)
+    span = max((abs(w[e]["x"]) * 1000 for b in bodies for w in b["walls"] for e in ("start", "end")), default=0) + SHEET_GAP
+    for k, p in enumerate(plans):
+        ox = k * span * 2
+        fx, fy = origins[k]
+        for i, (blk, x0, y0, x1, y1, rot) in enumerate(p.furniture):
+            dump["inserts"].append({"id": 10_000 * (k + 1) + i, "block": blk, "tag": "furniture", "path": "plan#0",
+                                    "world_mm": [[x0 + fx + ox, y0 + fy, 0], [x1 + fx + ox, y1 + fy, 0]], "rot_deg": rot, "mirrored": False})
+        for bal in p.balconies:
+            poly, rail = p.balcony_outline(bal)
+            profile.setdefault("balconies", []).append({"storey": k, "room": bal[0], "poly": [(x + fx, y + fy) for x, y in poly],
+                                                        "rail": [(x + fx, y + fy) for x, y in rail]})
+    for t in terraces or ():
+        profile.setdefault("balconies", []).append(dict(t))
+    if stair:
+        sd = stair if isinstance(stair, dict) else {"rect": list(stair)}
+        x0, y0, x1, y1 = sd["rect"]
+        profile["stairs"] = {"rect": [x0, y0, x1, y1], "landing_y": round(y1 - (x1 - x0) / 2), "going": 280,
+                             "turn": sd.get("turn", 0), "W0": sd.get("W0", 0), "D0": sd.get("D0", 0)}
+    profile["blocks"] = dict(plans[0].blocks)
+    profile["root_block"] = "plan"
+    return bodies, passages, dump, profile

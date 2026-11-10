@@ -1113,3 +1113,210 @@ From the reading:
   - impossible proportions are rejected;
   - scale figures (including SketchUp's named people) and huge backdrop sheets are stripped into a cleaned copy.
 - **Tests:** `test_models.py` has 6 tests, including the extras-versus-units cases.
+
+## AI track - AI4 completed: an editable, conversational plan (AI4-1 to AI4-6) (2026-11-11)
+
+The owner's master command: AI4 must become a conversational planning system, not a one-time generator. Audit before the work: [PROJECT_STATUS_2026-11-10.md](PROJECT_STATUS_2026-11-10.md).
+
+**AI4-6 and AI4-1: editing a drafted plan in words** (`engine/architect_engine/plan_edit.py`)
+
+- Every drafted plan is saved as `plan.json` (`Plan.to_dict`) beside its build input, so it can be edited later.
+- An instruction is split into clauses. Each clause becomes one operation from a fixed set: by the rule parser, or by the local model (`qwen3:14b`, "let the local AI read") choosing from enums of this plan's rooms, pieces and sides.
+- The operations:
+  - **wall**: grow or shrink a room by moving one inner wall. The whole run of the wall moves, so every room on either side keeps its other walls. Doors on the wall go with it; doors and windows across it stay inside their rooms. Pieces backed onto it move with it; beds and tables stay centred. Windows grow where daylight needs it. Without a side named, the side whose move breaks no check and takes space from the roomiest neighbour is used. Outer walls are the footprint and are refused.
+  - **furniture**: move to a wall, the window wall, beside a low window, the opposite wall or the centre; move by a distance; rotate by a multiple of 90 degrees; move away from the door; increase the distance from another piece; put opposite another piece (a TV unit facing the sofa); add; remove. A bed moves with its bedsides, a table with its chairs, a desk with its chair.
+  - **door**: shift along its own wall, or widen.
+  - **use**: change a room's use; its furniture is replaced. A wet use in a dry room is refused.
+  - **open**: two rooms opened into one, an L- or T-shaped space. A bath, or a private room with a public one, keeps its wall.
+  - **balcony**, **bay** (angled or curved), **chamfer** (a 45-degree corner cut), **face** (the whole plan turned to another facing).
+- **Every operation runs on a copy and is then checked by `Plan.checks`.** An edit that makes a passing check fail is refused, with the check and its detail named; the plan stays as it was.
+- **Questions:** a piece or room that matches more than one thing comes back as a question ("Which sofa? LIV, THR"). The selected room answers it.
+- **Unsupported requests get the reason:** an L-shaped kitchen (the counters are drawn by the engine), moving the stair, "more private".
+- **Conversation:** "the same in bedroom 3" replays the last turn's operations on the room named now.
+- **Versions:** each edit is saved as `v<n>` beside the plan: plan.json, the build input, checks, before and after SVG drawings with the changed rooms outlined, and a room-by-room area comparison. Nothing is built until "Build this version". Building a version or an option replaces the house in one undo step, and "Versions" lists every version and option to rebuild any of them.
+
+**AI4-2: plan options** (`layout_solver.options`, `assess`)
+
+- Three options:
+  - A: the bedroom wing on the left;
+  - B: the wing on the right (mirrored);
+  - C: as A with the kitchen open to the dining room.
+- Each is turned to the brief's facing (`"facing": "E"`, or "east-facing" in the client's words) and fully re-checked after the turn.
+- **Pros and cons come from the geometry:**
+  - morning sun in bedrooms (east glazing);
+  - west-only glazing (hot afternoons);
+  - kitchen light, including the south-east Vastu preference;
+  - the living room on the prime facade;
+  - open-kitchen trade-offs;
+  - carpet against the brief.
+- The best option is built. All of them are saved as editable plans and shown side by side in the panel.
+
+**AI4-5: balconies and outdoor spaces**
+
+- A balcony on a room's outer wall: the window there becomes a glazed door, usable size at least 1500 x 1200.
+- **Built:** an RCC slab 50 mm below the room, an outdoor tile and a 1000 mm metal guard with balusters at most 100 mm apart.
+- The slab is modelled flat; the 1:100 fall to a spout is a site instruction.
+- Visual only: not a structural or safety certification.
+- A duplex's roof terrace gets the same guard.
+
+**AI4-4: non-rectangular geometry**
+
+- **Bays:** angled (45-degree cheeks) or curved (a circular arc in facets of about 700 mm, glazed on each facet).
+- **Chamfered outer corners:** windows are trimmed clear of the cut.
+- **L- and T-shaped spaces:** two rooms opened into one.
+- Areas include the bay and exclude the chamfer; daylight counts bay glazing.
+- The builder's wall splitter now gives tiny mitre slivers at angled bends to a neighbouring wall instead of keeping the whole hatch as one solid.
+
+**AI4-3: multi-floor**
+
+- A brief with floors > 1 (or "duplex", "G+1") gets a programme with a stair, a lift if asked and a family lounge.
+- About half the suites are on the ground floor. The upper floor is drawn on the ground floor's own walls: suites over suites (wet over wet), lounge over living, stair and lift stacked, a reading nook over the foyer, a roof terrace over the service column.
+- **The stair:** a U dogleg about 4.0 m deep. It is drawn in the plan's own frame and turned with the plan; the upper slab has the well cut.
+- Options mirror and turn every floor together; each floor is placed by its origin, so walls and the stair line up.
+
+**SketchUp side**
+
+- **Actions:** `plan_edit` (preview), `plan_use` (build a version or option), `plan_versions`. `ai_plan` returns the options.
+- **Panel:**
+  - option cards with the engine-drawn plan and their pros and cons;
+  - "Edit the drafted plan" with a floor choice;
+  - Preview: before and after, the room table, Build;
+  - Versions.
+- Only folders under the house's own draft folder are ever built.
+
+**Tests**
+
+- `tests/test_plan_edit.py`, 16 tests:
+  - wall growth and the closure;
+  - stated distances;
+  - refused edits with the check named;
+  - outer walls;
+  - furniture moves and rotation;
+  - door blocking;
+  - questions;
+  - balcony, bay, chamfer and open plan;
+  - facing;
+  - versions with "the same in";
+  - round trips;
+  - options for 3 briefs x 4 facings;
+  - duplex stacking;
+  - duplex options turned and mirrored with the stair over the stair.
+- `test_layout_solver.py` (4) still passes.
+- Engine builds checked by hand: an edited plan (balcony, curved bay, chamfer, open plan); a duplex turned east and mirrored (2 storeys, 15 + 12 rooms, the stair turned into place, the terrace guard).
+
+**In SketchUp** (Flow suite, 37/37, port 8775)
+
+- `ai4_plan_edit_preview`: 5 edits in one instruction, previewed with nothing built.
+- `ai4_plan_edit_build`: the house rebuilt from the version (balcony present).
+- `ai4_plan_edit_undo`: Ctrl+Z restores the drafted plan.
+- `ai4_plan_versions`: 5 versions listed.
+- `ai4_duplex_east`: 2 storeys, the stair and the terrace railing built, 52/52 checks.
+- `ai4_duplex_other_option`: option B built (765 parts, 29 rooms, 2 storeys).
+- Regression: house suite 15/15 (premium 3BHK, reopen, motion, Coohom round trip); engine 192 tests OK.
+
+**Visual review** (`tmp/ai4_review`, the engine's plan drawings). The previews render, and edits show highlighted rooms. Two defects of the drafting itself are visible:
+
+- the 2BHK draft gives a 12.8 m² store off the hall, larger than its kitchen (8.3 m²): spare north-row width becomes a store;
+- the fixture boxes of a small bath overlap (shower and basin): no check covers fixture overlap.
+
+Both are to fix next.
+
+**Not done**
+
+- Moving a whole room ("the kitchen beside the dining room"): compare the options instead.
+- Walk-in wardrobes carved out of a bedroom.
+- Curved interior partitions.
+- Irregular (non-rectangular) plots.
+- A stair between the first and higher floors.
+- A plan with a stair cannot be turned after drafting (choose the facing when drafting).
+- The lift is a shaft only.
+
+## AI track - AI5: AI Design, reference images to an editable design (2026-11-11)
+
+The owner's master command, part 2: select a room (or a wall, or a piece), give one or more reference images, say what each should contribute, and get a coordinated, editable design in SketchUp. A furniture photo gives that piece as an editable component once its sizes are confirmed.
+
+**Who does what**
+
+- **The local vision model** (`qwen2.5vl:7b`, Ollama on this computer) only reads each image into a fixed form (`vision.read`). Readings are cached by the image's content hash, so a reference reused in another room is not read again.
+- **`engine/architect_engine/ai_design.py`** decides which image contributes what, resolves clashes, adapts the result to the selected room, and turns it into design edits through `vision.room_design`. Every edit passes `design_spec.validate`.
+- **The deterministic engine** builds: `rebuild_room` (only the selected room is replaced) and the furniture generator.
+- **No AI-written code runs in SketchUp.**
+
+**What it does**
+
+- **Selection** (`extension/architect_ai/ai_design.rb`):
+  - The room is the zone in the active path or selection, else the zone whose footprint holds the selection's centre.
+  - A selected wall narrows the scope to the walls; a selected generated piece is the piece.
+  - The whole house or a whole floor selected names no room.
+- **Several references:**
+  - `roles(text)` reads "take the ceiling from the first image, the wall panelling from the second, the furniture style from the third and the colour palette from the fourth"; "mix the second and third"; "use image 2 for the walls".
+  - Images never mentioned contribute nothing when others are named, everything when none is.
+- **Composition** (`compose`):
+  - For each part (ceiling, walls with the feature wall, floor, furniture style, lighting, palette), the named image wins.
+  - Two images named for one part: the first is used and the clash is listed.
+  - A named image that does not show the part: another that does is used, and this is said.
+  - References of different room types: only their surfaces and styles are used, and this is said.
+  - Colours come from the image's pixels (the palette image), never from the model.
+- **Alternatives** (`alternatives`):
+  - A: closest to the references.
+  - B: adapted to this room: walls a tone lighter in a small room; subtle wainscot instead of deep panelling; a slim false ceiling where height or area leaves no room for a cove; tile and washable walls in wet rooms. Each with its reason. "Same as A" when nothing needed adapting.
+  - C: creative: a feature wall from another reference, a lit cove, a deeper floor tone.
+  - Each changes only the selected room (or only its walls). The panel shows the changes and what cannot be built (a slatted ceiling, for one), and builds the chosen one in one undo step.
+- **Design memory:**
+  - An approved alternative is stored on the house (`ai_memory`: room, changes, references, time, finishes used).
+  - "Use the same design in the other bedrooms" copies it to those rooms in one rebuild.
+- **The mini assistant** (`assistant`): one message at a time, with the selection, the references and the last composition as context.
+  - Roles: "use the first image's ceiling".
+  - "Show me alternatives"; "go with option B"; "make it suitable for my room" (B).
+  - Restyles: more luxurious, subtler, lighter, darker. The composed reading is edited and the three alternatives come back.
+  - "Keep the layout and only change the wall" (wall scope).
+  - The same design elsewhere.
+  - For a selected generated piece: "reduce its width to 1800 mm" and "change its upholstery to velvet" go to `update_furniture`.
+  - Anything else goes to the AI4 design instructions, scoped to the room.
+  - It never builds outside the validated paths.
+- **Furniture from a photo** (`furniture`):
+  - The piece and its forms and materials become a generator spec.
+  - The sizes a photo cannot give (a sofa's width, depth and seat height; a bed's size; a wardrobe's width, depth and height ...) are asked for. The generator's standard value is offered as a suggestion, labelled as a standard, not as measured. An out-of-range answer is asked again.
+  - The piece is built only when every size is confirmed, as an editable component with its spec.
+  - It can be saved to the model library (`<library>/<kind>/ai5_*.skp`), so later house builds can place it.
+
+**Panel:** the "AI Design: from reference images" section has:
+
+- the selection;
+- Add photo / Clear;
+- the instruction box and Design;
+- "only the walls";
+- three alternative cards with Build;
+- the assistant;
+- "Furniture from a photo…", with a size form when sizes are needed.
+
+**Tests**
+
+- `tests/test_ai_design.py`, 11 tests:
+  - role reading (ordinals, "image 2", mix, nothing named);
+  - composition (named parts, clashes, fallback);
+  - alternatives (only the selected room changes, design valid; adapted for a small room, a low room, a wet room; wall scope);
+  - furniture sizes asked, accepted and refused;
+  - the read cache;
+  - every assistant intent;
+  - restyle.
+- **In SketchUp** (Flow suite, same run):
+  - `ai5_select_room`: a bedroom zone selected.
+  - `ai5_add_references`: two references added.
+  - `ai5_alternatives`: three alternatives, each touching only that room.
+  - `ai5_build_alternative`: B built: that room rebuilt (24 parts), every other zone untouched, remembered.
+  - `ai5_assistant_luxurious`: the restyle gives three new alternatives.
+  - `ai5_assistant_same_in_other_bedrooms`: the design copied to the 2 other bedrooms, which match.
+  - `ai5_undo`.
+  - `ai5_furniture_asks_sizes`: width, depth and seat height asked, with standards 2120 / 900 / 420 labelled as standards.
+  - `ai5_furniture_built_and_saved`: built at the confirmed 1900 mm width and saved into a temporary model library.
+- **Live run with the local model on two project renders:** read in 43 s; ceiling from image 1, walls from image 2. A slatted ceiling was read and reported as not built.
+
+**Not done (honest limits)**
+
+- Furniture placement and layout are not read from a photo: the plan decides them.
+- Per-wall finishes: a wall scope sets the room's wall finish and feature-wall treatment.
+- Slatted and beam ceilings, herringbone floors, a curved-sofa generator.
+- Cropping a region of a photo (crop the file first).
+- Technical documentation per reference piece beyond what the furniture generator already gives (spec, size, parts, schedule).
+- Library models cannot be resized by the assistant (generated pieces can).

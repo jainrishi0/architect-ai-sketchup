@@ -180,3 +180,10 @@ nav button span::before { counter-increment: step; content: counter(step) ". "; 
 #qa-table tr.qa-na td { opacity: .6; }
 
 textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+
+/* AI4: drafted plan options, before / after previews */
+.plan-svg { background: #faf8f4; border: 1px solid var(--line, #ddd); border-radius: 6px; overflow: auto; max-height: 340px; }
+.plan-svg svg { display: block; max-width: 100%; height: auto; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pros li { color: #2f6b3a; } .cons li { color: #8a3b22; }
+.card.current { outline: 2px solid #c0562d; }

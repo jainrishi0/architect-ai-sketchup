@@ -12,7 +12,7 @@ from . import PROTOCOL, VERSION, architecture, boq, demo, interior, materials
 from .jobs import JobManager
 
 HOST = "127.0.0.1"  # local only: the engine is never reachable from the network
-PORT = 8765
+PORT = int(os.environ["ARCHITECT_AI_PORT"]) if os.environ.get("ARCHITECT_AI_PORT", "").isdigit() else 8765  # loopback only
 MAX_BODY = 5_000_000
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 STARTED = time.time()
@@ -123,6 +123,15 @@ def _design(action):
                 read = llm.extract_brief(params.get("text"))
                 brief = read["brief"]
             return layout_solver.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
+        if action == "plan_edit":  # AI4-1 / AI4-6: a drafted plan edited by instruction -> the next version on disk
+            import os
+
+            from . import plan_edit
+            folder = params.get("folder")
+            if not isinstance(folder, str) or not os.path.isfile(os.path.join(folder, "plan.json")):
+                raise ValueError("folder: a drafted plan's folder (with plan.json)")
+            return plan_edit.run(folder, params.get("text") or "", ai=params.get("ai") is True, selected=params.get("selected"),
+                                 floor=params.get("floor") or 0)
         if action == "vision":  # AI5: a reference image read by the local vision model -> design edits or a furniture spec
             from . import reference, vision
             kind = params.get("kind", "room")
@@ -131,6 +140,41 @@ def _design(action):
             if kind == "furniture":
                 return r | {"spec": vision.furniture_spec(r["reading"], pal), "palette": pal}
             return r | vision.room_design(r["reading"], params.get("design"), params.get("target", "house"), pal) | {"palette": pal}
+        if action == "design_refs":  # AI5: references -> alternatives A / B / C for the selected room (or its walls)
+            import os
+
+            from . import ai_design as A
+            from . import reference
+            room = params.get("room") or {}
+            if not isinstance(room, dict) or not isinstance(room.get("id"), str):
+                raise ValueError("room: the selected room {id, type, area_m2, height_mm}")
+            scope = params.get("scope") if params.get("scope") in ("room", "wall") else "room"
+            if isinstance(params.get("reading"), dict):  # a restyle of the composed reading (the assistant)
+                readings = [A.restyle(params["reading"], params.get("edit") or {})]
+                pals, rl, model = [params.get("palette")], {0: set(A.ALL)}, None
+            else:
+                images = params.get("images") or []
+                if not isinstance(images, list) or not 1 <= len(images) <= 8 or not all(isinstance(i, str) and os.path.isfile(i) for i in images):
+                    raise ValueError("images: 1 to 8 reference image files")
+                reads = [A.cached_read(i, "room") for i in images]
+                readings = [r["reading"] for r in reads]
+                px = params.get("pixels") or []
+                pals = [reference.palette(px[i]) if i < len(px) and px[i] else None for i in range(len(images))]
+                rl = A.roles(params.get("text") or "", len(readings))
+                model = next((r.get("model") for r in reads if r.get("model")), None)
+            alts, comp = A.alternatives(readings, rl, pals, room, params.get("design"), scope)
+            return {"alternatives": alts, "composition": comp, "readings": readings, "roles": {str(i): sorted(v) for i, v in rl.items()},
+                    "model": model, "scope": scope}
+        if action == "assistant":  # AI5: the AI Design mini assistant: the next step for one message
+            from . import ai_design as A
+            return A.assistant(params.get("context") or {}, params.get("message") or "")
+        if action == "furniture_ref":  # AI5: a furniture photo -> a generator spec and the sizes still to confirm
+            from . import ai_design as A
+            from . import reference
+            r = A.cached_read(params.get("image_path"), "furniture")
+            pal = reference.palette(params["pixels"]) if params.get("pixels") else None
+            dims = params.get("dims") if isinstance(params.get("dims"), dict) else {}
+            return A.furniture(r["reading"], pal, dims) | {"reading": r["reading"], "model": r.get("model")}
         if action == "vision_status":
             from . import vision
             return vision.status()
@@ -157,6 +201,10 @@ KINDS = {
     "ai.vision": _design("vision"),
     "ai.vision_status": _design("vision_status"),
     "ai.plan": _design("plan"),
+    "ai.plan_edit": _design("plan_edit"),
+    "ai.design": _design("design_refs"),
+    "ai.assistant": _design("assistant"),
+    "ai.furniture_ref": _design("furniture_ref"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,

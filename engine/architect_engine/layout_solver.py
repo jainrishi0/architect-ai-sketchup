@@ -23,7 +23,7 @@ The parti is the one the premium 3BHK review converged on, generalised:
 
 import math
 
-from .rect_plan import Plan
+from .rect_plan import EXT, Plan
 
 G = 50  # every coordinate on a 50 mm grid
 CW = 1500  # bedroom corridor (centreline)
@@ -54,15 +54,17 @@ def _rooms_of(prog):
             by["foyer"] = r
         elif t in ("living", "dining", "kitchen"):
             by[t] = r
-        elif t in ("theatre", "study") or n in ("Pooja", "Powder room"):
+        elif t in ("theatre", "study", "stair", "lift") or n in ("Pooja", "Powder room"):
             by["north"].append(r)
+        elif n == "Family lounge":
+            by["lounge"] = r  # AI4-3: upstairs, over the living room
         elif t in ("utility", "pantry") or n in ("Staff room", "Staff WC"):
             by["service"].append(r)
         elif t == "wardrobe" or (t == "bathroom" and n.endswith(" bath") and find(n[:-5])):
             continue  # placed with its suite
         else:
             by["skipped"].append(n)  # a common bath, a garage, a stair: not in this single-floor parti yet
-    order = {"Study": 0, "Pooja": 1, "Powder room": 2, "Home theatre": 3}  # small rooms between their hosts
+    order = {"Study": 0, "Pooja": 1, "Powder room": 2, "Home theatre": 3, "Lift": 9.5, "Stair": 10}  # the stair by the foyer
     by["north"].sort(key=lambda r: order.get(r["name"].split(" ")[0] if r["type"] == "theatre" else r["name"], 9))
     sorder = {"utility": 0, "pantry": 1}
     by["service"].sort(key=lambda r: sorder.get(r["type"], 2 if r["name"] == "Staff room" else 3))
@@ -92,6 +94,8 @@ def _layout(by, D_min=0):
     north = [{"name": s["bed"]["name"], "type": "suite", "suite": s, "min_width_mm": 3600,
               "area_m2": sum(x["area_m2"] for x in (s["bed"], s["dress"], s["bath"]) if x)} for s in extra] + by["north"] + [by["foyer"]]
     hn_min = 5100 if extra else 3600 if any(r["type"] == "theatre" for r in north) else 3000
+    if any(r["type"] == "stair" for r in north):
+        hn_min = max(hn_min, STAIR_D)  # two flights of a U stair and its landings, along y
     A_liv, A_n = by["living"]["area_m2"] * 1e6, sum(r["area_m2"] for r in north) * 1e6
     A_din, A_kit = by["dining"]["area_m2"] * 1e6, by["kitchen"]["area_m2"] * 1e6
     svc = by["service"]
@@ -129,6 +133,7 @@ def _layout(by, D_min=0):
 
 
 SMALL = ("Pooja", "Powder room")
+STAIR_D = 4000  # the stair room's depth (centreline): about 9 goings of 280 and a half landing: risers near 160 mm
 WING_MAX = 3  # suites stacked in the bedroom wing; more would make the footprint too deep
 SMALL_D = 2400  # depth of the small rooms when a store takes the space behind them
 
@@ -154,6 +159,10 @@ def _fit(widths, total):
 
 def solve(prog):
     by = _rooms_of(prog)
+    floors = int(prog.get("floors") or 1)
+    if floors > 1:  # AI4-3: half the suites (rounded up) on the ground floor, the rest stacked above them
+        n_g = max(1, math.ceil(len(by["suites"]) / 2))
+        by["upper_suites"], by["suites"] = by["suites"][n_g:], by["suites"][:n_g]
     L = _layout(by)
     D, Ww, a, b, hs, hn, hk = L["D"], L["Ww"], L["a"], L["b"], L["hs"], L["hn"], L["hk"]
     CW = L["cw"]  # noqa: N806  this plan's corridor width
@@ -231,13 +240,17 @@ def solve(prog):
             _north_suite(r["suite"], len(suites) + 1, x, x + w, hs + HH, D, room, doors, windows, shafts, furn)
             x += w
             continue
-        rid = {"Foyer": "FOY", "Pooja": "POO", "Powder room": "PWD", "Store": "SRE"}.get(r["name"]) or ("THR" if r["type"] == "theatre" else "STU")
+        rid = {"Foyer": "FOY", "Pooja": "POO", "Powder room": "PWD", "Store": "SRE", "Stair": "STR", "Lift": "LFT"}.get(r["name"]) or ("THR" if r["type"] == "theatre" else "STU")
         kind = "hall" if rid == "FOY" else "room" if rid == "POO" else r["type"]
         top = hs + HH + SMALL_D if L["store"] and r["name"] in SMALL else D
         if top < D:
             sx += [x, x + w]
         room(rid, r["name"], kind, "public" if rid in ("FOY", "PWD", "POO") else "semi-private", x, hs + HH, x + w, top)
-        if rid == "FOY":
+        if rid == "STR":  # an open stair hall on the hall: no door, the flights arrive at its south edge
+            passages.append(("STR", "HAL", g(x + 150), hs + HH, g(x + w - 150), hs + HH))
+        elif rid == "LFT":
+            doors.append(("D-LFT", "HAL", "LFT", g(x + w / 2), hs + HH, 900))
+        elif rid == "FOY":
             doors.append(("D-ENT", "OUT", "FOY", g(x + w / 2), D, 1000))
             passages.append(("FOY", "HAL", g(x + 300), hs + HH, g(x + w - 300), hs + HH))
             if D - 3100 >= hs + HH + 700:  # a console clear of the entrance leaf and the open way to the hall
@@ -333,6 +346,9 @@ def solve(prog):
              columns=_columns(W, D, Ww, x0s, hs), shafts=shafts, furniture=furn, blocks=BLOCKS, acoustic=("THR",) if "THR" in rooms else ())
     _daylight(p)
     checks = p.checks("FOY")
+    upper = _upper(p, by, floors) if floors > 1 else []
+    for u in upper:
+        checks += [(f"{u['name']}: {n}", ok, d) for n, ok, d in u["plan"].checks(u["entry"])]
     report = {"footprint_mm": [W, D], "carpet_m2": round(sum(p.area(r) for r in rooms), 1), "target_carpet_m2": prog.get("carpet_m2"),
               "rooms": {r: {"name": v[0], "area_m2": round(p.area(r), 1), "clear_mm": [round(c) for c in p.interior(r)]} for r, v in rooms.items()},
               "not_placed": by["skipped"], "checks_passed": sum(ok for _, ok, _ in checks), "checks": len(checks)}
@@ -340,7 +356,89 @@ def solve(prog):
     report["fit"] = None if not tgt else ("within 10 % of the brief's carpet area" if got <= tgt * 1.1 else
                                           f"{got} m2 against the brief's {tgt} m2: this layout (bedroom corridor + hall + north row) "
                                           f"needs about {got} m2 for these rooms; drop rooms or plan a compact layout")
-    return {"plan": p, "entry": "FOY", "checks": checks, "report": report}
+    if upper:
+        report["floors"] = 1 + len(upper)
+        report["upper_rooms"] = {u["name"]: {r: v[0] for r, v in u["plan"].rooms.items()} for u in upper}
+        report["carpet_m2"] = round(report["carpet_m2"] + sum(sum(u["plan"].area(r) for r in u["plan"].rooms) for u in upper), 1)
+    stair = list(p.inner_box("STR")) if "STR" in rooms and upper else None
+    return {"plan": p, "entry": "FOY", "checks": checks, "report": report, "upper": upper, "stair": stair}
+
+
+UPPER_KEEP = {"LIV": ("Family lounge", "living", "public"), "HAL": ("Upper hall", "hall", "public"),
+              "FOY": ("Reading nook", "room", "public")}  # the space over the foyer: a nook, not more circulation
+
+
+def _upper(p, by, floors):
+    """The upper floor(s) of a stacked duplex, drawn on the ground floor's own walls (AI4-3): the bedroom wing and the
+    public column carry up (walls, baths and the stair stack), the service column below becomes a roof terrace.
+    Suites take the upper programme's names; a strip with no suite left becomes a study with a common bath."""
+    from .plan_edit import op_furniture, window_side
+    x0s = p.rect("DIN")[0] if "DIN" in p.rooms else p.W
+    keep = {r for r in p.rooms if p.rect(r)[2] <= x0s}
+    ups = list(by.get("upper_suites", []))
+    lounge = by.get("lounge") or {"name": "Family lounge"}
+    out = []
+    for f in range(1, floors):
+        rooms, furn, names, studies = {}, [], {}, set()
+        suite_ids = sorted({r[2:] for r in keep if r.startswith("BR") and p.kind(r) == "bedroom"},
+                           key=lambda k: (p.rect("BR" + k)[1], p.rect("BR" + k)[0]))
+        for k in suite_ids:
+            s = ups.pop(0) if ups else None
+            if s:
+                bed = s["bed"]["name"]
+                names.update({"BR" + k: (bed, "bedroom", "private"),
+                              "DR" + k: ((s["dress"] or {}).get("name") or bed + " dressing", "wardrobe", "private"),
+                              "BA" + k: ((s["bath"] or {}).get("name") or bed + " bath", "bathroom", "private")})
+            else:
+                studies.add("BR" + k)
+                names.update({"BR" + k: ("Study" if f == 1 else f"Study {f}", "study", "private"),
+                              "DR" + k: ("Store", "pantry", "private"), "BA" + k: ("Common bath", "bathroom", "private")})
+        for r in keep:
+            name, kind, zone, *xy = p.rooms[r]
+            if r in names:
+                rooms[r] = names[r] + tuple(xy)
+            elif r in UPPER_KEEP:
+                nm = UPPER_KEEP[r]
+                rooms[r] = ((lounge["name"] if r == "LIV" else nm[0]),) + nm[1:] + tuple(xy)
+            elif r in ("STR", "LFT", "PWD", "COR"):
+                rooms[r] = p.rooms[r]
+            elif r == "STU":
+                rooms[r] = ("Study", "study", "semi-private") + tuple(xy)
+            else:  # pooja, theatre and stores of the ground floor's north row: upstairs stores
+                rooms[r] = ("Store", "pantry", "semi-private") + tuple(xy)
+        gone = {r for r in keep if rooms[r][1] == "pantry" or r == "FOY"} | studies
+        for fb in p.furniture:
+            own = next((r for r in keep if p.rect(r)[0] <= (fb[1] + fb[3]) / 2 <= p.rect(r)[2] and p.rect(r)[1] <= (fb[2] + fb[4]) / 2 <= p.rect(r)[3]), None)
+            if own and own not in gone:
+                furn.append(fb)
+        doors = [d for d in p.doors if d[1] in keep and d[2] in keep]
+        passages = [q for q in p.passages if q[0] in keep and q[1] in keep]
+        windows = [w for w in p.windows if w[0] in keep]
+        hs = p.rect("LIV")[3]
+        if x0s < p.W:  # the lounge opens onto the terrace over the service column
+            windows.append(("LIV", x0s, g(hs / 2), g(min(2400, hs - 1600)), 0, 2400))
+        shafts = [s_ for s_ in p.shafts if s_[0] in keep]
+        Ww = p.rect("COR")[2] if "COR" in p.rooms else 0
+        up = Plan(f"{p.name} - floor {f}", x0s, p.D, rooms, doors, passages, windows, columns=_columns(x0s, p.D, Ww, x0s, hs),
+                  shafts=shafts, furniture=furn, blocks=p.blocks)
+        if "FOY" in rooms:
+            try:
+                op_furniture(up, "add", "armchair", "FOY")
+            except Exception:  # noqa: BLE001
+                pass
+        for r in sorted(studies):  # a desk at the study's window
+            try:
+                op_furniture(up, "add", "desk", r, side=(window_side(up, r) or (None,))[0])
+            except Exception:  # noqa: BLE001  a study too small for a desk keeps its floor clear
+                pass
+        _daylight(up)
+        terrace = None
+        if x0s < p.W:
+            e = EXT / 2
+            terrace = {"storey": f, "room": "Terrace", "slab": False, "poly": [(x0s, 0), (p.W, 0), (p.W, p.D), (x0s, p.D)],
+                       "rail": [(x0s + e, e), (p.W - e, e), (p.W - e, p.D - e), (x0s + e, p.D - e)]}
+        out.append({"name": "First" if f == 1 else f"Floor {f}", "entry": "STR", "plan": up, "terrace": terrace})
+    return out
 
 
 def _north_suite(s, n, x0, x1, y0, D, room, doors, windows, shafts, furn):
@@ -422,6 +520,113 @@ def _columns(W, D, Ww, x0s, hs):
     return [(x, y) for x in xs for y in ys]
 
 
+FACING_TURN = {"S": 0, "E": 90, "N": 180, "W": 270}
+VARIANTS = (("A", "Bedroom wing on the left of the prime facade, closed kitchen", False, False),
+            ("B", "Bedroom wing on the right (mirrored), closed kitchen", True, False),
+            ("C", "Bedroom wing on the left, kitchen open to the dining room", False, True))
+
+
+def _open_kitchen(p):
+    """The kitchen opened to the dining room: its service door becomes an open way the width of the island aisle."""
+    if "KIT" not in p.rooms or "DIN" not in p.rooms:
+        return False
+    d = next((d for d in p.doors if {d[1], d[2]} == {"DIN", "KIT"}), None)
+    if not d:
+        return False
+    x0, x1 = p.rect("KIT")[0], p.rect("KIT")[2]
+    y = d[4]
+    p.doors.remove(d)
+    p.passages.append(("DIN", "KIT", g(x0 + 600), y, g(min(x1 - 1800, x0 + 600 + 2400)), y))
+    return True
+
+
+def _facades(p):
+    """{room: sides its glazing faces} for habitable rooms (bays and balconies count)."""
+    out = {}
+    for r, x, y, w, s, h in p.windows:
+        side = "S" if y == 0 else "N" if y == p.D else "W" if x == 0 else "E" if x == p.W else None
+        if side:
+            out.setdefault(r, set()).add(side)
+    for b in p.bays + p.balconies:
+        out.setdefault(b[0], set()).add(b[1])
+    return out
+
+
+def assess(p, entry, facing, target=None):
+    """Metrics, advantages and disadvantages of a plan option, from its geometry: checks, area, sun on each room
+    (Indian sun: east = morning light, west = hot afternoon glare, north = even light, south = winter sun to shade)."""
+    checks = p.checks(entry)
+    fac = _facades(p)
+    pros, cons = [], []
+    beds = [r for r in p.rooms if p.kind(r) == "bedroom"]
+    east_beds = [p.rooms[r][0] for r in beds if "E" in fac.get(r, ())]
+    west_only = [p.rooms[r][0] for r in p.rooms if p.kind(r) in ("bedroom", "living", "study") and fac.get(r) == {"W"}]
+    if east_beds:
+        pros.append("morning sun in " + ", ".join(east_beds))
+    if west_only:
+        cons.append("only west glazing (hot afternoons, needs shading) in " + ", ".join(west_only))
+    kit = fac.get("KIT", set())
+    if kit & {"E", "S"}:
+        pros.append("kitchen lit from the " + "/".join(sorted(kit & {"E", "S"})) + (" (south-east: the Vastu preference)" if kit >= {"E", "S"} or p.rect("KIT")[2] == p.W and p.rect("KIT")[1] == 0 else ""))
+    if "W" in kit:
+        cons.append("kitchen on the west: hot in the afternoon")
+    liv = fac.get("LIV", set())
+    pros.append(f"living room on the prime facade ({facing})" if facing in liv else "")
+    if "N" in fac.get("STU", set()) or "N" in fac.get("THR", set()):
+        pros.append("study / theatre with even north light")
+    if any(q[0] == "DIN" and q[1] == "KIT" for q in p.passages):
+        pros.append("open kitchen: one social space with the dining room")
+        cons.append("open kitchen: cooking smells and noise reach the dining room (Indian cooking: a closed kitchen is often preferred)")
+    carpet = round(sum(p.area(r) for r in p.rooms), 1)
+    if target:
+        (pros if carpet <= target * 1.1 else cons).append(f"carpet {carpet} m2 against the brief's {target} m2")
+    passed = sum(ok for _, ok, _ in checks)
+    score = (len(checks) - passed) * 10 + len(west_only) * 2 + ("W" in kit) * 2 - len(east_beds) - (facing in liv)
+    return {"checks_passed": passed, "checks": len(checks), "carpet_m2": carpet, "pros": [x for x in pros if x], "cons": cons,
+            "score": score, "failing": [n for n, ok, _ in checks if not ok]}
+
+
+def options(prog, facing="S"):
+    """AI4-2: the plan options for a programme: the parti with the bedroom wing on either side and with an open
+    kitchen, each turned so its prime facade faces `facing` (the turn re-runs every check: daylight, access and
+    privacy are measured on the turned plan, not assumed). Sorted best first: [{key, title, plan, entry, assess}]."""
+    base = solve(prog)
+    out = []
+    W, D = base["plan"].W, base["plan"].D
+    t = FACING_TURN[facing]
+    turn_pt = {0: lambda x, y: (x, y), 90: lambda x, y: (D - y, x), 180: lambda x, y: (W - x, D - y), 270: lambda x, y: (y, W - x)}[t]
+    for key, title, mirror, open_k in VARIANTS:
+        p = base["plan"].mirrored() if mirror else base["plan"].copy()
+        if open_k and not _open_kitchen(p):
+            continue
+        floors = [{"name": "Ground" if base["upper"] else "Apartment", "entry": base["entry"], "plan": p.transformed(t), "origin": (0, 0)}]
+        terraces = []
+        for u in base["upper"]:  # the upper floors in their own frame, placed over the ground floor (same walls)
+            up = u["plan"].mirrored() if mirror else u["plan"].copy()
+            ox = W - up.W if mirror else 0
+            corners = [turn_pt(x, y) for x, y in ((ox, 0), (ox + up.W, up.D))]
+            floors.append({"name": u["name"], "entry": u["entry"], "plan": up.transformed(t),
+                           "origin": (min(c[0] for c in corners), min(c[1] for c in corners))})
+            if u["terrace"]:
+                mp = (lambda x, y: (W - x, y)) if mirror else (lambda x, y: (x, y))
+                terraces.append(dict(u["terrace"], poly=[turn_pt(*mp(*q)) for q in u["terrace"]["poly"]],
+                                     rail=[turn_pt(*mp(*q)) for q in u["terrace"]["rail"]]))
+        stair = None
+        if base["stair"]:
+            x0, y0, x1, y1 = base["stair"]
+            rect = [W - x1, y0, W - x0, y1] if mirror else list(base["stair"])
+            stair = {"rect": rect, "turn": t, "W0": W, "D0": D}
+        out.append({"key": key, "title": title, "plan": floors[0]["plan"], "floors": floors, "stair": stair, "terraces": terraces,
+                    "entry": base["entry"], "report": base["report"], "assess": assess(floors[0]["plan"], base["entry"], facing, prog.get("carpet_m2"))})
+        for fl in floors[1:]:
+            a2 = fl["plan"].checks(fl["entry"])
+            out[-1]["assess"]["checks"] += len(a2)
+            out[-1]["assess"]["checks_passed"] += sum(ok for _, ok, _ in a2)
+            out[-1]["assess"]["failing"] += [f"{fl['name']}: {n}" for n, ok, _ in a2 if not ok]
+    out.sort(key=lambda o: o["assess"]["score"])
+    return out
+
+
 def from_brief(brief, out_dir):
     """A brief -> programme -> plan, written to `out_dir` as the engine's build input (plan.sketchup_import.json and
     plan.profile.json, furniture included) with checks.json and report.json. Returns what the caller needs to build
@@ -429,19 +634,29 @@ def from_brief(brief, out_dir):
     import json
     import os
 
-    from . import concepts, programme
+    from . import concepts, plan_edit, programme
     prog = programme.from_brief(brief)
-    r = solve(prog)
-    p = r["plan"]
-    os.makedirs(out_dir, exist_ok=True)
-    plan, passages, dump, profile = p.build_input()
-    paths = {k: os.path.join(out_dir, f) for k, f in (("coohom", "plan.coohom.json"), ("dump_path", "plan.sketchup_import.json"),
-                                                       ("profile_path", "plan.profile.json"), ("checks", "checks.json"), ("report", "report.json"))}
-    for key, data in (("coohom", {"plans": [plan], "passages": passages}), ("dump_path", dump), ("profile_path", profile),
-                      ("checks", [{"check": n, "pass": ok, "detail": d} for n, ok, d in r["checks"]]),
-                      ("report", {"brief": brief, "programme": prog, "report": r["report"]})):
-        with open(paths[key], "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1 if key in ("checks", "report") else None)
+    facing = brief.get("facing") if brief.get("facing") in FACING_TURN else "S"
+    opts = options(prog, facing)
+    listing = []
+    for o in opts:  # every option is saved as an editable plan; the best one is also the draft itself
+        bundle = {"floors": [{"name": f["name"], "entry": f["entry"], "plan": f["plan"].to_dict(), "origin": list(f["origin"])} for f in o["floors"]],
+                  "stair": o["stair"], "terraces": o["terraces"], "facing": facing, "version": 1, "log": [], "brief": brief, "option": o["key"]}
+        folder = os.path.join(out_dir, "options", o["key"])
+        paths = plan_edit.save(bundle, folder)
+        with open(paths["svg"], encoding="utf-8") as f:
+            svg_text = f.read()
+        listing.append({"key": o["key"], "title": o["title"], "folder": folder, "svg": paths["svg"], "svg_text": svg_text,
+                        "dump_path": paths["dump_path"], "profile_path": paths["profile_path"], "floors": len(o["floors"])} | o["assess"])
+        if o is opts[0]:
+            main = plan_edit.save(bundle, out_dir)  # plan.json: the plan stays editable (plan_edit.py)
+    r = opts[0]
+    with open(os.path.join(out_dir, "report.json"), "w", encoding="utf-8") as f:
+        json.dump({"brief": brief, "programme": prog, "report": r["report"], "options": listing}, f, indent=1)
     design = concepts.apply(brief["concept"]) if brief.get("concept") in concepts.CONCEPTS else None
-    return {"dump_path": paths["dump_path"], "profile_path": paths["profile_path"], "design": design, "programme": prog,
-            "report": r["report"], "checks": [{"check": n, "pass": ok, "detail": d} for n, ok, d in r["checks"]]}
+    checks = [{"check": (n if k == 0 else f"{f['name']}: {n}"), "pass": ok, "detail": d}
+              for k, f in enumerate(r["floors"]) for n, ok, d in f["plan"].checks(f["entry"])]
+    report = dict(r["report"], checks_passed=sum(c["pass"] for c in checks), checks=len(checks))
+    return {"dump_path": main["dump_path"], "profile_path": main["profile_path"], "design": design, "programme": prog,
+            "report": report, "checks": checks, "folder": out_dir, "svg": main["svg"], "options": listing,
+            "recommended": r["key"], "facing": facing}

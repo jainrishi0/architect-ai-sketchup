@@ -93,10 +93,16 @@ def from_brief(brief):
     if _wants(brief, "pooja", "puja", "prayer", "mandir"):
         rooms.append({"name": "Pooja", "type": "room", "zone": "public", "base": 2.0, "nbc": 0.0, "min_width_mm": 1200,
                       "opens_off": "the living room or the hall, facing east where possible", "note": ""})
-    if floors > 1:
-        add("landing", "Stair and landing")
-    if _wants(brief, "balcony", "deck", "terrace"):
-        notes.append("balcony / deck asked for: the engine cannot model one yet; plan it on the prime facade")
+    if floors > 1:  # AI4-3: a stacked duplex: the stair (and a lift if asked) on every floor, a family lounge upstairs
+        rooms.append({"name": "Stair", "type": "stair", "zone": "public", "base": 11.0, "nbc": 9.0, "min_width_mm": 2400,
+                      "opens_off": "the hall, on every floor (stacked)", "note": "U dogleg, 175 mm risers, 280 mm goings"})
+        if _wants(brief, "lift", "elevator"):
+            rooms.append({"name": "Lift", "type": "lift", "zone": "public", "base": 3.6, "nbc": 2.6, "min_width_mm": 1800,
+                          "opens_off": "the hall, on every floor (stacked)", "note": "shaft only: the lift itself is the supplier's"})
+        rooms.append({"name": "Family lounge", "type": "living", "zone": "public", "base": 14.0, "nbc": 9.5, "min_width_mm": 2400,
+                      "opens_off": "the upper hall", "note": "upper floor"})
+    if _wants(brief, "balcony", "deck", "sit out", "sit-out"):
+        notes.append("balcony asked for: drafted on the living room's prime facade (edit it by instruction)")
 
     base_sum = sum(r["base"] for r in rooms)
     carpet = round(brief["carpet_sqft"] / SQFT_PER_M2, 1) if isinstance(brief.get("carpet_sqft"), int) and brief["carpet_sqft"] > 0 else None
@@ -120,7 +126,8 @@ def from_brief(brief):
     elif scale > 1.6:
         warnings.append(f"generous: rooms at {scale:.0%} of the baseline; consider more rooms (study, theatre) instead of bigger ones")
     if floors > 1:
-        warnings.append(f"{floors} floors asked for: confirm (the owner's rule here is a single floor)")
-    return {"rooms": rooms, "carpet_m2": carpet, "rooms_m2": used, "circulation_m2": round((carpet or used / (1 - CIRCULATION)) - used, 1),
+        warnings.append(f"{floors} floors: drafted as a stacked plan (walls, stair and wet rooms aligned floor to floor)"
+                        + ("; more than two floors: the stair is drawn between the ground and first floors only" if floors > 2 else ""))
+    return {"rooms": rooms, "floors": floors, "carpet_m2": carpet, "rooms_m2": used, "circulation_m2": round((carpet or used / (1 - CIRCULATION)) - used, 1),
             "scale": round(scale, 2), "fits": fits, "warnings": warnings,
             "rules": RULES + [f"client: avoid {a}" for a in brief.get("avoid") or []], "unclear": list(brief.get("unclear") or [])}

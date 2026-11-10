@@ -1,18 +1,15 @@
 require 'json'
-require_relative 'bridge'
-require_relative 'engine'
-require_relative 'jobs'
-require_relative 'units'
-require_relative 'builder'
-require_relative 'models'
-require_relative 'style'
-require_relative 'house'
-require_relative 'actions'
-require_relative 'panel'
-require_relative 'mcp'
-require_relative 'render_export'
-require_relative 'motion'
-require_relative 'package'
+# A file that fails to load is written to load_error.log (SketchUp's own error dialog cannot be read by the test
+# runner), then the error is raised as before.
+%w[bridge engine jobs units builder models style house ai_design actions panel mcp render_export motion package].each do |f|
+  begin
+    require_relative f
+  rescue ScriptError, StandardError => e
+    log = File.join(ENV['LOCALAPPDATA'] || Dir.tmpdir, 'ArchitectAI', 'load_error.log')
+    File.write(log, "#{Time.now} #{f}.rb: #{e.class}: #{e.message}\n#{Array(e.backtrace).first(5).join("\n")}\n") rescue nil
+    raise
+  end
+end
 
 module ArchitectAI
   # Toolbar/menu actions outside the panel report through the status bar, or a message box on failure.

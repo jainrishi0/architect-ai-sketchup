@@ -2118,7 +2118,190 @@ module ArchitectAI
          ENV.delete('ARCHITECT_AI_MODELS')
          d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
            File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
-       end]
+       end] + ai4_steps + ai5_steps
+    end
+
+    # AI5 in SketchUp, with the local vision model (skipped when none is installed): a bedroom selected in the house,
+    # two reference pictures (the project's own renders), "ceiling from the first, walls from the second", three
+    # alternatives, B built in that room only, the assistant (luxurious; the same design in the other bedrooms), undo,
+    # a furniture photo asking for its sizes, then built and saved to a temporary model library.
+    def self.ai5_steps
+      st = {}
+      shots = OUT_DIR # the repository's tmp folder (the runner's result file lives there)
+      refs = [File.join(shots, 'premium_3bhk', 'plan.view_apartment_living.png'), File.join(shots, 'premium_3bhk', 'plan.view_apartment_bedroom.png')]
+      sofa = File.join(shots, 'model_check', 'sofa__modern_fabric_sofa_3_seater.png')
+      sofa = nil unless File.file?(sofa)
+      vision = lambda do |nxt, name|
+        check(name, true, 'skipped: no reference renders or vision model')
+        nxt.call
+      end
+      [
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_select_room') unless refs.all? { |f| File.file?(f) }
+
+          house = House.find
+          zone = House.zones(house).find { |z| (House.read(house, 'rooms', []).find { |r| r['id'] == z.get_attribute(DICT, 'room_id') } || {})['type'] == 'bedroom' }
+          model.selection.clear
+          model.selection.add(zone) if zone
+          Actions::PUBLIC['ai_design_status'].call({}) do |ok, text, d|
+            st['room'] = d && d['context'] && d['context']['room']
+            check('ai5_select_room', ok && st['room'] && st['room']['type'] == 'bedroom', text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_add_references') unless st['room']
+
+          Actions::PUBLIC['ai_design_clear'].call({}) do
+            Actions::PUBLIC['ai_design_add_ref'].call('image_path' => refs[0]) do
+              Actions::PUBLIC['ai_design_add_ref'].call('image_path' => refs[1]) do |ok, text, d|
+                check('ai5_add_references', ok && d['references'].size == 2, text)
+                nxt.call
+              end
+            end
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_alternatives') unless st['room']
+
+          Actions::PUBLIC['ai_design_run'].call('text' => 'take the ceiling from the first image and the walls from the second') do |ok, text, d|
+            st['alts'] = d && d['alternatives']
+            fine = ok && st['alts'].size == 3 && st['alts'].all? { |a| (a['design']['rooms'] || {}).keys - [st['room']['id']] == [] }
+            check('ai5_alternatives', fine, "#{text} | #{st['alts'] && st['alts'].map { |a| "#{a['key']}: #{a['changes'].keys.join('/')}" }.join('; ')}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          alt = (st['alts'] || []).find { |a| a['key'] == 'B' && !a['changes'].empty? } || (st['alts'] || []).find { |a| !a['changes'].empty? }
+          next vision.call(nxt, 'ai5_build_alternative') unless alt
+
+          before = House.zones(House.find).reject { |z| z.get_attribute(DICT, 'room_id') == st['room']['id'] }.map(&:entityID).sort
+          Actions::PUBLIC['ai_design_apply'].call('key' => alt['key']) do |ok, text, _d|
+            after = House.zones(House.find).reject { |z| z.get_attribute(DICT, 'room_id') == st['room']['id'] }.map(&:entityID).sort
+            mem = House.read(House.find, 'ai_memory', {})
+            check('ai5_build_alternative', ok && before == after && mem.dig('rooms', st['room']['id']),
+                  "#{text} | other rooms untouched: #{before == after}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_assistant_luxurious') unless st['alts']
+
+          Actions::PUBLIC['ai_design_chat'].call('message' => 'make this more luxurious') do |ok, text, d|
+            check('ai5_assistant_luxurious', ok && d && d['alternatives'] && d['alternatives'].size == 3, text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_assistant_same_in_other_bedrooms') unless st['alts']
+
+          Actions::PUBLIC['ai_design_chat'].call('message' => 'use the same design in the other bedrooms') do |ok, text, _d|
+            house = House.find
+            design = House.read(house, 'design', {})
+            src = House.read(house, 'ai_memory', {}).dig('rooms', st['room']['id'], 'changes') || {}
+            others = House.read(house, 'rooms', []).select { |r| r['type'] == 'bedroom' && r['id'] != st['room']['id'] }
+            same = others.all? { |r| src.all? { |k, v| (design.dig('rooms', r['id']) || {})[k] == v } }
+            check('ai5_assistant_same_in_other_bedrooms', ok && !others.empty? && same, "#{text} | #{others.size} other bedroom(s) match: #{same}")
+            nxt.call
+          end
+        end,
+        sync('ai5_undo') do
+          Sketchup.undo
+          [House.find && true, 'undo after the assistant edit']
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_furniture_asks_sizes') unless sofa
+
+          Actions::PUBLIC['ai_furniture_photo'].call('image_path' => sofa) do |ok, text, d|
+            st['needs'] = d && d['needs']
+            check('ai5_furniture_asks_sizes', ok && d['ask'] && !d['needs'].empty? && d['needs'].all? { |n| n['why'].include?('not measurable') }, text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          next vision.call(nxt, 'ai5_furniture_built_and_saved') unless st['needs']
+
+          lib = File.join(Dir.tmpdir, "ai5_library_#{Process.pid}")
+          ENV['ARCHITECT_AI_MODELS'] = lib
+          dims = st['needs'].to_h { |n| [n['key'], n['suggested'] || (n['kind'] == 'length' ? 900 : 3)] }
+          dims['width'] = 1900 if dims.key?('width')
+          Actions::PUBLIC['ai_furniture_photo'].call('image_path' => sofa, 'dims' => dims, 'save' => true) do |ok, text, d|
+            ENV.delete('ARCHITECT_AI_MODELS')
+            saved = d && d['saved'] && File.file?(d['saved'])
+            size = d && d['size_mm']
+            check('ai5_furniture_built_and_saved', ok && saved && (!dims.key?('width') || (size && (size[0] - 1900).abs <= 5)),
+                  "#{text} | size #{size}, saved #{d && d['saved']}")
+            nxt.call
+          end
+        end
+      ]
+    end
+
+    def self.named_parts(pattern)
+      house_parts(House.find).sum { |g| (g.name.to_s =~ pattern ? 1 : 0) + house_tree(g.entities).count { |e, _| e.respond_to?(:name) && e.name.to_s =~ pattern } }
+    end
+
+    # AI4-1 to AI4-6 in SketchUp: an edit previewed (nothing built), built from its version, undone; a duplex drafted
+    # turned east with a lift, its stair and terrace built, another option built.
+    def self.ai4_steps
+      pe = {}
+      [
+        ->(nxt) do
+          root = House.find.get_attribute(DICT, 'plan_root')
+          parts = house_parts(House.find).size
+          text = 'make the kitchen bigger; add a balcony to the living room; add a curved bay to the master bedroom; ' \
+                 'chamfer the south-west corner of the master bedroom; rotate the dining table 90'
+          Actions::PUBLIC['plan_edit'].call('text' => text) do |ok, msg, d|
+            pe.merge!(d || {}, 'root' => root)
+            same = House.find.get_attribute(DICT, 'plan_folder') == root && house_parts(House.find).size == parts
+            fine = ok && d && d['applied'].size >= 4 && d['after_svg_text'].to_s.start_with?('<svg') && same
+            check('ai4_plan_edit_preview', fine, "#{msg} | applied #{d && d['applied'].size}; house untouched until built: #{same}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          unless pe['folder']
+            check('ai4_plan_edit_build', false, 'no preview version')
+            next nxt.call
+          end
+
+          Actions::PUBLIC['plan_use'].call('folder' => pe['folder'], 'label' => 'Plan edit (self-test)') do |ok, msg, _d|
+            bal = named_parts(/\ABalcony \d/)
+            cur = House.find.get_attribute(DICT, 'plan_folder')
+            check('ai4_plan_edit_build', ok && bal >= 1 && File.expand_path(cur) == File.expand_path(pe['folder']), "#{msg} | balconies #{bal}")
+            nxt.call
+          end
+        end,
+        sync('ai4_plan_edit_undo') do
+          Sketchup.undo
+          cur = House.find && House.find.get_attribute(DICT, 'plan_folder')
+          [cur && File.expand_path(cur) == File.expand_path(pe['root'].to_s) && named_parts(/\ABalcony \d/).zero?, "after undo the plan is #{cur}"]
+        end,
+        act('plan_versions', {}, 'ai4_plan_versions') do |d|
+          d['versions'].size >= 4 ? nil : "#{d['versions'].size} versions (want the draft, its 3 options and the edit)"
+        end,
+        act('ai_plan', { 'brief' => { 'bhk' => 3, 'carpet_sqft' => 2600, 'floors' => 2, 'facing' => 'E', 'rooms' => [], 'must_have' => ['lift'],
+                                      'avoid' => [], 'unclear' => [] } }, 'ai4_duplex_east') do |d|
+          storeys = JSON.parse(House.find.get_attribute(DICT, 'storeys') || '[]')
+          stair = named_parts(/Staircase/)
+          rail = named_parts(/\ATerrace railing/)
+          pe['options'] = d['options']
+          storeys.size == 2 && stair >= 1 && rail >= 1 && d['options'].size == 3 && d['report']['checks_passed'] == d['report']['checks'] ? nil :
+            "storeys #{storeys.size}, stairs #{stair}, terrace railings #{rail}, options #{d['options'].size}, checks #{d['report']['checks_passed']}/#{d['report']['checks']}"
+        end,
+        ->(nxt) do
+          other = (pe['options'] || []).find { |o| o['key'] != (pe['options'] || [])[0]&.fetch('key') } || (pe['options'] || [])[1]
+          unless other
+            check('ai4_duplex_other_option', false, 'no other option')
+            next nxt.call
+          end
+
+          Actions::PUBLIC['plan_use'].call('folder' => other['folder'], 'label' => "Option #{other['key']} (self-test)") do |ok, msg, _d|
+            check('ai4_duplex_other_option', ok && named_parts(/Staircase/) >= 1, msg)
+            nxt.call
+          end
+        end
+      ]
     end
 
     # A step that never calls nxt (a callback or timer that never arrives, e.g. under heavy machine load) would hang the

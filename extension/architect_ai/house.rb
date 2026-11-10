@@ -192,7 +192,7 @@ module ArchitectAI
           next done.call(false, b) unless ok2
 
           @plan = plan
-          place(b, plan, 'Drafted from a brief', [])
+          place(b, plan, 'Drafted from a brief', [], 'plan_folder' => d['folder'], 'plan_root' => d['folder'])
           rep = d['report']
           failed = d['checks'].reject { |c| c['pass'] }.map { |c| c['check'] }
           text = "Plan drafted from the brief: #{rep['rooms'].size} rooms, #{rep['carpet_m2']} m2 carpet; " \
@@ -200,18 +200,105 @@ module ArchitectAI
           text += " (failing: #{failed.join('; ')})" unless failed.empty?
           text += "; #{rep['fit']}" if rep['fit'] && !rep['fit'].start_with?('within')
           text += "; not placed: #{rep['not_placed'].join(', ')}" unless rep['not_placed'].empty?
+          opts = d['options'] || []
+          text += "; option #{d['recommended']} of #{opts.size} built (compare them below)" if opts.size > 1
           done.call(true, "#{text}. A draft to review and edit (Ctrl+Z to undo)",
+                    'options' => opts.map { |o| o.slice('key', 'title', 'folder', 'svg_text', 'pros', 'cons', 'checks_passed', 'checks', 'carpet_m2', 'failing', 'floors') },
+                    'recommended' => d['recommended'],
                     'parts' => b['operations'].size, 'rooms' => b['report']['rooms'], 'design' => b['design'], 'choices' => b['choices'],
                     'brief' => d['brief'], 'programme' => d['programme'], 'report' => rep, 'checks' => d['checks'], 'folder' => dir)
         end
       end
     end
 
+    # ---- AI4-1 / AI4-6: the drafted plan edited by conversation, its options and versions -------------------------------
+    # A drafted house keeps its plan folder (plan.json: the editable plan); an edit writes the next version beside it
+    # and returns a before / after preview; building a version (or an option) replaces the house in one undo step.
+    # Only folders under the house's own draft folder are ever built.
+    def self.plan_folders(house)
+      root = house.get_attribute(DICT, 'plan_root').to_s
+      cur = house.get_attribute(DICT, 'plan_folder').to_s
+      return nil if root.empty? || !File.file?(File.join(cur, 'plan.json'))
+
+      [File.expand_path(root), File.expand_path(cur)]
+    end
+
+    def self.plan_edit(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      folders = plan_folders(house) or return done.call(false, 'This house was not drafted from a brief: it has no editable plan (draft one in Design)')
+      root, cur = folders
+      params = { 'folder' => cur, 'text' => args['text'].to_s, 'ai' => args['ai'] == true, 'floor' => args['floor'].to_i }
+      params['selected'] = args['selected'].to_s if args['selected'].is_a?(String) && !args['selected'].empty?
+      Jobs.run('ai.plan_edit', params, label: args['ai'] == true ? 'Edit the plan (local AI)' : 'Edit the plan') do |ok, d|
+        next done.call(false, d) unless ok
+
+        parts = []
+        parts << "Done: #{d['applied'].map { |a| a['done'] }.join('; ')}" unless d['applied'].empty?
+        parts << "Not done: #{d['refused'].map { |r| "#{r['text']}: #{r['why']}" }.join('; ')}" unless d['refused'].empty?
+        parts << "Question: #{d['questions'].join(' ')}" unless d['questions'].empty?
+        if d['applied'].empty?
+          next done.call(false, parts.join('. ').then { |t| t.empty? ? 'Nothing to change' : t }, d)
+        end
+        failing = (d['checks'] || []).reject { |c| c['pass'] }.map { |c| c['check'] }
+        parts << "version #{d['version']}: #{(d['checks'] || []).count { |c| c['pass'] }}/#{(d['checks'] || []).size} planning checks pass" \
+                 "#{failing.empty? ? '' : " (failing: #{failing.join('; ')})"}"
+        next done.call(true, "#{parts.join('. ')}. Preview below: build it to apply", d) unless args['apply'] == true
+
+        plan_use({ 'folder' => d['folder'], 'label' => "Plan edit: #{args['text'].to_s[0, 60]}" }) do |ok2, t2, d2|
+          done.call(ok2, "#{parts.join('. ')}. #{t2}", d.merge(d2 || {}))
+        end
+      end
+    end
+
+    def self.plan_use(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      folders = plan_folders(house) or return done.call(false, 'This house has no drafted plan')
+      root, = folders
+      folder = File.expand_path(args['folder'].to_s)
+      unless (folder == root || folder.start_with?(root + '/')) && File.file?(File.join(folder, 'plan.json'))
+        return done.call(false, 'That plan version is not part of this house')
+      end
+
+      plan = { 'dump_path' => File.join(folder, 'plan.sketchup_import.json'), 'profile_path' => File.join(folder, 'plan.profile.json') }
+      design = read(house, 'design', nil)
+      history = read(house, 'history', [])
+      label = args['label'] || "Plan version #{File.basename(folder)}"
+      Jobs.run('house.build', plan.merge('design' => design), label: label) do |ok, d|
+        next done.call(false, d) unless ok
+
+        @plan = plan
+        place(d, plan, label, history, 'plan_folder' => folder, 'plan_root' => root)
+        done.call(true, "#{label}: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)",
+                  'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'])
+      end
+    end
+
+    def self.plan_versions(_args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      folders = plan_folders(house) or return done.call(false, 'This house has no drafted plan')
+      root, cur = folders
+      rows = Dir.glob(File.join(root, '**', 'plan.json')).first(200).map do |f|
+        b = begin
+          JSON.parse(File.read(f))
+        rescue StandardError
+          nil
+        end
+        next nil unless b
+
+        dir = File.dirname(f)
+        last = (b['log'] || []).last
+        { 'folder' => dir, 'option' => b['option'], 'version' => b['version'], 'floors' => (b['floors'] || []).size,
+          'label' => last ? last['text'].to_s[0, 80] : (b['option'] ? "Option #{b['option']} (as drafted)" : 'As drafted'),
+          'current' => File.expand_path(dir) == cur, 'time' => File.mtime(f).strftime('%Y-%m-%d %H:%M') }
+      end.compact.sort_by { |r| r['time'] }
+      done.call(true, "#{rows.size} plan versions", 'versions' => rows)
+    end
+
     # The house from a build result, in one undo step: tagged, its design, plan files, room inventory and version history
     # stored on it; an imported drawing (anything in the model that is not ARCHITECT AI geometry) goes to a hidden tag.
     HISTORY_MAX = 30
 
-    def self.place(d, plan, label, history)
+    def self.place(d, plan, label, history, extra = {})
       hist = (history + [{ 'label' => label, 'time' => Time.now.strftime('%Y-%m-%d %H:%M'), 'design' => d['design'] }]).last(HISTORY_MAX)
       house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
                             attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => plan['dump_path'],
@@ -222,7 +309,7 @@ module ArchitectAI
                                           'schedule' => JSON.generate(d['report']['schedule'] || []),
                                           'stairs' => JSON.generate(d['report']['stairs'] || {}),
                                           'validation' => JSON.generate(d['report']['validation'] || {}),
-                                          'coohom' => JSON.generate(d['coohom'] || {}) }) # I1: Coohom-schema plan
+                                          'coohom' => JSON.generate(d['coohom'] || {}) }.merge(extra)) # I1: Coohom-schema plan
       Builder.operation(model, 'tag house', transparent: true) do # merged into the build step: one undo
         @style = Style.apply(model) # the house's presentation style (thin edges, shadows, light poche, sky and ground)
         house.layer = Builder.tag(model, 'AI House')

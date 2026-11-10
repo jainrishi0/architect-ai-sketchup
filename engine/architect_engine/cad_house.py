@@ -527,7 +527,16 @@ def wall_segments(tris, thick=(60, 700), min_len=100):
             continue
         share = [s.boundary.intersection(r.boundary).length for s in segs]
         if max(share) <= 0:
-            return whole  # an island of wall touching no strip: keep the hatch whole
+            if r.area >= 5000:
+                return whole  # an island of wall touching no strip: keep the hatch whole
+            # a sliver (a mitre at an angled or faceted wall bend) goes to the nearest wall it joins into one piece;
+            # one touching nothing but a point is dropped (well inside the 0.1 % area check below)
+            for k in sorted(range(len(segs)), key=lambda i: segs[i].distance(r)):
+                un = unary_union([segs[k], r]).buffer(0)
+                if un.geom_type == "Polygon":
+                    segs[k] = un
+                    break
+            continue
         # Q3: a corner square (walls meeting on two sides, near-square, no wider than a wall) is an RCC column
         box = r.minimum_rotated_rectangle
         c = list(box.exterior.coords)
@@ -932,12 +941,21 @@ def build(dump, profile, lod=2, design=None):
     if sr:
         sx0, sy0, sx1, sy1 = sr["rect"]
         land_y = sr["landing_y"]
-        upper = storeys[1]["triangles"] if len(storeys) > 1 else []
+        turn = int(sr.get("turn") or 0) % 360  # AI4-3: a drafted plan turned to its facing: the stair is drawn in the
+        W0, D0 = sr.get("W0", 0), sr.get("D0", 0)  # plan's own frame (flights along y) and turned into place with it
+        upper = storeys[1]["triangles"] if len(storeys) > 1 and not turn else []
         tree, info = _stair(sx0, sy0, sx1, sy1, land_y, sr["going"], H + SL, FIN, upper)
-        ops.append({"op": "furniture", "name": "Staircase (U, dogleg)", "at": [0, 0, storeys[0]["z"]], "rot": 0, "tag": "AI Stairs",
+        at = {0: (0, 0), 90: (D0, 0), 180: (W0, D0), 270: (0, W0)}[turn]
+        ops.append({"op": "furniture", "name": "Staircase (U, dogleg)", "at": [at[0], at[1], storeys[0]["z"]], "rot": turn, "tag": "AI Stairs",
                     "tree": tree, "item": {"type": "part", "category": "Stairs (RCC flights, oak treads, balustrade; visual)", "kind": "stair"},
                     "_zone": (0, None)})
-        void = (sx0, sy0, sx1, land_y)
+        fpt = {0: lambda x, y: (x, y), 90: lambda x, y: (D0 - y, x), 180: lambda x, y: (W0 - x, D0 - y), 270: lambda x, y: (y, W0 - x)}[turn]
+
+        def _box(x0, y0, x1, y1):
+            (a0, b0), (a1, b1) = fpt(x0, y0), fpt(x1, y1)
+            return (min(a0, a1), min(b0, b1), max(a0, a1), max(b0, b1))
+        void = _box(sx0, sy0, sx1, land_y)
+        sr = dict(sr, rect=list(_box(sx0, sy0, sx1, sy1)))
         report["stairs"] = info
 
     for k, s in enumerate(storeys):
@@ -1040,6 +1058,27 @@ def build(dump, profile, lod=2, design=None):
         for op in ops[n0:]:
             op["_zone"] = (k, None)
     # roof slab over the top storey
+    # AI4-5: balconies and terraces from a drafted plan: an RCC slab 50 mm below the room floor (modelled flat: lay the
+    # tile to a 1:100 fall outward to a spout on site; drainage is not designed here), a tile finish, and a 1000 mm guard of
+    # square balusters (clear gap <= 100 mm) under a top rail. Visual, not a structural or safety certification.
+    for i, b in enumerate(profile.get("balconies", []), 1):
+        k = min(b.get("storey", 0), len(storeys) - 1)
+        z = storeys[k]["z"] - 50
+        kids = []
+        if b.get("slab", True):
+            kids.append(P.node("Balcony slab", [(slab(b["poly"], z - 150, z - 12), False)], role="structure", material=FINISHES["rcc"]))
+            kids.append(P.node("Balcony floor (outdoor tile; 1:100 fall to a spout on site)", [(slab(b["poly"], z - 12, z), False)], role="finish", material=FINISHES["tile_grey"]))
+        rail = b["rail"]
+        for p_, q_ in zip(rail, rail[1:]):
+            top_p, top_q = (p_[0], p_[1], z + GUARD_H), (q_[0], q_[1], z + GUARD_H)
+            kids.append(P.node("Top rail", [(_rail(top_p, top_q), False)], role="structure", material=FINISHES["black_metal"]))
+            kids += [P.node("Baluster", [(m, False)], role="structure", material=FINISHES["black_metal"]) for m in _balusters(top_p, top_q, lambda t: z)]
+        ops.append({"op": "furniture", "name": f"{'Balcony' if b.get('slab', True) else 'Terrace railing'} {i} - {b.get('room', '')}",
+                    "at": [0, 0, 0], "rot": 0, "tag": "AI Structure", "_zone": (k, None),
+                    "tree": P.node(f"{'Balcony' if b.get('slab', True) else 'Terrace railing'} {i}", children=kids, role="structure"),
+                    "item": {"type": "part", "category": "Balcony (RCC slab, tile, metal guard 1000 mm; visual)", "kind": "structure"}})
+        report.setdefault("balconies", []).append({"room": b.get("room"), "storey": k, "area_m2": round(abs(_area(b["poly"])) / 1e6, 2) if b.get("slab", True) else None,
+                                                   "guard_mm": GUARD_H, "note": "visual: slab, flat tile (lay to 1:100 fall on site), 1000 mm guard; not a structural or safety certification"})
     top = storeys[-1]
     ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["footprint"], top["z"] + H, top["z"] + H + SL), "rcc"))
     # Q3: parapet (115 mm, 900 high) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
