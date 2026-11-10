@@ -689,6 +689,21 @@ module ArchitectAI
       end
     end
 
+    # The owner's model library (.skp files by kind): where it is and what it holds; open: show the folder.
+    def self.models_status(args, &done)
+      guard(done) do
+        s = Models.summary
+        UI.openURL("file:///#{s['folder']}") if args['open'] == true # File.expand_path gives forward slashes
+        kinds = s['by_kind'].map { |k, n| "#{k} #{n}" }.join(', ')
+        done.call(true, s['models'].zero? ? "Model library is empty: put .skp files in #{s['folder']} (one folder per kind)" :
+                                            "Model library: #{s['models']} models (#{kinds}) in #{s['folder']}", s)
+      end
+    end
+
+    def self.ai_reference(args, &done)
+      guard(done) { House.reference_ai(args, &done) }
+    end
+
     def self.ai_plan(args, &done)
       guard(done) { House.from_brief(args, &done) }
     end
@@ -702,7 +717,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export house_coohom_import ai_plan].freeze
+                     house_apply_concept house_keep house_restore house_undo house_instruct house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference].freeze
 
     def self.gated(name)
       m = method(name)
@@ -719,7 +734,7 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan]
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status ai_reference]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

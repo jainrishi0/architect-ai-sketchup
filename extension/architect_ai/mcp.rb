@@ -38,6 +38,8 @@ module ArchitectAI
       'house_instruct' => ['Change the design in plain language, e.g. "cove ceiling in the bedrooms; dark parquet floor in G-R1" (args: text, ai: true lets the local model read what fixed phrasing cannot)', true],
       'ai_status' => ['Local AI model status (Ollama on this computer): available, installed models, the one in use', false],
       'ai_brief' => ['Read a client brief into a structured form with the local AI, plus its room programme (args: text)', false],
+      'models_status' => ['The model library: folder and how many .skp models of each kind it holds', false],
+      'ai_reference' => ['Read a reference photo with the local vision AI (args: image_path, kind room|furniture, target house|type:<t>|room:<id>): a room photo restyles the house, a furniture photo builds that piece', true],
       'ai_plan' => ['Draft a single-floor plan from a client brief and build it (args: text, read by the local AI; or brief, the form)', true],
       'house_rebuild_room' => ['Rebuild one room with its design (args: room_id, design)', true],
       'build_demo_room' => ['Build the demonstration room', true],

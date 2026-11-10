@@ -309,6 +309,46 @@ module ArchitectAI
       end
     end
 
+    # AI5: a reference photo read by the local vision model. kind room: the reading (style, floor, walls, panelling,
+    # ceiling) becomes design edits for target (house, type:<room type>, room:<id>) and the house is rebuilt in one undo
+    # step. kind furniture: the piece is built by its generator in the photo's forms and materials, at standard size.
+    # Colours come from the photo's pixels, never from the model; what the engine cannot build is listed, not forced.
+    def self.reference_ai(args, &done)
+      path = args['image_path'] || UI.openpanel('Reference photo', '', 'Images|*.jpg;*.jpeg;*.png;*.bmp;*.webp||')
+      return done.call(false, 'No photo chosen') unless path && File.file?(path)
+
+      kind = args['kind'] == 'furniture' ? 'furniture' : 'room'
+      rep = Sketchup::ImageRep.new(path)
+      pixels = (0...60).flat_map { |j| (0...80).map { |i| rep.color_at_uv((i + 0.5) / 80, (j + 0.5) / 60).to_a.first(3) } }
+      job = { 'image_path' => path, 'kind' => kind, 'pixels' => pixels }
+      if kind == 'furniture'
+        return Jobs.run('ai.vision', job, label: 'Read furniture photo (local AI)') do |ok, d|
+          next done.call(false, d) unless ok
+
+          s = d['spec']
+          r = d['reading']
+          seen = [r['style'], r['arm'] && "#{r['arm']} arms", r['legs'] && "#{r['legs']} legs", r['material'], r['tone']].compact.join(', ')
+          Actions::PUBLIC['design_furniture'].call('template' => s['template'], 'params' => s['params'], 'style' => s['style'], 'lod' => 2) do |ok2, text, data|
+            note = s['notes'].empty? ? '' : "; #{s['notes'].join('; ')}"
+            done.call(ok2, ok2 ? "#{text}. From the photo (#{d['model']}): #{r['piece']}, #{seen}#{note}" : text,
+                      (data || {}).merge('reading' => r, 'spec' => s))
+          end
+        end
+      end
+      house = find or return done.call(false, 'Build the house first')
+      target = args['target'].to_s.empty? ? 'house' : args['target'].to_s
+      Jobs.run('ai.vision', job.merge('design' => read(house, 'design', nil), 'target' => target), label: 'Read room photo (local AI)') do |ok, d|
+        next done.call(false, d) unless ok
+        next done.call(false, "Nothing from the photo could be applied: #{d['not_applied'].join('; ')}") if d['applied'].empty?
+
+        rebuild_all(house, d['design'], "Reference photo: #{File.basename(path)[0, 30]}") do |ok2, text, data|
+          missed = d['not_applied'].empty? ? '' : "; not built: #{d['not_applied'].join('; ')}"
+          done.call(ok2, "#{text}. From the photo (#{d['model']}): #{d['applied'].join('; ')}#{missed}",
+                    (data || {}).merge('reading' => d['reading'], 'applied' => d['applied'], 'not_applied' => d['not_applied']))
+        end
+      end
+    end
+
     # Stage 2: plain-language instruction ("cove ceiling in the bedrooms; dark parquet in G-R1") -> design edits ->
     # house rebuilt in one undo step. Clauses not understood are reported, never guessed.
     CONVERSATION_MAX = 8

@@ -123,6 +123,17 @@ def _design(action):
                 read = llm.extract_brief(params.get("text"))
                 brief = read["brief"]
             return layout_solver.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
+        if action == "vision":  # AI5: a reference image read by the local vision model -> design edits or a furniture spec
+            from . import reference, vision
+            kind = params.get("kind", "room")
+            r = vision.read(params.get("image_path"), kind)
+            pal = reference.palette(params["pixels"]) if params.get("pixels") else None
+            if kind == "furniture":
+                return r | {"spec": vision.furniture_spec(r["reading"], pal), "palette": pal}
+            return r | vision.room_design(r["reading"], params.get("design"), params.get("target", "house"), pal) | {"palette": pal}
+        if action == "vision_status":
+            from . import vision
+            return vision.status()
         if action == "programme":  # AI4b: a brief (read by ai.brief or typed as a form) -> the room programme, no model
             from . import programme
             return programme.from_brief(params.get("brief"))
@@ -143,6 +154,8 @@ KINDS = {
     "ai.status": _design("ai_status"),
     "ai.brief": _design("brief"),
     "ai.programme": _design("programme"),
+    "ai.vision": _design("vision"),
+    "ai.vision_status": _design("vision_status"),
     "ai.plan": _design("plan"),
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,

@@ -15,6 +15,7 @@ module ArchitectAI
     # on_progress: optional ->(progress, message) called on every progress poll.
     def self.run(kind, params, label:, on_progress: nil, &done)
       model = Sketchup.active_model
+      params = params.merge('models' => Models.catalog(model)) if kind == 'house.build' # the owner's model library
       Bridge.post('/v1/jobs', 'kind' => kind, 'params' => params) do |ok, d|
         next done.call(false, d) unless ok
 

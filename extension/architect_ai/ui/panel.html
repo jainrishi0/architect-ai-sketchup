@@ -153,6 +153,21 @@
           <textarea id="brief-text" rows="3" maxlength="6000" aria-label="Client brief"
             placeholder="e.g. premium 3BHK on one floor, about 3000 sq ft, island kitchen, home theatre, pooja, staff room"></textarea>
           <div class="row"><button id="brief-plan" data-needs-engine>Draft the plan</button></div>
+          <h2 class="sub">Model library</h2>
+          <p class="hint">Real furniture and decor models (.skp) you collected, one folder per kind (sofa, bed, armchair,
+            vase, plant ...). A build uses the model that fits each planned piece instead of the built-in one.
+            <span id="models-status">checking…</span></p>
+          <div class="row"><button id="models-open" class="link">Open the models folder</button></div>
+          <h2 class="sub">Design from a reference photo (local AI)</h2>
+          <p class="hint">A photo of a room you like restyles the house (style, floor, walls, panelling, ceiling); a photo of
+            one piece of furniture builds that piece in its forms and materials, at standard size. Colours are measured
+            from the photo; anything the engine cannot build yet is listed.</p>
+          <div class="row wrap"><select id="ref-kind" aria-label="What the photo shows"><option value="room">Room photo</option>
+            <option value="furniture">Furniture photo</option></select>
+            <select id="ref-target" aria-label="Apply to"><option value="house">Whole house</option><option value="type:living">Living rooms</option>
+              <option value="type:bedroom">Bedrooms</option><option value="type:dining">Dining</option><option value="type:kitchen">Kitchen</option>
+              <option value="type:bathroom">Bathrooms</option><option value="type:study">Study</option></select>
+            <button id="ref-ai" data-needs-engine>Choose photo…</button></div>
           <h2 class="sub">Match a reference photo</h2>
           <p class="hint">Pick a photo you like: its colours are matched to the concepts and finishes. Only colours are read,
             never sizes or layout; the house geometry stays as built from your drawing.</p>

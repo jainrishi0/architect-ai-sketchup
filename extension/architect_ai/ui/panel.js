@@ -463,6 +463,18 @@ DesignStudio.draftPlan = async function (button) {
   if (res.ok) this.refresh(res);
 };
 $("#brief-plan").addEventListener("click", (e) => DesignStudio.draftPlan(e.currentTarget));
+DesignStudio.referenceAI = async function (button) {
+  button.disabled = true;
+  button.classList.add("busy");
+  const kind = $("#ref-kind").value;
+  const res = await App.call("ai_reference", { kind, target: $("#ref-target").value });
+  button.classList.remove("busy");
+  button.disabled = false;
+  log(res.ok, res.text);
+  if (res.ok && kind === "room") this.refresh(res);
+};
+$("#ref-ai").addEventListener("click", (e) => DesignStudio.referenceAI(e.currentTarget));
+$("#ref-kind").addEventListener("change", () => { $("#ref-target").disabled = $("#ref-kind").value === "furniture"; });
 $("#instruct-new").addEventListener("click", () => { DesignStudio.fresh = true; log(true, "The next instruction starts a new conversation."); });
 DesignStudio.aiStatus = async function () {
   const res = await App.call("ai_status", {});
@@ -472,6 +484,12 @@ DesignStudio.aiStatus = async function () {
   $("#instruct-ai").disabled = !(d && d.model);
 };
 DesignStudio.aiStatus();
+DesignStudio.modelsStatus = async function (open) {
+  const res = await App.call("models_status", { open: open === true });
+  $("#models-status").textContent = res.ok ? (res.data.models ? `${res.data.models} models ready.` : "The library is empty.") : "";
+};
+DesignStudio.modelsStatus();
+$("#models-open").addEventListener("click", () => DesignStudio.modelsStatus(true));
 $("#instruct-text").addEventListener("keydown", (e) => { if (e.key === "Enter") DesignStudio.instruct($("#instruct-apply")); });
 $("#reference-pick").addEventListener("click", (e) => DesignStudio.reference(e.currentTarget));
 $("#concept").addEventListener("change", () => DesignStudio.describe());

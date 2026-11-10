@@ -44,7 +44,36 @@ module ArchitectAI
       end
       # SketchUp keeps ShadowTime as local time in UTC fields: 10:30 here is 10:30 at the model's location (morning sun)
       si['ShadowTime'] = Time.utc(2026, 3, 21, 10, 30) if si.keys.include?('ShadowTime')
+      env = environment(model)
+      set << "Environment: #{env}" if env
       { 'set' => set, 'missing' => missing }
+    end
+
+    # Image-based lighting (SketchUp 2025+): a soft sky environment lights the model and shows in reflections, so
+    # photoreal materials (metal, stone, glass) read in the viewport and windows look out on a sky, not a flat colour.
+    # Uses an environment SketchUp installed with itself; nothing is downloaded. Returns its name, or nil.
+    ENV_NAMES = ['Sky - Cloudy 2K IBL.ske', 'Sky - Mid-day 2K IBL.ske'].freeze
+
+    def self.environment(model)
+      return nil unless model.respond_to?(:environments)
+
+      envs = model.environments
+      env = envs.find { |e| e.name == 'ARCHITECT AI Sky' }
+      unless env
+        dirs = Dir.glob('C:/ProgramData/SketchUp/SketchUp 20*/SketchUp/Environments').sort.reverse
+        file = ENV_NAMES.flat_map { |n| dirs.map { |d| File.join(d, n) } }.find { |f| File.file?(f) }
+        return nil unless file
+
+        env = envs.add('ARCHITECT AI Sky', file)
+      end
+      env.use_as_skydome = true
+      env.use_for_reflections = true
+      env.linked_sun = false
+      envs.current = env
+      env.name
+    rescue StandardError => e
+      warn "ARCHITECT AI environment: #{e.class}: #{e.message}"
+      nil
     end
   end
 end

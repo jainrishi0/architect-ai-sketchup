@@ -2009,6 +2009,9 @@ def job(params, report=lambda p, m: None):
         raise ValueError("lod: 1, 2 or 3")
     report(0.2, "reading the plan")
     out = build(dump, profile, lod, design)
+    if params.get("models"):  # the owner's model library (.skp files, indexed by SketchUp): real models where one fits
+        from . import models as M
+        out["report"]["models"] = M.apply(out["operations"], params["models"])
     report(0.9, "done")
     out["design"] = DS.complete(design)
     out["choices"] = {"room_types": list(DS.ROOM_TYPES), "styles": sorted(DS.STYLES),

@@ -6,6 +6,7 @@ tests/fixtures/real/_reports/), writes <drawing>.house_ops.json for the SketchUp
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,6 +33,11 @@ def main(base, design_file=None):
         dump = json.loads(Path(f"{base}.sketchup_import.json").read_text(encoding="utf-8"))
         profile = json.loads(Path(f"{base}.profile.json").read_text(encoding="utf-8"))
     out = cad_house.build(dump, profile, design=design)
+    lib = os.environ.get("ARCHITECT_AI_MODELS")  # the model library folder: real .skp models where one fits (docs/MODEL_LIBRARY.md)
+    if lib:
+        from architect_engine import models as M
+        out["report"]["models"] = M.apply(out["operations"], M.from_library(lib))
+        print("model library:", json.dumps(out["report"]["models"]), file=sys.stderr)
     bad = []  # every generated tree must be closed solids (walls / slabs are checked in SketchUp)
     for op in out["operations"]:
         if op["op"] == "furniture":

@@ -3,7 +3,7 @@
 # screen, let the extension start the engine and test itself in the fresh startup model (never a saved or
 # edited one), then SketchUp discards that test model, quits, and must stop the engine it started.
 # Needs: SketchUp closed.
-param([int]$Runs = 2, [switch]$Review, [string]$Intake, [string]$House, [string]$Flow, [int]$StepLimit = 0, [switch]$InjectStall, [string]$OneClick) # -Review: render the review package only; -Intake <drawing>: import + dump a CAD drawing only
+param([int]$Runs = 2, [switch]$Review, [string]$Intake, [string]$House, [string]$Flow, [int]$StepLimit = 0, [switch]$InjectStall, [string]$OneClick, [switch]$Models) # -Review: render the review package only; -Intake <drawing>: import + dump a CAD drawing only
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $result = Join-Path $repo 'tmp\selftest_result.json'
@@ -36,6 +36,7 @@ foreach ($run in 1..$Runs) {
   if ($Review) { $env:ARCHITECT_AI_REVIEW = '1' } else { Remove-Item Env:ARCHITECT_AI_REVIEW -ErrorAction SilentlyContinue }
   if ($Intake) { $env:ARCHITECT_AI_INTAKE = (Resolve-Path $Intake).Path } else { Remove-Item Env:ARCHITECT_AI_INTAKE -ErrorAction SilentlyContinue }
   if ($House) { $env:ARCHITECT_AI_HOUSE = (Resolve-Path $House).Path } else { Remove-Item Env:ARCHITECT_AI_HOUSE -ErrorAction SilentlyContinue }
+  if ($Models) { $env:ARCHITECT_AI_MODELCHECK = '1' } else { Remove-Item Env:ARCHITECT_AI_MODELCHECK -ErrorAction SilentlyContinue } # model library check: index + one picture per model
   if ($Flow) { $env:ARCHITECT_AI_FLOW = [IO.Path]::GetFullPath([IO.Path]::Combine($PWD.Path, $Flow)) } else { Remove-Item Env:ARCHITECT_AI_FLOW -ErrorAction SilentlyContinue } # AI1: <base> of plan dump + profile
   # -StepLimit <s>: per-step watchdog in the extension (default 300 s); -InjectStall: proves the watchdog with a step that never finishes
   if ($StepLimit -gt 0) { $env:ARCHITECT_AI_STEP_LIMIT = "$StepLimit" } else { Remove-Item Env:ARCHITECT_AI_STEP_LIMIT -ErrorAction SilentlyContinue }

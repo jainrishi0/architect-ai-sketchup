@@ -1,0 +1,183 @@
+"""Model library: real furniture and decor models (.skp files the owner collected) in place of generated geometry.
+
+The SketchUp side indexes a folder of .skp files, one sub-folder per kind (sofa, bed, armchair, vase ...), and sends
+the index with a house build: [{kind, path, w, d, h}] in mm, w along the model's x (its width seen from the front),
+d its depth, h its height; the model's front faces -y, like every generated tree.
+
+    apply(ops, models) -> report; marks the furniture ops a library model fits with op["model"]
+
+A marked op keeps its generated tree: the engine's checks (clearances, rugs, views, schedules) go on using its
+footprint, and a build without the library, a test or a renderer that reads trees still gets the generated piece.
+The builder places the .skp instead of the tree: turned to face -y, scaled (per axis) and centred on the tree's
+footprint.
+
+Nothing here downloads anything: the library is whatever the owner put in the folder, under its own licences, and it
+stays on this computer (it is not part of the repository).
+"""
+
+from .furniture.catalog import tree_bounds
+
+KINDS = ("sofa", "armchair", "bed", "bed_single", "bedside", "coffee_table", "side_table", "console", "dining_table", "dining_chair",
+         "desk", "office_chair", "tv_unit", "bench", "vase", "plant", "books", "floor_lamp", "table_lamp", "decor")
+FLOOR = {"sofa", "armchair", "bed", "bed_single", "bedside", "coffee_table", "side_table", "console", "dining_table", "dining_chair",
+         "desk", "office_chair", "tv_unit", "bench"}  # fitted by footprint; the others (decor) by height
+FACE_LIMIT = 120_000  # one model heavier than this is left out (it would slow every view)
+FACE_BUDGET = 1_500_000  # all library models placed in one house; past it the generated pieces are used
+SCALE = (0.85, 1.2)  # a model is scaled uniformly, and only this far: further and it stops looking like itself
+DECOR_SCALE = (0.45, 1.6)
+
+
+def kind_of(op):
+    """The library kind a furniture op asks for, or None (joinery, sanitaryware, finishes and lights stay generated)."""
+    name = (op.get("name") or "").lower()
+    item = op.get("item") or {}
+    if item.get("kind") in ("finish", "ceiling", "trim", "lighting", "light", "structure") or "tree" not in op:
+        return None
+    for key, kind in (("bedside", "bedside"), ("single bed", "bed_single"), ("bed", "bed"), ("sofa", "sofa"), ("armchair", "armchair"),
+                      ("coffee table", None), ("dining table", "dining_table"), ("dining chair", "dining_chair"), ("office chair", "office_chair"),
+                      ("desk", "desk"), ("tv unit", "tv_unit"), ("bench", "bench"), ("vase", "vase"), ("potted plant", "plant"),
+                      ("books", "books"), ("floor lamp", "floor_lamp"), ("table lamp", "table_lamp")):
+        if name.startswith(key) or f" {key}" in f" {name}":
+            if key == "coffee table":  # consoles and side tables are built by the coffee-table generator: told apart by shape
+                lo, hi = tree_bounds(op["tree"])
+                w, d, h = sorted((hi[0] - lo[0], hi[1] - lo[1]), reverse=True) + [hi[2] - lo[2]]
+                return "side_table" if w <= 700 else "console" if d <= 500 and w >= 2.4 * d else "coffee_table"
+            return kind
+    return None
+
+
+def clean(models):
+    """The index as sent by SketchUp, reduced to well-formed entries (it crosses a process boundary)."""
+    out = []
+    for m in models if isinstance(models, list) else []:
+        if not isinstance(m, dict) or m.get("kind") not in KINDS or not isinstance(m.get("path"), str) or not m["path"].lower().endswith(".skp"):
+            continue
+        try:
+            w, d, h = (float(m[k]) for k in ("w", "d", "h"))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if min(w, d, h) < 20 or max(w, d, h) > 8000:
+            continue  # not a piece of furniture at real size (a model in the wrong units is skipped, never rescaled by guess)
+        faces = m.get("faces")
+        rot = m.get("rot") if m.get("rot") in (0, 90, 180, 270) else 0  # the model's own turn to face -y (library.json)
+        if rot in (90, 270):
+            w, d = d, w
+        out.append({"kind": m["kind"], "path": m["path"], "w": w, "d": d, "h": h, "rot": rot,
+                    "faces": int(faces) if isinstance(faces, (int, float)) and faces >= 0 else 0})
+    return out
+
+
+STRETCH = {"dining_table", "console", "desk", "tv_unit", "bench"}  # long pieces: length and depth scaled separately
+STRETCH_RANGE = (0.7, 1.5)
+TABLES = {"coffee_table", "side_table"}  # any shape goes in the planned slot: scaled down to stay inside it
+TABLE_SCALE = (0.6, 1.2)
+
+
+def _fit(m, kind, w, d, h):
+    """((sx, sy, sz), error) for model `m` standing in for a planned piece w x d x h, or None when it does not fit.
+    The rule depends on what the piece is:
+    - long pieces (dining tables, consoles, desks ...) stretch to the planned length and depth, each by 0.7 to 1.5;
+    - coffee and side tables keep their shape and shrink to stay inside the planned slot;
+    - beds are matched by length (a wide headboard may pass behind the bedside tables, up to 1.4 x the width);
+    - plants keep their real size unless their spread is over 1.6 x the planned pot;
+    - other decor (vases, lamps, books) is matched by height;
+    - everything else (sofas, chairs, bedsides) by width within 12 %, depth inside 125 % of the plan."""
+    if kind in STRETCH:
+        sx, sy = w / m["w"], d / m["d"]
+        if not (STRETCH_RANGE[0] <= sx <= STRETCH_RANGE[1] and STRETCH_RANGE[0] <= sy <= STRETCH_RANGE[1]):
+            return None
+        return (sx, sy, 1.0), abs(sx - 1) + abs(sy - 1)
+    if kind in TABLES:
+        s = min(w / m["w"], (1.25 * d + 50) / m["d"], TABLE_SCALE[1])
+        if s < TABLE_SCALE[0]:
+            return None
+        return (s, s, s), abs(s - 1)
+    if kind in ("bed", "bed_single"):
+        s = min(max(d / m["d"], SCALE[0]), SCALE[1])
+        if abs(m["d"] * s - d) > 0.12 * d or m["w"] * s > 1.4 * w or m["w"] * s < 0.8 * w:
+            return None
+        return (s, s, s), abs(s - 1) + abs(m["w"] * s - w) / w
+    if kind == "plant":
+        s = min(1.0, 1.6 * max(w, d, 300) / max(m["w"], m["d"]))
+        if s < DECOR_SCALE[0]:
+            return None
+        return (s, s, s), abs(s - 1)
+    if kind in FLOOR:
+        s = min(max(w / m["w"], SCALE[0]), SCALE[1])
+        if abs(m["w"] * s - w) > 0.12 * w or m["d"] * s > 1.25 * d + 50 or m["d"] * s < 0.6 * d:
+            return None
+        return (s, s, s), abs(m["d"] * s - d) / d + abs(s - 1)
+    s = min(max(h / m["h"], DECOR_SCALE[0]), DECOR_SCALE[1])
+    if max(m["w"], m["d"]) * s > 1.6 * max(w, d, 200):
+        return None
+    return (s, s, s), abs(m["h"] * s - h) / h
+
+
+def choose(models, kind, w, d, h, n=0, room=FACE_LIMIT):
+    """(model, (sx, sy, sz)) for a piece of this kind and size, or None. Among the models that fit (_fit), the
+    closest; equally close ones rotate with `n`, so a room does not repeat one vase. `room`: faces left in the budget."""
+    fits = []
+    for m in models:
+        if m["kind"] != kind or m.get("faces", 0) > min(FACE_LIMIT, room):
+            continue
+        got = _fit(m, kind, w, d, h)
+        if got:
+            fits.append((round(got[1], 1), m["path"], m, got[0]))
+    if not fits:
+        return None
+    fits.sort(key=lambda f: (f[0], f[1]))
+    best = [f for f in fits if f[0] == fits[0][0]]
+    _, _, m, sc = best[n % len(best)]
+    return m, sc
+
+
+def apply(ops, models):
+    """Mark every furniture op a library model fits. Returns {"used": {kind: count}, "no_fit": {kind: count}, "models": n}."""
+    models = clean(models)
+    used, no_fit, seen, faces = {}, {}, {}, 0
+    if not models:
+        return {"used": used, "no_fit": no_fit, "models": 0}
+    have = {m["kind"] for m in models}
+    for op in ops:
+        if op.get("op") != "furniture":
+            continue
+        kind = kind_of(op)
+        if kind not in have:
+            continue
+        lo, hi = tree_bounds(op["tree"])
+        w, d, h = hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]
+        got = choose(models, kind, w, d, h, seen.get(kind, 0), FACE_BUDGET - faces)
+        seen[kind] = seen.get(kind, 0) + 1
+        if not got:
+            no_fit[kind] = no_fit.get(kind, 0) + 1
+            continue
+        m, sc = got
+        faces += m.get("faces", 0)
+        op["model"] = {"path": m["path"], "kind": kind, "scale": [round(v, 4) for v in sc], "rot": m.get("rot", 0),
+                       "size_mm": [round(m["w"] * sc[0]), round(m["d"] * sc[1]), round(m["h"] * sc[2])],
+                       "centre": [round((lo[0] + hi[0]) / 2, 1), round((lo[1] + hi[1]) / 2, 1)], "base": round(lo[2], 1)}
+        used[kind] = used.get(kind, 0) + 1
+    return {"used": used, "no_fit": no_fit, "models": len(models), "faces": faces}
+
+
+def from_library(root):
+    """The index SketchUp wrote for a library folder (index.json, with library.json's rot / skip applied), as `apply`
+    takes it. For builds outside SketchUp (tools/house_from_plan.py): files SketchUp has not measured yet are absent."""
+    import json
+    import os
+
+    def read(name):
+        try:
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    index, fix, out = read("index.json"), read("library.json"), []
+    for path, c in index.items():
+        kind, name = os.path.basename(os.path.dirname(path)), os.path.basename(path)
+        o = fix.get(f"{kind}/{name}") or {}
+        if o.get("skip") is True or not os.path.isfile(path) or not isinstance(c, dict) or "w" not in c:
+            continue
+        out.append({"kind": kind, "path": path, "w": c["w"], "d": c["d"], "h": c["h"], "faces": c.get("faces", 0), "rot": o.get("rot", 0)})
+    return out

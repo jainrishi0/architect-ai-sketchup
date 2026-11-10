@@ -1037,3 +1037,65 @@ The owner sent 13 references (avadaspace, Lilmalvi.design and others) and said t
 - Paint schedule (system, sheen, litres) in the BOQ.
 - Slat screens, jali and glass partitions as objects.
 - Labels, dimensions and a material palette on the dollhouse and axonometric views.
+
+## Premium model track - P3: real models and reference photos (AI5) (2026-11-10)
+
+**Model library.** The owner signed in to 3D Warehouse in Chrome and 30 models were downloaded. They are stored on the Sand Box drive, `A:\SKETCHUP\ArchitectAI Models`, with `sources.csv` (title, author, source):
+
+- sofas, including two curved ones;
+- lounge and tub chairs;
+- three beds with made-up bedding;
+- bedsides;
+- round marble coffee and side tables;
+- a glass dining table and upholstered dining chairs;
+- floor and table lamps;
+- plants;
+- vases and pottery.
+
+How they are used:
+
+- `extension/architect_ai/models.rb` indexes them (size, faces). `-Models` photographs each one from the front, and `library.json` turns or skips problem files.
+- `engine/architect_engine/models.py` fits each planned piece with a rule per kind of piece (`docs/MODEL_LIBRARY.md`).
+- `Builder` places the file (turned, scaled per axis, centred on the plan's footprint). The generated piece stays as the fallback and as the footprint every check uses.
+- In the premium 3BHK, 39 pieces became real models, including all 10 dining chairs, 7 lounge chairs, 4 sofas, 3 beds and 6 bedsides.
+- The SketchUp house checks now treat a library model as one finished part and do not look inside it (its solids, tags and materials are the modeller's).
+
+**Environment.** `Style.environment` sets SketchUp's own installed "Sky - Cloudy" image-based light (2025+) for lighting and reflections. Nothing is downloaded.
+
+**AI5: design from a reference photo** (`engine/architect_engine/vision.py`). The local `qwen2.5vl:7b` (already installed) reads a photo into a fixed form. Its values are enums of what the engine knows:
+
+- **Room photo:** style, concept, floor (material and tone), walls (treatment and tone), ceiling type, feature wall, the furniture pieces and their forms, and the lighting layers.
+- **Furniture photo:** piece, style, arm, legs, shape, headboard, main and frame materials, tone.
+
+From the reading:
+
+- **Room:**
+  - becomes design-spec edits for the whole house, a room type or one room;
+  - finishes are picked within the material seen, by the colour measured from the pixels, never the model's guess;
+  - interiors only;
+  - every edit is validated;
+  - what cannot be built (slatted or beamed ceilings, herringbone) is listed.
+- **Furniture:** becomes a generator spec (template, arm, legs, shape, headboard, materials) built at standard size.
+- Engine jobs `ai.vision` and `ai.vision_status`; action and MCP tool `ai_reference`.
+- The Design tab has "Design from a reference photo" (room or furniture, and what to apply it to).
+
+**Live test.**
+
+- **avadaspace bedroom:** modern; dark wood floor; light paint; track and wall lights; a light fabric bed. 15 s.
+- **Wood-panelled living room:** modern; dark wood-panelled sofa wall, which gives the niche wall; cove; downlights; floor and table lamps. 7 s.
+- **Both photos:** the ceiling came back as "slats" and was correctly reported as not built.
+
+**Tests.**
+
+- `tests/test_models.py`, 5 tests: fit rules, cleaning, rotation.
+- `tests/test_vision.py`, 4 recorded-answer tests: cleaning, the image sent, bad files and answers, edits, a furniture spec that builds.
+- The SketchUp Flow suite has `ai_reference_furniture`: a sofa photo is read and the sofa built.
+
+**Not done.**
+
+- No reading of furniture placement or room layout from a photo: the plan decides those.
+- Slat, beam and island-raft ceilings are not selectable from a photo.
+- Herringbone floors.
+- A curved-sofa generator (a curved library model is used instead).
+- Pendants, rugs, art and screens are not yet fitted from the library.
+- The built-in Cycles render does not show library models; render the `.skp` in D5, Enscape or V-Ray.

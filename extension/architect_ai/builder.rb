@@ -191,6 +191,12 @@ module ArchitectAI
                                 Geom::Transformation.rotation(ORIGIN, Z_AXIS, op['rot'].to_f.degrees)
         item.each { |k, v| target.set_attribute(DICT, k, v.is_a?(String) ? v : JSON.generate(v)) }
       end
+      # a model from the owner's library stands in for the generated tree (which is built if the file cannot be used)
+      if op['model'] && (inst = Models.place(model, target.entities, op['model']))
+        inst.layer = layer
+        inst.name = op['name'].to_s
+        return inst
+      end
       build_node(model, target.entities, op['tree'], {}, layer)
     end
 

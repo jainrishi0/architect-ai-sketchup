@@ -231,7 +231,7 @@ Change requests and model calls:
 | **AI2** | Unify geometry with the room pipeline: Q2 layered walls, Q4 trims, Q7 polygon ceilings (cove for L and irregular rooms, obstructions) | no | AI0 | roadmap Q2 / Q4 / Q7 criteria; clash defects for those systems at 0 |
 | **AI3** | Form-based design studio: style, palette, finishes, per-room choices, 2-3 rule-based alternatives, approve / reject, history | no | AI1 | alternatives differ in layout or finish, not colour only; approved versions restorable |
 | **AI4** | Model manager + local LLM (text): brief extraction, conversational change requests to spec diffs | **yes: Ollama + Qwen3 8B/14B (approved 2026-11-10; AI4a done: `llm.py`; AI4b done: conversation history, brief → room programme `programme.py`; AI4c done: programme → drafted plan `layout_solver.py`; see PRO_PROGRESS)** | AI3 | recorded-fixture tests; invalid model output rejected by the validator |
-| **AI5** | Vision: reference images to structured parameters to generator; raster-plan assist | **yes: Qwen2.5-VL 7B (approval)** | AI4 | visible / inferred labels; user dimensions authoritative |
+| **AI5** | Vision: reference images to structured parameters to generator; raster-plan assist | **yes: Qwen2.5-VL 7B (installed; AI5a done: `vision.py`, room and furniture photos; see PRO_PROGRESS)** | AI4 | visible / inferred labels; user dimensions authoritative |
 | **AI6** | Integrated acceptance demo (section 12) + documentation set (schedules, RCP, plans; roadmap Q10) | optional | AI2-AI5 | all 14 steps automated + visual review |
 
 Roadmap Q3 (structure), Q5 (door / window families), Q6 (motion), Q8 (stairs) and Q9 (furniture fit) slot in beside AI2 and AI3. They need no model.

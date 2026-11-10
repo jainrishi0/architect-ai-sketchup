@@ -224,6 +224,61 @@ Status: secondary (IS 3646 / CIBSE-style targets as commonly quoted; verify per 
 - **Curves:** rounded island ends, curved sofa, drum bedside tables, arched niches soften a rectilinear plan.
 - **Drawing layers:** labels with leaders, overall dimensions, a material palette strip beside the view.
 
+## Reading a reference image (room or furniture) into a design
+
+What a designer reads from a photo, in order. A picture is reliable for **style, materials, colours, forms and composition**; it is never reliable for **sizes**, so the plan's dimensions always win and sizes come from the standards below.
+
+**1. Style cues** (secondary: [Homes & Gardens](https://www.homesandgardens.com/interior-design/interior-design-styles-that-everyone-needs-to-know-about), [Apartment Therapy](https://apartmenttherapy.com/interior-design-styles-267905), [Planner 5D](https://planner5d.com/blog/interior-design-styles/)):
+
+| Style (engine `style` / concept) | What gives it away in a photo |
+|---|---|
+| `modern` / modern_luxury | low track-arm sofas on plinths or hidden legs, large-format stone, black metal, big glass, no ornament; luxury adds marble, brass, fluting and a dark feature wall |
+| `contemporary` / warm_contemporary | soft rounded forms, curved sofas, bouclé, warm greige, mixed woods, arches, layered neutrals |
+| `scandinavian` / scandinavian_light | light oak, white walls, tapered round legs, wool and linen, plain flat ceilings, plants |
+| `japandi` / japandi_calm | very low furniture, oak and dark-stained wood together, slatted screens, paper or linen lamps, irregular ceramics, muted earth tones, nothing on the walls |
+| `industrial` / industrial_loft | exposed concrete, brick, black steel, leather, metal legs, open ducts and track lights |
+| `mid_century` | splayed tapered legs, walnut, tufted seats, mustard / teal / rust accents, sputnik or globe lamps |
+| `neoclassical` / classic_elegance / art_deco_neoclassical | symmetry, picture-frame mouldings, cornices, turned or fluted legs, marble, brass; Art Deco adds chevrons, fans, velvet, lacquer and mirror |
+| modern_indian | warm wood, jali screens, brass, carved panels, rich jewel accents, a pooja niche |
+
+**2. Surfaces:** floor (wood planks, herringbone, marble, large-format tile, concrete, carpet) and its tone; wall treatment (paint, wallpaper, wood or fluted panels, mouldings, stone, wainscot, niche shelving, upholstered panels); ceiling (flat, false, cove, island raft, beams, slats).
+
+**3. The feature wall:** which wall carries the design (bed wall, TV wall, sofa wall) and its treatment. One per room.
+
+**4. Furniture forms:** for each piece, its type, arm (track / rounded / none), base (legs or plinth) and leg style, shape (rectangular / round / curved), main material and tone.
+
+**5. Lighting layers:** downlights, cove, track, pendant, floor lamp, table lamp, wall lights, chandelier.
+
+**6. Colour:** measured from the pixels, never guessed: a 3–5 colour palette with shares (60 / 30 / 10).
+
+**Standard sizes used in place of the photo's** (mm; secondary: [Bassett](https://www.bassettfurniture.com/standard-furniture-dimensions.html), [Castlery](https://www.castlery.com/us/blog/sofa-sizes-and-dimensions), [Asian Paints](https://www.beautifulhomes.asianpaints.com/blogs/furniture-standard-size)):
+
+| Piece | Size | Notes |
+|---|---|---|
+| 3-seat sofa | 2100–2300 × 900–1000, seat 420–450 high | 2-seat 1500–1800 |
+| Armchair | 750–950 × 750–950 | |
+| Coffee table | ½–⅔ of the sofa length, 400–450 high | 360–460 from the sofa edge |
+| Side table | 400–550, about arm height | |
+| Dining table | 750 high; 6 seats 1500–1800 × 900; 8 seats 2100–2400 × 1000 | 250–300 seat-to-top |
+| Dining chair | 450–550 wide, seat 450 high | 600 per diner along the table |
+| Beds (India) | queen 1500 × 2000 mattress, king 1800 × 2000 | 600 or more beside each long side |
+| Bedside | 450–550 wide, top 50–100 above the mattress | |
+
+**Layout rules** (secondary: [Homes & Gardens: clearances](https://www.homesandgardens.com/interior-design/living-rooms/a-guide-to-living-room-clearances-measurements-and-spacing), [Apartment Therapy: layout measurements](https://www.apartmenttherapy.com/living-room-layouts-the-ideal-measurements-for-everything-in-the-room-206734)):
+
+- main walkways 900;
+- seats in a group 2.4–3.0 m apart;
+- the rug takes at least the front legs of every seat, with 200 mm or more past the coffee table on every side.
+
+**How the engine uses a reading** (`engine/architect_engine/vision.py`, AI5):
+
+- **The local vision model reads the image:**
+  - into a fixed form whose values are enums of what the engine knows;
+  - the pixels give the colours;
+  - the reading becomes design-spec edits (style, concept, floor, walls, ceiling, panels), validated like any other edit.
+- **For a single piece of furniture:** a generator template with parameters (arm, legs, shape, headboard, materials), built at standard size.
+- **Whatever the form or the engine cannot express** (a curved island ceiling, a chevron floor) is reported, not invented.
+
 ## Sources not yet studied (next loops)
 
 - SketchUp official help: Solid Tools, Outliner, Tags, Scenes, Section Planes, LayOut.

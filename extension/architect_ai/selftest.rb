@@ -1566,7 +1566,24 @@ module ArchitectAI
     # Every group / component instance below `ents` with its ancestors: [entity, [ancestors outermost first]].
     def self.house_tree(ents, up = [])
       ents.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
-          .flat_map { |e| [[e, up]] + house_tree(e.definition.entities, up + [e]) }
+          .flat_map { |e| [[e, up]] + (library?(e) ? [] : house_tree(e.definition.entities, up + [e])) }
+    end
+
+    # A model from the owner's library (Models.place): one finished part; its own nesting, tags, solids and materials
+    # are the modeller's, so the house checks treat it as a leaf and do not look inside.
+    def self.library?(e) = e.get_attribute(DICT, 'role') == 'library model'
+
+    # Every material a library model's definition uses (faces and nested instances).
+    def self.lib_materials(defn, memo)
+      memo[defn] ||= defn.entities.flat_map do |e|
+        if e.is_a?(Sketchup::Face)
+          [e.material&.name, e.back_material&.name]
+        elsif e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+          [e.material&.name] + lib_materials(e.definition, memo)
+        else
+          []
+        end
+      end.compact.uniq
     end
 
     # Drawn on screen: the entity and every ancestor visible, on visible tags.
@@ -1724,6 +1741,7 @@ module ArchitectAI
          walk = lambda do |ents, path|
            inst.call(ents).each do |g|
              n = g.name.empty? ? g.definition.name : g.name
+             next if library?(g) # a library model: not built by the engine, not required to be a closed solid
              inst.call(g.definition.entities).empty? ? leaves << [path + n, g] : walk.call(g.definition.entities, "#{path}#{n}/")
            end
          end
@@ -1748,7 +1766,9 @@ module ArchitectAI
          scan.call(d['operations'])
          got = model.materials.select { |m| m.get_attribute(Builder::OCL, 'type') }
          bad = want.reject { |n, o| (m = model.materials[n]) && o.all? { |k, v| m.get_attribute(Builder::OCL, k) == v } }
-         stray = got.map(&:name) - want.keys
+         lib_mats = house_parts(House.find).flat_map { |g| house_tree(g.entities) }.select { |e, _| library?(e) }
+                                           .flat_map { |e, _| lib_materials(e.definition, {}) }.uniq
+         stray = got.map(&:name) - want.keys - lib_mats
          # a value set in OpenCutList (here: type 3 dimensional) survives a rebuild
          m = model.materials[want.keys.first]
          old = m.get_attribute(Builder::OCL, 'type')
@@ -1819,7 +1839,7 @@ module ArchitectAI
                rows << [p, e.is_a?(Sketchup::Group) ? 'G' : df.name, e.layer.name, e.material&.name, fs.size, df.entities.grep(Sketchup::Edge).size,
                         (fs.sum(&:area) * 645.16).round, fs.map { |f| f.material&.name }.compact.uniq.sort,
                         wb.empty? ? nil : (wb.min.to_a + wb.max.to_a).map { |v| v.to_mm.round(1) }]
-               walk.call(df.entities, t, p)
+               walk.call(df.entities, t, p) unless library?(e)
              end
            end
            walk.call(h.entities, h.transformation, h.name)
@@ -1886,6 +1906,40 @@ module ArchitectAI
         end
         [z.get_attribute(DICT, 'room_id') || "#{z.parent.instances.first.name}/#{z.name}", [z.name, z.layer.name, rows.sort_by(&:inspect)].hash]
       end
+    end
+
+    # Model library check (ARCHITECT_AI_MODELCHECK): every library model indexed and drawn once from its front-left,
+    # so a model that faces the wrong way, floats, is the wrong size or carries extra pieces is seen before it is used.
+    def self.modelcheck_steps
+      [sync('model_library_check') do
+        dir = File.join(OUT_DIR, 'model_check')
+        FileUtils.mkdir_p(dir)
+        list = Models.catalog
+        model.entities.clear! # the template's scale figure would stand in every picture
+        Style.apply(model)
+        model.shadow_info['DisplayShadows'] = false
+        rows = list.map do |m|
+          defn = model.definitions.load(m['path'])
+          inst = model.entities.add_instance(defn, Geom::Transformation.new)
+          b = inst.bounds
+          c = b.center
+          r = [b.width, b.height, b.depth].max
+          # straight from the front (-Y), a little above: what you see here is what will face into the room
+          eye = Geom::Point3d.new(c.x, c.y - r * 2.4, c.z + r * 0.45)
+          model.active_view.camera = Sketchup::Camera.new(eye, c, Z_AXIS, true, 35.0)
+          model.active_view.zoom_extents
+          file = "#{m['kind']}__#{File.basename(m['path'], '.skp')}.png"
+          model.active_view.write_image(filename: File.join(dir, file), width: 640, height: 480, antialias: true)
+          inst.erase!
+          m.merge('min_z' => b.min.z.to_mm.round, 'image' => file)
+        end
+        File.write(File.join(dir, 'models.json'), JSON.pretty_generate(rows))
+        ro = model.rendering_options
+        probe = { 'rendering_options' => ro.keys.sort.to_h { |k| [k, ro[k].to_s[0, 40]] }, 'shadow_info' => model.shadow_info.keys.sort,
+                  'environments' => model.respond_to?(:environments) ? model.environments.map(&:name) : nil }
+        File.write(File.join(dir, 'sketchup_keys.json'), JSON.pretty_generate(probe))
+        [list.size.positive?, "#{list.size} models checked in #{Models.root}; images and models.json in #{dir}"]
+      end]
     end
 
     def self.flow_steps
@@ -2027,11 +2081,42 @@ module ArchitectAI
          end
          [(want - used).empty? && shots.size >= 2, "materials in use #{want - used == [] ? 'all four' : "missing #{want - used}"}; renders #{shots.join(', ')}"]
        end,
+       ->(nxt) do # AI5: a furniture photo read by the local vision model and built (skipped if no vision model is installed)
+         photo = File.join(OUT_DIR, 'model_check', 'sofa__modern_fabric_sofa_3_seater.png')
+         unless File.file?(photo)
+           check('ai_reference_furniture', true, 'skipped: no sofa photo from the model check (run -Models first)')
+           next nxt.call
+         end
+
+         Actions::PUBLIC['ai_reference'].call('image_path' => photo, 'kind' => 'furniture') do |ok, text, d|
+           built = ok && d && d['spec'] && model.selection.first
+           check('ai_reference_furniture', ok && d['spec']['template'] == 'sofa_straight' && built && built.valid?,
+                 "#{text.to_s[0, 300]}; spec #{d && d['spec'] && d['spec']['params']}")
+           nxt.call
+         end
+       end,
+       sync('model_library') do # the owner's model library: a temp folder with one sofa saved from a definition
+         dir = File.join(OUT_DIR, 'selftest_models')
+         ENV['ARCHITECT_AI_MODELS'] = dir
+         Models.setup
+         defn = model.definitions.add('Selftest sofa model')
+         face = defn.entities.add_face([0, 0, 0], [2000.mm, 0, 0], [2000.mm, 900.mm, 0], [0, 900.mm, 0])
+         face.pushpull(face.normal.z.positive? ? 800.mm : -800.mm)
+         file = File.join(dir, 'sofa', 'selftest_sofa.skp')
+         File.delete(file) if File.file?(file)
+         defn.save_as(file)
+         list = Models.catalog
+         m = list.first || {}
+         [list.size == 1 && m['kind'] == 'sofa' && (m['w'] - 2000).abs <= 2 && (m['d'] - 900).abs <= 2 && (m['h'] - 800).abs <= 2,
+          "indexed #{list.size} model(s): #{m['kind']} #{m['w']} x #{m['d']} x #{m['h']} mm in #{Models.root}"]
+       end,
        act('ai_plan', { 'brief' => { 'bhk' => 2, 'carpet_sqft' => 1400, 'floors' => 1, 'rooms' => [], 'must_have' => ['walk-in wardrobe'],
                                      'avoid' => [], 'unclear' => [] } }, 'ai_draft_plan') do |d| # AI4c: brief -> plan -> house (no model)
          types = d['rooms'].map { |r| r['type'] }
-         d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') &&
-           File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}"
+         placed = house_parts(House.find).sum { |g| house_tree(g.entities).count { |e, _| e.get_attribute(DICT, 'role') == 'library model' } }
+         ENV.delete('ARCHITECT_AI_MODELS')
+         d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
+           File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
        end]
     end
 
@@ -2045,7 +2130,7 @@ module ArchitectAI
 
       return oneclick_steps if ENV['ARCHITECT_AI_ONECLICK']
 
-      ENV['ARCHITECT_AI_FLOW'] ? flow_steps : ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps
+      ENV['ARCHITECT_AI_MODELCHECK'] ? modelcheck_steps : ENV['ARCHITECT_AI_FLOW'] ? flow_steps : ENV['ARCHITECT_AI_HOUSE'] ? house_steps : ENV['ARCHITECT_AI_INTAKE'] ? intake_steps : ENV['ARCHITECT_AI_REVIEW'] ? review_steps : steps
     end
 
     # ---------- One click (ARCHITECT_AI_ONECLICK=<drawing.dwg>): the Architecture tab's "Upload DWG / DXF and build
