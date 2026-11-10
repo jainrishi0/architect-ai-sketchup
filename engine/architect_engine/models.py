@@ -18,7 +18,8 @@ stays on this computer (it is not part of the repository).
 from .furniture.catalog import tree_bounds
 
 KINDS = ("sofa", "armchair", "bed", "bed_single", "bedside", "coffee_table", "side_table", "console", "dining_table", "dining_chair",
-         "desk", "office_chair", "tv_unit", "bench", "vase", "plant", "books", "floor_lamp", "table_lamp", "decor")
+         "desk", "office_chair", "tv_unit", "bench", "vase", "plant", "books", "floor_lamp", "table_lamp", "decor",
+         "pendant", "rug", "art", "mirror")
 FLOOR = {"sofa", "armchair", "bed", "bed_single", "bedside", "coffee_table", "side_table", "console", "dining_table", "dining_chair",
          "desk", "office_chair", "tv_unit", "bench"}  # fitted by footprint; the others (decor) by height
 FACE_LIMIT = 120_000  # one model heavier than this is left out (it would slow every view)
@@ -27,16 +28,67 @@ SCALE = (0.85, 1.2)  # a model is scaled uniformly, and only this far: further a
 DECOR_SCALE = (0.45, 1.6)
 
 
+# Ergonomic size ranges by kind, mm: (largest plan side, height). A model outside them is first checked for wrong
+# units (cm, m, inches, or the reverse) and repaired by the one factor that brings both into range (the owner, 2026-11-10:
+# a wanted model of the wrong size is rebuilt to the required size and used, not dropped). KNOWLEDGE_BASE: standard sizes.
+ERGO = {"sofa": ((1300, 3600), (600, 1100)), "armchair": ((550, 1200), (600, 1250)), "bed": ((1800, 2800), (300, 1800)),
+        "bed_single": ((1800, 2400), (300, 1400)), "bedside": ((350, 750), (350, 800)), "coffee_table": ((450, 1700), (250, 550)),
+        "side_table": ((300, 750), (350, 800)), "console": ((700, 2400), (600, 1000)), "dining_table": ((800, 3400), (680, 800)),
+        "dining_chair": ((380, 700), (700, 1150)), "desk": ((800, 2200), (680, 800)), "office_chair": ((500, 900), (800, 1400)),
+        "tv_unit": ((1000, 3200), (250, 800)), "bench": ((800, 2000), (350, 550)), "vase": ((40, 900), (80, 1500)),
+        "plant": ((200, 1600), (300, 2600)), "books": ((120, 600), (20, 400)), "floor_lamp": ((200, 900), (1100, 2100)),
+        "table_lamp": ((120, 700), (250, 900)), "decor": ((40, 1200), (20, 1200)), "pendant": ((100, 1500), (150, 3200)),
+        "rug": ((1000, 5000), (0, 60)), "art": ((250, 2400), (200, 2000)), "mirror": ((300, 1800), (300, 2200))}
+UNIT_FACTORS = (0.1, 0.01, 0.001, 1 / 25.4, 1 / 2.54, 10.0, 25.4, 2.54, 100.0, 1000.0)
+
+
+def _units(kind, w, d, h):
+    """1.0 if the model is at a plausible size for its kind, the unit factor that repairs it, or None."""
+    rng = ERGO.get(kind)
+    if not rng:
+        return 1.0
+    (plo, phi), (hlo, hhi) = rng
+
+    def ok(f):
+        side, hh = max(w, d) * f, h * f
+        return plo * 0.6 <= side <= phi * 1.5 and hlo * 0.6 <= hh <= hhi * 1.5
+    if ok(1.0):
+        return 1.0
+    if plo / 5 <= max(w, d) <= phi * 5:
+        return None  # off, but not by a unit: the file carries extras (a floor, a figure); it is not rescaled to fit
+    fits = [f for f in UNIT_FACTORS if ok(f)]
+    return fits[0] if fits else None
+
+
+LONG = {"sofa", "console", "desk", "tv_unit", "bench", "dining_table"}  # pieces longer than deep
+THIN = {"art", "mirror"}  # hung flat on a wall
+
+
+def _shape_ok(kind, w, d, h):
+    """A model whose proportions cannot be the piece (a 'TV unit' as deep as it is long, 'art' a metre deep) is a file
+    with extras in it, whatever its size."""
+    if kind in LONG and min(w, d) > 0.75 * max(w, d):
+        return False
+    if kind in THIN and min(w, d) > 0.15 * max(w, d):
+        return False
+    return True
+
+
 def kind_of(op):
     """The library kind a furniture op asks for, or None (joinery, sanitaryware, finishes and lights stay generated)."""
     name = (op.get("name") or "").lower()
     item = op.get("item") or {}
-    if item.get("kind") in ("finish", "ceiling", "trim", "lighting", "light", "structure") or "tree" not in op:
+    if "tree" not in op:
+        return None
+    if item.get("kind") in ("lighting", "light") and name.startswith("pendant"):
+        return "pendant"  # the only light a library model replaces: downlights, tracks and coves stay built
+    if item.get("kind") in ("finish", "ceiling", "trim", "lighting", "light", "structure"):
         return None
     for key, kind in (("bedside", "bedside"), ("single bed", "bed_single"), ("bed", "bed"), ("sofa", "sofa"), ("armchair", "armchair"),
                       ("coffee table", None), ("dining table", "dining_table"), ("dining chair", "dining_chair"), ("office chair", "office_chair"),
                       ("desk", "desk"), ("tv unit", "tv_unit"), ("bench", "bench"), ("vase", "vase"), ("potted plant", "plant"),
-                      ("books", "books"), ("floor lamp", "floor_lamp"), ("table lamp", "table_lamp")):
+                      ("books", "books"), ("floor lamp", "floor_lamp"), ("table lamp", "table_lamp"),
+                      ("rug", "rug"), ("wall art", "art"), ("mirror", "mirror")):
         if name.startswith(key) or f" {key}" in f" {name}":
             if key == "coffee table":  # consoles and side tables are built by the coffee-table generator: told apart by shape
                 lo, hi = tree_bounds(op["tree"])
@@ -56,18 +108,24 @@ def clean(models):
             w, d, h = (float(m[k]) for k in ("w", "d", "h"))
         except (KeyError, TypeError, ValueError):
             continue
-        if min(w, d, h) < 20 or max(w, d, h) > 8000:
-            continue  # not a piece of furniture at real size (a model in the wrong units is skipped, never rescaled by guess)
+        if sorted((w, d, h))[1] <= 0 or min(w, d, h) < 0:
+            continue
         faces = m.get("faces")
         rot = m.get("rot") if m.get("rot") in (0, 90, 180, 270) else 0  # the model's own turn to face -y (library.json)
         if rot in (90, 270):
             w, d = d, w
-        out.append({"kind": m["kind"], "path": m["path"], "w": w, "d": d, "h": h, "rot": rot,
+        unit = _units(m["kind"], w, d, h)
+        if unit is None or not _shape_ok(m["kind"], w, d, h):
+            continue  # neither its units nor its extras explain it: left out (the model check shows which and why)
+        w, d, h = w * unit, d * unit, h * unit
+        out.append({"kind": m["kind"], "path": m["path"], "w": w, "d": d, "h": h, "rot": rot, "unit": unit,
                     "faces": int(faces) if isinstance(faces, (int, float)) and faces >= 0 else 0})
     return out
 
 
 STRETCH = {"dining_table", "console", "desk", "tv_unit", "bench"}  # long pieces: length and depth scaled separately
+FLAT = {"rug"}  # laid to the planned size on both axes, its thickness kept
+WALL = {"art", "mirror"}  # hung: scaled to the planned width, its height may differ from the plan by 40 %
 STRETCH_RANGE = (0.7, 1.5)
 TABLES = {"coffee_table", "side_table"}  # any shape goes in the planned slot: scaled down to stay inside it
 TABLE_SCALE = (0.6, 1.2)
@@ -82,6 +140,21 @@ def _fit(m, kind, w, d, h):
     - plants keep their real size unless their spread is over 1.6 x the planned pot;
     - other decor (vases, lamps, books) is matched by height;
     - everything else (sofas, chairs, bedsides) by width within 12 %, depth inside 125 % of the plan."""
+    if kind in FLAT:
+        sx, sy = w / m["w"], d / m["d"]
+        if not (0.5 <= sx <= 2.0 and 0.5 <= sy <= 2.0):
+            return None
+        return (sx, sy, 1.0), abs(sx - 1) + abs(sy - 1)
+    if kind in WALL:
+        s = w / m["w"]
+        if not 0.5 <= s <= 1.8 or abs(m["h"] * s - h) > 0.4 * h:
+            return None
+        return (s, s, s), abs(s - 1)
+    if kind == "pendant":  # matched by its shade's width; hung from the planned top (the cable meets the ceiling)
+        s = min(max(max(w, d) / max(m["w"], m["d"]), 0.6), 1.6)
+        if m["h"] * s > 1.5 * h + 600:
+            return None
+        return (s, s, s), abs(s - 1)
     if kind in STRETCH:
         sx, sy = w / m["w"], d / m["d"]
         if not (STRETCH_RANGE[0] <= sx <= STRETCH_RANGE[1] and STRETCH_RANGE[0] <= sy <= STRETCH_RANGE[1]):
@@ -153,9 +226,11 @@ def apply(ops, models):
             continue
         m, sc = got
         faces += m.get("faces", 0)
-        op["model"] = {"path": m["path"], "kind": kind, "scale": [round(v, 4) for v in sc], "rot": m.get("rot", 0),
+        u = m.get("unit", 1.0)  # a unit repair multiplies the fit: the builder scales the file as drawn
+        op["model"] = {"path": m["path"], "kind": kind, "scale": [round(v * u, 6) for v in sc], "rot": m.get("rot", 0), "unit": u,
                        "size_mm": [round(m["w"] * sc[0]), round(m["d"] * sc[1]), round(m["h"] * sc[2])],
-                       "centre": [round((lo[0] + hi[0]) / 2, 1), round((lo[1] + hi[1]) / 2, 1)], "base": round(lo[2], 1)}
+                       "centre": [round((lo[0] + hi[0]) / 2, 1), round((lo[1] + hi[1]) / 2, 1)],
+                       "base": round(hi[2] - m["h"] * sc[2] if kind == "pendant" else lo[2], 1)}  # a pendant hangs from its top
         used[kind] = used.get(kind, 0) + 1
     return {"used": used, "no_fit": no_fit, "models": len(models), "faces": faces}
 

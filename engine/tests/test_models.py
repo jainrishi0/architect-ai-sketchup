@@ -43,10 +43,22 @@ class Library(unittest.TestCase):
         self.assertNotIn("model", ops[1])  # no bed in the library
         self.assertEqual(r["no_fit"], {"sofa": 1})
 
-    def test_the_index_is_cleaned(self):
+    def test_the_index_is_cleaned_and_wrong_units_repaired(self):
         bad = [{"kind": "spaceship", "path": "x.skp", "w": 1, "d": 1, "h": 1}, {"kind": "sofa", "path": "sofa.exe", "w": 2000, "d": 900, "h": 800},
-               {"kind": "sofa", "path": "inches.skp", "w": 2.0, "d": 0.9, "h": 0.8}, "junk", {"kind": "sofa", "path": "ok.skp", "w": "2000", "d": 900, "h": 800}]
-        self.assertEqual([m["path"] for m in M.clean(bad)], ["ok.skp"])
+               {"kind": "sofa", "path": "metres.skp", "w": 2.0, "d": 0.9, "h": 0.8}, "junk", {"kind": "sofa", "path": "ok.skp", "w": "2000", "d": 900, "h": 800},
+               {"kind": "sofa", "path": "cm_x100.skp", "w": 164972, "d": 55547, "h": 43766},  # drawn 100 x too big (a real 3D Warehouse file)
+               {"kind": "armchair", "path": "nonsense.skp", "w": 5, "d": 40000, "h": 3},
+               {"kind": "armchair", "path": "with_floor.skp", "w": 3658, "d": 3697, "h": 3689},  # 3x too big: extras, not units
+               {"kind": "tv_unit", "path": "room.skp", "w": 19284, "d": 19189, "h": 2477},  # 10x, but square: a room, not a TV unit
+               {"kind": "art", "path": "art_shelf.skp", "w": 6212, "d": 1146, "h": 2117}]
+        got = {m["path"]: m for m in M.clean(bad)}
+        self.assertEqual(sorted(got), ["cm_x100.skp", "metres.skp", "ok.skp"])
+        self.assertEqual(got["metres.skp"]["unit"], 1000.0)  # metres read as mm: x 1000
+        self.assertEqual(got["cm_x100.skp"]["unit"], 0.01)
+        self.assertAlmostEqual(got["cm_x100.skp"]["w"], 1649.72)
+        ops = [op("3-seat sofa", 1700, 600, 450)]
+        M.apply(ops, [{"kind": "sofa", "path": "cm_x100.skp", "w": 164972, "d": 55547, "h": 43766}])
+        self.assertAlmostEqual(ops[0]["model"]["scale"][0], 0.01 * 1700 / 1649.72, places=5)  # the repair times the fit
         self.assertEqual(M.apply([op("3-seat sofa", 2300, 950, 850)], "nonsense")["models"], 0)
 
     def test_fit_rules_by_kind(self):
@@ -66,6 +78,23 @@ class Library(unittest.TestCase):
         m, sc = M.choose(lib, "sofa", 2300, 950, 850)
         self.assertEqual((m["w"], m["d"], m["rot"]), (2300, 950, 90))  # a model drawn sideways: sizes swapped by its turn
         self.assertIsNone(M.choose(lib, "dining_table", 4000, 1100, 760))  # twice the length is not that table
+
+    def test_rugs_art_mirrors_pendants(self):
+        lib = M.clean([{"kind": "rug", "path": "rug.skp", "w": 2000, "d": 3000, "h": 12},
+                       {"kind": "art", "path": "art.skp", "w": 900, "d": 30, "h": 600},
+                       {"kind": "pendant", "path": "p.skp", "w": 300, "d": 300, "h": 900}])
+        m, sc = M.choose(lib, "rug", 2900, 3400, 15)
+        self.assertEqual([round(v, 3) for v in sc], [1.45, 1.133, 1.0])  # laid to the planned size, thickness kept
+        m, sc = M.choose(lib, "art", 1200, 30, 800)
+        self.assertAlmostEqual(sc[0], 1200 / 900, places=3)
+        self.assertIsNone(M.choose(lib, "art", 1200, 30, 300))  # a portrait canvas for a landscape slot
+        pend = op("Pendant 1", 350, 350, 700, {"type": "part", "kind": "lighting"})
+        pend["tree"]["meshes"] = []
+        pend["tree"] = P.node("Pendant 1", [(g.box(0, 0, 2000, 350, 350, 2700), False)])
+        M.apply([pend], lib)
+        self.assertEqual(pend["model"]["kind"], "pendant")
+        self.assertAlmostEqual(pend["model"]["base"] + pend["model"]["size_mm"][2], 2700, delta=1)  # hangs from the planned top
+        self.assertIsNone(M.kind_of(op("Downlight", 90, 90, 80, {"kind": "lighting"})))
 
     def test_kinds(self):
         self.assertEqual(M.kind_of(op("Bedside table 1", 500, 400, 550)), "bedside")

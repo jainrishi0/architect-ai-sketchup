@@ -1099,3 +1099,17 @@ From the reading:
 - A curved-sofa generator (a curved library model is used instead).
 - Pendants, rugs, art and screens are not yet fitted from the library.
 - The built-in Cycles render does not show library models; render the `.skp` in D5, Enscape or V-Ray.
+
+## Premium model track - P4: larger library, repair instead of discard (2026-11-10)
+
+- **24 more 3D Warehouse models:** pendants, rugs, art, a mirror, consoles, TV units, benches, books, desks, office chairs, two beds, vases. The library holds 54; 42 are usable, and the reasons for the rest are in `docs/MODEL_LIBRARY.md`.
+- **New kinds the engine fits:**
+  - pendants: by shade width, hung from the planned top;
+  - rugs: laid to the planned size, thickness kept;
+  - art and mirrors: by width, height within 40 %.
+- **The premium 3BHK:** 79 pieces are real models: 6 rugs, 5 artworks, 3 pendants, 11 vases, 4 consoles, 3 desks, 3 office chairs, plus the earlier sofas, chairs, beds and tables.
+- **Repair instead of discard** (the owner's rule):
+  - wrong units are fixed against ergonomic ranges per kind;
+  - impossible proportions are rejected;
+  - scale figures (including SketchUp's named people) and huge backdrop sheets are stripped into a cleaned copy.
+- **Tests:** `test_models.py` has 6 tests, including the extras-versus-units cases.

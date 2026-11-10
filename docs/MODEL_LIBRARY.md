@@ -9,6 +9,7 @@ A:\SKETCHUP\ArchitectAI Models\        (the Sand Box drive; Documents\ArchitectA
   sofa\  armchair\  bed\  bed_single\  bedside\  coffee_table\  side_table\  console\
   dining_table\  dining_chair\  desk\  office_chair\  tv_unit\  bench\
   vase\  plant\  books\  floor_lamp\  table_lamp\  decor\
+  pendant\  rug\  art\  mirror\
 ```
 
 SketchUp creates the folders (with a README) the first time the extension runs. `sources.csv` in the folder lists every model's title, author and source. The Design tab shows how many models are ready and opens the folder. Set `ARCHITECT_AI_MODELS` to use another folder.
@@ -30,6 +31,27 @@ This opens every model in SketchUp, measures it, counts its faces and saves a pi
 - `skip`: leaves out a file with a problem, such as wrong units, a backdrop plane or 3D text inside it.
 
 The first check (2026-11-10) skipped 4 of 21 files and turned 2.
+
+## Repaired, not discarded (the owner's rule, 2026-11-10)
+
+A wanted model that is the wrong size, or carries extras, is rebuilt to the required size and used. It is not dropped.
+
+- **Wrong units:** the engine checks each model against the ergonomic size range for its kind (`models.ERGO`). A model off by a unit factor is rescaled, and a 1650 mm sofa drawn 100× too big is put back to size. A model off by less than 5× is not a unit error: it carries extras, so it is never stretched to fit.
+- **Shape:** a "TV unit" as deep as it is long, or "art" a metre deep, is a scene rather than the piece, so it is left out.
+- **Extras:** while indexing, SketchUp removes people and scale figures and paper-thin backdrop sheets far bigger than the piece, and saves a cleaned copy in `_cleaned\<kind>\`. The original stays untouched.
+  - The most detailed item, the piece itself, is never removed.
+  - Bolder automatic stripping was tried. It removed real parts (bed legs, drawer fronts), so it was withdrawn: anything more needs a hand rebuild.
+
+**Left out on 2026-11-10, with reasons** (12 of 54):
+
+- Pavone chair and wood-frame lounge chair: no unit factor gives a chair.
+- Galileo lamp: a panel inside its only group.
+- Two drum side tables: a 3D brand logo.
+- Slatted console, TV media unit, gallery art, round mirror: whole room scenes around the piece.
+- Low TV console: carries a TV and a figure.
+- Mid-century desk: sold as a set with its own chair.
+
+These need a hand rebuild in SketchUp: delete the extras, save, and they are used on the next build.
 
 ## What a model must be
 
@@ -86,5 +108,5 @@ The shared "Pixel Studio - Interior Bundle" drive holds no 3D models: it has 2D 
 ## Limits
 
 - Wardrobes, kitchens, vanities, sanitaryware, doors and windows stay generated: they are built to the plan's exact sizes.
-- A model in the wrong units (a 2 mm or 80 m "sofa") is skipped, never rescaled by guesswork.
+- A model in the wrong units is rescaled only by a unit factor (cm, m, inches) that brings it into its kind's ergonomic range; a model no factor repairs (a 2 mm or 80 m "sofa") is left out.
 - The built-in Cycles render reads the generated pieces, not the library models. Render the saved `.skp` in D5, Enscape, V-Ray or Lumion to see the library models.

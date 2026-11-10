@@ -1931,7 +1931,8 @@ module ArchitectAI
           file = "#{m['kind']}__#{File.basename(m['path'], '.skp')}.png"
           model.active_view.write_image(filename: File.join(dir, file), width: 640, height: 480, antialias: true)
           inst.erase!
-          m.merge('min_z' => b.min.z.to_mm.round, 'image' => file)
+          parts = defn.entities.select { |e| e.respond_to?(:definition) }.first(10).map { |e| "#{e.name}|#{e.definition.name}"[0, 40] }
+          m.merge('min_z' => b.min.z.to_mm.round, 'image' => file, 'parts' => parts)
         end
         File.write(File.join(dir, 'models.json'), JSON.pretty_generate(rows))
         ro = model.rendering_options

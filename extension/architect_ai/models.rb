@@ -15,7 +15,7 @@ module ArchitectAI
   # Nothing is downloaded: the library is what the owner put there, under its own licences, and it stays local.
   module Models
     KINDS = %w[sofa armchair bed bed_single bedside coffee_table side_table console dining_table dining_chair desk office_chair
-               tv_unit bench vase plant books floor_lamp table_lamp decor].freeze
+               tv_unit bench vase plant books floor_lamp table_lamp decor pendant rug art mirror].freeze
     README = <<~TXT
       ARCHITECT AI model library
       ==========================
@@ -55,14 +55,21 @@ module ArchitectAI
       cache = File.file?(cache_file) ? (JSON.parse(File.read(cache_file)) rescue {}) : {}
       cache = {} unless cache.is_a?(Hash)
       files = KINDS.flat_map { |k| Dir.glob(File.join(root, k, '*.skp')).sort.map { |f| [k, f] } }
-      fresh = files.reject { |_, f| (c = cache[f]) && c['mtime'] == File.mtime(f).to_i && c['bytes'] == File.size(f) && c.key?('faces') }
+      fresh = files.reject { |_, f| (c = cache[f]) && c['mtime'] == File.mtime(f).to_i && c['bytes'] == File.size(f) && c['v'] == INDEX_V }
       unless fresh.empty?
         model.start_operation('ARCHITECT AI: index model library', true, false, true)
-        fresh.each do |_, f|
+        fresh.each do |k, f|
           defn = model.definitions.load(f)
+          removed = strip(defn)
+          clean = nil
+          unless removed.empty? # the cleaned copy is what the house uses; the downloaded original stays as it was
+            clean = File.join(root, '_cleaned', k, File.basename(f))
+            FileUtils.mkdir_p(File.dirname(clean))
+            defn.save_as(clean)
+          end
           b = defn.bounds
           cache[f] = { 'mtime' => File.mtime(f).to_i, 'bytes' => File.size(f), 'w' => b.width.to_mm.round, 'd' => b.height.to_mm.round,
-                       'h' => b.depth.to_mm.round, 'faces' => count_faces(defn, {}) }
+                       'h' => b.depth.to_mm.round, 'faces' => count_faces(defn, {}), 'v' => INDEX_V, 'clean' => clean, 'removed' => removed }
         rescue StandardError => e
           cache[f] = { 'mtime' => File.mtime(f).to_i, 'bytes' => File.size(f), 'faces' => 0, 'error' => e.message[0, 120] }
         end
@@ -75,9 +82,11 @@ module ArchitectAI
       files.filter_map do |k, f|
         c = cache[f]
         o = fix["#{k}/#{File.basename(f)}"] || {}
-        next nil unless c && c['w'] && [c['w'], c['d'], c['h']].min >= 20 && o['skip'] != true
+        next nil unless c && c['w'] && [c['w'], c['d'], c['h']].sort[1].positive? && o['skip'] != true # the engine checks the size
 
-        { 'kind' => k, 'path' => f, 'w' => c['w'], 'd' => c['d'], 'h' => c['h'], 'faces' => c['faces'].to_i, 'rot' => o['rot'].to_i }
+        use = c['clean'] && File.file?(c['clean']) ? c['clean'] : f
+        { 'kind' => k, 'path' => use, 'w' => c['w'], 'd' => c['d'], 'h' => c['h'], 'faces' => c['faces'].to_i, 'rot' => o['rot'].to_i,
+          'removed' => c['removed'] || [] }
       end
     rescue StandardError => e
       warn "ARCHITECT AI model library: #{e.class}: #{e.message}"
@@ -105,7 +114,7 @@ module ArchitectAI
       sx, sy, sz = Array(spec['scale']).map(&:to_f)
       sy ||= sx
       sz ||= sx
-      return nil unless [sx, sy, sz].all? { |v| v.between?(0.3, 3.0) } && b.width.positive?
+      return nil unless [sx, sy, sz].all? { |v| v.between?(0.0002, 3000.0) } && b.width.positive? # unit repairs: cm, m, inches
 
       cx, cy = spec['centre'].map { |v| v.to_f.mm }
       # the model's own frame: centred on its footprint, standing on z = 0, turned to face -Y, then scaled and placed
@@ -120,6 +129,45 @@ module ArchitectAI
     rescue StandardError => e
       warn "ARCHITECT AI model #{spec['path']}: #{e.class}: #{e.message}"
       nil
+    end
+
+    INDEX_V = 6 # bump to re-measure every model (2: extras stripped into a cleaned copy)
+    # people, and the scale figures SketchUp's templates ship (named after people)
+    FIGURE = /\b(person|people|figure|human|man|woman|girl|boy|scale|derrick|susan|lisa|chris|steve|nancy|jeff|bryce|niraj|josephine|mahjabeen|ayesha|sophie|paula|emily|peter|kate|lourdes|tina|stan|bob|wang|marissa|raymond)\b/i
+
+    # Extras a downloaded model often carries, removed from its (in-memory) definition: SketchUp scale figures and other
+    # people, and backdrop or floor planes - a flat item far larger than the rest of the model. Returns what was removed
+    # (names), so the index can say it. The piece itself is never edited (the owner, 2026-11-10: rebuild, don't discard).
+    def self.strip(defn)
+      size = ->(e) { b = e.bounds; [b.width, b.height, b.depth].map(&:to_mm) }
+      named = ->(e) { e.is_a?(Sketchup::Face) ? '' : "#{e.name} #{e.definition.name}" }
+      names = []
+      3.times do # passes: a room box around the piece comes off wall by wall
+        items = defn.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Face) }
+        break if items.size < 2
+
+        # the most detailed item is the piece itself (a backdrop, a floor, a wall have few faces): never removed, even
+        # when it is drawn in the wrong units and looks room-sized
+        piece = items.reject { |e| e.is_a?(Sketchup::Face) }.max_by { |e| count_faces(e.definition, {}) }
+
+        figures = items.select { |e| !e.is_a?(Sketchup::Face) && named.call(e) =~ FIGURE }
+        rest = items - figures
+        diag = rest.map { |e| size.call(e).max }.sort
+        median = diag[diag.size / 2] || 0
+        big = rest.select do |e|
+          dims = size.call(e).sort
+          dims[0] <= 5.0 && dims[2] > [3 * median, 2500].max # a paper-thin sheet far bigger than the piece (only that: safe)
+        end
+        gone = (figures + big) - [piece]
+        break if gone.empty? || gone.size == items.size
+
+        names += gone.map { |e| e.is_a?(Sketchup::Face) ? 'plane' : named.call(e).strip[0, 40] }
+        edges = gone.grep(Sketchup::Face).flat_map(&:edges)
+        defn.entities.erase_entities(gone)
+        loose = edges.select { |ed| ed.valid? && ed.faces.empty? }
+        defn.entities.erase_entities(loose) unless loose.empty?
+      end
+      names
     end
 
     # Faces in a definition, nested groups and components included (a heavy model slows every view of the house).
