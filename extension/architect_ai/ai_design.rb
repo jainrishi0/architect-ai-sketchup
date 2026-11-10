@@ -175,7 +175,8 @@ module ArchitectAI
       scope = args['scope'] || (ctx['scope'] == 'wall' ? 'wall' : 'room')
       job = { 'images' => @refs.map { |r| r['path'] }, 'pixels' => @refs.map { |r| r['pixels'] }, 'text' => args['text'].to_s,
               'room' => ctx['room'], 'design' => House.read(house, 'design', nil), 'scope' => scope,
-              'roles' => @refs.each_with_index.to_h { |r, i| [i.to_s, r['roles']] }.reject { |_, v| v.nil? || v.empty? } }
+              'roles' => @refs.each_with_index.to_h { |r, i| [i.to_s, r['roles']] }.reject { |_, v| v.nil? || v.empty? },
+              'rejected' => House.read(house, 'ai_memory', {})['rejected'] || [] }
       folder = house.get_attribute(DICT, 'plan_folder')
       if folder && ctx['point']
         job['plan_folder'] = folder
@@ -274,6 +275,17 @@ module ArchitectAI
         return done.call(false, 'That piece is a library model: its sizes come from the file; a generated piece can be resized') if ctx.dig('piece', 'library')
 
         Actions::PUBLIC['update_furniture'].call('params' => d['params'] || {}) { |ok, t, data| done.call(ok, "#{say}. #{t}", data) }
+      when 'reject'
+        alt = @last && @last['alternatives'].find { |x| x['key'] == d['key'] }
+        mem = House.read(house, 'ai_memory', {})
+        (mem['rejected'] ||= []) << { 'room' => ctx.dig('room', 'id'), 'key' => d['key'], 'title' => alt && alt['title'],
+                                      'changes' => alt && alt['changes'], 'time' => Time.now.strftime('%Y-%m-%d %H:%M') }
+        Builder.operation(model, 'AI Design memory', transparent: true) { house.set_attribute(DICT, 'ai_memory', JSON.generate(mem)) }
+        done.call(true, "#{say}: it will not be proposed again for #{ctx.dig('room', 'id')}", d)
+      when 'reuse_finish'
+        return done.call(false, 'Select a room first') unless ctx['room']
+
+        House.rebuild_room('room_id' => ctx['room']['id'], 'changes' => { d['field'] => d['finish'] }) { |ok, t, data| done.call(ok, "#{say}. #{t}", data) }
       when 'explain', 'suggest', 'consistency'
         done.call(true, "#{say}: #{(d['lines'] || []).join('; ')}", d)
       when 'instruct'

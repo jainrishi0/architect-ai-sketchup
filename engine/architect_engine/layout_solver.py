@@ -137,7 +137,7 @@ def _layout(by, D_min=0):
 
 
 SMALL = ("Pooja", "Powder room")
-STAIR_D = 4000  # the stair room's depth (centreline): about 9 goings of 280 and a half landing: risers near 160 mm
+STAIR_D = 4400  # the stair room's depth (centreline): 10 goings of ~280 per flight and a half landing: 20 risers of 160 mm (QA STR-001 caught 200 mm at 4000)
 WING_MAX = 3  # suites stacked in the bedroom wing; more would make the footprint too deep
 SMALL_D = 2400  # depth of the small rooms when a store takes the space behind them
 

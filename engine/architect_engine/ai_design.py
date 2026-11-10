@@ -317,6 +317,14 @@ def assistant(ctx, message):
         if any(v != ALL for v in r.values()) or re.search(r"\b(mix|combine|blend)\b", low):
             return {"action": "roles", "roles": {i: sorted(v) for i, v in r.items()},
                     "say": "; ".join(f"image {i + 1}: {', '.join(sorted(v)) or 'not used'}" for i, v in sorted(r.items()))}
+    m = re.search(r"\b(reject|don t like|dont like|do not like|not)\b.*\boption\s+([abc])\b", low)
+    if m:
+        return {"action": "reject", "key": m.group(2).upper(), "say": f"option {m.group(2).upper()} recorded as rejected"}
+    m = re.search(r"\b(approved|same|reuse|re use)\b\s+(.+?)\s*(floor|flooring|walls?|finish|panelling|paneling)?\s*$", low.strip() + " ")
+    if m and (ctx.get("memory") or {}).get("finishes") and not re.search(r"\b(design|look|style)\b", low):
+        hit = reuse_finish(message, (ctx.get("memory") or {}).get("finishes") or [])
+        if hit:
+            return {"action": "reuse_finish", **hit, "say": f"the approved {hit['name']} on the {hit['field']}"}
     if re.search(r"\b(why|explain|reason)\b", low):
         return {"action": "explain", "say": "why the design is what it is"}
     if re.search(r"\b(suggest|improve|improvement|ideas|what else|better)\b", low):
@@ -489,3 +497,24 @@ def suggest(reading, room):
     if (reading.get("walls") or {}).get("tone") == "dark" and (room.get("area_m2") or 99) < 12:
         out.append("lighter walls: a dark finish closes in a small room")
     return out
+
+
+
+def reuse_finish(message, approved):
+    """The approved finish the words name ("the approved walnut", "the same marble floor"), and the field it goes on."""
+    from .furniture.finishes import FINISHES
+    words = set(re.findall(r"[a-z]+", (message or "").lower())) - {"the", "approved", "same", "use", "reuse", "in", "on", "this", "room", "a"}
+    best, score = None, 0
+    for f in approved:
+        if f not in FINISHES:
+            continue
+        name = set(re.findall(r"[a-z]+", (FINISHES[f]["name"] + " " + f.replace("_", " ")).lower()))
+        sc = len(words & name)
+        if sc > score:
+            best, score = f, sc
+    if not best:
+        return None
+    low = (message or "").lower()
+    field = "floor" if re.search(r"\bfloor", low) else "walls" if re.search(r"\bwall|panel", low) else \
+        ("floor" if FINISHES[best]["category"] in ("Tile", "Stone", "Laminate", "Concrete") else "walls")
+    return {"finish": best, "field": field, "name": FINISHES[best]["name"].removeprefix("AI ")}

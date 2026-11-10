@@ -1,4 +1,5 @@
 require 'json'
+require 'fileutils'
 require 'tmpdir'
 
 module ArchitectAI
@@ -267,6 +268,20 @@ module ArchitectAI
         next done.call(false, d) unless ok
 
         @plan = plan
+        if (rects = args['partial']).is_a?(Array) && !rects.empty?  # AI6-M6: furniture-only edit: only those rooms are replaced
+          olds = zones(house).select do |z|
+            c = AIDesign.world_box(house, z).center
+            rects.any? { |r| (x0, y0, x1, y1 = r['rect']) && c.x.to_mm.between?(x0, x1) && c.y.to_mm.between?(y0, y1) }
+          end
+          ids = olds.map { |z| z.get_attribute(DICT, 'room_id') }
+          ops = d['operations'].select { |o| ids.include?(o['path'][1]['room_id']) }
+          unless olds.empty? || ops.empty?
+            Builder.apply(model, ops, name: label, root: house, erase: olds,
+                          attributes: { 'plan_folder' => folder, 'dump_path' => plan['dump_path'], 'profile_path' => plan['profile_path'] })
+            next done.call(true, "#{label}: #{ids.join(', ')} rebuilt (#{ops.size} parts); the rest of the house is unchanged (Ctrl+Z to undo)",
+                           'parts' => ops.size, 'partial' => ids)
+          end
+        end
         place(d, plan, label, history, 'plan_folder' => folder, 'plan_root' => root)
         done.call(true, "#{label}: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)",
                   'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'])
@@ -292,6 +307,61 @@ module ArchitectAI
           'current' => File.expand_path(dir) == cur, 'time' => File.mtime(f).strftime('%Y-%m-%d %H:%M') }
       end.compact.sort_by { |r| r['time'] }
       done.call(true, "#{rows.size} plan versions", 'versions' => rows)
+    end
+
+    # ---- AI6: the project record (one structured view of the whole house) -------------------------------------------
+    # What the house group keeps, plus each zone's centre (mm) so the engine matches house rooms to plan rooms; the
+    # record is written to project.json beside the model (or the drafted plan) and summarised.
+    def self.project_data(house)
+      rooms = read(house, 'rooms', [])
+      zones = zones(house).map do |z|
+        rid = z.get_attribute(DICT, 'room_id')
+        c = AIDesign.world_box(house, z).center
+        { 'id' => rid, 'storey' => (rooms.find { |r| r['id'] == rid } || {})['storey'], 'point' => [c.x.to_mm.round, c.y.to_mm.round] }
+      end
+      { 'design' => read(house, 'design', nil), 'rooms' => rooms, 'storeys' => read(house, 'storeys', []),
+        'ai_memory' => read(house, 'ai_memory', {}), 'history' => read(house, 'history', []).map { |h| { 'label' => h['label'] } },
+        'conversation' => read(house, 'conversation', []), 'validation_summary' => read(house, 'validation', {})['summary'],
+        'budget_tier' => house.get_attribute(DICT, 'budget_tier'), 'zones' => zones, 'name' => model.title }
+    end
+
+    def self.project(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      params = { 'house' => project_data(house), 'plan_folder' => house.get_attribute(DICT, 'plan_folder') }
+      params['changed'] = args['changed'] if args['changed'].is_a?(Array)
+      Jobs.run('ai.project', params, label: 'Project record') do |ok, d|
+        next done.call(false, d) unless ok
+
+        dir = house.get_attribute(DICT, 'plan_root') || (model.path.empty? ? File.join(Dir.tmpdir, 'ArchitectAI') : File.dirname(model.path))
+        FileUtils.mkdir_p(dir)
+        file = File.join(dir, 'project.json')
+        File.write(file, JSON.pretty_generate(d['record']))
+        done.call(true, "#{d['summary'].join('; ')}. Saved to #{file}", d.merge('file' => file))
+      end
+    end
+
+    # AI6-M4: the budget: quantities from the drafted plan, costs only where the owner's rates file has a rate
+    # (%LOCALAPPDATA%/ArchitectAI/rates.json, written empty the first time); tier: apply that material grade (rebuilds
+    # the house in one undo step); compare: two tiers side by side.
+    def self.rates_path = File.join(ENV['LOCALAPPDATA'] || Dir.tmpdir, 'ArchitectAI', 'rates.json')
+
+    def self.budget(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      folder = house.get_attribute(DICT, 'plan_folder') or return done.call(false, 'A budget needs a drafted plan (Draft a plan in Design)')
+      params = { 'plan_folder' => folder, 'design' => read(house, 'design', nil), 'rates_path' => rates_path }
+      params['tier'] = args['tier'] if args['tier'].is_a?(String) && !args['tier'].empty?
+      params['compare'] = args['compare'] if args['compare'].is_a?(Array)
+      Jobs.run('ai.budget', params, label: 'Budget') do |ok, d|
+        next done.call(false, d) unless ok
+
+        e = d['estimate']
+        text = "#{d['quantities'].size} rooms measured; #{e['note']}#{e['lines'].empty? ? '' : "; total #{e['rates']['currency']} #{e['total']}"} (rates: #{rates_path})"
+        next done.call(true, text, d) unless params['tier'] && args['apply'] == true
+
+        rebuild_all(house, d['design'], "Budget tier: #{params['tier']}", { 'budget_tier' => params['tier'] }) do |ok2, t2, d2|
+          done.call(ok2, "#{text}. #{t2}", d.merge(d2 || {}))
+        end
+      end
     end
 
     # The house from a build result, in one undo step: tagged, its design, plan files, room inventory and version history
@@ -335,13 +405,14 @@ module ArchitectAI
     end
 
     # The whole house again from a design (concept applied, version restored): replaces the house in one undo step.
-    def self.rebuild_all(house, design, label, &done)
+    def self.rebuild_all(house, design, label, extra = {}, &done)
       plan = plan_of(house) or return done.call(false, 'The plan files of this house are missing; build it again from the drawing')
       history = read(house, 'history', [])
       Jobs.run('house.build', plan.merge('design' => design), label: label) do |ok, d|
         next done.call(false, d) unless ok
 
-        place(d, plan, label, history)
+        place(d, plan, label, history, { 'plan_folder' => house.get_attribute(DICT, 'plan_folder'), 'plan_root' => house.get_attribute(DICT, 'plan_root'),
+                                         'ai_memory' => house.get_attribute(DICT, 'ai_memory'), 'budget_tier' => house.get_attribute(DICT, 'budget_tier') }.compact.merge(extra))
         done.call(true, "#{label}: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)",
                   'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'],
                   'history' => history_rows(history + [{ 'label' => label, 'time' => Time.now.strftime('%Y-%m-%d %H:%M') }]))

@@ -44,6 +44,8 @@ module ArchitectAI
       'plan_edit' => ['Edit the drafted plan in words, e.g. "make the kitchen bigger; move the sofa beside the window; add a balcony to the living room" (args: text, ai, floor, selected room id; apply: true builds it, else a preview version)', true],
       'plan_use' => ['Build a drafted plan version or option (args: folder from plan_versions or the draft options)', true],
       'plan_versions' => ['List the drafted plan versions and options of the house', false],
+      'project_record' => ['AI6: the whole-house project record (brief, rooms, relations: shared walls, links, rooms over rooms, furniture; decisions) saved as project.json; args changed: ["0:KIT"] also returns what a change to those plan rooms reaches', false],
+      'project_budget' => ['AI6: room-wise quantities from the drafted plan and costs where the owner set rates (rates.json); args tier economy|standard|premium|luxury (apply: true rebuilds with it), compare: [tier, tier]', true],
       'ai_design_status' => ['AI Design: the selected room / wall / piece and the reference photos added', false],
       'ai_design_add_ref' => ['AI Design: add a reference photo (args: image_path)', false],
       'ai_design_clear' => ['AI Design: clear the reference photos', false],

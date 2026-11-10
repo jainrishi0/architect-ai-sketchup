@@ -500,14 +500,17 @@ DesignStudio.showPlanEdit = function (res, text) {
   const no = (d.refused || []).map((r) => `<li>${esc(r.text)}: ${esc(r.why)}</li>`).join("");
   if (!res.ok || !d.folder) { $("#plan-edit-result").innerHTML = qs + (no ? `<ul class="cons">${no}</ul>` : ""); return; }
   const rows = (d.compare || []).map((c) => `<tr><td>${esc(c.name)}${c.was ? ` (was ${esc(c.was)})` : ""}</td><td>${c.area_before ?? "-"}</td><td>${c.area_after ?? "-"}</td></tr>`).join("");
-  $("#plan-edit-result").innerHTML = `<div class="pair"><div><p class="hint">Before</p><div class="plan-svg">${d.before_svg_text}</div></div>
+  const im = d.impact ? `<p class="hint"><b>This change reaches:</b> rooms ${esc([...d.impact.rooms.changed, ...d.impact.rooms.neighbours].join(", "))}${
+    d.impact.rooms.above_or_below.length ? `; above / below: ${esc(d.impact.rooms.above_or_below.join(", "))}` : ""}; walls ${d.impact.regenerate.walls.length};
+    documents: ${esc(d.impact.documents.slice(0, 4).join(", "))}${d.impact.documents.length > 4 ? "…" : ""}</p>` : "";
+  $("#plan-edit-result").innerHTML = im + `<div class="pair"><div><p class="hint">Before</p><div class="plan-svg">${d.before_svg_text}</div></div>
     <div><p class="hint">After (version ${d.version})</p><div class="plan-svg">${d.after_svg_text}</div></div></div>
     <ul class="pros">${(d.applied || []).map((a) => `<li>${esc(a.done)}</li>`).join("")}</ul>${no ? `<ul class="cons">${no}</ul>` : ""}${qs}
     ${rows ? `<table><thead><tr><th>Room</th><th>m2 before</th><th>m2 after</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
     <div class="row"><button id="plan-edit-build" class="primary" data-needs-engine>Build this version</button></div>`;
   $("#plan-edit-build").addEventListener("click", async (e) => {
     e.currentTarget.disabled = true;
-    const r = await App.call("plan_use", { folder: d.folder, label: `Plan edit: ${text.slice(0, 60)}` });
+    const r = await App.call("plan_use", { folder: d.folder, label: `Plan edit: ${text.slice(0, 60)}`, partial: d.furniture_only ? d.changed_rects : undefined });
     log(r.ok, r.text);
     if (r.ok) { this.refresh(r); $("#plan-edit-result").innerHTML = ""; $("#plan-edit-text").value = ""; }
   });
@@ -576,7 +579,7 @@ const AIDesign = {
     $("#aid-result").innerHTML = `${table}<p class="hint">${esc(src)}</p>${notes ? `<ul class="cons">${notes}</ul>` : ""}
       ${qs ? `<p class="hint"><b>Before building, please confirm:</b></p><ul class="cons">${qs}</ul>` : ""}
       ${as ? `<p class="hint"><b>Assumptions:</b></p><ul>${as}</ul>` : ""}${miss}<div class="cards">${(d.alternatives || []).map((a) => `
-      <div class="card"><h3>${esc(a.key)}: ${esc(a.title)}</h3><p class="hint">${(a.why || []).map(esc).join("; ")}</p>
+      <div class="card${a.rejected_before ? " rejected" : ""}"><h3>${esc(a.key)}: ${esc(a.title)}${a.rejected_before ? " (rejected before)" : ""}</h3><p class="hint">${(a.why || []).map(esc).join("; ")}</p>
       <ul class="pros">${ch(a.changes || {})}</ul>${(a.not_applied || []).length ? `<ul class="cons">${a.not_applied.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <button data-alt="${esc(a.key)}" data-needs-engine ${Object.keys(a.changes || {}).filter((k) => k !== "sources").length ? "" : "disabled"}>Build ${esc(a.key)}</button></div>`).join("")}</div>`;
     $$("#aid-result [data-alt]").forEach((b) => b.addEventListener("click", async () => {
@@ -814,3 +817,28 @@ function report() {
 App.report = report;
 sketchup.ready();
 report();
+
+$("#project-record").addEventListener("click", async (e) => {
+  e.currentTarget.disabled = true;
+  const r = await App.call("project_record", {});
+  e.currentTarget.disabled = false;
+  log(r.ok, r.text);
+  if (!r.ok) return;
+  $("#project-summary").textContent = r.data.summary.join(" · ");
+  $("#project-recs").innerHTML = (r.data.recommendations || []).length ? `<ul>${r.data.recommendations.slice(0, 20).map((x) =>
+    `<li class="${x.severity === "major" || x.severity === "critical" ? "cons" : ""}"><b>${esc(x.severity)}</b>: ${esc(x.recommendation)} - ${esc(x.action)}</li>`).join("")}</ul>` : "<p class=\"hint\">No recommendations.</p>";
+});
+const Budget = {
+  async run(args) {
+    const r = await App.call("project_budget", args);
+    log(r.ok, r.text);
+    if (!r.ok) return;
+    const d = r.data;
+    const rows = (d.quantities || []).map((q) => `<tr><td>${esc(q.name)}</td><td>${q.floor_m2}</td><td>${q.walls_m2}</td><td>${q.skirting_m}</td><td>${q.wardrobe_m}</td><td>${esc(q.finish.floor || "")}</td></tr>`).join("");
+    const cmp = d.compare ? `<p><b>${Object.keys(d.compare.tiers).map((t) => `${esc(t)}: ${esc(d.compare.tiers[t].note)}`).join(" | ")}</b></p>` : "";
+    $("#budget-result").innerHTML = `${esc(d.estimate.note)}${cmp}<table><thead><tr><th>Room</th><th>Floor m2</th><th>Walls m2</th><th>Skirting m</th><th>Wardrobe m</th><th>Floor finish</th></tr></thead><tbody>${rows}</tbody></table>`;
+  },
+};
+$("#budget-run").addEventListener("click", () => Budget.run({ tier: $("#budget-tier").value }));
+$("#budget-apply").addEventListener("click", () => { if ($("#budget-tier").value) Budget.run({ tier: $("#budget-tier").value, apply: true }); });
+$("#budget-compare").addEventListener("click", () => Budget.run({ compare: ["economy", "luxury"] }));

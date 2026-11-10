@@ -909,7 +909,7 @@ def split(text):
 
 
 # ---- running an operation and checking it ---------------------------------------------------------------------------
-def _apply(p, op, bundle):
+def _apply(p, op, bundle, floor=0):
     k = op["op"]
     if k == "wall":
         sides = op["side"] if isinstance(op["side"], list) else [op["side"]]
@@ -925,6 +925,10 @@ def _apply(p, op, bundle):
                 msg = op_wall(q, op["room"], s, op["by"])
             except Refuse as e:
                 why.append(str(e))
+                continue
+            clash = _stacking_clash(bundle, floor, p, q)
+            if clash:  # this side carries (or stands on) another floor: try the next side
+                why.append(f"{s} wall: {clash}")
                 continue
             bad = {n for n, ok, _ in q.checks(bundle["floors"][0]["entry"]) if not ok} - base
             slack = -sum(q.area(r) for r in q.rooms if r != op["room"] and _shared_side(q, op["room"], r) == s)
@@ -1011,7 +1015,10 @@ def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0)
                 continue
             before = _failing(p, entry)
             q = p.copy()
-            q, msg = _apply(q, op, b)
+            q, msg = _apply(q, op, b, floor)
+            stack = _stacking_clash(b, floor, p, q)  # AI6: walls carry the floors above them
+            if stack:
+                raise Refuse(f"{msg}, but {stack}")
             after = _failing(q, entry)
             new = {n: d for n, d in after.items() if n not in before}
             if new:
@@ -1029,6 +1036,46 @@ def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0)
         b["version"] = bundle.get("version", 1) + 1
         b.setdefault("log", []).append({"text": text, "ops": ops, "applied": [a["done"] for a in applied]})
     return {"bundle": b, "applied": applied, "refused": refused, "questions": questions, "changed": sorted(changed), "ops": ops}
+
+
+def _segments(p, origin):
+    """A plan's straight walls in world coordinates, as (orientation, line, a, b)."""
+    ox, oy = origin
+    out = []
+    for x0, y0, x1, y1, _t in p.walls():
+        if y0 == y1:
+            out.append(("h", y0 + oy, min(x0, x1) + ox, max(x0, x1) + ox))
+        elif x0 == x1:
+            out.append(("v", x0 + ox, min(y0, y1) + oy, max(y0, y1) + oy))
+    return out
+
+
+def _stacking_clash(bundle, floor, before, after):
+    """Why the edit breaks the structure of a multi-floor plan (None when it does not): a wall that moves or goes
+    away on this floor while a wall of another floor stands on it, or stands under it, over more than 300 mm."""
+    if len(bundle["floors"]) < 2:
+        return None
+    o = tuple(bundle["floors"][floor].get("origin") or (0, 0))
+    now = {}
+    for ori, line, a, b in _segments(after, o):
+        now.setdefault((ori, round(line)), []).append((a, b))
+    gone = []  # the stretches of wall that were there before and are not now
+    for ori, line, a, b in _segments(before, o):
+        pieces = [(a, b)]
+        for c, d in now.get((ori, round(line)), []):
+            pieces = [q for pa, pb in pieces for q in ((pa, min(pb, c)), (max(pa, d), pb)) if q[1] - q[0] > 1]
+        gone += [(ori, line, pa, pb) for pa, pb in pieces]
+    for k, fl in enumerate(bundle["floors"]):
+        if k == floor:
+            continue
+        other = _segments(Plan.from_dict(fl["plan"]), tuple(fl.get("origin") or (0, 0)))
+        for ori, line, a, b in gone:
+            for ori2, line2, a2, b2 in other:
+                if ori == ori2 and abs(line - line2) < 1 and min(b, b2) - max(a, a2) > 300:
+                    rel = "above" if k > floor else "below"
+                    return (f"that wall lines up with a wall of the {fl['name']} floor {rel} it: moving it breaks the structure "
+                            f"(change both floors together, or move another wall)")
+    return None
 
 
 def _moved_rooms(p, q):
@@ -1206,6 +1253,14 @@ def run(folder, text, ai=False, selected=None, out_dir=None, model=None, floor=0
         b_txt = f.read()
     with open(paths["svg"], encoding="utf-8") as f:
         a_txt = f.read()
+    fl_ = nb["floors"][floor]
+    q_ = Plan.from_dict(fl_["plan"])
+    ox_, oy_ = fl_.get("origin") or (0, 0)
+    res["furniture_only"] = all(o.get("op") == "furniture" for o in r["ops"])  # AI6-M6: only these rooms need rebuilding
+    res["changed_rects"] = [{"floor": floor, "room": c, "rect": [q_.rect(c)[0] + ox_, q_.rect(c)[1] + oy_, q_.rect(c)[2] + ox_, q_.rect(c)[3] + oy_]}
+                            for c in r["changed"] if c in q_.rooms]
+    from . import project as PR  # AI6: what the change reaches across the house
+    res["impact"] = PR.impact(PR.build({}, nb), [f"{floor}:{r}" for r in r["changed"]])
     return res | {"version": nb["version"], "folder": out_dir, "dump_path": paths["dump_path"], "profile_path": paths["profile_path"],
                   "before_svg": before_svg, "after_svg": paths["svg"], "before_svg_text": b_txt, "after_svg_text": a_txt, "compare": compare(bundle, nb),
                   "checks": paths["checks_list"], "rooms": paths["rooms"]}

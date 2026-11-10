@@ -21,7 +21,7 @@ class ConceptsTest(unittest.TestCase):
         cls.rooms = H.build(dump(), profile())["report"]["rooms"]
 
     def test_every_concept_builds(self):
-        self.assertEqual(len(C.catalog()), 8)  # + Modern luxury (ambientCG materials), Art Deco neoclassical
+        self.assertEqual(len(C.catalog()), 13)  # + Modern luxury, Art Deco neoclassical; AI6: minimalist, traditional Indian, biophilic, Mediterranean, transitional
         for cid in C.CONCEPTS:
             design = C.apply(cid)
             out = H.build(dump(), profile(), design=design)

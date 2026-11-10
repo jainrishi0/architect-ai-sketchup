@@ -73,6 +73,37 @@ CONCEPTS = {
         "room_types": _rt("walnut_panel", "warm_grey_paint", "marble_beige", "parquet_dark",
                           {"type": "cove", "width_mm": 500, "drop_mm": 260}, _COVE, {"profile": "bevel", "height_mm": 100},
                           kitchen=(_wet("marble_black", "white_paint"), "marble_beige"), bath=(_wet("marble_black", "warm_grey_paint"), "terrazzo_beige", _FALSE))},
+    # AI6: the remaining design languages of the owner's command (finishes the engine already has)
+    "minimalist_calm": {
+        "name": "Minimalist", "style": "modern",
+        "description": "White walls and flush false ceilings, pale porcelain floors in the living spaces and light oak in the "
+                       "bedrooms, slim flat skirting: nothing decorative, light and quiet.",
+        "room_types": _rt("white_paint", "white_paint", "porcelain_white", "oak_plank_light", _FALSE, _FALSE, {"profile": "flat", "height_mm": 60},
+                          kitchen=("white_paint", "porcelain_white"), bath=(_wet("porcelain_white", "white_paint"), "porcelain_white", _FLAT))},
+    "traditional_indian": {
+        "name": "Traditional Indian", "style": "neoclassical",
+        "description": "Ochre and warm-white lime walls, mosaic terrazzo living floors, dark parquet bedrooms, coved ceilings, "
+                       "rosewood and teak furniture tones, sandstone bathrooms.",
+        "room_types": _rt("accent_ochre", "paint_warm_white", "terrazzo", "parquet_dark", _COVE, _COVE, {"profile": "rounded", "height_mm": 100},
+                          kitchen=(_wet("ceramic_tile", "paint_warm_white"), "terrazzo"), bath=(_wet("ceramic_tile", "paint_warm_white"), "sandstone", _FALSE))},
+    "biophilic_green": {
+        "name": "Biophilic", "style": "japandi",
+        "description": "Sage and limewash walls, natural oak floors, soft coves, travertine bathrooms: a green, natural palette "
+                       "made for plants, daylight and natural textures.",
+        "room_types": _rt("sage_paint", "limewash", "oak_floor", "oak_plank_light", _COVE, _FALSE, {"profile": "bevel", "height_mm": 80},
+                          kitchen=("limewash", "porcelain_beige"), bath=(_wet("travertine", "sage_paint"), "travertine", _FLAT))},
+    "mediterranean_sun": {
+        "name": "Mediterranean", "style": "contemporary",
+        "description": "Limewash plaster walls, warm terrazzo floors, light oak bedrooms, flat whitewashed ceilings, beige "
+                       "porcelain bathrooms: sun-washed and textured.",
+        "room_types": _rt("limewash", "paint_warm_white", "terrazzo_beige", "oak_plank_light", _FLAT, _FLAT, {"profile": "rounded", "height_mm": 80},
+                          kitchen=(_wet("ceramic_tile", "limewash"), "terrazzo_beige"), bath=(_wet("porcelain_beige", "limewash"), "porcelain_beige", _FLAT))},
+    "transitional_classic": {
+        "name": "Transitional", "style": "contemporary",
+        "description": "Classic proportions with a contemporary hand: warm grey walls, linen-papered bedrooms, beige marble "
+                       "living floors, oak parquet bedrooms, coves, rounded skirting.",
+        "room_types": _rt("warm_grey_paint", "wallpaper_linen", "marble_beige", "parquet_oak", _COVE, _COVE, {"profile": "rounded", "height_mm": 100},
+                          kitchen=(_wet("quartz_white", "warm_grey_paint"), "marble_beige"), bath=(_wet("marble_beige", "warm_grey_paint"), "marble_beige", _FALSE))},
     "art_deco_neoclassical": {
         "name": "Art Deco neoclassical", "style": "neoclassical",
         "description": "Warm-white panelled walls with an upholstered, brass-inlaid feature wall; beige marble and dark "

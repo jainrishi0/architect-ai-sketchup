@@ -2010,7 +2010,7 @@ module ArchitectAI
          end
        end,
        # AI3 design studio, through the panel actions: concepts, apply one, room ideas, try + keep, restore version 1
-       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 8 ? nil : "#{d['concepts'].size} concepts" },
+       act('house_concepts', {}, 'studio_concepts') { |d| d['concepts'].size == 13 ? nil : "#{d['concepts'].size} concepts" },
        act('house_apply_concept', { 'concept' => 'japandi_calm', 'name' => 'Japandi calm' }, 'studio_apply_concept') do |_d|
          h = House.find
          styles = house_parts(h).filter_map { |g| JSON.parse(g.get_attribute(DICT, 'spec')).fetch('style', nil) rescue nil if g.get_attribute(DICT, 'type') == 'furniture' }
@@ -2065,7 +2065,7 @@ module ArchitectAI
        end,
        act('house_reference', { 'image_path' => "#{base}.studio_japandi_living.png" }, 'studio_reference') do |d| # Stage 2: photo colours
          share = d['palette'].sum { |c| c['share'] }
-         d['palette'].size.between?(2, 5) && (share - 1).abs < 0.02 && d['concepts'].size == 8 ? nil : "palette #{d['palette']}"
+         d['palette'].size.between?(2, 5) && (share - 1).abs < 0.02 && d['concepts'].size == 13 ? nil : "palette #{d['palette']}"
        end,
        act('house_apply_concept', { 'concept' => 'modern_luxury', 'name' => 'Modern luxury' }, 'studio_luxury') { |_d| nil },
        sync('studio_luxury_renders') do # the ambientCG materials in place: walnut panelling, marble, dark parquet
@@ -2118,7 +2118,7 @@ module ArchitectAI
          ENV.delete('ARCHITECT_AI_MODELS')
          d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
            File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
-       end] + ai4_steps + ai5_steps
+       end] + ai4_steps + ai5_steps + ai6_steps
     end
 
     # AI5 in SketchUp, with the local vision model (skipped when none is installed): a bedroom selected in the house,
@@ -2286,6 +2286,58 @@ module ArchitectAI
         end,
         sync('ai5_context_menu') do
           [AIDesign.respond_to?(:open_from_selection), 'right-click entry: ARCHITECT AI: Design from reference images']
+        end
+      ]
+    end
+
+    # AI6 in SketchUp, on the duplex the AI4 steps built: the project record (rooms, relations, rooms over rooms) saved
+    # as project.json; recommendations; the budget (quantities, nothing priced without rates; a grade applied and
+    # undone); a wall carrying the first floor refused; a furniture-only edit rebuilding only its room.
+    def self.ai6_steps
+      st = {}
+      [
+        act('project_record', {}, 'ai6_project_record') do |d|
+          st['rec'] = d
+          rel = d['record']['relations'] || {}
+          File.file?(d['file']) && d['record']['project']['floors'] == 2 && rel['shared_walls'].to_a.size > 10 && rel['stacked'].to_a.size.positive? &&
+            d['record']['architecture']['plan_room'].size >= 10 && d['recommendations'].is_a?(Array) ? nil :
+            "floors #{d['record']['project']['floors']}, shared walls #{rel['shared_walls'].to_a.size}, matched rooms #{d['record']['architecture']['plan_room'].size}"
+        end,
+        act('project_budget', {}, 'ai6_budget_quantities') do |d|
+          q = d['quantities']
+          q.size >= 10 && q.sum { |x| x['floor_m2'] } > 50 && d['estimate']['lines'].empty? && File.file?(d['rates_path']) ? nil :
+            "#{q.size} rooms, #{d['estimate']['lines'].size} priced lines (want none without rates)"
+        end,
+        act('project_budget', { 'compare' => %w[economy luxury] }, 'ai6_budget_compare') do |d|
+          d['compare'] && d['compare']['changes'].size.positive? ? nil : 'no differences between economy and luxury'
+        end,
+        act('project_budget', { 'tier' => 'premium', 'apply' => true }, 'ai6_budget_apply_grade') do |_d|
+          House.find.get_attribute(DICT, 'budget_tier') == 'premium' ? nil : 'grade not recorded on the house'
+        end,
+        sync('ai6_budget_undo') do
+          Sketchup.undo
+          [House.find.get_attribute(DICT, 'budget_tier') != 'premium', "after undo the grade is #{House.find.get_attribute(DICT, 'budget_tier').inspect}"]
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['plan_edit'].call('text' => 'make the living room bigger') do |ok, text, _d|
+            check('ai6_wall_carrying_upper_floor_refused', !ok && text.include?('lines up with a wall'), text)
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['plan_edit'].call('text' => 'rotate the dining table 90') do |ok, text, d|
+            unless ok && d && d['furniture_only']
+              check('ai6_partial_rebuild', false, "edit: #{text}")
+              next nxt.call
+            end
+            others = House.zones(House.find).map(&:entityID)
+            Actions::PUBLIC['plan_use'].call('folder' => d['folder'], 'label' => 'Rotate the table (self-test)', 'partial' => d['changed_rects']) do |ok2, text2, d2|
+              kept = (House.zones(House.find).map(&:entityID) & others).size
+              check('ai6_partial_rebuild', ok2 && d2 && d2['partial'] && kept == others.size - d2['partial'].size,
+                    "#{text2} | zones kept #{kept} of #{others.size}")
+              nxt.call
+            end
+          end
         end
       ]
     end

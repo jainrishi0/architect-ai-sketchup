@@ -155,6 +155,15 @@
             placeholder="e.g. premium 3BHK on one floor, about 3000 sq ft, island kitchen, home theatre, pooja, staff room"></textarea>
           <div class="row"><button id="brief-plan" data-needs-engine>Draft the plan</button></div>
           <div id="plan-options" class="cards"></div>
+          <h2 class="sub">Project (whole house)</h2>
+          <div class="row wrap"><button id="project-record" data-needs-engine>Project record</button>
+            <span id="project-summary" class="hint">The house as one project: rooms, shared walls, rooms over rooms, decisions.</span></div>
+          <div id="project-recs"></div>
+          <div class="row wrap"><select id="budget-tier" aria-label="Material grade"><option value="">Current finishes</option>
+            <option>economy</option><option>standard</option><option>premium</option><option>luxury</option></select>
+            <button id="budget-run" data-needs-engine>Budget</button><button id="budget-apply" data-needs-engine>Apply this grade</button>
+            <button id="budget-compare" class="link">Compare economy and luxury</button></div>
+          <div id="budget-result" class="hint"></div>
           <h2 class="sub">Edit the drafted plan</h2>
           <p class="hint">Change the layout in words, one change per sentence: "make the kitchen bigger", "move the sofa beside the
             window", "rotate the dining table 90", "move the wall between the kitchen and the dining 300 mm north", "shift the

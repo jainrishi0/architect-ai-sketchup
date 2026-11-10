@@ -124,7 +124,6 @@ def _design(action):
                 brief = read["brief"]
             return layout_solver.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
         if action == "plan_edit":  # AI4-1 / AI4-6: a drafted plan edited by instruction -> the next version on disk
-            import os
 
             from . import plan_edit
             folder = params.get("folder")
@@ -141,7 +140,6 @@ def _design(action):
                 return r | {"spec": vision.furniture_spec(r["reading"], pal), "palette": pal}
             return r | vision.room_design(r["reading"], params.get("design"), params.get("target", "house"), pal) | {"palette": pal}
         if action == "design_refs":  # AI5: references -> alternatives A / B / C for the selected room (or its walls)
-            import os
 
             from . import ai_design as A
             from . import reference
@@ -167,6 +165,11 @@ def _design(action):
                         rl[int(k)] = {x for x in v if x in A.ALL}
                 model = next((r.get("model") for r in reads if r.get("model")), None)
             alts, comp = A.alternatives(readings, rl, pals, room, params.get("design"), scope)
+            rejected = [r.get("changes") for r in params.get("rejected") or [] if isinstance(r, dict) and r.get("room") == room["id"]]
+            for a_ in alts:  # AI6-M5: an option the owner rejected for this room is not proposed again
+                if a_["changes"] and a_["changes"] in rejected:
+                    a_["rejected_before"] = True
+                    a_["why"] = ["you rejected this option for this room before"] + a_["why"]
             out = {"alternatives": alts, "composition": comp, "readings": readings, "roles": {str(i): sorted(v) for i, v in rl.items()},
                    "model": model, "scope": scope, "images": A.analyse(readings, pals)} | A.questions(comp, room, readings)
             folder, pt = params.get("plan_folder"), params.get("point")
@@ -182,6 +185,35 @@ def _design(action):
                     present = [f[0] for f in plan.furniture if PE.room_of(plan, *PE.centre(f)) == prid]
                     out["plan_room"] = prid
                     out["missing_pieces"] = A.missing_pieces(comp["reading"], present)
+            return out
+        if action == "project":  # AI6: the project record, its relations, and what a change reaches
+            from . import plan_edit as PE
+            from . import project as PR
+            folder = params.get("plan_folder")
+            bundle = PE.load(folder) if isinstance(folder, str) and os.path.isfile(os.path.join(folder, "plan.json")) else None
+            rec = PR.build(params.get("house") or {}, bundle)
+            out = {"record": rec, "summary": PR.summary(rec), "recommendations": PR.recommendations(rec, bundle), "coherence": PR.coherence(rec)}
+            if isinstance(params.get("changed"), list):
+                out["impact"] = PR.impact(rec, [str(x) for x in params["changed"]])
+            return out
+        if action == "budget":  # AI6-M4: quantities from the plan, money only from the owner's rates, tier comparison
+            from . import budget as BU
+            from . import plan_edit as PE
+            folder = params.get("plan_folder")
+            if not (isinstance(folder, str) and os.path.isfile(os.path.join(folder, "plan.json"))):
+                raise ValueError("budget: a drafted plan (plan_folder) is needed for quantities")
+            bundle = PE.load(folder)
+            rates_path = params.get("rates_path")
+            if isinstance(rates_path, str) and rates_path:
+                BU.rates_template(rates_path)
+            rates = BU.load_rates(rates_path) if rates_path else None
+            design = params.get("design")
+            if params.get("tier"):
+                design = BU.apply_tier(design, params["tier"])
+            q = BU.quantities(bundle, design)
+            out = {"quantities": q, "estimate": BU.estimate(q, rates), "rates_path": rates_path, "design": design if params.get("tier") else None}
+            if isinstance(params.get("compare"), list) and len(params["compare"]) == 2:
+                out["compare"] = BU.compare(bundle, params.get("design"), [str(t) for t in params["compare"]], rates)
             return out
         if action == "assistant":  # AI5: the AI Design mini assistant: the next step for one message
             from . import ai_design as A
@@ -231,6 +263,8 @@ KINDS = {
     "ai.plan": _design("plan"),
     "ai.plan_edit": _design("plan_edit"),
     "ai.design": _design("design_refs"),
+    "ai.project": _design("project"),
+    "ai.budget": _design("budget"),
     "ai.assistant": _design("assistant"),
     "ai.furniture_ref": _design("furniture_ref"),
     "furniture.generate": _furniture,

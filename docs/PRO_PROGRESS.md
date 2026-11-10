@@ -1384,3 +1384,84 @@ The owner: "First fully develop AI5, then we will do [the plan]". The plan-draft
 - Reading furniture placement from a photo.
 - Perspective and scale detection: sizes are always the room's, the standards' or the user's.
 - Slatted and beam ceilings.
+
+
+## AI track - AI6: complete house design intelligence (2026-11-11)
+
+Plan and start-of-stage report: [AI6_PLAN.md](AI6_PLAN.md). The roadmap is in [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md).
+
+**M1: the project record and relationship engine** (`engine/architect_engine/project.py`)
+
+- **`build(house, bundle)`:** one structured record.
+  - project: type, floors, carpet, facing, brief, budget tier, constraints, and the source of each;
+  - architecture: floors, rooms with rects and areas, openings, stair, and each house room matched to its plan room by the zone's centre;
+  - interior: each room's resolved decisions;
+  - decisions: approved and rejected designs, versions, instructions, plan edits, open questions, assumptions.
+- A house built from a drawing gets a record from its build report and says so.
+- **`relations`:**
+  - shared walls with their lengths (open or closed, wet against wet);
+  - doors and open ways;
+  - rooms over rooms with the overlap area, and wet over dry flagged;
+  - balconies;
+  - furniture by room.
+- **`impact(rooms)`:** the changed rooms, their neighbours across moved walls, the rooms above and below, the walls, finishes, skirting, ceilings and furniture to regenerate, the drawings and the quantities. Every plan-edit preview now shows it.
+- **Structural stacking guard:** an edit that moves or removes a wall that lines up with a wall of another floor is refused with the reason. The automatic side choice tries the other walls first. In the duplex: "make the kitchen bigger" grows into the service row under the terrace; "make the living room bigger" is refused.
+- **SketchUp:** the `project_record` action (and MCP) writes `project.json`; the panel shows the summary and the recommendations.
+
+**M2: design languages and coherence**
+
+- 13 concepts. New: minimalist, traditional Indian, biophilic, Mediterranean, transitional, all built from existing finishes. Each builds (`test_concepts`) and works per room ("make the bedroom minimalist").
+- `coherence`: rooms open to each other on different floors or with clashing wall colours (CIELAB distance over 40), ceilings of different kinds meeting at an open way, more than two furniture styles.
+
+**M3: project-wide recommendations** (`recommendations`), from the project's own facts:
+
+- client must-haves the plan does not hold (balcony, walk-in, pooja, island ...);
+- circulation over 15 %;
+- storage over 9 m²;
+- an oversized foyer;
+- bedrooms without a wardrobe or dressing room;
+- every failing planning check;
+- the coherence findings;
+- kitchens or studies without downlights.
+
+They are sorted by severity.
+
+**M4: budget** (`engine/architect_engine/budget.py`)
+
+- **Tiers:** economy, standard, premium, luxury, as finish grades per room type. "Apply this grade" rebuilds in one undo step and records the tier on the house.
+- **Quantities per room from the plan**, each with its basis:
+  - floor and ceiling (m²);
+  - walls (clear perimeter x height, openings deducted);
+  - skirting (doors deducted);
+  - wardrobe run;
+  - furniture and fitting counts.
+- **Money comes only from the owner's rates** (`%LOCALAPPDATA%/ArchitectAI/rates.json`): written empty the first time, with region, currency, source and date. Unpriced lines are listed and never filled in.
+- **Tier comparison:** room by room.
+
+**M5: design memory**
+
+- "Reject option C" is recorded and that option is marked if proposed again for the room.
+- "Use the approved walnut on the walls" or "the same marble floor" reuses an approved finish by name.
+- Whole-house rebuilds now keep the house's plan folder, AI Design memory and budget tier. Before this, a concept or a restore dropped them: a hidden defect, found here and fixed.
+
+**M6: partial regeneration**
+
+- A furniture-only plan edit rebuilds only the changed rooms in SketchUp: 1 zone of 32 replaced, the other 31 kept, one undo step.
+- Wall edits still rebuild the house: the builder unions each storey's walls into one hatch.
+
+**Defects found by the checks and fixed:**
+
+- **Duplex stair risers of 200 mm** (QA rule STR-001, maximum 190). The stair room is now 4.4 m deep: 20 risers of 160 mm, goings of 282 mm. A regression test is in `test_project.py`.
+- **`os` shadowed** in the engine's design jobs (an import inside the function): found in SketchUp, fixed.
+
+**Tests**
+
+- `tests/test_project.py`: record, relations, impact, room matching, a drawing-only house, the stacking guard, furniture-only edits, coherence and recommendations, budget (no invented prices; one owner rate gives exact totals), memory intents, stair risers.
+- SketchUp flow: AI6 steps for the project record, budget quantities, comparison, applying a grade and undoing it, the wall carrying the first floor refused, and the partial rebuild. The first run gave 48/50; the 2 failures (the grade lost on rebuild, and its undo) are fixed and rerun below.
+
+**Not done in AI6**
+
+- Partial regeneration of walls.
+- Live supplier prices: there are none by design.
+- Per-room budgets in money until rates are entered.
+- Lighting levels in the recommendations: they need the build report's lux figures in the record.

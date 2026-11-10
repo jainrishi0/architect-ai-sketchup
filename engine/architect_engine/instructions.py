@@ -22,7 +22,9 @@ STOP = {"a", "an", "the", "in", "on", "to", "with", "use", "make", "and", "all",
         "floor", "floors", "flooring", "wall", "walls", "ceiling", "ceilings", "please", "house", "whole", "for", "of", "it"}
 CONCEPT_WORDS = {"japandi": "japandi_calm", "scandinavian": "scandinavian_light", "scandi": "scandinavian_light",
                  "industrial": "industrial_loft", "classic": "classic_elegance", "luxury": "modern_luxury",
-                 "indian": "modern_indian", "contemporary": "warm_contemporary"}
+                 "indian": "modern_indian", "contemporary": "warm_contemporary", "minimalist": "minimalist_calm", "minimal": "minimalist_calm",
+                 "traditional": "traditional_indian", "biophilic": "biophilic_green", "mediterranean": "mediterranean_sun",
+                 "transitional": "transitional_classic", "deco": "art_deco_neoclassical", "neoclassical": "classic_elegance"}
 WALL_POOL = sorted(set(WALLS) | {f for f, m in FINISHES.items() if m["category"] in ("Paint", "Plaster", "Wallpaper", "Masonry")})
 FLOOR_POOL = sorted(set(FLOORS) | {f for f, m in FINISHES.items() if m["category"] in ("Tile", "Concrete")})
 
