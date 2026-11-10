@@ -2118,7 +2118,7 @@ module ArchitectAI
          ENV.delete('ARCHITECT_AI_MODELS')
          d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
            File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
-       end] + ai4_steps + ai5_steps + ai6_steps
+       end] + ai4_steps + ai5_steps + ai6_steps + ai7_steps
     end
 
     # AI5 in SketchUp, with the local vision model (skipped when none is installed): a bedroom selected in the house,
@@ -2338,6 +2338,47 @@ module ArchitectAI
               nxt.call
             end
           end
+        end
+      ]
+    end
+
+    # AI7-M1 in SketchUp: a walnut slatted ceiling and exposed beams by plain instruction, then a picture from inside
+    # each room looking up (tmp/ai7_review) for the visual review.
+    def self.ai7_steps
+      st = {}
+      [
+        ->(nxt) do
+          house = House.find
+          rooms = House.read(house, 'rooms', [])
+          liv = rooms.find { |r| r['type'] == 'living' }
+          bed = rooms.find { |r| r['type'] == 'bedroom' }
+          unless liv && bed
+            check('ai7_ceiling_features', false, 'no living room or bedroom in the house')
+            next nxt.call
+          end
+          st['rooms'] = [liv['id'], bed['id']]
+          Actions::PUBLIC['house_instruct'].call('text' => "walnut slatted ceiling in #{liv['id']}; exposed beams in #{bed['id']}") do |ok, msg, _d|
+            n = named_parts(/\ACeiling (slats|beams)/)
+            check('ai7_ceiling_features', ok && n >= 2, "#{msg} | feature groups #{n}")
+            nxt.call
+          end
+        end,
+        sync('ai7_ceiling_pictures') do
+          house = House.find
+          shots = []
+          (st['rooms'] || []).each do |rid|
+            z = House.zones(house).find { |zz| zz.get_attribute(DICT, 'room_id') == rid } or next
+            b = AIDesign.world_box(house, z)
+            c = b.center
+            eye = Geom::Point3d.new(b.min.x + b.width * 0.12, b.min.y + b.height * 0.12, b.min.z + 1400.mm)
+            target = Geom::Point3d.new(c.x + b.width * 0.15, c.y + b.height * 0.15, b.min.z + 2900.mm)
+            model.active_view.camera = Sketchup::Camera.new(eye, target, Z_AXIS, true, 80)
+            f = File.join(OUT_DIR, 'ai7_review', "ceiling_#{rid}.png")
+            FileUtils.mkdir_p(File.dirname(f))
+            model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
+            shots << f if File.file?(f)
+          end
+          [shots.size == 2, shots.join(', ')]
         end
       ]
     end

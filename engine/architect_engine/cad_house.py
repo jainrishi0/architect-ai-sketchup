@@ -1271,6 +1271,24 @@ def build(dump, profile, lod=2, design=None):
                     report["ceiling_notes"][rid] += "; an island ceiling raft instead"
             cdrop = ceil.get("drop_mm", 100) if ctype == "false" else CENTRE_DROP
             ceiling_z[id(r)] = z + H - cdrop if centre else z + H - 6
+            feat_avoid = []
+            if ceil.get("feature") and _orthogonal(r) and not well:  # AI7-M1: slats, baffles, beams or a layered board
+                from . import ceilings as CL
+                fx = CL.feature(wall_face, ceiling_z[id(r)], ceil["feature"], ceil.get("feature_finish"))
+                if fx is None:
+                    report["ceiling_notes"][rid] = (report["ceiling_notes"].get(rid, "") + f"; room too small for {ceil['feature']}").lstrip("; ")
+                else:
+                    ops.append({"op": "furniture", "name": f"Ceiling {ceil['feature']} - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0,
+                                "tag": "AI Ceilings", "tree": fx["tree"],
+                                "item": {"type": "part", "category": f"Ceiling - {ceil['feature']}", "kind": "ceiling"}})
+                    feat_avoid = fx["avoid"]
+                    for lx0, ly0, lx1, ly1 in fx["linear"]:
+                        from .detailing import profile_light
+                        if ly0 == ly1:
+                            ops.append({"op": "furniture", "name": f"Linear light - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0,
+                                        "tag": "AI Lighting & Electrical", "tree": profile_light(lx0, lx1, ly0, ceiling_z[id(r)]),
+                                        "item": {"type": "part", "category": "Lighting - linear", "kind": "lighting"}})
+                    report["ceiling_notes"][rid] = (report["ceiling_notes"].get(rid, "") + "; " + fx["note"]).lstrip("; ")
             if any(e is not None for e in skirt_edges) and dec["skirting"] and "skirting" not in dec["unresolved"]:  # built once the furniture stands
                 sk = dec["skirting"] if isinstance(dec["skirting"], dict) else {}
                 skirt_jobs.append({"zone": (si, ri), "name": f"Skirting - {s['name']} {kind}", "z": z + FIN, "edges": skirt_edges,
@@ -1332,6 +1350,7 @@ def build(dump, profile, lod=2, design=None):
             if note:
                 report["ceiling_notes"].setdefault(rid, note)
             pts = [p for p in grid if all(math.dist(p, q) >= 300 for q in pendant_at[id(r)])
+                   if not any(fa[0] <= p[0] <= fa[2] and fa[1] <= p[1] <= fa[3] for fa in feat_avoid)
                    if not any(lb[0] - 300 < p[0] < lb[2] + 300 and lb[1] - 300 < p[1] < lb[3] + 300 for lb in lintels)
                    if not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
             if centre:

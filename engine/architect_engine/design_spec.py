@@ -83,7 +83,11 @@ def _decision(field, v, where):
         if not isinstance(v, dict) or v.get("type") not in ("flat", "false", "cove"):
             raise ValueError(f"{where}: ceiling type must be flat, false or cove")
         keys = {"cove": {"type", "width_mm", "drop_mm"}, "false": {"type", "drop_mm"}, "flat": {"type"}}[v["type"]]
-        extra = set(v) - keys
+        extra = set(v) - keys - {"feature", "feature_finish"}  # AI7: slats / baffles / beams / layered over the base type
+        if "feature" in v and v["feature"] not in ("slats", "baffles", "beams", "layered"):
+            raise ValueError(f"{where}: ceiling feature must be slats, baffles, beams or layered")
+        if "feature_finish" in v:
+            _finish(v["feature_finish"], where + ".feature_finish")
         if extra:
             raise ValueError(f"{where}: unknown ceiling keys {sorted(extra)}")
         if v["type"] == "cove":

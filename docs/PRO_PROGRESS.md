@@ -1465,3 +1465,35 @@ They are sorted by severity.
 - Live supplier prices: there are none by design.
 - Per-room budgets in money until rates are entered.
 - Lighting levels in the recommendations: they need the build report's lux figures in the record.
+
+
+## AI track - AI7-M1: ceiling features (2026-11-11)
+
+Plan: [AI7_PLAN.md](AI7_PLAN.md).
+
+**What is new**
+
+- **`engine/architect_engine/ceilings.py`.** A feature hangs under the base ceiling (flat, false or cove):
+  - slats: a timber panel inset 450 mm from the walls, 40 x 60 mm battens at 100 mm centres, along the long side;
+  - baffles: 30 x 200 mm at 300 mm centres;
+  - exposed beams: decorative 150 x 220 mm casings at about 1200 mm, spanning the short side wall to wall;
+  - layered: two stepped gypsum boards.
+- Each feature comes with its bill of materials and the zones the downlight grid keeps clear of. Rooms too small for a feature are refused.
+- **The design spec** accepts `ceiling.feature` and `ceiling.feature_finish`, validated.
+- **The builder** adds the feature, keeps downlights out of slat panels and off beams, runs linear lights along the long edges of a slat panel, and notes the feature per room.
+- **Reference photos:** a slatted ceiling builds as a false ceiling with oak slats; a beamed one as a flat ceiling with walnut beams. Before this, both were reported as not built.
+- **Plain words:** "walnut slatted ceiling in the living room", "exposed beams in the bedroom", "layered ceiling", "baffle ceiling".
+
+**Tests**
+
+- `tests/test_ai7.py`, 4 tests:
+  - every feature is closed, counted, hung under the soffit and has its bill of materials;
+  - members run along the long side and beams span the short one;
+  - refusals: a small room, an unknown feature, an invalid design spec;
+  - the builder adds slats with two linear lights and no downlight in the panel.
+- `test_vision` is updated: slats now build.
+- SketchUp flow: 52/52, including `ai7_ceiling_features` (both features built by one instruction) and `ai7_ceiling_pictures`.
+
+**Visual review** (`tmp/ai7_review`): the walnut slatted living-room ceiling reads as a continuous timber ceiling with even gaps; the oak beams span the bedroom, with downlights between them.
+
+**Not yet:** linear lights along a slat panel that runs north-south (the linear-light part is drawn east-west only).

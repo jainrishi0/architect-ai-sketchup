@@ -143,10 +143,18 @@ def apply(text, design=None, rooms=(), ai=False, history=None):
             ceiling = ({"type": "cove", "width_mm": 420, "drop_mm": 220} if "cove" in words else
                        {"type": "false", "drop_mm": 120} if "false" in words or "recessed" in words else
                        {"type": "flat"} if ("flat" in words or "plain" in words) and "ceiling" in words else None)
+            # AI7-M1: a feature over the ceiling ("slatted ceiling", "exposed beams", "layered ceiling", "baffle ceiling")
+            feat = ("slats" if {"slat", "slatted", "batten"} & set(words) else "beams" if {"beam", "beamed"} & set(words) else
+                    "baffles" if "baffle" in words else "layered" if {"layered", "stepped", "tray"} & set(words) else None)
+            if feat and ("ceiling" in words or feat == "beams"):
+                ceiling = dict(ceiling or ({"type": "false", "drop_mm": 120} if feat in ("slats", "layered") else {"type": "flat"}), feature=feat)
+                wood = next((f for f in ("walnut", "teak", "oak", "rosewood") if f in words), None)
+                if wood and feat != "layered":
+                    ceiling["feature_finish"] = wood
             if ceiling:
                 for t in targets or everywhere:
                     _set(d, t, "ceiling", ceiling)
-                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {ceiling['type']} ceiling")
+                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {ceiling['type']} ceiling" + (f" with {ceiling['feature']}" if ceiling.get('feature') else ""))
             if "skirting" in words:
                 on = not ({"no", "without", "remove"} & set(words))
                 for t in targets or everywhere:

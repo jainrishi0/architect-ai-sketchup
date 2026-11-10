@@ -165,7 +165,9 @@ WALL_CATEGORY = {"paint": ("Paint",), "wallpaper": ("Wallpaper",), "stone": ("St
 PANELS = {"mouldings": "neoclassical", "upholstered_panels": "art_deco", "wainscot": "wainscot", "niche_shelves": "niche",
           "wood_panels": "niche", "fluted_panels": "niche"}
 CEILING = {"flat": {"type": "flat"}, "false": {"type": "false", "drop_mm": 120},
-           "cove": {"type": "cove", "width_mm": 420, "drop_mm": 220}, "island": {"type": "cove", "width_mm": 420, "drop_mm": 220}}
+           "cove": {"type": "cove", "width_mm": 420, "drop_mm": 220}, "island": {"type": "cove", "width_mm": 420, "drop_mm": 220},
+           "slats": {"type": "false", "drop_mm": 120, "feature": "slats", "feature_finish": "oak"},
+           "beams": {"type": "flat", "feature": "beams", "feature_finish": "walnut"}}  # AI7-M1
 TONE_L = {"light": 82, "mid": 58, "dark": 32}  # CIELAB lightness a tone stands for, when no pixel colour is given
 
 
@@ -241,7 +243,7 @@ def room_design(reading, design=None, target="house", pal=None):
     if ct in CEILING:
         edits.append(("ceiling", copy.deepcopy(CEILING[ct]), f"{ct} ceiling" + (" (built as a cove; an island raft where a cove cannot run)" if ct == "island" else "")))
     elif ct:
-        missed.append(f"{ct} ceiling: not built yet (beams and slats are on the list)")
+        missed.append(f"{ct} ceiling: not built yet")
     lights = set(reading.get("lighting") or [])
     if lights:  # what the photo shows lit: pendants (or a chandelier), a track, wall lights; a grid only if it shows downlights
         lt = {"downlights": "grid" if "downlights" in lights else "few", "pendants": bool(lights & {"pendant", "chandelier"}),

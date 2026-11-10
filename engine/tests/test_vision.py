@@ -92,7 +92,8 @@ class Design(unittest.TestCase):
         self.assertEqual(FINISHES[t["walls"]]["category"], "Paint")
         self.assertNotIn("Exterior", FINISHES[t["walls"]]["name"])
         r2 = V.room_design(dict(rd, ceiling={"type": "slats"}, floor={"material": "herringbone", "tone": "mid"}), None, "type:living")
-        self.assertTrue(any("slats" in m for m in r2["not_applied"]))
+        lv = r2["design"]["room_types"]["living"]["ceiling"]  # AI7-M1: a slatted ceiling is built now
+        self.assertEqual((lv["type"], lv["feature"]), ("false", "slats"))
         self.assertTrue(any("herringbone" in m for m in r2["not_applied"]))
         with self.assertRaises(ValueError):
             V.room_design(rd, None, "kitchen")

@@ -38,7 +38,7 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Export library model meshes with the OBJ (AI10).
 - **Status:** open
 
-**CI-005: Slatted and beam ceilings, herringbone floors are not built**
+**CI-005: Herringbone floors are not built (slatted, beam, baffle and layered ceilings: done in AI7-M1)**
 
 - **Module:** builder
 - **Severity:** moderate
