@@ -1,0 +1,2174 @@
+{
+ "note": "Structured rule base. Planning guidance from secondary sources; not code compliance. region: IN Indian practice or standard; INTL / INTL-US / INTL-EU international; GUIDE general design guidance. Sources are Scribd document IDs or Studio Matrx page slugs (see docs/knowledge).",
+ "rules": [
+  {
+   "id": "bed.side_min",
+   "topic": "bedroom",
+   "statement": "Clear floor beside the bed on its access side",
+   "value": 600,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "555070829",
+    "888893329",
+    "1069840666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bed.side_rec",
+   "topic": "bedroom",
+   "statement": "Recommended clear floor beside the bed",
+   "value": 750,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "888893329",
+    "1069840666"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "bed.twin_gap",
+   "topic": "bedroom",
+   "statement": "Gap between twin beds",
+   "value": 760,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "410761740"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "wardrobe.front_min",
+   "topic": "bedroom",
+   "statement": "Clear floor in front of a wardrobe",
+   "value": 750,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "888893329"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "wardrobe.front_rec",
+   "topic": "bedroom",
+   "statement": "Recommended clear floor in front of a wardrobe",
+   "value": 900,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "888893329"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "wardrobe.depth",
+   "topic": "bedroom",
+   "statement": "Wardrobe depth, hinged (sliding 50 deeper)",
+   "value": [
+    560,
+    610
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "739935388",
+    "1069840666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bedroom.width_min",
+   "topic": "bedroom",
+   "statement": "Least width of a bedroom",
+   "value": 3050,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1069840666",
+    "342865032"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "bedroom.secondary_min",
+   "topic": "bedroom",
+   "statement": "Secondary bedroom recommended minimum 10 x 12 ft",
+   "value": [
+    3050,
+    3660
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "342865032"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "bedroom.sizes_in",
+   "topic": "bedroom",
+   "statement": "Indian bedroom sizes: small 2.7x2.7, medium 3.6x3.6, master 4.8x5.4 m",
+   "value": [
+    [
+     2700,
+     2700
+    ],
+    [
+     3600,
+     3600
+    ],
+    [
+     4800,
+     5400
+    ]
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1006273610"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "bedroom.door_min",
+   "topic": "bedroom",
+   "statement": "Bedroom door leaf width",
+   "value": 800,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "239151191",
+    "984134088"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "living.area_min",
+   "topic": "living",
+   "statement": "Living room without dining, minimum area",
+   "value": 16.7,
+   "unit": "m2",
+   "region": "INTL-US",
+   "sources": [
+    "342865032"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "living.width_min",
+   "topic": "living",
+   "statement": "Least width of a living room",
+   "value": 3350,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "342865032"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "living.lane_main",
+   "topic": "living",
+   "statement": "Main traffic lane from entrance to the seating group",
+   "value": 1015,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "666104401"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "living.sofa_table",
+   "topic": "living",
+   "statement": "Passage between sofa and coffee table",
+   "value": 455,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "666104401"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "living.facing_min",
+   "topic": "living",
+   "statement": "Facing seats in a conversation group at least this far apart",
+   "value": 1420,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "666104401"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "living.walkway_min",
+   "topic": "living",
+   "statement": "Walkway between furniture and a wall",
+   "value": 760,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "722047624"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "living.tv_distance",
+   "topic": "living",
+   "statement": "TV viewing distance: 2.5 m general, 3.0 m for 25-40 in, 3.5-4.0 m for 45-55 in",
+   "value": [
+    2500,
+    3000,
+    3500
+   ],
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "646327164"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "living.sofa_sizes",
+   "topic": "living",
+   "statement": "Two-seat sofa about 1700, family sofa from 2100",
+   "value": [
+    1700,
+    2100
+   ],
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "646327164"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "dining.chair_wall_min",
+   "topic": "dining",
+   "statement": "Table edge to wall or furniture with a chair and no passage",
+   "value": 760,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "888893329",
+    "666104401"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "dining.passage_behind",
+   "topic": "dining",
+   "statement": "Table edge to wall where people pass behind chairs",
+   "value": 915,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "555070829",
+    "666104401"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "dining.serve_behind",
+   "topic": "dining",
+   "statement": "Table edge to wall to serve from behind a chair",
+   "value": 1050,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "533378296"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "dining.per_person",
+   "topic": "dining",
+   "statement": "Table area per diner 400 x 600; place setting about 660 wide",
+   "value": [
+    400,
+    600
+   ],
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "646327164",
+    "410761740"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "dining.table_height",
+   "topic": "dining",
+   "statement": "Dining table height",
+   "value": [
+    735,
+    760
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "1078547568",
+    "410761740",
+    "981199578"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "kitchen.triangle_leg",
+   "topic": "kitchen",
+   "statement": "Each work-triangle leg",
+   "value": [
+    1200,
+    2700
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "555070829"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "kitchen.sink_hob_min",
+   "topic": "kitchen",
+   "statement": "Worktop between sink and hob",
+   "value": 600,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "944666025",
+    "555070829"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "kitchen.sink_reach",
+   "topic": "kitchen",
+   "statement": "Sink no farther than this from hob and from refrigerator",
+   "value": 1830,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "1054927488"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "kitchen.prep_run",
+   "topic": "kitchen",
+   "statement": "One continuous preparation counter",
+   "value": 915,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "555070829"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "kitchen.fridge_landing",
+   "topic": "kitchen",
+   "statement": "Counter beside the refrigerator's latch side",
+   "value": 380,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "555070829"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "kitchen.hood_clear",
+   "topic": "kitchen",
+   "statement": "Hob to underside of hood or unprotected cabinet",
+   "value": [
+    610,
+    760
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "555070829",
+    "342865032"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "kitchen.counter_height",
+   "topic": "kitchen",
+   "statement": "Counter height: India about 850, US 915, Europe 770-920",
+   "value": [
+    850,
+    915
+   ],
+   "unit": "mm",
+   "region": "IN/INTL",
+   "sources": [
+    "157",
+    "1038972998",
+    "985376621"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "kitchen.grid",
+   "topic": "kitchen",
+   "statement": "Cabinet width grid 300/400/450/600/900",
+   "value": [
+    300,
+    400,
+    450,
+    600,
+    900
+   ],
+   "unit": "mm",
+   "region": "INTL-EU",
+   "sources": [
+    "1038972998",
+    "1000953604"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "kitchen.socket_spacing",
+   "topic": "kitchen",
+   "statement": "Counter sockets every 1200 and within 600 of a corner or appliance",
+   "value": 1200,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "706481726"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "kitchen.loft_gap",
+   "topic": "kitchen",
+   "statement": "Gap between loft shutters and wall-unit shutters",
+   "value": 18,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1006250441"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "kitchen.window",
+   "topic": "kitchen",
+   "statement": "Window at least 10 % of floor area, over sink or hob wall",
+   "value": 0.1,
+   "unit": "ratio",
+   "region": "IN",
+   "sources": [
+    "1069840666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.wc_side",
+   "topic": "bathroom",
+   "statement": "WC centreline to side wall or fixture",
+   "value": 380,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "561298583",
+    "965481666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.wc_front",
+   "topic": "bathroom",
+   "statement": "Clear floor in front of the WC",
+   "value": 530,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "561298583"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.basin_front",
+   "topic": "bathroom",
+   "statement": "Clear floor in front of the basin",
+   "value": 530,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "1054927488"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.shower_min",
+   "topic": "bathroom",
+   "statement": "Shower enclosure, least side (code minimum 760, recommended 915)",
+   "value": 750,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "555070829",
+    "850151955"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.wc_shower_gap",
+   "topic": "bathroom",
+   "statement": "Gap between WC and shower, and shower and basin",
+   "value": 350,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "646327164"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "bath.door_min",
+   "topic": "bathroom",
+   "statement": "Bath or toilet door leaf",
+   "value": 700,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "984134088",
+    "944666025"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.area_min",
+   "topic": "bathroom",
+   "statement": "Bathroom at least 1.8 m2; powder room 1.3 m2",
+   "value": [
+    1.8,
+    1.3
+   ],
+   "unit": "m2",
+   "region": "IN",
+   "sources": [
+    "1006273610",
+    "965481666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "bath.basin_height",
+   "topic": "bathroom",
+   "statement": "Basin rim: Indian counter 815, Europe 850-1050",
+   "value": [
+    815,
+    850
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1063140586",
+    "1038972998"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "bath.shower_valve",
+   "topic": "bathroom",
+   "statement": "Shower valve 1220-1270, shower head 1980 above floor",
+   "value": [
+    1220,
+    1980
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "1054927488",
+    "1056280890"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "bath.waterproof_upturn",
+   "topic": "bathroom",
+   "statement": "Waterproofing turned up 150 above floor at walls; to 1200 in showers",
+   "value": [
+    150,
+    1200
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "833175506",
+    "982444104"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "bath.floor_steps",
+   "topic": "bathroom",
+   "statement": "Floor steps down from the door: dry area -25, shower -50",
+   "value": [
+    -25,
+    -50
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "476017148"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "bath.switch_from_shower",
+   "topic": "bathroom",
+   "statement": "Light switch at least this far from a shower",
+   "value": 1830,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "342865032"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "bath.accessible",
+   "topic": "bathroom",
+   "statement": "Accessible toilet: outward door, 1500 turning circle",
+   "value": 1500,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "965481666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "door.main_min",
+   "topic": "circulation",
+   "statement": "Main entrance door",
+   "value": 915,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "239151191"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "door.handle_height",
+   "topic": "circulation",
+   "statement": "Door handle height",
+   "value": 1000,
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "976807496"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "corridor.doors_open_into",
+   "topic": "circulation",
+   "statement": "Corridor width where doors open into it",
+   "value": 1400,
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "646327164"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "stair.comfort",
+   "topic": "circulation",
+   "statement": "2 x riser + going",
+   "value": [
+    550,
+    700
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "417572784"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "stair.riser_max",
+   "topic": "circulation",
+   "statement": "Riser at most (NBC residential)",
+   "value": 190,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "space-planning-principles-india"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "stair.tread_min",
+   "topic": "circulation",
+   "statement": "Tread at least",
+   "value": 250,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "space-planning-principles-india"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "stair.width_min",
+   "topic": "circulation",
+   "statement": "Residential stair width",
+   "value": 900,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "417572784",
+    "700352513"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "stair.headroom",
+   "topic": "circulation",
+   "statement": "Headroom over a flight",
+   "value": 2030,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "700352513",
+    "1076149186"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "stair.handrail",
+   "topic": "circulation",
+   "statement": "Handrail 900-1000 above nosing; guard 1000 where a sill is below 1000",
+   "value": [
+    900,
+    1000
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "874553541",
+    "944666025"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "circulation.share",
+   "topic": "circulation",
+   "statement": "Circulation share of carpet area: good to 15 %, wasteful above 20 %",
+   "value": [
+    0.15,
+    0.2
+   ],
+   "unit": "ratio",
+   "region": "GUIDE",
+   "sources": [
+    "small-space-design"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "furn.chair_seat",
+   "topic": "furniture",
+   "statement": "Chair seat height 400-460, depth to 460, back tilt 5-8 deg",
+   "value": [
+    400,
+    460
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "1078547568",
+    "1000953604"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "furn.desk",
+   "topic": "furniture",
+   "statement": "Desk 720-760 high, 1200x600 minimum, 1600x800 standard",
+   "value": [
+    [
+     1200,
+     600
+    ],
+    [
+     1600,
+     800
+    ]
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "1038972998",
+    "1000953604"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "furn.desk_behind",
+   "topic": "furniture",
+   "statement": "Desk working side to wall or furniture",
+   "value": 1070,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "722047624"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "furn.beds",
+   "topic": "furniture",
+   "statement": "Bed widths 915 / 1220 / 1525 / 1830, length about 1980-2060",
+   "value": [
+    915,
+    1220,
+    1525,
+    1830
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "2bhk-house-plan-india"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "furn.bedside",
+   "topic": "furniture",
+   "statement": "Bedside table 450-600 wide",
+   "value": [
+    450,
+    600
+   ],
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "888893329"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "furn.wall_gap",
+   "topic": "furniture",
+   "statement": "Loose furniture stands 50-75 off the wall",
+   "value": [
+    50,
+    75
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "722047624"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "furn.module",
+   "topic": "furniture",
+   "statement": "Carcass module widths 300 / 450 / 600",
+   "value": [
+    300,
+    450,
+    600
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "1000953604"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "furn.wardrobe_internals",
+   "topic": "furniture",
+   "statement": "Wardrobe internals: loft 350-500, hanging 950-1700, drawers 150-250, shelves at 300",
+   "value": {
+    "loft": [
+     350,
+     500
+    ],
+    "hang": [
+     950,
+     1700
+    ],
+    "drawer": [
+     150,
+     250
+    ],
+    "shelf": 300
+   },
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "739935388",
+    "615652424"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "furn.board",
+   "topic": "furniture",
+   "statement": "Carcass 18 mm board, 4-6 mm back, soft-close hinges; wood moves about 1.6 % across grain",
+   "value": 18,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "615652424",
+    "841263076",
+    "1078547568"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "furn.tables",
+   "topic": "furniture",
+   "statement": "Coffee table 300-450 high; side table 300-550; console about 660-760",
+   "value": [
+    300,
+    450
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "646327164",
+    "1078547568"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "floor.start",
+   "topic": "flooring",
+   "statement": "Tiling starts at the door end with full tiles; cuts at the far walls",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "386723225"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "floor.threshold",
+   "topic": "flooring",
+   "statement": "Threshold strip at room transitions, bathroom edges, balconies",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "1056219313"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "floor.skirting",
+   "topic": "flooring",
+   "statement": "Skirting 50-100 high (wet utility 300-450)",
+   "value": [
+    50,
+    100
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1056219313",
+    "1069840666"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "floor.wet_fall",
+   "topic": "flooring",
+   "statement": "Wet floors fall 1-2 % to the trap",
+   "value": [
+    0.01,
+    0.02
+   ],
+   "unit": "ratio",
+   "region": "INTL",
+   "sources": [
+    "555070829"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "ceil.drop_by_room",
+   "topic": "ceiling",
+   "statement": "Gypsum drop from the true ceiling by room: living 150, foyer 75-150, bedroom 120, master 150",
+   "value": {
+    "living": 150,
+    "foyer": 100,
+    "sleeping": 120,
+    "master": 150,
+    "dining": 150
+   },
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "851165830"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "ceil.grid",
+   "topic": "ceiling",
+   "statement": "Hangers at 1220 max; channels 610 x 1220; perimeter angle",
+   "value": [
+    610,
+    1220
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "971293974",
+    "404364967"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "ceil.board",
+   "topic": "ceiling",
+   "statement": "Board 12.5 mm, screws at 200-230, 8 mm gap at walls, joints taped in three coats",
+   "value": 12.5,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "404364967",
+    "382592026"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "ceil.services_void",
+   "topic": "ceiling",
+   "statement": "Void above the ceiling for ducts",
+   "value": [
+    100,
+    200
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "382592026"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "ceil.wet_drop",
+   "topic": "ceiling",
+   "statement": "Bath false ceiling about 400 below the slab soffit",
+   "value": 400,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "734070895"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "ceil.light_sprinkler",
+   "topic": "ceiling",
+   "statement": "Lights at least 300 from sprinkler heads",
+   "value": 300,
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "953743326"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hvac.cfm_per_ton",
+   "topic": "hvac",
+   "statement": "Airflow 300-450 cfm per ton",
+   "value": [
+    300,
+    450
+   ],
+   "unit": "cfm/ton",
+   "region": "INTL-US",
+   "sources": [
+    "58386378",
+    "253990382"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hvac.min_duct",
+   "topic": "hvac",
+   "statement": "Smallest duct 200 x 150",
+   "value": [
+    200,
+    150
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "23582218"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hvac.flex_max",
+   "topic": "hvac",
+   "statement": "Flexible duct run at most 1.5 m",
+   "value": 1500,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "159039195"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hvac.intake_exhaust",
+   "topic": "hvac",
+   "statement": "Fresh-air intake at least 7.6-10 m from exhausts",
+   "value": 7600,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "125721339",
+    "338391971"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hvac.outdoor_air",
+   "topic": "hvac",
+   "statement": "Outdoor air 6-15 cfm per occupant",
+   "value": [
+    6,
+    15
+   ],
+   "unit": "cfm",
+   "region": "INTL-US",
+   "sources": [
+    "37545845"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hvac.split_range",
+   "topic": "hvac",
+   "statement": "Split units 1.5-25 tons; one split per room in homes, outdoor unit on a ledge on the same wall",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "37545845"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "hvac.kitchen_makeup",
+   "topic": "hvac",
+   "statement": "Restaurant make-up air about 25 % over kitchen exhaust, supplied via the dining room",
+   "value": 0.25,
+   "unit": "ratio",
+   "region": "INTL-US",
+   "sources": [
+    "58386378"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "plumb.soil_stack",
+   "topic": "plumbing",
+   "statement": "Soil stack 100 dia; waste stack min 75",
+   "value": [
+    100,
+    75
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "825789070"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "plumb.trap_seal",
+   "topic": "plumbing",
+   "statement": "Trap seals at least 50",
+   "value": 50,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "825789070",
+    "561298583"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "plumb.vents",
+   "topic": "plumbing",
+   "statement": "Branch vent on soil pipe min 32; on waste two-thirds of branch",
+   "value": 32,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "825789070"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "plumb.lowest_branch",
+   "topic": "plumbing",
+   "statement": "Lowest branch above drain invert: 450 (two storeys), else 750",
+   "value": [
+    450,
+    750
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "825789070"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "plumb.falls",
+   "topic": "plumbing",
+   "statement": "Drain falls: 50-75 dia 1:40; 100 dia and over min 1:100",
+   "value": [
+    0.025,
+    0.01
+   ],
+   "unit": "ratio",
+   "region": "IN/INTL",
+   "sources": [
+    "679464801",
+    "335465846",
+    "338501154"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "plumb.wc_roughin",
+   "topic": "plumbing",
+   "statement": "WC outlet centre 300 from finished back wall",
+   "value": 300,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "335571884"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "plumb.sewer_load",
+   "topic": "plumbing",
+   "statement": "Sewers designed for 150 litres per person per day",
+   "value": 150,
+   "unit": "l/p/d",
+   "region": "IN",
+   "sources": [
+    "825789070"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "plumb.vent_above_roof",
+   "topic": "plumbing",
+   "statement": "Vent pipes 450 above the roof",
+   "value": 450,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1025990084"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "plumb.sleeves",
+   "topic": "plumbing",
+   "statement": "Stack sleeves 50 above floor; wall sleeves packed 150 each end",
+   "value": [
+    50,
+    150
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "335465846",
+    "825789070"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "plumb.wet_cluster",
+   "topic": "plumbing",
+   "statement": "Wet rooms share a stack; baths back to back",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "939488546"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "elec.switch_height",
+   "topic": "electrical",
+   "statement": "Switch board height 1200-1350 to centre (IS 732 summary 1.3 m; Indian sets read 1200-1370); Europe 900, Philippine sets 1200-1400",
+   "value": [
+    1200,
+    1350
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "infralens.in/code/IS-732",
+    "houseyog.com switchboard-height",
+    "888002124",
+    "637472843",
+    "1011882710"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "elec.socket_low",
+   "topic": "electrical",
+   "statement": "General sockets 300-450 above floor (230 in one firm's practice)",
+   "value": [
+    300,
+    450
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1069840666",
+    "941104482"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "elec.sockets_per_room",
+   "topic": "electrical",
+   "statement": "4-6 general 5 A sockets round a habitable room",
+   "value": [
+    4,
+    6
+   ],
+   "unit": "nos",
+   "region": "IN",
+   "sources": [
+    "1069840666"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "elec.counter_points",
+   "topic": "electrical",
+   "statement": "Points 30 above a counter top",
+   "value": 30,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "853414671"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "elec.ac_point",
+   "topic": "electrical",
+   "statement": "Split AC and exhaust fan points at about 2440",
+   "value": 2440,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1011882710"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "elec.db_height",
+   "topic": "electrical",
+   "statement": "Distribution board about 1220; 600 clear in front of its door swing",
+   "value": [
+    1220,
+    600
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1011882710",
+    "353926281"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "elec.board_schedule",
+   "topic": "electrical",
+   "statement": "Each switch board is numbered and scheduled with its switches, modules and height",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "636225326",
+    "885499466",
+    "965970976"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "light.pendant",
+   "topic": "lighting",
+   "statement": "Pendant 840-865 above a table (915-1015 under high ceilings)",
+   "value": [
+    840,
+    865
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "624569712"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "light.spacing",
+   "topic": "lighting",
+   "statement": "First row of fittings half a spacing from the wall",
+   "value": 0.5,
+   "unit": "ratio",
+   "region": "INTL",
+   "sources": [
+    "771259880"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "light.switch_loops",
+   "topic": "lighting",
+   "statement": "Switch layout shows which switch controls which fittings",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "480531267"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "light.fan_centre",
+   "topic": "lighting",
+   "statement": "Ceiling fan at the room centre, spots round the drop",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "851165830"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.plan_cut",
+   "topic": "drafting",
+   "statement": "Plan cut about 1200 above floor; items above are dashed",
+   "value": 1200,
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "291962074",
+    "831967800"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.dim_strings",
+   "topic": "drafting",
+   "statement": "Dimension strings outside in: overall, grid, offsets, openings",
+   "value": null,
+   "unit": "",
+   "region": "INTL-US",
+   "sources": [
+    "302475735"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.marks",
+   "topic": "drafting",
+   "statement": "Door and window marks keyed to schedules",
+   "value": null,
+   "unit": "",
+   "region": "INTL",
+   "sources": [
+    "207909211",
+    "881381853"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.scales",
+   "topic": "drafting",
+   "statement": "Plans 1:50 or 1:100, interior elevations 1:20-1:25, details 1:5-1:10",
+   "value": null,
+   "unit": "",
+   "region": "INTL",
+   "sources": [
+    "902708286",
+    "130206543"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "draft.key_plan",
+   "topic": "drafting",
+   "statement": "Room sheets carry a key plan; plan markers lettered to the elevations",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "632610899",
+    "520643216"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.ch_tag",
+   "topic": "drafting",
+   "statement": "Ceiling heights tagged CH +2400 on plans",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "1039383247"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.levels",
+   "topic": "drafting",
+   "statement": "Levels at entrance and each floor; plinth 450-600",
+   "value": [
+    450,
+    600
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "942141687",
+    "804976109"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "draft.mm_only",
+   "topic": "drafting",
+   "statement": "Metric plans in millimetres, never centimetres",
+   "value": null,
+   "unit": "",
+   "region": "INTL",
+   "sources": [
+    "1071853337"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "str.column_grid",
+   "topic": "structure",
+   "statement": "Columns 3-6 m apart; G+1 columns 230 x 300",
+   "value": [
+    3000,
+    6000
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "1040517964",
+    "815567721"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "str.walls",
+   "topic": "structure",
+   "statement": "External walls 230, partitions 115-150",
+   "value": [
+    230,
+    115
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "815567721"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "str.slab",
+   "topic": "structure",
+   "statement": "Residential slab 125-150; beam depth about span/12",
+   "value": [
+    125,
+    150
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "479030031",
+    "702851041"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "str.cover",
+   "topic": "structure",
+   "statement": "Clear cover: slab 20, beam 25, column 40, footing 50",
+   "value": {
+    "slab": 20,
+    "beam": 25,
+    "column": 40,
+    "footing": 50
+   },
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "373796208",
+    "949417807"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "str.parapet",
+   "topic": "structure",
+   "statement": "Parapet 760-1000 high",
+   "value": [
+    760,
+    1000
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "815567721",
+    "408390620"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "str.sunshade",
+   "topic": "structure",
+   "statement": "Chajja 600 over openings",
+   "value": 600,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "591502960"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "str.window_sill",
+   "topic": "structure",
+   "statement": "Window sill 600-900, head aligned with door heads at 2100",
+   "value": [
+    600,
+    900
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "804976109",
+    "1069840666"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "hotel.room_width",
+   "topic": "hospitality",
+   "statement": "Guest room width: 3.6 m efficient, 3.4 m tight, 3.0 m minimum",
+   "value": [
+    3600,
+    3400,
+    3000
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "471302277"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "hotel.lobby_ceiling",
+   "topic": "hospitality",
+   "statement": "Room ceiling 2.5 m (2.3 min), 2.0 m in the entry lobby for services",
+   "value": [
+    2500,
+    2300,
+    2000
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "471302277"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hotel.door",
+   "topic": "hospitality",
+   "statement": "Guest, public and service doors at least 915",
+   "value": 915,
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "1036129935"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hotel.base_room_share",
+   "topic": "hospitality",
+   "statement": "Base room type 60-75 % of keys",
+   "value": [
+    0.6,
+    0.75
+   ],
+   "unit": "ratio",
+   "region": "GUIDE",
+   "sources": [
+    "1074361168"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "hotel.beds",
+   "topic": "hospitality",
+   "statement": "Twin 1000x2000, double 1500x2000, queen 1650x2000, king 2000x2000",
+   "value": null,
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "471302277"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "rest.dining_share",
+   "topic": "hospitality",
+   "statement": "Dining about 60 % of the floor, kitchen 30-40 %",
+   "value": [
+    0.6,
+    0.4
+   ],
+   "unit": "ratio",
+   "region": "GUIDE",
+   "sources": [
+    "441571463",
+    "1046686498"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "rest.table_spacing",
+   "topic": "hospitality",
+   "statement": "Square tables 1070 apart (1525 with a service aisle); round banquet tables 1525",
+   "value": [
+    1070,
+    1525
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "190194377",
+    "628866688"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "rest.chair_zone",
+   "topic": "hospitality",
+   "statement": "460 from table edge to chair back",
+   "value": 460,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "190194377"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "rest.bar",
+   "topic": "hospitality",
+   "statement": "Bar 510-560 per standing guest; stools 610 apart",
+   "value": [
+    510,
+    610
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "407795265"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "office.desk_rows",
+   "topic": "commercial",
+   "statement": "Desk front to the desk behind 1830 (2135 in paired rows)",
+   "value": [
+    1830,
+    2135
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "797665042"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "office.core_depth",
+   "topic": "commercial",
+   "statement": "Core to window wall about 13.7 m",
+   "value": 13700,
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "410761740"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "office.gradient",
+   "topic": "commercial",
+   "statement": "Loud to quiet from the entrance; pantry away from cabins",
+   "value": null,
+   "unit": "",
+   "region": "GUIDE",
+   "sources": [
+    "workplace-and-office-design"
+   ],
+   "status": "checked"
+  },
+  {
+   "id": "access.clear_floor",
+   "topic": "accessibility",
+   "statement": "Clear floor space 760 x 1220; route 915; door 815 clear",
+   "value": [
+    760,
+    1220
+   ],
+   "unit": "mm",
+   "region": "INTL-US",
+   "sources": [
+    "410761740"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "access.lift",
+   "topic": "accessibility",
+   "statement": "Accessible lift car 1100 x 1400 with a 900 door; lifts required at 15 m height",
+   "value": [
+    1100,
+    1400
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "901556723",
+    "688292994"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "bath.shower_drop_range",
+   "topic": "bathroom",
+   "statement": "Shower floor drop below the room floor varies by source: 19, 20, 30, 50, 100; Indian guides 25-40, UK wet rooms 30-50 and no more than 50 (trip hazard)",
+   "value": [
+    19,
+    100
+   ],
+   "unit": "mm",
+   "region": "GUIDE",
+   "sources": [
+    "1025704148",
+    "705048431",
+    "431706216",
+    "476017148",
+    "574382322",
+    "studiomatrx.org wet-dry-zone-bathroom"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "bath.threshold_drop",
+   "topic": "bathroom",
+   "statement": "Bathroom floor below the adjoining floor at the door: 12-25 (one tile); balcony baths 15-25",
+   "value": [
+    12,
+    25
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "370576736",
+    "792929300",
+    "studiomatrx.org balcony-bathroom-india"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "plumb.drain_gradient",
+   "topic": "plumbing",
+   "statement": "Building drain gradient: 100 dia 1 in 57, 150 dia 1 in 100 (IS 1742 cl. 4.6.1.2 per secondary summaries; some summaries give 1 in 60); Philippine sets use 2 percent",
+   "value": {
+    "100": 57,
+    "150": 100,
+    "intl_percent": 2
+   },
+   "unit": "1 in n",
+   "region": "IN",
+   "sources": [
+    "infralens.in IS-1742",
+    "studiomatrx.org building-drainage",
+    "testbook 150mm-sewer",
+    "924777137",
+    "463867639"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "room.habitable_min",
+   "topic": "space",
+   "statement": "Habitable room: 9.5 m2 if the only one, 7.5 m2 each when two or more (NBC 2016 Part 4 cl. 5.4 per secondary summaries)",
+   "value": [
+    9.5,
+    7.5
+   ],
+   "unit": "m2",
+   "region": "IN",
+   "sources": [
+    "infralens.in habitable-room-minimum-area",
+    "815883500"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "room.kitchen_min",
+   "topic": "space",
+   "statement": "Separate kitchen at least 5.0 m2 (NBC 2016 Part 4 cl. 5.4.3 per secondary summaries)",
+   "value": 5.0,
+   "unit": "m2",
+   "region": "IN",
+   "sources": [
+    "infralens.in NBC-2016-Part-3"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
+   "id": "room.height_min",
+   "topic": "space",
+   "statement": "Habitable room height 2750, 2400 when air-conditioned (NBC 2016 Part 4 cl. 5.4.1 per secondary summaries)",
+   "value": [
+    2750,
+    2400
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "infralens.in thumbrules heights"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "fire.refuge",
+   "topic": "fire",
+   "statement": "Refuge area for buildings above 24 m: 0.3 m2 per occupant of the two floors served, at least 15 m2; first refuge at 24 m, interval disputed (every 15 m vs every 7th floor) - verify NBC Part 4 text",
+   "value": [
+    0.3,
+    15
+   ],
+   "unit": "m2",
+   "region": "IN",
+   "sources": [
+    "infralens.in nbc-2016-refuge-area-high-rise",
+    "infralens.in fire-refuge-area-frequency",
+    "656515428",
+    "917755957"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "access.toilet",
+   "topic": "accessibility",
+   "statement": "Accessible toilet: 1500 turning circle, door clear 900 (800 absolute minimum in retrofits) per Harmonised Guidelines 2021 summaries",
+   "value": [
+    1500,
+    900
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "studiomatrx.org bathroom-accessibility-standards-india",
+    "divyangjan.depwd.gov.in 2262.pdf",
+    "835803831",
+    "705048431"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "elec.point_heights",
+   "topic": "electrical",
+   "statement": "Point heights from finished floor in Indian working sets: sockets 455, bedside board 685, counter board bottom 1145, fridge and washing machine 1370, chimney 2060, AC and geyser 2440",
+   "value": {
+    "socket": 455,
+    "bedside": 685,
+    "counter_bottom": 1145,
+    "fridge": 1370,
+    "chimney": 2060,
+    "ac": 2440,
+    "geyser": 2440
+   },
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "888002124",
+    "894923941",
+    "637472843"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "light.two_fans",
+   "topic": "lighting",
+   "statement": "A fan room longer than 5000 gets two fans, each on the centre of its half",
+   "value": 5000,
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "883442772",
+    "889096937"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "toilet.public_cubicle",
+   "topic": "bathroom",
+   "statement": "Public WC cubicle 900-1000 wide x 1200-1500 deep, door 600-800, partitions 1800-2100 with 150 floor gap; urinals at 680-800 centres; basins at about 970 centres",
+   "value": [
+    900,
+    1500
+   ],
+   "unit": "mm",
+   "region": "INTL",
+   "sources": [
+    "620444879",
+    "842459632",
+    "642176599",
+    "978491253"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "wardrobe.loft_zones",
+   "topic": "furniture",
+   "statement": "Wardrobe internal zones: luggage loft about 600, long garments 1000, long hanging 1700-1820, shelf pitch 300-350, drawers 150-250",
+   "value": {
+    "luggage": 600,
+    "long_garment": 1000,
+    "long_hanging": 1800
+   },
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "881682502",
+    "873511985",
+    "556572710"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "kitchen.band_heights",
+   "topic": "kitchen",
+   "statement": "Kitchen elevation bands: plinth 100, carcass 720-750, top 40, backsplash 600, wall units 720-800, then loft to the ceiling",
+   "value": [
+    100,
+    750,
+    40,
+    600,
+    720
+   ],
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "898683702",
+    "954907415",
+    "784382368",
+    "409980374"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "rest.area_ratios",
+   "topic": "commercial",
+   "statement": "Restaurant programme: 1.5 m2 per diner, kitchen 20 percent of dining, waiting 15 percent, plus 30 percent circulation",
+   "value": {
+    "per_diner": 1.5,
+    "kitchen": 0.2,
+    "waiting": 0.15,
+    "circulation": 0.3
+   },
+   "unit": "ratio",
+   "region": "INTL",
+   "sources": [
+    "677218572"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "draft.qa_checklist",
+   "topic": "drafting",
+   "statement": "Interior set check: title block fields, room names and areas, clearances, opening schedule, finish and colour codes, lighting and electrical points, plumbing, special instructions",
+   "value": [
+    "title",
+    "areas",
+    "clearances",
+    "schedules",
+    "finishes",
+    "mep"
+   ],
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "714392221",
+    "681123866",
+    "542554221"
+   ],
+   "status": "reference"
+  }
+ ]
+}

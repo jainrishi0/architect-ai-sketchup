@@ -322,6 +322,29 @@ def _cel1(ctx):
     return _fail([f"{r}: {ctx['report'].get('ceiling_notes', {}).get(r, '')}" for r in c]) if c else _pass()
 
 
+# ---- knowledge base (values come from knowledge/rules.json, synced from the CAD/BIM rule base) ------------------
+def _kb(rid):
+    from . import knowledge
+    return knowledge.value(rid)
+
+
+@rule("RUL-001", "rooms", "warn", "Rooms meet the minimum areas in the knowledge base",
+      "bedroom >= room.habitable_min (9.5 m2 if the only habitable room, 7.5 m2 each otherwise); kitchen >= room.kitchen_min; "
+      "bathroom >= bath.area_min", "enlarge the room or merge it; values are planning guidance, check the local bye-laws",
+      human_review=True, source="knowledge base: room.habitable_min, room.kitchen_min, bath.area_min (NBC 2016 Part 4 per secondary summaries)")
+def _rul1(ctx):
+    """engine: report.rooms[].area_m2 against knowledge values"""
+    rooms = [r for r in ctx["report"]["rooms"] if not r.get("opening_zone")]
+    habitable = [r for r in rooms if r["type"] in ("bedroom", "living", "study")]
+    single, each = _kb("room.habitable_min")
+    need = {"bedroom": single if len(habitable) == 1 else each, "kitchen": _kb("room.kitchen_min"), "bathroom": _kb("bath.area_min")[0]}
+    checked = [r for r in rooms if r["type"] in need]
+    if not checked:
+        return {"ok": True, "evidence": [], "count": 0, "na": True}
+    bad = [f"{r['id']} ({r['type']}): {r['area_m2']} m2 < {need[r['type']]} m2" for r in checked if r["area_m2"] < need[r["type"]] - 1e-6]
+    return _fail(bad) if bad else _pass(f"{len(checked)} rooms checked")
+
+
 # ---- runner --------------------------------------------------------------------------------------------------------
 def run(ops, report):
     """All rules over a build output. Returns {summary, results}; results keep every rule's record (no callables)."""

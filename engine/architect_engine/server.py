@@ -26,6 +26,20 @@ DIRECT = {
 }
 
 
+def _knowledge(params, job):
+    """Design knowledge: a question, a rule id, a room type's rules, a topic/region search, or the sync check."""
+    from . import knowledge as K
+    if params.get("id"):
+        return {"rule": K.rule(str(params["id"]))}
+    if params.get("room_type"):
+        return {"room_type": params["room_type"], "rules": K.for_room(str(params["room_type"]))}
+    if params.get("question"):
+        return K.answer(str(params["question"]), int(params.get("limit", 5)))
+    if params.get("verify"):
+        return K.verify()
+    return {"rules": K.search(str(params.get("text", "")), params.get("topic"), params.get("region"))}
+
+
 def _gallery():
     """Q5 review: every door / window family in its own wall stub (no input)."""
     from . import openings as O
@@ -270,6 +284,7 @@ KINDS = {
     "furniture.generate": _furniture,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
+    "knowledge.query": _knowledge,
     "architecture.room": _direct(lambda d: _room(d)),
     "openings.gallery": _direct(lambda d: _gallery()),
     "architecture.demo": _direct(demo.demo_room),
