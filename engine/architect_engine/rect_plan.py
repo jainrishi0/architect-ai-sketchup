@@ -34,13 +34,14 @@ class Plan:
                                                   sides) or "curved" (an arc, built as facets as SketchUp draws arcs)"""
 
     def __init__(self, name, W, D, rooms, doors, passages, windows, columns=(), shafts=(), furniture=(), blocks=None,
-                 acoustic=(), ceiling=3000, balconies=(), bays=(), chamfers=()):
+                 acoustic=(), ceiling=3000, balconies=(), bays=(), chamfers=(), screens=()):
         self.name, self.W, self.D, self.ceiling = name, W, D, ceiling
         self.rooms, self.doors, self.passages, self.windows = dict(rooms), list(doors), list(passages), list(windows)
         self.columns, self.shafts, self.furniture = list(columns), list(shafts), list(furniture)
         self.blocks, self.acoustic = dict(blocks or {}), set(acoustic)
         self.balconies, self.bays = [tuple(b) for b in balconies], [tuple(b) for b in bays]
         self.chamfers = [tuple(c) for c in chamfers]  # (room, corner "SW" | "SE" | "NW" | "NE", size): an outer corner cut at 45 deg
+        self.screens = [(a, b, dict(s)) for a, b, s in screens]  # AI7-M3: (room a, room b, partition spec) filling their passage
 
     # ---- saving and loading (a drafted plan is edited later: plan_edit.py) ----------------------------------------------
     def to_dict(self):
@@ -50,14 +51,14 @@ class Plan:
                 "columns": [list(c) for c in self.columns], "shafts": [list(s) for s in self.shafts],
                 "furniture": [list(f) for f in self.furniture], "blocks": self.blocks, "acoustic": sorted(self.acoustic),
                 "balconies": [list(b) for b in self.balconies], "bays": [list(b) for b in self.bays],
-                "chamfers": [list(c) for c in self.chamfers]}
+                "chamfers": [list(c) for c in self.chamfers], "screens": [[a, b, dict(s)] for a, b, s in self.screens]}
 
     @classmethod
     def from_dict(cls, d):
         t = lambda xs: [tuple(x) for x in xs or []]  # noqa: E731
         return cls(d["name"], d["W"], d["D"], {k: tuple(v) for k, v in d["rooms"].items()}, t(d["doors"]), t(d["passages"]),
                    t(d["windows"]), t(d.get("columns")), t(d.get("shafts")), t(d.get("furniture")), d.get("blocks"),
-                   d.get("acoustic", ()), d.get("ceiling", 3000), t(d.get("balconies")), t(d.get("bays")), t(d.get("chamfers")))
+                   d.get("acoustic", ()), d.get("ceiling", 3000), t(d.get("balconies")), t(d.get("bays")), t(d.get("chamfers")), d.get("screens") or ())
 
     def copy(self):
         return Plan.from_dict(self.to_dict())
@@ -331,7 +332,16 @@ class Plan:
         from .coohom_plan import ROOM_TYPE_IDS
         for rid, (name, kind, zone, x0, y0, x1, y1) in self.rooms.items():
             plan["rooms"].append({"name": f"{rid} {kind}", "roomTypeId": ROOM_TYPE_IDS.get(kind, 17), "position": pt((x0 + x1) / 2, (y0 + y1) / 2)})
-        passages = [{"plan": 0, "start": pt(x0, y0), "end": pt(x1, y1), "thickness": m(INT)} for _, _, x0, y0, x1, y1 in self.passages]
+        passages = []
+        for a, b, x0, y0, x1, y1 in self.passages:
+            sc = self.screen(a, b)
+            if sc:  # AI7-M3: a partition's opening stops at the cross walls' faces (not their centrelines), so the frame meets plaster
+                # shortcut: a cross wall is taken as INT (EXT on the footprint's edge); acoustic 300 mm walls are not checked
+                h = y0 == y1
+                e0 = EXT / 2 if (x0 if h else y0) in (0, self.W if h else self.D) else INT / 2
+                e1 = EXT / 2 if (x1 if h else y1) in (0, self.W if h else self.D) else INT / 2
+                x0, y0, x1, y1 = (x0 + e0, y0, x1 - e1, y1) if h else (x0, y0 + e0, x1, y1 - e1)
+            passages.append({"plan": 0, "start": pt(x0, y0), "end": pt(x1, y1), "thickness": m(INT), **({"screen": sc} if sc else {})})
         return plan, passages
 
     def build_input(self):
@@ -347,9 +357,16 @@ class Plan:
                 g[a].add(b)
                 g[b].add(a)
         for a, b, *_ in self.passages:
+            sc = self.screen(a, b)
+            if sc and not sc.get("door"):
+                continue  # a fixed partition is no way through
             g[a].add(b)
             g[b].add(a)
         return g
+
+    def screen(self, a, b):
+        """The partition spec filling the passage between rooms a and b (AI7-M3), or None."""
+        return next((s for x, y, s in self.screens if {x, y} == {a, b}), None)
 
     def depths(self, entry):
         g, depth, q = self.graph(), {entry: 1}, deque([entry])
@@ -472,6 +489,9 @@ class Plan:
         check("no bathroom opens to living, dining or kitchen", not any(self.kind(v) == "bathroom" for r in heavy for v in g[r]))
         opened = {r: set() for r in R}
         for a, b, *_ in self.passages:
+            sc = self.screen(a, b)
+            if sc and sc.get("type") != "slats" and sc.get("door") != "open":
+                continue  # a glazed partition (with or without its door) closes the way
             opened[a].add(b)
             opened[b].add(a)
 

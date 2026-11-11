@@ -1021,11 +1021,24 @@ def build(dump, profile, lod=2, design=None):
                             architraves=[(f, PLASTER_IN) for f in faces], base=FIN)
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "door", "template": fam}})
+            screen = None
+            if o["kind"] == "passage" and o.get("screen"):  # AI7-M3: a glass or timber partition fills the passage
+                from . import partitions as PT
+                try:
+                    scr = PT.screen(o["screen"], w, t, head - FIN, PLASTER_IN)
+                except ValueError as e:
+                    report.setdefault("partition_notes", {})[ref] = f"not built: {e}"
+                else:
+                    sp = PT.validate(o["screen"])
+                    screen = f"{sp['type']} partition" + (f", {sp['door']} door" if sp["door"] in ("hinged", "sliding") else ", open walkway" if sp["door"] else "")
+                    ops.append({"op": "furniture", "tree": scr["tree"], "name": f"Partition {ref}", "at": [org[0], org[1], z + FIN], "rot": rot,
+                                "tag": "AI Openings", "item": {"type": "opening", "kind": "partition", "template": sp["type"]}})
+                    report.setdefault("partition_notes", {})[ref] = scr["note"]
             # Q5: opening schedule (door / window / passage), per storey, in plan order
             report.setdefault("schedule", []).append({
                 "ref": ref, "storey": name, "kind": o["kind"], "exterior": o["exterior"], "width_mm": round(w), "wall_mm": round(t),
                 "family": "double" if o["kind"] == "door" and w > 1250 else "panelled" if o["kind"] == "door" and o["exterior"] else "flush" if o["kind"] == "door"
-                else ("sliding" if w >= 1800 else "casement") if o["kind"] == "window" else "open passage",
+                else ("sliding" if w >= 1800 else "casement") if o["kind"] == "window" else screen or "open passage",
                 "height_mm": profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) - profile.get("sill", 900)
                 if o["kind"] == "window" else profile.get("passage_head", 2400),
                 "sill_mm": profile.get("sill", 900) if o["kind"] == "window" else 0})

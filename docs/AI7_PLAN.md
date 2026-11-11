@@ -75,3 +75,18 @@ For every family:
 - undo, save and reopen;
 - a visual review from the front, the side, the top and in perspective;
 - regression of the house, standard and flow suites.
+
+## 6. Gap audit after M3 (2026-11-11) and the revised milestone order
+
+The audit read the builder (`cad_house.py`, `openings.py`, `detailing.py`, `architecture.py`, `ceilings.py`, `floors.py`, `partitions.py`) and the improvement register. The owner's priorities come first; items found in the code are added.
+
+| Milestone | Delivers | Found where |
+|---|---|---|
+| AI7-M3 (done) | Glass, glazed-timber and slatted partitions with hinged, sliding or open doors (`partitions.py`) | AI7 plan |
+| AI7-M4 | Floors II: a real chevron pattern (mitred planks, not herringbone), a border band, a marble saddle at every door between two finishes, and herringbone round the stair well (CI-005) | register CI-005; `cad_house` floor finish |
+| AI7-M5 | Walls II: a per-wall finish (CI-010), stone and brick cladding as tiles or bricks, a dado rail and a picture rail, and the plain-passage notch into cross walls (CI-014) | register; `detailing.py` has skirting and cornice only |
+| AI7-M6 | Stairs: straight and L stairs, one per storey pair (CI-012), checks on riser, going, landing and headroom, and a glass balustrade option | register; `_stair` is a U dogleg only |
+| AI7-M7 | Openings II: French doors, a louvred door, a corner window, a pocket door in a stud partition, a ventilator over the bath | `openings.py` refuses pocket doors |
+| AI7-M8 | Roofs: gable and hip over a storey footprint, eaves, gutters, a pergola | AI7 plan |
+| AI7-M9 | Façade: stone and brick cladding, louvres and fins, and a screen wall | AI7 plan |
+| AI7-M10 | Site: a plot boundary, a compound wall with a gate, paving, steps up to the plinth | AI7 plan |

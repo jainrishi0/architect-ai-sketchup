@@ -40,6 +40,8 @@ LEGS = ("tapered_round", "tapered_square", "block", "turned", "metal_round", "sp
 SHAPES = ("rectangular", "round", "oval", "curved")
 MATERIALS = ("fabric", "boucle", "velvet", "leather", "wood_light", "wood_dark", "metal_black", "brass", "stone", "glass", "rattan")
 LIGHTS = ("downlights", "cove", "track", "pendant", "chandelier", "floor_lamp", "table_lamp", "wall_light")
+PARTITION = {"type": ("none", "glass", "timber", "slats"), "glass": ("clear", "fluted", "frosted"),
+             "frame": ("black_metal", "brass", "wood_light", "wood_dark"), "door": ("none", "hinged", "sliding", "open")}  # AI7-M3
 
 ROOM_SCHEMA = {"type": "object", "required": ["room_type", "style", "floor", "walls", "ceiling", "feature_wall", "furniture", "lighting"],
                "properties": {
@@ -59,6 +61,7 @@ ROOM_SCHEMA = {"type": "object", "required": ["room_type", "style", "floor", "wa
                        "legs": {"type": "string", "enum": list(LEGS)}, "shape": {"type": "string", "enum": list(SHAPES)},
                        "material": {"type": "string", "enum": list(MATERIALS)}, "tone": {"type": "string", "enum": list(TONES)}}}},
                    "lighting": {"type": "array", "items": {"type": "string", "enum": list(LIGHTS)}},
+                   "partition": {"type": "object", "properties": {k: {"type": "string", "enum": list(v)} for k, v in PARTITION.items()}},
                    "notes": {"type": "string"}}}
 PIECE_SCHEMA = {"type": "object", "required": ["piece", "material", "tone"], "properties": {
     "piece": {"type": "string", "enum": list(PIECES)}, "style": {"type": "string", "enum": list(STYLES)},
@@ -71,7 +74,8 @@ ROOM_PROMPT = ("You are an interior designer reading a reference photo of a room
                "using only the listed values. style: the furniture style it reads as. concept: the closest whole-house concept, "
                "or null if none is close. floor / walls / ceiling: the main surface and its tone. feature_wall: the one wall the "
                "design is built around and its treatment, or none. furniture: each main piece you can see, with its form. "
-               "lighting: every kind of light visible. Do not guess sizes or colours; describe only what is visible.")
+               "lighting: every kind of light visible. partition: a glass, glazed timber or slatted screen dividing the space, "
+               "its glass, frame and door, or type none. Do not guess sizes or colours; describe only what is visible.")
 PIECE_PROMPT = ("You are a furniture designer reading a reference photo of one piece of furniture. Fill the form with its "
                 "type, style, arm and leg form, shape, headboard (beds), main material and frame material, and tone, using "
                 "only the listed values. Describe only what is visible; never invent sizes.")
@@ -153,7 +157,9 @@ def clean(out, kind="room"):
             "feature_wall": {"where": _pick(sec("feature_wall").get("where"), FEATURE, "none"),
                              "treatment": _pick(sec("feature_wall").get("treatment"), WALLS)},
             "furniture": [p for p in (piece(x) for x in (out.get("furniture") or [])[:20]) if p],
-            "lighting": sorted({x for x in out.get("lighting") or [] if x in LIGHTS}), "notes": str(out.get("notes") or "")[:300]}
+            "lighting": sorted({x for x in out.get("lighting") or [] if x in LIGHTS}),
+            "partition": {k: _pick(sec("partition").get(k), v) for k, v in PARTITION.items()} if _pick(sec("partition").get("type"), PARTITION["type"], "none") != "none" else None,
+            "notes": str(out.get("notes") or "")[:300]}
 
 
 # ---- from a reading to finishes, panels, ceilings ---------------------------------------------------------------------
@@ -262,7 +268,30 @@ def room_design(reading, design=None, target="house", pal=None):
             continue
         d = trial
         applied.append(f"{target}: {label}")
-    return {"design": d, "applied": applied, "not_applied": missed}
+    part = partition_spec(reading)
+    if part:  # a plan element: it needs the two rooms it divides, so it is offered as a plan edit, not forced
+        missed.append(f"{part['phrase']}: a plan change; add it in Plan edit (\"{part['phrase']} between <this room> and <the next room>\")")
+    return {"design": d, "applied": applied, "not_applied": missed, "partition": part}
+
+
+def partition_spec(reading):
+    """AI7-M3: the partition a room photo shows, as a partitions.py spec and the plan-edit phrase that builds it (or None)."""
+    r = reading.get("partition") or {}
+    if r.get("type") in (None, "none"):
+        return None
+    spec = {"type": r["type"], "door": None if r.get("door") in (None, "none") else r["door"]}
+    if spec["type"] == "slats" and spec["door"] in ("hinged", "sliding"):
+        spec["door"] = "open"
+    if r.get("glass") in ("fluted", "frosted") and spec["type"] != "slats":
+        spec["glass"] = r["glass"] + "_glass"
+    fr = {"black_metal": "black_metal", "brass": "brass", "wood_light": "oak", "wood_dark": "walnut"}.get(r.get("frame"))
+    if fr and (spec["type"] == "glass") == (fr in ("black_metal", "brass")):
+        spec["frame"] = fr
+    phrase = " ".join(w for w in ((spec.get("frame") or "").replace("_metal", ""),
+                                  (spec.get("glass") or "").replace("_glass", ""),
+                                  {"glass": "glass partition", "timber": "timber glass partition", "slats": "slatted screen"}[spec["type"]],
+                                  {"hinged": "with a door", "sliding": "with a sliding door", "open": "with a walkway"}.get(spec["door"], "")) if w)
+    return {"spec": spec, "phrase": phrase}
 
 
 # ---- from a reading to a furniture generator ----------------------------------------------------------------------------

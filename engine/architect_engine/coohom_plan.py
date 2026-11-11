@@ -224,7 +224,7 @@ def to_build(plans, storey_names=None, passages=None):
     loaded = [load(p) for p in plans]
     for ps in passages or []:  # our own export's open passages (not part of Coohom's schema): openings with no hole
         loaded[ps["plan"]]["holes"].append({"kind": "passage", "start": _mm(ps["start"]), "end": _mm(ps["end"]),
-                                            "thickness": ps["thickness"] * 1000})
+                                            "thickness": ps["thickness"] * 1000, **({"screen": ps["screen"]} if ps.get("screen") else {})})
     span = max((abs(w[k][0]) for pl in loaded for w in pl["walls"] for k in ("start", "end")), default=0) + SHEET_GAP
     for k, pl in enumerate(loaded):
         ox, comp, name = k * span * 2, f"Component#{k + 1}", names[k]
@@ -260,7 +260,8 @@ def to_build(plans, storey_names=None, passages=None):
             given.append({"a": (ax - u[0] * t / 2, ay - u[1] * t / 2), "b": (ax + u[0] * t / 2, ay + u[1] * t / 2),
                           "c": (bx + u[0] * t / 2, by + u[1] * t / 2), "d": (bx - u[0] * t / 2, by - u[1] * t / 2),
                           "dir": d, "u": u, "width": round(L, 1), "thickness": round(t, 1),
-                          "centre": [round((ax + bx) / 2, 1), round((ay + by) / 2, 1)], "sill": h.get("sill", 0)})
+                          "centre": [round((ax + bx) / 2, 1), round((ay + by) / 2, 1)], "sill": h.get("sill", 0),
+                          **({"screen": h["screen"]} if h.get("screen") else {})})
             c = ((ax + bx) / 2 + ox, (ay + by) / 2)
             if h["kind"] == "door":
                 s = 1 if h["open_side"] == "LEFT" else -1

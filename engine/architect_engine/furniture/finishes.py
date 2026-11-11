@@ -34,6 +34,9 @@ FINISHES = dict([
     _f("switch_white", "Switch Plate White", "Electrical", [244, 244, 242]), _f("sandstone", "Sandstone Cladding", "Stone", [196, 168, 128]), _f("lampshade_linen", "Linen Lampshade", "Fabric", [232, 222, 200]),
 ])
 FINISHES["clear_glass"] = {"id": "clear_glass", "name": "AI Clear Glass", "category": "Glass", "color": [200, 225, 235], "alpha": 0.35}
+FINISHES["fluted_glass"] = {"id": "fluted_glass", "name": "AI Fluted Glass", "category": "Glass", "color": [214, 226, 228], "alpha": 0.6}  # AI7-M3
+FINISHES["frosted_glass"] = {"id": "frosted_glass", "name": "AI Frosted Glass", "category": "Glass", "color": [232, 238, 240], "alpha": 0.75}
+FINISHES["epdm_black"] = {"id": "epdm_black", "name": "AI Seal Black (EPDM)", "category": "Rubber", "color": [28, 28, 30]}
 FINISHES["sheer_white"] = {"id": "sheer_white", "name": "AI Sheer Curtain", "category": "Fabric", "color": [246, 243, 236], "alpha": 0.55}
 FINISHES["mesh_grey"] = {"id": "mesh_grey", "name": "AI Insect Mesh", "category": "Mesh", "color": [60, 62, 66], "alpha": 0.55}
 # milestone A5 soft furnishings
@@ -100,7 +103,7 @@ PBR = {
     "aluminium": (0.3, 1, None, False), "gi_steel": (0.45, 1, None, False), "black_metal": (0.7, 0, None, False),
     "light_white": (0.5, 0, None, False), "led_emitter": (0.5, 0, None, False), "switch_white": (0.4, 0, None, False),
     "clear_glass": (0.05, 0, None, False), "mesh_grey": (0.8, 0, None, False), "foliage": (0.7, 0, None, False),
-    "sheer_white": (0.9, 0, None, False),
+    "sheer_white": (0.9, 0, None, False), "fluted_glass": (0.15, 0, None, False), "frosted_glass": (0.6, 0, None, False), "epdm_black": (0.8, 0, None, False),
 }
 
 

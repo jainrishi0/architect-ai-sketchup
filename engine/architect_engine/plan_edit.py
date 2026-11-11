@@ -142,6 +142,16 @@ def one_room(p, phrase, ids, why="room"):
     raise Ask(f"Which {phrase}? {names}")
 
 
+def two_rooms(p, named):
+    """The two rooms of "between X and Y": a room the first phrase names is not a candidate for the second, so
+    "the foyer and the hall" is FOY and HAL even though the foyer is a hall too."""
+    ids = [set(named[0][1]), set(named[1][1])]
+    for i, j in ((0, 1), (1, 0)):
+        if len(ids[i]) == 1 and len(ids[j] - ids[i]) >= 1:
+            ids[j] -= ids[i]
+    return one_room(p, named[0][0], ids[0]), one_room(p, named[1][0], ids[1])
+
+
 def _piece_word(clause):
     low = _norm(clause)
     hits = []
@@ -615,8 +625,8 @@ def _clear_of_doors(p, pieces_, room):
     return not any(f[1] < z[2] and z[0] < f[3] and f[2] < z[3] and z[1] < f[4] for f in pieces_ for z in zones)
 
 
-def op_open(p, a, b):
-    """Two neighbouring rooms opened into one L-, T- or plain-shaped space: the wall between them comes out."""
+def _shared_seg(p, a, b):
+    """The wall two neighbouring rooms share, as (x0, y0, x1, y1), and its length; Refuse when they share none or too little."""
     ax0, ay0, ax1, ay1 = p.rect(a)
     bx0, by0, bx1, by1 = p.rect(b)
     if ax1 == bx0 or bx1 == ax0:
@@ -631,12 +641,58 @@ def op_open(p, a, b):
         raise Refuse(f"{p.rooms[a][0]} and {p.rooms[b][0]} do not share a wall")
     if hi - lo < 900:
         raise Refuse(f"{p.rooms[a][0]} and {p.rooms[b][0]} share only {hi - lo:.0f} mm of wall")
+    return seg, hi - lo
+
+
+def op_open(p, a, b):
+    """Two neighbouring rooms opened into one L-, T- or plain-shaped space: the wall between them comes out."""
+    ax0, ay0, ax1, ay1 = p.rect(a)
+    bx0, by0, bx1, by1 = p.rect(b)
+    seg, L = _shared_seg(p, a, b)
+    lo, hi = 0, L
     if {p.kind(a), p.kind(b)} & {"bathroom"} or "private" in {p.rooms[a][2], p.rooms[b][2]} and p.rooms[a][2] != p.rooms[b][2]:
         raise Refuse("a bath, or a private room with a public one, keeps its wall and door")
     p.doors = [d for d in p.doors if {d[1], d[2]} != {a, b}]
     p.passages = [q for q in p.passages if {q[0], q[1]} != {a, b}] + [(a, b, *seg)]
+    p.screens = [q for q in p.screens if {q[0], q[1]} != {a, b}]  # opened: no partition
     shape = "L-shaped" if (ax0, ax1) != (bx0, bx1) and (ay0, ay1) != (by0, by1) else "one"
     return f"{p.rooms[a][0]} and {p.rooms[b][0]} opened into {'an L-shaped' if shape == 'L-shaped' else 'one'} space ({hi - lo:.0f} mm opening)"
+
+
+def op_partition(p, a, b, spec):
+    """AI7-M3: the wall between two rooms replaced by a glass, glazed-timber or slatted partition (partitions.py), or
+    (spec None) the partition taken out of their passage. Privacy is left to the plan checks: a closed glazed
+    partition keeps the bedroom wing private, a slatted screen or an open walkway does not."""
+    from . import partitions as PT
+    names = f"{p.rooms[a][0]} and {p.rooms[b][0]}"
+    if spec is None:
+        if not p.screen(a, b):
+            raise Refuse(f"no partition between {names}")
+        p.screens = [q for q in p.screens if {q[0], q[1]} != {a, b}]
+        return f"partition between {names} taken out (the opening stays open)"
+    try:
+        spec = PT.validate(spec)
+    except ValueError as e:
+        raise Refuse(str(e))
+    if "bathroom" in {p.kind(a), p.kind(b)}:
+        raise Refuse("a bath keeps its wall and door")
+    have = next((q for q in p.passages if {q[0], q[1]} == {a, b}), None)
+    if have:
+        L = abs(have[4] - have[2]) + abs(have[5] - have[3])
+    else:
+        seg, L = _shared_seg(p, a, b)
+        p.doors = [d for d in p.doors if {d[1], d[2]} != {a, b}]
+        p.passages.append((a, b, *seg))
+    try:
+        PT.screen(spec, L - INT, INT, 2385)  # sizes the bays and the door (refuses a door that will not fit)
+    except ValueError as e:
+        raise Refuse(str(e))
+    p.screens = [q for q in p.screens if {q[0], q[1]} != {a, b}] + [(a, b, spec)]
+    from .furniture.finishes import FINISHES
+    what = {"glass": "framed glass", "timber": "glazed timber", "slats": "slatted timber"}[spec["type"]]
+    what += f" ({FINISHES[spec['frame']]['name'][3:].lower()}" + (f", {FINISHES[spec['glass']]['name'][3:].lower()}" if spec["type"] != "slats" else "") + ")"
+    door = {"hinged": " with a hinged door", "sliding": " with a sliding door", "open": " with an open walkway"}.get(spec["door"], "")
+    return f"{what} partition{door} between {names} ({L:.0f} mm{', in the existing opening' if have else ''})"
 
 
 def _outer_span(p, room, side, want):
@@ -808,8 +864,32 @@ def parse(p, clause, selected=None):
         if m2:
             corner = (SIDE_WORDS[m2.group(1)] + SIDE_WORDS[m2.group(2)]) if m2.group(1) else m2.group(3).upper()
         return {"op": "chamfer", "room": room_from(), "corner": corner, "size": n}
+    if re.search(r"\b(partition|partitions|glass wall|glazed wall|screen|glazing|slats|slatted)\b", low):  # AI7-M3
+        if len(named) < 2:
+            raise Ask("Between which two rooms should the partition go?")
+        a, b = two_rooms(p, named)
+        if re.search(r"\b(remove|delete|take out|take away|no)\b", low):
+            return {"op": "partition", "a": a, "b": b, "spec": None}
+        kind = ("slats" if re.search(r"\b(slat|slats|slatted|batten|battens|louvre|louver|fins)\b", low) else
+                "timber" if re.search(r"\b(timber|wooden|wood|oak|teak|walnut)\b", low)
+                and not re.search(r"\b(black|metal|steel|aluminium|aluminum)\b", low) else "glass")
+        door = ("sliding" if re.search(r"\b(sliding|slide|slider)\b", low) else
+                "open" if re.search(r"\b(walkway|way through|gap|open bay|opening)\b", low) else
+                "hinged" if re.search(r"\b(door|hinged|swing)\b", low) else None)
+        spec = {"type": kind, "door": door}
+        if re.search(r"\b(fluted|reeded|ribbed)\b", low):
+            spec["glass"] = "fluted_glass"
+        elif re.search(r"\b(frosted|obscure|privacy|sandblasted|etched)\b", low):
+            spec["glass"] = "frosted_glass"
+        frame = next((f for w, f in (("walnut", "walnut"), ("teak", "teak"), ("oak", "oak"), ("brass", "brass"), ("bronze", "brass"),
+                                     ("aluminium", "aluminium"), ("aluminum", "aluminium"), ("black", "black_metal"))
+                      if re.search(r"\b" + w + r"\b", low)), None)
+        if frame:
+            spec["frame"] = frame
+        return {"op": "partition", "a": a, "b": b, "spec": spec}
     if re.search(r"\b(open|merge|combine|join)\b", low) and len(named) >= 2 and not pw:
-        return {"op": "open", "a": one_room(p, *named[0]), "b": one_room(p, *named[1])}
+        a, b = two_rooms(p, named)
+        return {"op": "open", "a": a, "b": b}
     if re.search(r"\b(l shaped|t shaped|l shape|t shape)\b", low) and len(named) >= 2:
         return {"op": "open", "a": one_room(p, *named[0]), "b": one_room(p, *named[1])}
     m = re.search(r"\b(make|turn|convert|change|use)\b.*\b(into|to|as|a|an)\s+(?:a |an )?(guest bedroom|kids room|bedroom|study|office|library|store|pooja|home theatre|theatre|gym|walk in wardrobe|walk-in wardrobe|dressing|utility)\s*$", low.strip() + " ")
@@ -949,6 +1029,8 @@ def _apply(p, op, bundle, floor=0):
         return p, op_use(p, op["room"], op["use"])
     if k == "open":
         return p, op_open(p, op["a"], op["b"])
+    if k == "partition":
+        return p, op_partition(p, op["a"], op["b"], op.get("spec"))
     if k == "balcony":
         return p, op_balcony(p, op["room"], op.get("side"), op.get("depth"))
     if k == "bay":
@@ -1214,6 +1296,11 @@ def svg(plans, names=None, highlight=(), scale=0.05):
             g.append(f'<line x1="{a_[0]:.1f}" y1="{a_[1]:.1f}" x2="{b_[0]:.1f}" y2="{b_[1]:.1f}" stroke="#ffffff" stroke-width="5"/>')
         for a, b, x0, y0, x1, y1 in p.passages:
             g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="#ffffff" stroke-width="5" stroke-dasharray="4 3"/>')
+            sc = p.screen(a, b)
+            if sc:  # AI7-M3: a partition: glass blue, timber brown, slats dashed brown
+                col = "#5b8fb0" if sc.get("type") == "glass" else "#8a5a32"
+                g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{col}" stroke-width="2.5"'
+                         + (' stroke-dasharray="2 2"' if sc.get("type") == "slats" else "") + "/>")
         for blk, x0, y0, x1, y1, rot in p.furniture:
             g.append(f'<rect x="{sx(x0):.1f}" y="{sy(y1):.1f}" width="{(x1 - x0) * scale:.1f}" height="{(y1 - y0) * scale:.1f}" '
                      f'fill="none" stroke="#8a7a68" stroke-width="0.8"/>')

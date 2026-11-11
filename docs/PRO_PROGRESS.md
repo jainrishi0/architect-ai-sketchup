@@ -1518,3 +1518,58 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 **Visual review** (`tmp/ai7_review/floor_G-R12.png`): the living-room floor reads as a herringbone parquet, cut cleanly at the walls.
 
 **Not yet:** chevron (mitred) planks, a border band, and herringbone over the stair well (CI-005).
+
+## AI track - AI7-M3: glass and timber partitions (2026-11-11)
+
+**`engine/architect_engine/partitions.py`** fills an open passage between two rooms with a framed screen, every member its own closed solid.
+
+- **Glass:** 40 x 50 mm metal sections (matt black by default; brass or aluminium on request) and a floor channel. Mullions keep each pane at 1000 mm or less. Panes are 10 mm toughened glass: clear, fluted or frosted.
+- **Glazed timber:** 60 x 90 mm hardwood stiles, rails and mullions, a 150 mm kick rail, and 8 mm toughened glass held by beads on both faces.
+- **Slatted timber:** 30 x 60 mm slats at about 100 mm centres between a head rail and a floor rail.
+- **Doors** (an 850 mm clear bay with a transom at 2100 mm and a fixed pane over it):
+  - glass hinged: frameless leaf on patch fittings and a floor spring, with a ladder pull on both faces;
+  - timber hinged: glazed leaf on three butt hinges, with a lever set;
+  - sliding: the leaf hangs on a wall-fixed top track on the room face, clear of the wall finish, and parks over the fixed panes;
+  - open walkway: no leaf;
+  - every door moves (a hinge or slide motion) and has its plan symbol.
+- **Junctions:** a 5 mm perimeter seal at both jambs and the head, where the screen meets the plaster and the lintel. The opening stops at the cross walls' faces, not their centrelines (75 mm, or 115 mm at the outer wall, shorter at each end). Before this it cut into the cross walls.
+- **Bill of materials:**
+  - frame metres (typical section, "to confirm with the fabricator");
+  - every pane with its size and glass;
+  - seal metres;
+  - hardware, with the parts that are not modelled named (floor spring, floor guide, soft-close damper).
+- **Refusals:** an opening too narrow or too low; a door or walkway under 750 mm clear; a slatted screen with a door; unknown types, glass or frames.
+
+**Integration**
+
+- **Plan:** `Plan.screens` (room a, room b, spec) is saved with the plan, turns and mirrors with it, and reaches the builder on the passage.
+- **Plan checks:** a fixed partition is no way through. A glazed partition, with or without a door, keeps a closed door between the living areas and the bedroom wing. Slats and open walkways do not.
+- **Plan edit:** for example "black fluted glass partition with a sliding door between the dining and the kitchen", "walnut slatted screen with a walkway between X and Y", "remove the partition between ...".
+  - It replaces the shared wall, or fills an existing opening.
+  - A bath keeps its wall. A wall carrying the floor above stays (the stacking guard).
+  - The plan drawing shows glass in blue and timber in brown (dashed for slats).
+- **Plan-edit parser fix:** in "between the foyer and the hall", "hall" no longer asks "which hall?" once the Foyer is named (`two_rooms`, also used by "open").
+- **Reference photos:** the room reading has a `partition` field (type, glass, frame, door). `vision.partition_spec` turns it into a spec and the plan-edit sentence that builds it. The design result lists it as a plan change, never forced, because a photo cannot say which wall.
+- **Builder:** places the screen in the passage on the floor finish, and adds a schedule family (for example "glass partition, sliding door") and a note per partition.
+- **BOQ:** one "Partition" row each; the parts are in its schedule.
+- **Finishes:** fluted glass, frosted glass and an EPDM black seal.
+
+**Tests**
+
+- `tests/test_ai7.py`, 4 new tests (11 in all):
+  - 9 systems x 4 widths: every mesh closed, no two pieces overlapping (doors included), nothing in the reveals or above the lintel, door clear width of 750 mm or more, and no pane over 1000 mm;
+  - every door has one motion and its handle;
+  - refusals;
+  - photo to spec to plan edit to builder, covering privacy and connectivity, removal, the bath refusal, the foyer and hall pair, schedule families, and openings stopped at the cross walls.
+- SketchUp flow: `ai7_partition_edit` (two partitions applied, and the stacking guard holds on the third), `ai7_partition_build` (2 partitions, 1 sliding leaf, 5 panes, 9 slats, fluted glass) and `ai7_partition_pictures` (8 pictures).
+
+**Visual review** (`tmp/ai7_review/partition_G-P3_*`, `partition_G-P4_*`, each from both rooms, in detail and from the top):
+
+- The dining–kitchen glass screen reads as a slim black-framed glazed wall with even bays, a transom over the door bay, and the sliding leaf on its track.
+- The hall–living walnut slats stand beside a clear walkway and meet the reveals cleanly.
+
+**Not yet:**
+
+- Fluted glass is drawn as translucent glass, without modelled ribs (CI-015).
+- A plain open passage still cuts into its cross walls (CI-014).
+- Partitions come from plan edits only; design instructions in the AI Design box do not add them.

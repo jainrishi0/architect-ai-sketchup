@@ -110,6 +110,22 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** AI7 / AI10 detailing, real materials, model library.
 - **Status:** open
 
+**CI-014: A plain open passage cuts into its cross walls**
+
+- **Module:** builder (`rect_plan.to_coohom`, `coohom_plan.to_build`)
+- **Severity:** minor
+- **Evidence:** Passages run on the wall centreline, so the hole is cut 75 mm (115 mm at an outer wall) into each cross wall. Partitions were fixed in AI7-M3; plain passages keep the old width.
+- **Proposed fix:** The same trim for every passage, then re-baseline the passage widths in the tests (AI7-M5).
+- **Status:** open
+
+**CI-015: Fluted glass is drawn as translucent glass, without ribs**
+
+- **Module:** AI7-M3 partitions
+- **Severity:** minor
+- **Evidence:** The visual review of `partition_G-P4_*`.
+- **Proposed fix:** Rib geometry on one face, or a ribbed texture in AI10.
+- **Status:** open
+
 **Closed**
 
 **CI-C01: 12.8 m² store larger than the kitchen**

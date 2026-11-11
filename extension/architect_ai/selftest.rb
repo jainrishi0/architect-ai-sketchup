@@ -418,7 +418,7 @@ module ArchitectAI
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
           ok = Panel.visible? && tabs.size == 9 && off.empty? && # AI1: the AI Design tab has the house workspace (no model needed)
-               info['swatches'].to_i == 75 && # 60 + 14 ambientCG finishes (2026-11-09) + the sheer curtain (2026-11-10)
+               info['swatches'].to_i == 78 && # 60 + 14 ambientCG finishes (2026-11-09) + the sheer curtain (2026-11-10) + fluted, frosted glass, EPDM seal (AI7-M3)
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -2406,6 +2406,77 @@ module ArchitectAI
           FileUtils.mkdir_p(File.dirname(f))
           model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
           [File.file?(f), f]
+        end,
+        # AI7-M3: glass and timber partitions by plan edit, built, then pictured from both rooms and on their own
+        ->(nxt) do
+          # the slatted screen goes into an existing open passage of the ground floor (its wall is already out);
+          # replacing a wall that carries the floor above must stay refused (the stacking guard)
+          pl = JSON.parse(File.read(File.join(House.find.get_attribute(DICT, 'plan_folder').to_s, 'plan.json'))) rescue {}
+          fl = (pl['floors'] || [])[0] || {}
+          rooms = (fl['plan'] || {})['rooms'] || {}
+          pa = ((fl['plan'] || {})['passages'] || []).find do |q|  # long enough for slats beside a 850 mm walkway
+            rooms[q[0]] && rooms[q[1]] && !%w[DIN KIT].include?(q[0]) && (q[4] - q[2]).abs + (q[5] - q[3]).abs >= 1800 &&
+              [rooms[q[0]][0], rooms[q[1]][0]].none? { |n| n =~ /stair|lift|landing|corridor/i }
+          end
+          text = 'black fluted glass partition with a sliding door between the dining and the kitchen' +
+                 (pa ? "; walnut slatted screen with a walkway between #{pa[0]} and #{pa[1]}" : '') +
+                 '; walnut slatted screen between the living room and the dining'
+          Actions::PUBLIC['plan_edit'].call('text' => text) do |ok, msg, d|
+            st['pe'] = d
+            want = pa ? 2 : 1
+            guard = d && d['refused'].any? { |r| r['why'].to_s =~ /floor above|First floor/ }
+            check('ai7_partition_edit', ok && d && d['applied'].size == want && guard,
+                  "#{msg} | stacking guard held: #{guard} | #{d && (d['refused'] + d['questions'].to_a).inspect[0, 300]}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          folder = st['pe'] && st['pe']['folder']
+          unless folder && !st['pe']['applied'].empty?
+            check('ai7_partition_build', false, 'no edited plan version')
+            next nxt.call
+          end
+          Actions::PUBLIC['plan_use'].call('folder' => folder, 'label' => 'Partitions (self-test)') do |ok, msg, _d|
+            parts = house_parts(House.find).select { |g| g.name.to_s.start_with?('Partition ') }
+            leaves = parts.sum { |g| house_tree(g.entities).count { |e, _| e.respond_to?(:name) && e.name == 'Door leaf' } }
+            panes = parts.sum { |g| house_tree(g.entities).count { |e, _| e.respond_to?(:name) && e.name.to_s =~ /\APane \d/ } }
+            slats = parts.sum { |g| house_tree(g.entities).count { |e, _| e.respond_to?(:name) && e.name.to_s =~ /\ASlat \d/ } }
+            fluted = parts.any? { |g| house_tree(g.entities).any? { |e, _| e.respond_to?(:material) && e.material&.display_name.to_s =~ /Fluted/ } } ||
+                     model.materials.any? { |m| m.display_name =~ /Fluted/ }
+            st['partitions'] = parts
+            check('ai7_partition_build', ok && parts.size == st['pe']['applied'].size && leaves == 1 && panes >= 3 && (parts.size < 2 || slats >= 5) && fluted,
+                  "#{msg} | partitions #{parts.size}, sliding leaves #{leaves}, panes #{panes}, slats #{slats}, fluted glass #{fluted}")
+            nxt.call
+          end
+        end,
+        sync('ai7_partition_pictures') do
+          parts = (st['partitions'] || []).select(&:valid?)
+          next [false, 'no partitions built'] if parts.empty?
+          dir = File.join(OUT_DIR, 'ai7_review')
+          FileUtils.mkdir_p(dir)
+          shots = []
+          parts.each do |pg|
+            b = AIDesign.world_box(House.find, pg)
+            c = b.center
+            n = b.width < b.height ? Geom::Vector3d.new(1, 0, 0) : Geom::Vector3d.new(0, 1, 0)  # across the screen
+            tag = pg.name.split.last
+            [1, -1].each do |s|  # from each room, at eye height
+              eye = Geom::Point3d.new(c.x + n.x * s * 2600.mm, c.y + n.y * s * 2600.mm, b.min.z + 1550.mm)
+              model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(c.x, c.y, b.min.z + 1150.mm), Z_AXIS, true, 75)
+              f = File.join(dir, "partition_#{tag}_#{s.positive? ? 'a' : 'b'}.png")
+              model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
+              shots << f
+            end
+            hidden = house_parts(House.find).reject { |g| g == pg || g.hidden? }
+            hidden.each { |g| g.hidden = true }
+            r = [b.diagonal / 2, 600.mm].max
+            shoot(File.join(dir, "partition_#{tag}_detail.png"), c, r, [n.x + 0.6, n.y + 0.6, 0.35], true)
+            shoot(File.join(dir, "partition_#{tag}_top.png"), c, r, [0, 0, 1], false)
+            shots += %w[detail top].map { |k| File.join(dir, "partition_#{tag}_#{k}.png") }
+            hidden.each { |g| g.hidden = false if g.valid? }
+          end
+          shots = shots.select { |f| File.file?(f) }
+          [shots.size == parts.size * 4, shots.join(', ')]
         end
       ]
     end

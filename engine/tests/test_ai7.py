@@ -115,5 +115,106 @@ class HerringboneFloors(unittest.TestCase):  # AI7-M2
         self.assertIn(liv, out["report"]["floor_patterns"])
         self.assertEqual(len(out["operations"]), len(base["operations"]))  # replaced, not added
 
+
+def solids(tree, moving=False):
+    """(name, mesh, moves) for every mesh in a tree; `moves` = it hangs under a node with motion."""
+    mv = moving or "motion" in tree
+    for m in tree.get("meshes", []):
+        mm = g.Mesh()
+        mm.v, mm.f = m["v"], m["f"]
+        yield tree["name"], mm, mv
+    for c in tree.get("children", []):
+        yield from solids(c, mv)
+
+
+def overlap(a, b):
+    (a0, a1), (b0, b1) = g.bounds(a), g.bounds(b)
+    v = 1.0
+    for k in range(3):
+        v *= max(0.0, min(a1[k], b1[k]) - max(a0[k], b0[k]))
+    return v
+
+
+class Partitions(unittest.TestCase):  # AI7-M3
+    COMBOS = [("glass", None), ("glass", "hinged"), ("glass", "sliding"), ("glass", "open"), ("timber", None), ("timber", "hinged"),
+              ("timber", "sliding"), ("slats", None), ("slats", "open")]
+
+    def test_every_system_is_closed_unclashed_and_inside_its_opening(self):
+        import itertools
+        from architect_engine import partitions as PT
+        for kind, door in self.COMBOS:
+            for w in (900, 1500, 2400, 3600):
+                with self.subTest(kind=kind, door=door, w=w):
+                    r = PT.screen({"type": kind, "door": door}, w, 150, 2388, 12)
+                    ss = list(solids(r["tree"]))
+                    self.assertTrue(all(g.check(m) == (True, True) for _, m, _ in ss))
+                    clash = [(x[0], y[0]) for x, y in itertools.combinations(ss, 2) if overlap(x[1], y[1]) > 1]
+                    self.assertEqual(clash, [])
+                    fixed = [m for _, m, mv in ss if not mv and not _.startswith("Sliding track")]
+                    self.assertGreaterEqual(min(g.bounds(m)[0][0] for m in fixed), 0)  # nothing into the reveals
+                    self.assertLessEqual(max(g.bounds(m)[1][0] for m in fixed), w + 1e-6)
+                    self.assertLessEqual(max(g.bounds(m)[1][2] for _, m, _ in ss), 2388 + 1e-6)  # under the lintel
+                    if door:
+                        self.assertGreaterEqual(r["clear_mm"], 750)
+                    panes = [m for n, m, mv in ss if n.startswith("Pane") and not mv]
+                    self.assertTrue(all(g.bounds(m)[1][0] - g.bounds(m)[0][0] <= 1000 + 1e-6 for m in panes))
+
+    def test_doors_move_and_carry_their_hardware(self):
+        from architect_engine import partitions as PT
+        def movers(t):
+            if "motion" in t:
+                yield t
+            for c in t.get("children", []):
+                yield from movers(c)
+        for kind, door, mtype in (("glass", "hinged", "hinge"), ("timber", "hinged", "hinge"), ("glass", "sliding", "slide"), ("timber", "sliding", "slide")):
+            tree = PT.screen({"type": kind, "door": door}, 2400, 150, 2388, 12)["tree"]
+            ms = list(movers(tree))
+            self.assertEqual([m["motion"]["type"] for m in ms], [mtype])
+            names = {n for n, _, _ in solids(ms[0])}
+            self.assertTrue(any("Pull" in n or "Lever" in n or n.startswith("Door handles") for n in names) or
+                            any(c["name"] == "Door handles" for c in ms[0]["children"]), names)
+
+    def test_bad_specs_and_sizes_are_refused(self):
+        from architect_engine import partitions as PT
+        for bad in ({"type": "brick"}, {"type": "slats", "door": "hinged"}, {"type": "glass", "glass": "mirror"}, {"type": "glass", "door": "revolving"}):
+            with self.assertRaises(ValueError):
+                PT.validate(bad)
+        with self.assertRaises(ValueError):
+            PT.screen({"type": "glass", "door": "hinged"}, 800, 150, 2388)
+        with self.assertRaises(ValueError):
+            PT.screen({"type": "glass"}, 2000, 150, 2000)
+
+    def test_plan_edit_photo_and_builder(self):
+        from architect_engine import plan_edit as E
+        from architect_engine import vision as V
+        from architect_engine.rect_plan import Plan
+        from tests.test_plan_edit import draft, failing
+        _, b = draft()
+        reading = V.clean({"room_type": "dining", "partition": {"type": "glass", "glass": "fluted", "frame": "black_metal", "door": "sliding"}})
+        ps = V.partition_spec(reading)
+        self.assertEqual(ps["spec"], {"type": "glass", "door": "sliding", "glass": "fluted_glass", "frame": "black_metal"})
+        r = E.edit(b, ps["phrase"] + " between the dining and the kitchen; slatted screen between the living room and the dining")
+        self.assertEqual(len(r["applied"]), 2, r)
+        p = Plan.from_dict(r["bundle"]["floors"][0]["plan"])
+        self.assertEqual(p.screen("DIN", "KIT")["door"], "sliding")
+        self.assertNotIn("LIV", p.graph()["DIN"])  # a fixed slatted screen is no way through
+        self.assertEqual(failing(p), [])
+        self.assertIn("#5b8fb0", E.svg([p]))
+        r2 = E.edit(r["bundle"], "remove the partition between the dining and the kitchen")
+        self.assertIsNone(Plan.from_dict(r2["bundle"]["floors"][0]["plan"]).screen("DIN", "KIT"))
+        self.assertEqual(E.edit(b, "glass partition with a door between the kitchen and the utility")["refused"], [])  # service rooms
+        self.assertTrue(E.edit(b, "glass partition between the master bedroom and the master bedroom bath")["refused"])  # a bath keeps its wall
+        r3 = E.edit(b, "walnut slatted screen with a walkway between the foyer and the hall")  # "hall" is not the foyer named first
+        self.assertEqual(r3["questions"], [])
+        self.assertIn("750 mm", r3["refused"][0]["why"])  # their 750 mm opening is too narrow for slats and a walkway
+        paths = E.save(r["bundle"], tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        parts = [o for o in out["operations"] if o["name"].startswith("Partition")]
+        self.assertEqual(len(parts), 2)
+        sched = {s["ref"]: s for s in out["report"]["schedule"] if "partition" in s["family"]}
+        self.assertEqual(sorted(s["family"] for s in sched.values()), ["glass partition, sliding door", "slats partition"])
+        self.assertTrue(all(s["width_mm"] < 5400 for s in sched.values()))  # stopped at the cross walls' faces
+
 if __name__ == "__main__":
     unittest.main()
