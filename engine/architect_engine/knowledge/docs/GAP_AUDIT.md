@@ -78,3 +78,8 @@ Second pass (same day): `toilet.office_counts` (NBC Part 9 Sec 2 Table 1 = IS 11
 its WC check now read it), `san.dwelling_min`, `water.demand` (IS 1172 Table 1) and `room.width_min` (Part 3 widths,
 checked as advice on bedrooms, kitchens, baths and WCs). `room.habitable_min` now asks 9.5 m2 of the largest bedroom
 and 7.5 m2 of the others. The six test briefs (1-4 BHK) meet every NBC area and width.
+
+Third pass: office and restaurant toilets are now sized and drawn to the counts (WCs, basins, urinals) from NBC Part 9
+Sec 2 Table 1 and Table 10 (`toilet.restaurant_counts`); cafes get men's and women's toilets as Table 10 asks. Hotel
+guest floors have only en-suite baths, so no public-toilet table applies there; there is no shop generator yet.
+Offices under 20 people keep one shared toilet plus an accessible WC (not to the Table 1 split).

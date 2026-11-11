@@ -2172,6 +2172,24 @@
    "status": "generated"
   },
   {
+   "id": "toilet.restaurant_counts",
+   "topic": "bathroom",
+   "statement": "Restaurant guest toilets: men 1 WC per 50 seats up to 200, women 2 per 50 seats, then 1 more each per 100 seats; urinals 1 per 50 men (men taken as two-thirds of guests); a basin for every WC; cleaner's sink 1 per restaurant; staff toilets by the factory-staff scale (NBC 2016 Part 9 Sec 2 Table 10)",
+   "value": {
+    "wc_men_per": 50,
+    "wc_women_per_50": 2,
+    "over_200_per": 100,
+    "urinal_per": 50,
+    "male_share": 0.667
+   },
+   "unit": "seats per fixture",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 2 (BIS, read 2026-11-11)"
+   ],
+   "status": "generated"
+  },
+  {
    "id": "san.dwelling_min",
    "topic": "bathroom",
    "statement": "A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1)",
