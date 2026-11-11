@@ -8,9 +8,9 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 
 | Status | Rules |
 |---|---|
-| Reference only (searchable, not yet applied) | 62 |
-| Generated (drives what is drawn or placed) | 50 |
-| Checked (measured on every building) | 42 |
+| Reference only (searchable, not yet applied) | 64 |
+| Generated (drives what is drawn or placed) | 51 |
+| Checked (measured on every building) | 43 |
 
 ## Accessibility
 
@@ -40,6 +40,8 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `bath.shower_drop_range` | Shower floor drop below the room floor varies by source: 19, 20, 30, 50, 100; Indian guides 25-40, UK wet rooms 30-50 and no more than 50 (trip hazard) | [19, 100] mm | GUIDE | reference | 1025704148, 705048431, 431706216, 476017148, 574382322, studiomatrx.org wet-dry-zone-bathroom |
 | `bath.threshold_drop` | Bathroom floor below the adjoining floor at the door: 12-25 (one tile); balcony baths 15-25 | [12, 25] mm | IN | reference | 370576736, 792929300, studiomatrx.org balcony-bathroom-india |
 | `bath.ventilation` | Bath or WC: one wall on open air or a shaft, window or ventilator at least 0.3 m2 with side 0.3 m; impervious wall finish at least 1 m high; floor sloped to drain; a WC must have a door and must not open straight into a kitchen (NBC 2016 Part 3 cl. 12.4.3-12.4.4) | 0.3 m2 | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
+| `toilet.office_counts` | Office toilets: WC 1 per 25 men and 1 per 15 women or part; wash basin 1 per 25; urinals none up to 6 men, 1 for 7-20, 2 for 21-45, 3 for 46-70, 4 for 71-100, then add 3 percent to 200 and 2.5 percent above; drinking fountain 1 per 100, not inside toilets; cleaner's sink 1 per floor (NBC 2016 Part 9 Sec 2 Table 1; IS 1172:1993 Table 2) | {'wc_men': 25, 'wc_women': 15, 'basin': 25, 'fountain': 100, 'urinal': [[6, 0], [20, 1], [45, 2], [70, 3], [100, 4]]} persons per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11), IS 1172:1993 (BIS, read 2026-11-11) |
+| `san.dwelling_min` | A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1) | None  | IN | reference | NBC 2016 Vol 2 (BIS, read 2026-11-11), IS 1172:1993 (BIS, read 2026-11-11) |
 | `toilet.public_cubicle` | Public WC cubicle 900-1000 wide x 1200-1500 deep, door 600-800, partitions 1800-2100 with 150 floor gap; urinals at 680-800 centres; basins at about 970 centres | [900, 1500] mm | INTL | reference | 620444879, 842459632, 642176599, 978491253 |
 
 ## Bedroom
@@ -244,6 +246,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `plumb.sleeves` | Stack sleeves 50 above floor; wall sleeves packed 150 each end | [50, 150] mm | IN | generated | 335465846, 825789070 |
 | `plumb.wet_cluster` | Wet rooms share a stack; baths back to back | None  | IN | checked | 939488546 |
 | `plumb.drain_gradient` | Building drain gradient for 0.75 m/s self-cleansing, half full: 100 dia 1 in 57, 150 dia 1 in 100, 200 dia 1 in 145, 230 dia 1 in 175, 250 dia 1 in 195, 300 dia 1 in 250; flatter only if velocity stays at least 0.61 m/s (IS 1742:1983 cl. 4.6.1.2-4.6.1.3). Philippine sets use 2 percent | {'100': 57, '150': 100, '200': 145, '230': 175, '250': 195, '300': 250, 'intl_percent': 2} 1 in n | IN | reference | IS 1742:1983 (BIS, read 2026-11-11), 924777137, 463867639 |
+| `water.demand` | Water demand: homes 150-200 litres per head per day (135 for LIG and EWS), of which 45 for flushing; offices 45 per head; hostels 135; hotels 180; restaurants 70 per seat; cinemas 15 per seat; day schools 45, boarding schools 135; hospitals 340 per bed up to 100 beds, 450 above (IS 1172:1993 cl. 4.1 and Table 1) | {'home': [150, 200], 'home_lig': 135, 'flushing': 45, 'office': 45, 'hotel': 180, 'restaurant_seat': 70} l/p/d | IN | reference | IS 1172:1993 (BIS, read 2026-11-11) |
 
 ## Space
 
@@ -253,6 +256,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `room.kitchen_min` | Kitchen at least 5.0 m2 (width 1.8) with separate dining; 4.5 m2 with a separate store; kitchen-cum-dining 7.5 m2 (width 2.1); height 2.75 m (NBC 2016 Part 3 cl. 12.3) | 5.0 m2 | IN | checked (advice) | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 | `room.height_min` | Habitable room height 2750 floor to slab soffit (pitched roof average 2750), 2400 under beams and to false ceiling or duct in air-conditioned rooms; kitchen 2750; bath and WC 2100 (NBC 2016 Part 3 cl. 12.2.1, 12.3.1, 12.4.1) | [2750, 2400] mm | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 | `room.loft` | Loft: at most 25 percent of the room floor area, clear height under it 2.2 m, loft itself at most 1.5 m high (NBC 2016 Part 3 cl. 12.5) | {'area_ratio': 0.25, 'headroom': 2200, 'max_height': 1500} mixed | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
+| `room.width_min` | Least room widths: only habitable room 2.4 m, other habitable rooms 2.1 m; kitchen 1.8 m (2.1 m kitchen-cum-dining); bathroom and combined bath-WC 1.2 m; separate WC 0.9 m (NBC 2016 Part 3 cl. 12.2.2, 12.3.2, 12.4.2) | {'habitable_single': 2400, 'habitable': 2100, 'kitchen': 1800, 'kitchen_dining': 2100, 'bath': 1200, 'wc': 900} mm | IN | checked (advice) | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 
 ## Structure
 

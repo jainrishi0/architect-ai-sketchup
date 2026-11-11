@@ -39,7 +39,7 @@ copies on archive.org) and the Harmonised Guidelines 2021 (divyangjan.depwd.gov.
 
 | Gap | Status | What closes it |
 |---|---|---|
-| BIS primary texts | Read 2026-11-11 (see below); IS 1172 read for search only | NBC Part 9 fixture tables and IS 1172 counts not yet turned into rules |
+| BIS primary texts | Read 2026-11-11 (see below) | Fixture tables for buildings other than offices (Part 9 Tables 2-15) kept in the texts, not yet rules |
 | Plumbing handbook vol. 4 (914302909) | Front matter only rendered | Legitimate copy |
 | 57 reference rules not yet applied | Searchable only | Phase 4 engine applies them where geometry exists (point heights, cubicle sizes, kitchen bands, loft zones) |
 | Hotel, resort, office, restaurant standards | Programme ratios and room sizes logged; not enforced | Phase 4 commercial modules |
@@ -73,3 +73,8 @@ Texts downloaded to `A:\AUTO CAD\standards` (outside the repos). Facts are resta
 New reference rules from the texts: `elec.socket_heights`, `elec.socket_schedule`, `elec.geyser_switch`, `room.loft`,
 `bath.ventilation`. Still from practice or Scribd sets only (no code clause): point heights, kitchen bands, wardrobe
 zones, fan rule, shower drops.
+
+Second pass (same day): `toilet.office_counts` (NBC Part 9 Sec 2 Table 1 = IS 1172 Table 2; the office generator and
+its WC check now read it), `san.dwelling_min`, `water.demand` (IS 1172 Table 1) and `room.width_min` (Part 3 widths,
+checked as advice on bedrooms, kitchens, baths and WCs). `room.habitable_min` now asks 9.5 m2 of the largest bedroom
+and 7.5 m2 of the others. The six test briefs (1-4 BHK) meet every NBC area and width.

@@ -2132,6 +2132,101 @@
    "status": "reference"
   },
   {
+   "id": "toilet.office_counts",
+   "topic": "bathroom",
+   "statement": "Office toilets: WC 1 per 25 men and 1 per 15 women or part; wash basin 1 per 25; urinals none up to 6 men, 1 for 7-20, 2 for 21-45, 3 for 46-70, 4 for 71-100, then add 3 percent to 200 and 2.5 percent above; drinking fountain 1 per 100, not inside toilets; cleaner's sink 1 per floor (NBC 2016 Part 9 Sec 2 Table 1; IS 1172:1993 Table 2)",
+   "value": {
+    "wc_men": 25,
+    "wc_women": 15,
+    "basin": 25,
+    "fountain": 100,
+    "urinal": [
+     [
+      6,
+      0
+     ],
+     [
+      20,
+      1
+     ],
+     [
+      45,
+      2
+     ],
+     [
+      70,
+      3
+     ],
+     [
+      100,
+      4
+     ]
+    ]
+   },
+   "unit": "persons per fixture",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 2 (BIS, read 2026-11-11)",
+    "IS 1172:1993 (BIS, read 2026-11-11)"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "san.dwelling_min",
+   "topic": "bathroom",
+   "statement": "A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1)",
+   "value": null,
+   "unit": "",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 2 (BIS, read 2026-11-11)",
+    "IS 1172:1993 (BIS, read 2026-11-11)"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "water.demand",
+   "topic": "plumbing",
+   "statement": "Water demand: homes 150-200 litres per head per day (135 for LIG and EWS), of which 45 for flushing; offices 45 per head; hostels 135; hotels 180; restaurants 70 per seat; cinemas 15 per seat; day schools 45, boarding schools 135; hospitals 340 per bed up to 100 beds, 450 above (IS 1172:1993 cl. 4.1 and Table 1)",
+   "value": {
+    "home": [
+     150,
+     200
+    ],
+    "home_lig": 135,
+    "flushing": 45,
+    "office": 45,
+    "hotel": 180,
+    "restaurant_seat": 70
+   },
+   "unit": "l/p/d",
+   "region": "IN",
+   "sources": [
+    "IS 1172:1993 (BIS, read 2026-11-11)"
+   ],
+   "status": "reference"
+  },
+  {
+   "id": "room.width_min",
+   "topic": "space",
+   "statement": "Least room widths: only habitable room 2.4 m, other habitable rooms 2.1 m; kitchen 1.8 m (2.1 m kitchen-cum-dining); bathroom and combined bath-WC 1.2 m; separate WC 0.9 m (NBC 2016 Part 3 cl. 12.2.2, 12.3.2, 12.4.2)",
+   "value": {
+    "habitable_single": 2400,
+    "habitable": 2100,
+    "kitchen": 1800,
+    "kitchen_dining": 2100,
+    "bath": 1200,
+    "wc": 900
+   },
+   "unit": "mm",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 1 (BIS, read 2026-11-11)"
+   ],
+   "status": "checked",
+   "enforce": false
+  },
+  {
    "id": "elec.point_heights",
    "topic": "electrical",
    "statement": "Point heights from finished floor in Indian working sets: sockets 455, bedside board 685, counter board bottom 1145, fridge and washing machine 1370, chimney 2060, AC and geyser 2440",
