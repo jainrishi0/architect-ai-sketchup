@@ -1,0 +1,2 @@
+# synced copy: keep bytes exactly as written so MANIFEST.json hashes hold on every checkout
+* -text
