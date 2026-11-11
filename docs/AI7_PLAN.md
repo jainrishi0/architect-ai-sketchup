@@ -83,7 +83,7 @@ The audit read the builder (`cad_house.py`, `openings.py`, `detailing.py`, `arch
 | Milestone | Delivers | Found where |
 |---|---|---|
 | AI7-M3 (done) | Glass, glazed-timber and slatted partitions with hinged, sliding or open doors (`partitions.py`) | AI7 plan |
-| AI7-M4 | Floors II: a real chevron pattern (mitred planks, not herringbone), a border band, a marble saddle at every door between two finishes, and herringbone round the stair well (CI-005) | register CI-005; `cad_house` floor finish |
+| AI7-M4 (done) | Floors II: a real chevron pattern (mitred planks, not herringbone), a border band, a marble saddle at every door between two finishes, and herringbone round the stair well (CI-005) | register CI-005; `cad_house` floor finish |
 | AI7-M5 | Walls II: a per-wall finish (CI-010), stone and brick cladding as tiles or bricks, a dado rail and a picture rail, and the plain-passage notch into cross walls (CI-014) | register; `detailing.py` has skirting and cornice only |
 | AI7-M6 | Stairs: straight and L stairs, one per storey pair (CI-012), checks on riser, going, landing and headroom, and a glass balustrade option | register; `_stair` is a U dogleg only |
 | AI7-M7 | Openings II: French doors, a louvred door, a corner window, a pocket door in a stud partition, a ventilator over the bath | `openings.py` refuses pocket doors |

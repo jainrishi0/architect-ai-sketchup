@@ -1133,6 +1133,24 @@ def build(dump, profile, lod=2, design=None):
         if it["kind"] == "dining_table" and it["room"] is not None:
             pendant_at[id(it["room"])] += _pendant_points(it)
     pre = _room_kinds(storeys, items, profile, sr, void)
+    # CI-016: room ids follow the order the room loops are found in, which a plan edit can change. A room's own design
+    # follows its anchor (a point inside the room, saved with it) to the room that holds that point now.
+    from shapely.geometry import Point as _Pt, Polygon as _SPa
+    holders = {f"{s['initial']}-R{ri + 1}": (s["initial"], _SPa(r).buffer(0)) for s in storeys for ri, r in enumerate(s["rooms"])}
+    moved = {}
+    for rid_, own in spec["rooms"].items():
+        a = own.get("anchor")
+        hit = a and next((k for k, (ini, pg) in holders.items() if ini == a[2] and pg.contains(_Pt(a[0], a[1]))), None)
+        if hit and hit != rid_:
+            moved[rid_] = hit
+    if moved:
+        kept = {k: v for k, v in spec["rooms"].items() if k not in moved and k not in moved.values()}
+        spec["rooms"] = {**kept, **{moved[k]: v for k, v in spec["rooms"].items() if k in moved}}
+        report["room_remap"] = moved
+    for rid_, own in spec["rooms"].items():
+        if rid_ in holders:
+            pt = holders[rid_][1].representative_point()
+            own["anchor"] = [round(pt.x), round(pt.y), holders[rid_][0]]
     for si, s in enumerate(storeys):
         for ri, r in enumerate(s["rooms"]):
             n0 = len(ops)
@@ -1151,18 +1169,40 @@ def build(dump, profile, lod=2, design=None):
             if "floor" not in dec["unresolved"]:
                 ops.append(_solid(f"Floor finish - {s['name']} {kind}", f"Floor finish - {FINISHES[fin]['name'][3:]}", slab(r, z, z + FIN), fin,
                                   qty={"value": round(abs(_area(r)) / 1e6, 2), "unit": "m2", "basis": "modelled", "note": f"{kind}, inside the walls"}))
-            if dec.get("floor_pattern") == "herringbone" and "floor" not in dec["unresolved"] and ops and ops[-1]["name"].startswith("Floor finish") \
-                    and not (void and si == 1 and _overlap(void, r)):  # AI7-M2: every plank its own piece, clipped to the room
+            patterned = False
+            pat, bord = dec.get("floor_pattern"), dec.get("floor_border")
+            if (pat or bord) and "floor" not in dec["unresolved"] and ops and ops[-1]["name"].startswith("Floor finish"):
+                # AI7-M2 / M4: every plank its own piece, clipped to the room (and round the stair well over it); a border
+                # band along the walls in its own finish, mitred at the corners
                 from . import floors as FL
-                pcs, info = FL.herringbone(r)
-                if pcs:
+                over_well = [void] if void and si == 1 and _overlap(void, r) else []
+                bw = (bord or {}).get("width_mm", 0)
+                lay = FL.lay(pat, r, over_well, bw) if pat else None
+                band, field = (lay["band"], lay["field"]) if lay else FL.border(r, bw, over_well)
+                if not lay and field is not None and not field.is_empty:  # a border round a plain floor: the field is one board
+                    field = [field] if field.geom_type == "Polygon" else [q for q in field.geoms if q.geom_type == "Polygon"]
+                bfin = (bord or {}).get("finish") or ("walnut" if fin != "walnut" else "oak")
+                if field or band:
                     ff = ops.pop()
+                    kids = [P.node(f"Plank {i + 1}", [(m, False)], role="floor finish", material=FINISHES[fin])
+                            for i, m in enumerate(FL.meshes(field or [], z, z + FIN))]
+                    kids += [P.node(f"Border {i + 1}", [(m, False)], role="floor finish", material=FINISHES[bfin])
+                             for i, m in enumerate(FL.meshes(band, z, z + FIN))]
+                    note = lay["info"]["note"] if lay else f"plain floor with a {bw} mm border band in {FINISHES[bfin]['name'][3:]}"
+                    bom = [{"type": "item", "item": note, "qty": lay["info"]["planks"] if lay else 1, "basis": "calculated"}]
+                    if band:
+                        bom.append({"type": "item", "item": f"Border band {bw} mm, {FINISHES[bfin]['name'][3:]}, mitred corners",
+                                    "qty": len(band), "basis": "calculated"})
+                    q_ = dict(ff["quantity"])
+                    if over_well:
+                        q_["note"] += ", less the stair well"
+                        q_["value"] = round(FL._room(r, over_well).area / 1e6, 2)
                     ops.append({"op": "furniture", "name": ff["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Floor finishes",
-                                "tree": P.node("Floor finish", children=[P.node(f"Plank {i + 1}", [(m, False)], role="floor finish", material=FINISHES[fin])
-                                                                         for i, m in enumerate(FL.meshes(pcs, z, z + FIN))], role="floor finish",
-                                               bom=[{"type": "item", "item": info["note"], "qty": info["planks"], "basis": "calculated"}]),
-                                "item": {"type": "part", "category": ff["category"] + " (herringbone)", "kind": "finish", "quantity": ff["quantity"]}})
-                    report.setdefault("floor_patterns", {})[rid] = info["note"]
+                                "tree": P.node("Floor finish", children=kids, role="floor finish", bom=bom),
+                                "item": {"type": "part", "category": ff["category"] + f" ({pat or 'plain'}{', border' if band else ''})",
+                                         "kind": "finish", "quantity": q_}})
+                    report.setdefault("floor_patterns", {})[rid] = note
+                    patterned = True
             if _opening_cover(r, s["openings"]) >= 0.5:  # a passage zone inside a thick wall, not a room: floor finish only
                 report["opening_zones"].append(rid)
                 report["rooms"][-1]["opening_zone"] = True
@@ -1171,7 +1211,7 @@ def build(dump, profile, lod=2, design=None):
                 continue
             # the stair well: the ceiling under it (lowest storey) and the floor finish over it (next storey) stop at it
             well = [void] if void and si <= 1 and _overlap(void, r) else []
-            if well and si == 1 and ops[-1]["name"].startswith("Floor finish"):  # floor finish over the well: rebuilt with the hole
+            if well and si == 1 and not patterned and ops[-1]["name"].startswith("Floor finish"):  # floor finish over the well: rebuilt with the hole
                 ff = ops.pop()
                 ops.append({"op": "furniture", "name": ff["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Floor finishes",
                             "tree": P.node("Floor finish", children=[P.node("Floor board", [(b, False)], role="floor finish", material=FINISHES[fin])
@@ -1416,6 +1456,28 @@ def build(dump, profile, lod=2, design=None):
             report["placed"][f"room:{kind}"] += 1
             for op in ops[n0:]:
                 op["_zone"] = (si, ri)
+
+    # AI7-M4: the floor across every open passage (a door has its stone threshold): the rooms' own finish when both
+    # sides match, a black granite saddle where two finishes meet. Before this the passage showed the bare slab.
+    from shapely.geometry import Polygon as _SPg
+    for si, s in enumerate(storeys):
+        for o in s["openings"]:
+            if o["kind"] != "passage":
+                continue
+            gp = _SPg(_gap_quad(o)).buffer(0)
+            if gp.area < 1e4 or any(_SPg(r).buffer(0).intersection(gp).area > 0.5 * gp.area for r in s["rooms"]) or \
+                    (void and si >= 1 and _overlap(void, _gap_quad(o))):
+                continue  # a passage zone that is a room of its own (thick wall) has its finish; none over the stair well
+            sides = [decided[id(r)] for r in s["rooms"] if id(r) in decided and _SPg(r).buffer(0).distance(gp) < 20]
+            fins_ = {d_["floor"] for d_ in sides if "floor" not in d_["unresolved"]}
+            if not fins_:
+                continue
+            fin_ = fins_.pop() if len(fins_) == 1 else "granite_black"
+            what = "continuous with both rooms" if fin_ != "granite_black" else "saddle where two floor finishes meet"
+            ops.append(_solid(f"Floor transition - {o.get('ref', 'passage')}", f"Floor finish - {FINISHES[fin_]['name'][3:]}",
+                              slab(_gap_quad(o), s["z"], s["z"] + FIN), fin_, f"passage floor, {what}",
+                              qty={"value": round(gp.area / 1e6, 3), "unit": "m2", "basis": "modelled", "note": f"passage {o.get('ref', '')}, {what}"}))
+            report.setdefault("floor_transitions", {})[o.get("ref", "passage")] = what
 
     # furniture from the plan blocks, rebuilt by the generators
     tables = [it for it in items if it["kind"] in ("dining_table", "coffee_table", "side_table", "desk")]
@@ -1828,7 +1890,7 @@ def build(dump, profile, lod=2, design=None):
     report["validation"] = validation.run(ops, report)
     from . import coohom_plan  # I1: the same plan in Coohom's public floor-plan import schema (metres)
     coohom = coohom_plan.export(storeys, H, profile.get("sill", 900), profile.get("head", 2100))
-    return {"operations": ops, "report": report, "views": views, "coohom": coohom,
+    return {"operations": ops, "report": report, "views": views, "coohom": coohom, "design": spec,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
 
 
@@ -2126,7 +2188,7 @@ def job(params, report=lambda p, m: None):
         from . import models as M
         out["report"]["models"] = M.apply(out["operations"], params["models"])
     report(0.9, "done")
-    out["design"] = DS.complete(design)
+    out["design"] = out.get("design") or DS.complete(design)  # with each room's anchor (CI-016)
     out["choices"] = {"room_types": list(DS.ROOM_TYPES), "styles": sorted(DS.STYLES),
                       "finishes": sorted(([k, v["name"][3:]] for k, v in FINISHES.items()), key=lambda p: p[1])}
     if auto is not None:

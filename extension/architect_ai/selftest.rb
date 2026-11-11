@@ -2444,8 +2444,13 @@ module ArchitectAI
             fluted = parts.any? { |g| house_tree(g.entities).any? { |e, _| e.respond_to?(:material) && e.material&.display_name.to_s =~ /Fluted/ } } ||
                      model.materials.any? { |m| m.display_name =~ /Fluted/ }
             st['partitions'] = parts
-            check('ai7_partition_build', ok && parts.size == st['pe']['applied'].size && leaves == 1 && panes >= 3 && (parts.size < 2 || slats >= 5) && fluted,
-                  "#{msg} | partitions #{parts.size}, sliding leaves #{leaves}, panes #{panes}, slats #{slats}, fluted glass #{fluted}")
+            # CI-016: the living room's herringbone (set by its old id) follows it to its new id after the rebuild
+            types = House.read(House.find, 'rooms', []).to_h { |r| [r['id'], r['type']] }
+            hb = (House.read(House.find, 'design', {})['rooms'] || {}).select { |_, v| v['floor_pattern'] == 'herringbone' }.keys
+            liv = hb.find { |k| types[k] == 'living' }  # (an AI5 reference photo may have put herringbone in other rooms too)
+            kept = !liv.nil?
+            check('ai7_partition_build', ok && parts.size == st['pe']['applied'].size && leaves == 1 && panes >= 3 && (parts.size < 2 || slats >= 5) && fluted && kept,
+                  "#{msg[0, 120]} | partitions #{parts.size}, sliding leaves #{leaves}, panes #{panes}, slats #{slats}, fluted glass #{fluted}; "                   "living room #{liv} kept its herringbone: #{kept}")
             nxt.call
           end
         end,
@@ -2477,6 +2482,46 @@ module ArchitectAI
           end
           shots = shots.select { |f| File.file?(f) }
           [shots.size == parts.size * 4, shots.join(', ')]
+        end,
+        # AI7-M4: a chevron floor with a walnut border, herringbone on the landing over the stair well, passage floors
+        ->(nxt) do
+          # room ids are renumbered when the plan is rebuilt (CI-016): find the living room again
+          rid = st['liv'] = (House.read(House.find, 'rooms', []).select { |r| r['type'] == 'living' }.min_by { |r| r['id'].start_with?('G') ? 0 : 1 } || {})['id']
+          Actions::PUBLIC['house_instruct'].call('text' => "chevron floor with a 250 mm walnut border in #{rid}; herringbone floor in the landing") do |ok, msg, _d|
+            borders = named_parts(/\ABorder \d+\z/)
+            planks = named_parts(/\APlank \d+\z/)
+            gaps = house_parts(House.find).count { |g| g.name.to_s.start_with?('Floor transition') }
+            check('ai7_floor_patterns', ok && borders >= 4 && planks > 300 && gaps >= 1, "#{msg[0, 160]} | border pieces #{borders}, planks #{planks}, passage floors #{gaps}")
+            nxt.call
+          end
+        end,
+        sync('ai7_floor_pictures') do
+          house = House.find
+          dir = File.join(OUT_DIR, 'ai7_review')
+          shots = []
+          rid = st['liv']
+          z = rid && House.zones(house).find { |zz| zz.get_attribute(DICT, 'room_id') == rid }
+          if z
+            b = AIDesign.world_box(house, z)
+            eye = Geom::Point3d.new(b.min.x + b.width * 0.08, b.min.y + b.height * 0.08, b.min.z + 1800.mm)
+            model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(b.center.x, b.center.y, b.min.z), Z_AXIS, true, 75)
+            shots << File.join(dir, "floor_chevron_#{rid}.png")
+            model.active_view.write_image(filename: shots[-1], width: 1600, height: 1000, antialias: true)
+          end
+          tr = house_parts(house).find { |g| g.name.to_s.start_with?('Floor transition') }
+          well = house_parts(house).find { |g| g.name.to_s =~ /\AFloor finish - First landing/ }
+          [[tr, 'floor_transition', [0, 0, 1]], [well, 'floor_well_top', [0, 0, 1]]].each do |g, name, way|
+            next unless g
+            keep = name == 'floor_well_top' ? ->(h) { h == g } : ->(h) { h.name.to_s.start_with?('Floor') }  # the floors only
+            hidden = house_parts(house).reject { |h| keep.call(h) || h.hidden? }
+            hidden.each { |h| h.hidden = true }
+            bb = AIDesign.world_box(house, g)
+            shoot(File.join(dir, "#{name}.png"), bb.center, [bb.diagonal / 2, name == 'floor_well_top' ? 900.mm : 1500.mm].max, way, false)
+            shots << File.join(dir, "#{name}.png")
+            hidden.each { |h| h.hidden = false if h.valid? }
+          end
+          shots = shots.select { |f| File.file?(f) }
+          [shots.size == 3, shots.join(', ')]
         end
       ]
     end

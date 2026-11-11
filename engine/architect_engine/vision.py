@@ -26,7 +26,7 @@ VISION_MODELS = ("qwen2.5vl:7b", "qwen2.5vl:3b", "llava:13b", "llava:7b")
 MAX_BYTES = 15 * 1024 * 1024
 IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
 
-FLOORS = ("wood_planks", "herringbone", "marble", "stone_tile", "ceramic_tile", "terrazzo", "concrete", "carpet")
+FLOORS = ("wood_planks", "herringbone", "chevron", "marble", "stone_tile", "ceramic_tile", "terrazzo", "concrete", "carpet")
 WALLS = ("paint", "wallpaper", "wood_panels", "fluted_panels", "mouldings", "stone", "wainscot", "niche_shelves",
          "upholstered_panels", "brick")
 CEILINGS = ("flat", "false", "cove", "island", "beams", "slats")
@@ -163,7 +163,7 @@ def clean(out, kind="room"):
 
 
 # ---- from a reading to finishes, panels, ceilings ---------------------------------------------------------------------
-FLOOR_CATEGORY = {"wood_planks": ("Wood", "Laminate"), "herringbone": ("Wood", "Laminate"), "marble": ("Stone",), "stone_tile": ("Stone", "Tile"),
+FLOOR_CATEGORY = {"wood_planks": ("Wood", "Laminate"), "herringbone": ("Wood", "Laminate"), "chevron": ("Wood", "Laminate"), "marble": ("Stone",), "stone_tile": ("Stone", "Tile"),
                   "ceramic_tile": ("Tile",), "terrazzo": ("Stone", "Tile"), "concrete": ("Concrete", "Plaster"), "carpet": ("Fabric",)}
 WALL_CATEGORY = {"paint": ("Paint",), "wallpaper": ("Wallpaper",), "stone": ("Stone",), "brick": ("Masonry",), "wood_panels": ("Wood",),
                  "fluted_panels": ("Wood",), "mouldings": ("Paint",), "wainscot": ("Paint",), "niche_shelves": ("Paint",),
@@ -234,8 +234,8 @@ def room_design(reading, design=None, target="house", pal=None):
         edits.append(("floor", f_id, f"floor {FINISHES[f_id]['name'][3:]} ({fl['material']}, {fl.get('tone')})"))
     elif fl.get("material"):
         missed.append(f"floor {fl['material']}: no engine finish of that kind")
-    if fl.get("material") == "herringbone":  # AI7-M2: laid as real herringbone planks
-        edits.append(("floor_pattern", "herringbone", "herringbone pattern"))
+    if fl.get("material") in ("herringbone", "chevron"):  # AI7-M2 / M4: laid as real planks
+        edits.append(("floor_pattern", fl["material"], f"{fl['material']} pattern"))
     w_id = _finish(WALL_CATEGORY.get(wl.get("treatment"), ()), _surface_colour(pal, wl.get("tone"), used), wl.get("tone"))
     if w_id:
         edits.append(("walls", w_id, f"walls {FINISHES[w_id]['name'][3:]} ({wl['treatment']}, {wl.get('tone')})"))

@@ -1573,3 +1573,42 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 - Fluted glass is drawn as translucent glass, without modelled ribs (CI-015).
 - A plain open passage still cuts into its cross walls (CI-014).
 - Partitions come from plan edits only; design instructions in the AI Design box do not add them.
+
+## AI track - AI7-M4: floors II and room anchors (2026-11-11)
+
+**Floors (`floors.py`)**
+
+- **Chevron** is its own pattern. Planks with both ends mitred at 45 degrees are laid in columns that slope up and down in turn, so the joints meet in a continuous V along the room's long side. Before this, "chevron" was laid as herringbone.
+- **Border band:** a band of planks along every wall, one mitred piece per wall, in its own finish (walnut on an oak floor by default, or as named). It also works round a plain floor.
+- **Stair well:** a herringbone or chevron floor over the well is clipped round it. Before this, patterned floors kept plain boards there.
+- `lay(pattern, face, holes, border_mm)` covers the room exactly with no overlaps, on rectangles, L-shapes and rooms with a well.
+- **Design spec:** `floor_pattern` (herringbone or chevron) and `floor_border` ({width_mm 100..600, finish}), both validated.
+- **Plain words:** "chevron floor with a 250 mm walnut border in the living room".
+- **Reference photos:** a chevron floor is read and built.
+
+**Floor across open passages:** before this every open passage showed the bare slab, 12 mm below the floors on either side (measured: 0 % of every passage gap covered). Every open passage now gets its floor: the rooms' own finish when both sides match, and a black granite saddle where two finishes meet. Doors already have their stone threshold.
+
+**CI-016, fixed: room choices followed the wrong room after a plan edit.**
+
+- Room ids (G-R12) follow the order the builder finds the rooms in, and a plan edit can change that order. A choice saved for the living room landed on a bathroom after the partition edit; the flow test showed it.
+- Each room's own design now carries an anchor: a point inside the room, kept current by the builder. On the next build the choice follows its anchor to the room that holds it, and the report lists the moves (`room_remap`).
+- Houses saved before this get their anchors on their next build.
+
+**Tests**
+
+- `tests/test_ai7.py`, 5 new tests (16 in all):
+  - both patterns, with and without a border and a well, on two room shapes: exact cover, no overlap, closed meshes, nothing in the well;
+  - chevron planks have 45 degree mitred ends;
+  - spec, words and photo;
+  - the builder on a duplex: chevron with a border, herringbone over the well, operations replaced rather than added, every passage floored;
+  - an anchored choice saved under a stale id lands on the right room.
+- SketchUp flow:
+  - `ai7_floor_patterns`: 14 border pieces, more than 1,200 planks, 6 passage floors;
+  - `ai7_floor_pictures`;
+  - `ai7_partition_build` now also checks that the living room kept its herringbone through the rebuild.
+
+**Visual review** (`tmp/ai7_review/floor_chevron_*.png`, `floor_well_top.png`, `floor_transition.png`): the chevron reads as continuous Vs inside a walnut border with clean mitres, and the landing's herringbone stops at the well.
+
+**Not yet:** a border band mitres round convex and orthogonal rooms only (an angled bay gets a plain band, CI-017); stone inlays.
+
+**Defect found in the M3 code, fixed in M4:** trimming a partition's opening to the cross walls assumed every end met a cross wall. The hall–living passage ends partway along a wall that carries on, so the trim left a 75 mm gap with no wall. The room outlines leaked through it, and the hall and living room were built as one 51 m² "hall". The trim now applies only where a wall really crosses the passage line. A regression test proves the room count stays the same when a partition is added; it fails on the M3 code.

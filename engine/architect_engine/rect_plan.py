@@ -333,13 +333,19 @@ class Plan:
         for rid, (name, kind, zone, x0, y0, x1, y1) in self.rooms.items():
             plan["rooms"].append({"name": f"{rid} {kind}", "roomTypeId": ROOM_TYPE_IDS.get(kind, 17), "position": pt((x0 + x1) / 2, (y0 + y1) / 2)})
         passages = []
+        segs = self.walls() if self.screens else []
         for a, b, x0, y0, x1, y1 in self.passages:
             sc = self.screen(a, b)
-            if sc:  # AI7-M3: a partition's opening stops at the cross walls' faces (not their centrelines), so the frame meets plaster
-                # shortcut: a cross wall is taken as INT (EXT on the footprint's edge); acoustic 300 mm walls are not checked
+            if sc:  # AI7-M3: a partition's opening stops at a cross wall's face (not its centreline), so the frame meets plaster;
+                # an end where the wall simply carries on (no cross wall) stays where it is, or the rooms would leak together
                 h = y0 == y1
-                e0 = EXT / 2 if (x0 if h else y0) in (0, self.W if h else self.D) else INT / 2
-                e1 = EXT / 2 if (x1 if h else y1) in (0, self.W if h else self.D) else INT / 2
+
+                def half(px, py):  # half the thickness of a wall running across the passage line through (px, py), or 0
+                    ts = [t for wx0, wy0, wx1, wy1, t in segs
+                          if (wx0 == wx1 == px and min(wy0, wy1) <= py <= max(wy0, wy1) if h else
+                              wy0 == wy1 == py and min(wx0, wx1) <= px <= max(wx0, wx1))]
+                    return max(ts, default=0) / 2
+                e0, e1 = half(x0, y0), half(x1, y1)
                 x0, y0, x1, y1 = (x0 + e0, y0, x1 - e1, y1) if h else (x0, y0 + e0, x1, y1 - e1)
             passages.append({"plan": 0, "start": pt(x0, y0), "end": pt(x1, y1), "thickness": m(INT), **({"screen": sc} if sc else {})})
         return plan, passages

@@ -38,14 +38,6 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Export library model meshes with the OBJ (AI10).
 - **Status:** open
 
-**CI-005: Chevron and border-band floors are not built (herringbone: AI7-M2; slatted, beam, baffle and layered ceilings: AI7-M1)**
-
-- **Module:** builder
-- **Severity:** minor
-- **Evidence:** "chevron" is laid as herringbone, and the instruction result says so.
-- **Proposed fix:** A chevron layout (mitred planks) and a border band in `floors.py`, and herringbone clipped round the stair well (it keeps plain boards there now).
-- **Status:** open (herringbone and ceiling features closed by `test_ai7` and the `ai7_*` flow steps)
-
 **CI-006: Piece sheet has no exploded view, no joinery**
 
 - **Module:** AI5 / AI8
@@ -126,6 +118,14 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Rib geometry on one face, or a ribbed texture in AI10.
 - **Status:** open
 
+**CI-017: A floor border band on an angled or curved bay is not mitred piece by piece**
+
+- **Module:** AI7-M4 floors
+- **Severity:** minor
+- **Evidence:** `floors.border` pairs each wall corner with the nearest inner corner; a faceted bay can pair them wrongly. The cover stays exact (each piece is clipped to the band).
+- **Proposed fix:** Offset each wall segment and intersect neighbouring offsets.
+- **Status:** open
+
 **Closed**
 
 **CI-C01: 12.8 m² store larger than the kitchen**
@@ -139,3 +139,27 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Module:** AI4
 - **Fixed by:** A "sanitary fixtures do not overlap" check, and the basins re-placed.
 - **Test:** The new check, run on every brief.
+
+**CI-C03: Chevron, border band and herringbone round the stair well**
+
+- **Module:** AI7-M4
+- **Fixed by:** `floors.chevron`, `floors.border`, holes in `floors.lay`.
+- **Test:** `test_ai7.FloorsII`, flow `ai7_floor_patterns`.
+
+**CI-C04: Open passages showed the bare slab**
+
+- **Module:** builder
+- **Fixed by:** a floor across every open passage (the rooms' finish, or a granite saddle where two finishes meet).
+- **Test:** `test_ai7.FloorsII` (every passage floored).
+
+**CI-C05 (was CI-016, major): Room choices followed the wrong room after a plan edit**
+
+- **Module:** builder / design spec
+- **Fixed by:** room anchors and `room_remap`.
+- **Test:** `test_ai7.RoomAnchors`, flow `ai7_partition_build`.
+
+**CI-C06: A partition in a passage on a continuing wall merged two rooms (M3 defect)**
+
+- **Module:** AI7-M3 (`rect_plan.to_coohom`)
+- **Fixed by:** trimming only at real cross walls.
+- **Test:** `test_ai7.Partitions.test_plan_edit_photo_and_builder` (room count unchanged; fails on 27a7c07).

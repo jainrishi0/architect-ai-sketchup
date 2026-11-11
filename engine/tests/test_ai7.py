@@ -215,6 +215,103 @@ class Partitions(unittest.TestCase):  # AI7-M3
         sched = {s["ref"]: s for s in out["report"]["schedule"] if "partition" in s["family"]}
         self.assertEqual(sorted(s["family"] for s in sched.values()), ["glass partition, sliding door", "slats partition"])
         self.assertTrue(all(s["width_mm"] < 5400 for s in sched.values()))  # stopped at the cross walls' faces
+        # regression: a partition in a passage whose wall carries on past its end (no cross wall) must not trim that end,
+        # or the room outlines leak and two rooms merge into one (the hall and living room did in the SketchUp flow)
+        r4 = E.edit(b, "walnut slatted screen with a walkway between HAL and LIV")
+        self.assertEqual(len(r4["applied"]), 1, r4)
+        before, after = E.save(b, tempfile.mkdtemp()), E.save(r4["bundle"], tempfile.mkdtemp())
+        n = [len(C.build(json.load(open(x["dump_path"])), json.load(open(x["profile_path"])))["report"]["rooms"]) for x in (before, after)]
+        self.assertEqual(n[0], n[1])
+
+
+class RoomAnchors(unittest.TestCase):  # CI-016
+    def test_a_rooms_design_follows_its_anchor_when_ids_are_renumbered(self):
+        r = S.from_brief(BRIEFS["2bhk"], tempfile.mkdtemp())
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        first = C.build(dump, prof, design={"rooms": {}})
+        liv = next(x["id"] for x in first["report"]["rooms"] if x["type"] == "living")
+        other = next(x["id"] for x in first["report"]["rooms"] if x["id"] != liv)
+        out = C.build(dump, prof, design={"rooms": {liv: {"floor_pattern": "chevron"}}})
+        anchor = out["design"]["rooms"][liv]["anchor"]
+        self.assertEqual(anchor[2], liv.split("-")[0])
+        DS.validate({"rooms": {liv: out["design"]["rooms"][liv]}})
+        # the same choice saved under a stale id (as after a plan edit renumbered the rooms) lands on the living room again
+        again = C.build(dump, prof, design={"rooms": {other: {"floor_pattern": "chevron", "anchor": anchor}}})
+        self.assertEqual(again["report"]["room_remap"], {other: liv})
+        self.assertIn(liv, again["report"]["floor_patterns"])
+        self.assertNotIn(other, again["report"]["floor_patterns"])
+        with self.assertRaises(ValueError):
+            DS.validate({"rooms": {liv: {"anchor": [1, 2]}}})
+
+
+class FloorsII(unittest.TestCase):  # AI7-M4
+    ROOMS = ([(0, 0), (5000, 0), (5000, 4000), (0, 4000)], [(0, 0), (6000, 0), (6000, 3000), (3000, 3000), (3000, 5000), (0, 5000)])
+
+    def test_both_patterns_cover_exactly_with_border_and_well(self):
+        from shapely.geometry import Polygon, box
+        from shapely.ops import unary_union
+        from architect_engine import floors as FL
+        for face in self.ROOMS:
+            for pat in FL.PATTERNS:
+                for bw, holes in ((0, ()), (250, ()), (250, ((1000, 1000, 2000, 2500),))):
+                    with self.subTest(pat=pat, n=len(face), bw=bw, holes=bool(holes)):
+                        r = FL.lay(pat, face, holes, bw)
+                        room = Polygon(face)
+                        for h in holes:
+                            room = room.difference(box(*h))
+                        allp = r["field"] + r["band"]
+                        u = unary_union(allp)
+                        self.assertAlmostEqual(u.area / room.area, 1.0, places=3)
+                        self.assertLess(sum(q.area for q in allp) - u.area, 1.0)
+                        self.assertFalse(any(q.intersects(box(*h).buffer(-1)) for q in allp for h in holes))
+                        self.assertEqual(len(r["band"]) > 0, bw > 0)
+                        self.assertTrue(all(g.check(m) == (True, True) for m in FL.meshes(allp, 0, 12)))
+
+    def test_chevron_planks_are_mitred_not_herringbone_rectangles(self):
+        import math
+        from architect_engine import floors as FL
+        pcs, info = FL.chevron(self.ROOMS[0])
+        whole = [q for q in pcs if len(q.exterior.coords) == 5 and abs(q.area - 600 * 100) < 1]
+        self.assertGreater(len(whole), 100)
+        c = list(whole[0].exterior.coords)[:4]
+        ang = math.degrees(math.atan2(c[1][1] - c[0][1], c[1][0] - c[0][0]) - math.atan2(c[3][1] - c[0][1], c[3][0] - c[0][0])) % 180
+        self.assertAlmostEqual(min(ang, 180 - ang), 45, places=3)  # a 45 degree mitre at the end, not a right angle
+        self.assertIn("chevron", info["note"])
+
+    def test_spec_words_and_photos(self):
+        from architect_engine import instructions as I
+        from architect_engine import vision as V
+        DS.validate({"rooms": {"A-R1": {"floor_pattern": "chevron", "floor_border": {"width_mm": 250, "finish": "walnut"}}}})
+        for bad in ({"floor_border": {"width_mm": 50}}, {"floor_border": {"width_mm": 250, "finish": "gold"}}, {"floor_pattern": "basketweave"}):
+            with self.assertRaises(ValueError):
+                DS.validate({"rooms": {"A-R1": bad}})
+        o = I.apply("chevron floor with a 250 mm walnut border in the living room", rooms=[{"id": "G-R1", "name": "Living", "type": "living"}])
+        self.assertEqual(o["design"]["rooms"]["G-R1"]["floor_pattern"], "chevron")
+        self.assertEqual(o["design"]["rooms"]["G-R1"]["floor_border"], {"width_mm": 250, "finish": "walnut"})
+        rd = V.clean({"room_type": "living", "floor": {"material": "chevron", "tone": "mid"}})
+        self.assertEqual(V.room_design(rd, None, "type:living")["design"]["room_types"]["living"]["floor_pattern"], "chevron")
+
+    def test_builder_lays_patterns_round_the_well_and_finishes_every_passage(self):
+        from shapely.geometry import Polygon
+        from tests.test_project import DUPLEX
+        r = S.from_brief(DUPLEX, tempfile.mkdtemp())["options"][0]
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        base = C.build(dump, prof)
+        rooms = base["report"]["rooms"]
+        liv = next(x["id"] for x in rooms if x["type"] == "living")
+        design = {"rooms": {liv: {"floor_pattern": "chevron", "floor_border": {"width_mm": 250, "finish": "walnut"}}}}
+        design["rooms"].update({x["id"]: {"floor_pattern": "herringbone"} for x in rooms if x["storey"] != rooms[0]["storey"]})
+        out = C.build(dump, prof, design=design)
+        fl = [o for o in out["operations"] if o["name"].startswith("Floor finish") and o.get("tree")]
+        self.assertTrue(any("chevron" in o["item"]["category"] and "border" in o["item"]["category"] for o in fl))
+        self.assertTrue(any("stair well" in o["item"]["quantity"]["note"] and "herringbone" in o["item"]["category"] for o in fl))
+        self.assertTrue(all(g.check(m) == (True, True) for o in fl for _, m in meshes(o["tree"])))
+        self.assertEqual(len(out["operations"]), len(base["operations"]))  # replaced, not added
+        gaps = [o for o in out["operations"] if o["name"].startswith("Floor transition")]
+        self.assertGreaterEqual(len(gaps), 2)  # every open passage has its floor (the bare slab showed before)
+        self.assertEqual(set(out["report"]["floor_transitions"]), {o["name"].split(" - ")[1] for o in gaps})
 
 if __name__ == "__main__":
     unittest.main()

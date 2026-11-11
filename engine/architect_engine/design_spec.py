@@ -16,7 +16,7 @@ from .furniture.styles import STYLES
 SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
 ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room",
               "wardrobe", "theatre", "utility", "pantry")  # walk-in wardrobe, home theatre, utility / laundry, pantry
-FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern")
+FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border")
 LIGHTING = {"downlights": ("grid", "few", "none"), "pendants": (True, False), "track": (True, False), "wall_lights": (True, False)}
 # lighting (AI5): null = the builder's own rules (a lumen-method downlight grid, pendants over a dining table, a track on a
 # feature wall); a dict overrides any of: downlights grid | few (half) | none, pendants (one over the room's centre, or
@@ -106,8 +106,15 @@ def _decision(field, v, where):
         if v is not None and v not in PANELS:
             raise ValueError(f"{where}: panels must be one of {', '.join(PANELS)} or null")
     elif field == "floor_pattern":  # AI7-M2: laid as real planks (floors.py); null = laid plain
-        if v is not None and v not in ("herringbone",):
-            raise ValueError(f"{where}: floor_pattern must be herringbone or null")
+        if v is not None and v not in ("herringbone", "chevron"):
+            raise ValueError(f"{where}: floor_pattern must be herringbone, chevron or null")
+    elif field == "floor_border":  # AI7-M4: a band of planks along the walls, mitred at the corners; null = none
+        if v is not None:
+            if not isinstance(v, dict) or not isinstance(v.get("width_mm"), int) or isinstance(v.get("width_mm"), bool) \
+                    or not 100 <= v["width_mm"] <= 600:
+                raise ValueError(f"{where}: floor_border must be {{width_mm: 100..600, finish}} or null")
+            if v.get("finish") is not None and v["finish"] not in FINISHES:
+                raise ValueError(f"{where}: floor_border finish {v['finish']} is not a known finish")
     elif field == "lighting":
         if v is None:
             return
@@ -146,6 +153,10 @@ def validate(design):
                 for sf, src in v.items():
                     if sf not in FIELDS or src not in SOURCES:
                         raise ValueError(f"design.rooms.{rid}.sources.{sf}: must be one of {', '.join(SOURCES)}")
+            elif f == "anchor":  # CI-016: a point inside the room (x, y mm, storey initial); the builder keeps it current
+                if not (isinstance(v, list) and len(v) == 3 and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in v[:2])
+                        and isinstance(v[2], str) and re.match(r"^[A-Z0-9]{1,3}$", v[2])):
+                    raise ValueError(f"design.rooms.{rid}.anchor: [x, y, storey initial]")
             elif f not in FIELDS:
                 raise ValueError(f"design.rooms.{rid}: unknown key {f!r}")
             else:
@@ -176,7 +187,7 @@ def room(design, rid, kind):
     kind = own.get("type", kind)
     rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
     out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
-    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting", "floor_pattern"):
+    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting", "floor_pattern", "floor_border"):
         if f in own:
             out[f] = copy.deepcopy(own[f])
     if out["ceiling"]["type"] == "cove":

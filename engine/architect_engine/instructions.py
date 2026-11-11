@@ -155,10 +155,17 @@ def apply(text, design=None, rooms=(), ai=False, history=None):
                 for t in targets or everywhere:
                     _set(d, t, "ceiling", ceiling)
                 did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {ceiling['type']} ceiling" + (f" with {ceiling['feature']}" if ceiling.get('feature') else ""))
-            if "herringbone" in words or "chevron" in words:  # AI7-M2 (chevron is laid as herringbone)
+            pat = "chevron" if "chevron" in words else "herringbone" if "herringbone" in words else None  # AI7-M2 / M4
+            if pat:
                 for t in targets or everywhere:
-                    _set(d, t, "floor_pattern", "herringbone")
-                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: herringbone floor" + (" (chevron laid as herringbone)" if "chevron" in words else ""))
+                    _set(d, t, "floor_pattern", pat)
+                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {pat} floor")
+            if "border" in words and ({"floor", "flooring", "parquet", "band", "inlay"} & set(words) or pat):  # AI7-M4
+                bw = next((int(x) for x in words if x.isdigit() and 100 <= int(x) <= 600), 200)
+                bfin = next((f for f in ("walnut", "oak", "teak") if f in words), None)
+                for t in targets or everywhere:
+                    _set(d, t, "floor_border", {"width_mm": bw, "finish": bfin})
+                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {bw} mm floor border" + (f" in {bfin}" if bfin else ""))
             if "skirting" in words:
                 on = not ({"no", "without", "remove"} & set(words))
                 for t in targets or everywhere:
