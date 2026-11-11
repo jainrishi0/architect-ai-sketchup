@@ -9,7 +9,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | Status | Rules |
 |---|---|
 | Reference only (searchable, not yet applied) | 64 |
-| Generated (drives what is drawn or placed) | 53 |
+| Generated (drives what is drawn or placed) | 56 |
 | Checked (measured on every building) | 43 |
 
 ## Accessibility
@@ -43,6 +43,8 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `toilet.office_counts` | Office toilets: WC 1 per 25 men and 1 per 15 women or part; wash basin 1 per 25; urinals none up to 6 men, 1 for 7-20, 2 for 21-45, 3 for 46-70, 4 for 71-100, then add 3 percent to 200 and 2.5 percent above; drinking fountain 1 per 100, not inside toilets; cleaner's sink 1 per floor (NBC 2016 Part 9 Sec 2 Table 1; IS 1172:1993 Table 2) | {'wc_men': 25, 'wc_women': 15, 'basin': 25, 'fountain': 100, 'urinal': [[6, 0], [20, 1], [45, 2], [70, 3], [100, 4]]} persons per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11), IS 1172:1993 (BIS, read 2026-11-11) |
 | `toilet.restaurant_counts` | Restaurant guest toilets: men 1 WC per 50 seats up to 200, women 2 per 50 seats, then 1 more each per 100 seats; urinals 1 per 50 men (men taken as two-thirds of guests); a basin for every WC; cleaner's sink 1 per restaurant; staff toilets by the factory-staff scale (NBC 2016 Part 9 Sec 2 Table 10) | {'wc_men_per': 50, 'wc_women_per_50': 2, 'over_200_per': 100, 'urinal_per': 50, 'male_share': 0.667} seats per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
 | `toilet.shop_counts` | Shops and retail: staff toilets of a single shop as for offices (Table 1); in a shopping building staff WCs by the factory-staff scale and public toilets for shoppers 1 WC and 1 basin per 50 (at least 2) for each sex, urinals 1 per 50, showers 1 per 100 maintenance staff (NBC 2016 Part 9 Sec 2 Table 15 and Note 1) | {'public_wc_per': 50, 'public_min': 2, 'urinal_per': 50} persons per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
+| `toilet.hotel_public_counts` | Hotel public rooms (lobby, banquet, restaurant): men 1 WC per 100 up to 400 then 1 per 250, women 2 per 100 up to 200 then 1 per 100; urinals 1 per 50 men; a basin for every WC; men taken as two-thirds; non-resident staff by the factory-staff scale (NBC 2016 Part 9 Sec 2 Table 9) | {'men_per': 100, 'men_upto': 400, 'men_over_per': 250, 'women_per_100': 2, 'women_upto': 200, 'women_over_per': 100, 'urinal_per': 50, 'male_share': 0.667} persons per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
+| `toilet.staff_scale` | Staff toilets in shopping buildings, hotels and restaurants: men 1 WC up to 15, 2 for 16-35, 3 for 36-65, 4 for 66-100; women 1 up to 12, 2 for 13-25, 3 for 26-40, 4 for 41-57, 5 for 58-77, 6 for 78-100; basins on the same scale (NBC 2016 Part 9 Sec 2 Tables 9, 10, 15) | {'men': [[15, 1], [35, 2], [65, 3], [100, 4]], 'women': [[12, 1], [25, 2], [40, 3], [57, 4], [77, 5], [100, 6]]} persons | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
 | `san.dwelling_min` | A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1) | None  | IN | reference | NBC 2016 Vol 2 (BIS, read 2026-11-11), IS 1172:1993 (BIS, read 2026-11-11) |
 | `toilet.public_cubicle` | Public WC cubicle 900-1000 wide x 1200-1500 deep, door 600-800, partitions 1800-2100 with 150 floor gap; urinals at 680-800 centres; basins at about 970 centres | [900, 1500] mm | INTL | reference | 620444879, 842459632, 642176599, 978491253 |
 
@@ -141,6 +143,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | Rule | Statement | Value | Region | Status | Sources |
 |---|---|---|---|---|---|
 | `fire.refuge` | Refuge area in buildings above 24 m: at or just above 24 m, then about every 15 m; 0.3 m2 per occupant of the two floors served plus 0.9 m2 wheelchair space per 200 occupants, at least 15 m2; on the periphery, open to air on one side. Apartments with balconies need none up to 60 m, then at 60 m and every 30 m (NBC 2016 Part 4 Annex E, item E-2 d) | [0.3, 15] m2 | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11), 656515428, 917755957 |
+| `fire.occupant_load` | Occupant load, gross m2 per person: residential 12.5, educational 4, hospital wards 15, outpatients 10, assembly without seats 0.65 (concentrated) or 1.4, fixed seats = seats x 1.2, dining 1.8, mercantile street floor and sales basement 3, upper sales floors 6, mercantile storage 20, business 10, industrial 10, storage 30, hazardous 10 (NBC 2016 Part 4 Table 3) | {'residential': 12.5, 'business': 10, 'dining': 1.8, 'mercantile_street': 3, 'mercantile_upper': 6, 'assembly': 1.4} m2/person | IN | generated | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 
 ## Flooring
 

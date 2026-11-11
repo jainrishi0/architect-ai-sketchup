@@ -2206,6 +2206,103 @@
    "status": "generated"
   },
   {
+   "id": "toilet.hotel_public_counts",
+   "topic": "bathroom",
+   "statement": "Hotel public rooms (lobby, banquet, restaurant): men 1 WC per 100 up to 400 then 1 per 250, women 2 per 100 up to 200 then 1 per 100; urinals 1 per 50 men; a basin for every WC; men taken as two-thirds; non-resident staff by the factory-staff scale (NBC 2016 Part 9 Sec 2 Table 9)",
+   "value": {
+    "men_per": 100,
+    "men_upto": 400,
+    "men_over_per": 250,
+    "women_per_100": 2,
+    "women_upto": 200,
+    "women_over_per": 100,
+    "urinal_per": 50,
+    "male_share": 0.667
+   },
+   "unit": "persons per fixture",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 2 (BIS, read 2026-11-11)"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "toilet.staff_scale",
+   "topic": "bathroom",
+   "statement": "Staff toilets in shopping buildings, hotels and restaurants: men 1 WC up to 15, 2 for 16-35, 3 for 36-65, 4 for 66-100; women 1 up to 12, 2 for 13-25, 3 for 26-40, 4 for 41-57, 5 for 58-77, 6 for 78-100; basins on the same scale (NBC 2016 Part 9 Sec 2 Tables 9, 10, 15)",
+   "value": {
+    "men": [
+     [
+      15,
+      1
+     ],
+     [
+      35,
+      2
+     ],
+     [
+      65,
+      3
+     ],
+     [
+      100,
+      4
+     ]
+    ],
+    "women": [
+     [
+      12,
+      1
+     ],
+     [
+      25,
+      2
+     ],
+     [
+      40,
+      3
+     ],
+     [
+      57,
+      4
+     ],
+     [
+      77,
+      5
+     ],
+     [
+      100,
+      6
+     ]
+    ]
+   },
+   "unit": "persons",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 2 (BIS, read 2026-11-11)"
+   ],
+   "status": "generated"
+  },
+  {
+   "id": "fire.occupant_load",
+   "topic": "fire",
+   "statement": "Occupant load, gross m2 per person: residential 12.5, educational 4, hospital wards 15, outpatients 10, assembly without seats 0.65 (concentrated) or 1.4, fixed seats = seats x 1.2, dining 1.8, mercantile street floor and sales basement 3, upper sales floors 6, mercantile storage 20, business 10, industrial 10, storage 30, hazardous 10 (NBC 2016 Part 4 Table 3)",
+   "value": {
+    "residential": 12.5,
+    "business": 10,
+    "dining": 1.8,
+    "mercantile_street": 3,
+    "mercantile_upper": 6,
+    "assembly": 1.4
+   },
+   "unit": "m2/person",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 1 (BIS, read 2026-11-11)"
+   ],
+   "status": "generated"
+  },
+  {
    "id": "san.dwelling_min",
    "topic": "bathroom",
    "statement": "A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1)",

@@ -88,3 +88,12 @@ Fourth pass: offices under 20 people now get men's and women's toilets too. New 
 gondolas on a 2100 grid, store with a service door, staff room and staff toilets by the office scale (NBC Part 9
 Table 15 Note 1, `toilet.shop_counts`); an accessible WC from 150 m2. Mall public-toilet counts are stored, not used
 (no mall generator). `check_building` now confirms every counted fixture is drawn for any commercial building.
+
+Fifth pass: mall generator ("shopping mall with 12 shops"): concourse, shop shells of 5.7 m bays either side, public
+toilets by Table 15 for shoppers at 3 m2 per person (NBC Part 4 Table 3, `fire.occupant_load`), staff toilets by the
+staff scale (`toilet.staff_scale`), exit passages every three shops, stairs at both ends; assumed sprinklered (Part 4
+Table 7, mercantile over 500 m2), so 45 m travel. Hotel lobby floor ("hotel lobby with 200 seat banquet"): reception,
+lounge, back office, public toilets by Table 9 (`toilet.hotel_public_counts`), banquet hall with kitchen and store,
+exits from the hall and the lobby. Travel limits for shops and malls follow Part 4 Table 5 (mercantile 30 m, +50 percent
+sprinklered). Spans: shop bays stay within the 6 m maximum; the 4.5 m "preferred" span is the residential preference
+and stays advice for commercial floors.
