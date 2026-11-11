@@ -8,7 +8,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 
 | Status | Rules |
 |---|---|
-| Reference only (searchable, not yet applied) | 57 |
+| Reference only (searchable, not yet applied) | 62 |
 | Generated (drives what is drawn or placed) | 50 |
 | Checked (measured on every building) | 42 |
 
@@ -18,7 +18,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 |---|---|---|---|---|---|
 | `access.clear_floor` | Clear floor space 760 x 1220; route 915; door 815 clear | [760, 1220] mm | INTL-US | reference | 410761740 |
 | `access.lift` | Accessible lift car 1100 x 1400 with a 900 door; lifts required at 15 m height | [1100, 1400] mm | IN | reference | 901556723, 688292994 |
-| `access.toilet` | Accessible toilet: 1500 turning circle, door clear 900 (800 absolute minimum in retrofits) per Harmonised Guidelines 2021 summaries | [1500, 900] mm | IN | reference | studiomatrx.org bathroom-accessibility-standards-india, divyangjan.depwd.gov.in 2262.pdf, 835803831, 705048431 |
+| `access.toilet` | Accessible washroom: public unisex 2200 x 2000, residential 1800 x 2300 or 1500 x 2500, family 3000 x 2200; 1500 turning circle; door clear 900; WC seat 450-480 high with centre 450-480 from wall; transfer space 900 x 1200; L grab bar 750 x 600; grab bars and swing bars at 800 (Harmonised Guidelines 2021 Table 4.1) | [1500, 900] mm | IN | reference | Harmonised Guidelines 2021 (MoHUA/DEPwD, read 2026-11-11), 835803831, 705048431 |
 
 ## Bathroom
 
@@ -30,7 +30,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `bath.shower_min` | Shower enclosure, least side (code minimum 760, recommended 915) | 750 mm | INTL-US | checked | 555070829, 850151955 |
 | `bath.wc_shower_gap` | Gap between WC and shower, and shower and basin | 350 mm | GUIDE | checked (advice) | 646327164 |
 | `bath.door_min` | Bath or toilet door leaf | 700 mm | IN | checked | 984134088, 944666025 |
-| `bath.area_min` | Bathroom at least 1.8 m2; powder room 1.3 m2 | [1.8, 1.3] m2 | IN | checked | 1006273610, 965481666 |
+| `bath.area_min` | Bathroom at least 1.8 m2 (width 1.2); separate WC 1.1 m2 (width 0.9); combined bath and WC 2.8 m2 (width 1.2); height 2.1 m (NBC 2016 Part 3 cl. 12.4.1-12.4.2) | [1.8, 1.1, 2.8] m2 | IN | checked | NBC 2016 Vol 1 (BIS, read 2026-11-11), 1006273610, 965481666 |
 | `bath.basin_height` | Basin rim: Indian counter 815, Europe 850-1050 | [815, 850] mm | IN | generated | 1063140586, 1038972998 |
 | `bath.shower_valve` | Shower valve 1220-1270, shower head 1980 above floor | [1220, 1980] mm | INTL-US | reference | 1054927488, 1056280890 |
 | `bath.waterproof_upturn` | Waterproofing turned up 150 above floor at walls; to 1200 in showers | [150, 1200] mm | IN | generated | 833175506, 982444104 |
@@ -39,6 +39,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `bath.accessible` | Accessible toilet: outward door, 1500 turning circle | 1500 mm | IN | checked | 965481666 |
 | `bath.shower_drop_range` | Shower floor drop below the room floor varies by source: 19, 20, 30, 50, 100; Indian guides 25-40, UK wet rooms 30-50 and no more than 50 (trip hazard) | [19, 100] mm | GUIDE | reference | 1025704148, 705048431, 431706216, 476017148, 574382322, studiomatrx.org wet-dry-zone-bathroom |
 | `bath.threshold_drop` | Bathroom floor below the adjoining floor at the door: 12-25 (one tile); balcony baths 15-25 | [12, 25] mm | IN | reference | 370576736, 792929300, studiomatrx.org balcony-bathroom-india |
+| `bath.ventilation` | Bath or WC: one wall on open air or a shaft, window or ventilator at least 0.3 m2 with side 0.3 m; impervious wall finish at least 1 m high; floor sloped to drain; a WC must have a door and must not open straight into a kitchen (NBC 2016 Part 3 cl. 12.4.3-12.4.4) | 0.3 m2 | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 | `toilet.public_cubicle` | Public WC cubicle 900-1000 wide x 1200-1500 deep, door 600-800, partitions 1800-2100 with 150 floor gap; urinals at 680-800 centres; basins at about 970 centres | [900, 1500] mm | INTL | reference | 620444879, 842459632, 642176599, 978491253 |
 
 ## Bedroom
@@ -119,20 +120,23 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 
 | Rule | Statement | Value | Region | Status | Sources |
 |---|---|---|---|---|---|
-| `elec.switch_height` | Switch board height 1200-1350 to centre (IS 732 summary 1.3 m; Indian sets read 1200-1370); Europe 900, Philippine sets 1200-1400 | [1200, 1350] mm | IN | generated | infralens.in/code/IS-732, houseyog.com switchboard-height, 888002124, 637472843, 1011882710 |
+| `elec.switch_height` | Switch board height 1200-1350 to centre is Indian working practice; no BIS clause sets it (IS 732:1989 has none). NBC 2016 Part 8 cl. 7.2.3: in public buildings switches and sockets at 800-1100 for disabled and elderly users; Harmonised Guidelines 2021: control switches 1200, operable controls 600-1200. Europe 900 | [1200, 1350] mm | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11), Harmonised Guidelines 2021 (MoHUA/DEPwD, read 2026-11-11), IS 732:1989 (read, no clause), 888002124, 637472843, 1011882710 |
 | `elec.socket_low` | General sockets 300-450 above floor (230 in one firm's practice) | [300, 450] mm | IN | generated | 1069840666, 941104482 |
 | `elec.sockets_per_room` | 4-6 general 5 A sockets round a habitable room | [4, 6] nos | IN | checked | 1069840666 |
 | `elec.counter_points` | Points 30 above a counter top | 30 mm | IN | reference | 853414671 |
 | `elec.ac_point` | Split AC and exhaust fan points at about 2440 | 2440 mm | IN | reference | 1011882710 |
 | `elec.db_height` | Distribution board about 1220; 600 clear in front of its door swing | [1220, 600] mm | IN | reference | 1011882710, 353926281 |
 | `elec.board_schedule` | Each switch board is numbered and scheduled with its switches, modules and height | None  | IN | generated | 636225326, 885499466, 965970976 |
+| `elec.socket_heights` | Ordinary sockets above 200 from floor; wall sockets, phone and TV points may go down to 400 in public buildings; distribution boards not above 1800 (NBC 2016 Part 8 Sec 2 cl. 7.2.3) | {'socket_min': 200, 'db_max': 1800} mm | IN | reference | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
+| `elec.socket_schedule` | Recommended sockets per room (6 A / 16 A): bedroom 2-6 / 2, living 2-4 / 2, kitchen 2-8 / 2, dining 2-4 / 2, garage 0 / 1, fridge 1 / 1, each AC 0 / 1, verandah 1 / 0, bathroom 1 / 1 (NBC 2016 Part 8 Sec 2 cl. 7.2.5 note) | {'bedroom': [2, 6, 2], 'living': [2, 4, 2], 'kitchen': [2, 8, 2], 'dining': [2, 4, 2]} count | IN | reference | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
+| `elec.geyser_switch` | Geyser switch or isolator not within 1 m of a shower or bath, preferably outside the bathroom near the door; wet-area circuits on 30 mA RCCB (NBC 2016 Part 8 Sec 2) | 1000 mm | IN | reference | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
 | `elec.point_heights` | Point heights from finished floor in Indian working sets: sockets 455, bedside board 685, counter board bottom 1145, fridge and washing machine 1370, chimney 2060, AC and geyser 2440 | {'socket': 455, 'bedside': 685, 'counter_bottom': 1145, 'fridge': 1370, 'chimney': 2060, 'ac': 2440, 'geyser': 2440} mm | IN | reference | 888002124, 894923941, 637472843 |
 
 ## Fire
 
 | Rule | Statement | Value | Region | Status | Sources |
 |---|---|---|---|---|---|
-| `fire.refuge` | Refuge area for buildings above 24 m: 0.3 m2 per occupant of the two floors served, at least 15 m2; first refuge at 24 m, interval disputed (every 15 m vs every 7th floor) - verify NBC Part 4 text | [0.3, 15] m2 | IN | reference | infralens.in nbc-2016-refuge-area-high-rise, infralens.in fire-refuge-area-frequency, 656515428, 917755957 |
+| `fire.refuge` | Refuge area in buildings above 24 m: at or just above 24 m, then about every 15 m; 0.3 m2 per occupant of the two floors served plus 0.9 m2 wheelchair space per 200 occupants, at least 15 m2; on the periphery, open to air on one side. Apartments with balconies need none up to 60 m, then at 60 m and every 30 m (NBC 2016 Part 4 Annex E, item E-2 d) | [0.3, 15] m2 | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11), 656515428, 917755957 |
 
 ## Flooring
 
@@ -239,15 +243,16 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `plumb.vent_above_roof` | Vent pipes 450 above the roof | 450 mm | IN | reference | 1025990084 |
 | `plumb.sleeves` | Stack sleeves 50 above floor; wall sleeves packed 150 each end | [50, 150] mm | IN | generated | 335465846, 825789070 |
 | `plumb.wet_cluster` | Wet rooms share a stack; baths back to back | None  | IN | checked | 939488546 |
-| `plumb.drain_gradient` | Building drain gradient: 100 dia 1 in 57, 150 dia 1 in 100 (IS 1742 cl. 4.6.1.2 per secondary summaries; some summaries give 1 in 60); Philippine sets use 2 percent | {'100': 57, '150': 100, 'intl_percent': 2} 1 in n | IN | reference | infralens.in IS-1742, studiomatrx.org building-drainage, testbook 150mm-sewer, 924777137, 463867639 |
+| `plumb.drain_gradient` | Building drain gradient for 0.75 m/s self-cleansing, half full: 100 dia 1 in 57, 150 dia 1 in 100, 200 dia 1 in 145, 230 dia 1 in 175, 250 dia 1 in 195, 300 dia 1 in 250; flatter only if velocity stays at least 0.61 m/s (IS 1742:1983 cl. 4.6.1.2-4.6.1.3). Philippine sets use 2 percent | {'100': 57, '150': 100, '200': 145, '230': 175, '250': 195, '300': 250, 'intl_percent': 2} 1 in n | IN | reference | IS 1742:1983 (BIS, read 2026-11-11), 924777137, 463867639 |
 
 ## Space
 
 | Rule | Statement | Value | Region | Status | Sources |
 |---|---|---|---|---|---|
-| `room.habitable_min` | Habitable room: 9.5 m2 if the only one, 7.5 m2 each when two or more (NBC 2016 Part 4 cl. 5.4 per secondary summaries) | [9.5, 7.5] m2 | IN | checked (advice) | infralens.in habitable-room-minimum-area, 815883500 |
-| `room.kitchen_min` | Separate kitchen at least 5.0 m2 (NBC 2016 Part 4 cl. 5.4.3 per secondary summaries) | 5.0 m2 | IN | checked (advice) | infralens.in NBC-2016-Part-3 |
-| `room.height_min` | Habitable room height 2750, 2400 when air-conditioned (NBC 2016 Part 4 cl. 5.4.1 per secondary summaries) | [2750, 2400] mm | IN | reference | infralens.in thumbrules heights |
+| `room.habitable_min` | Habitable room: 9.5 m2 (width 2.4) if the only one; with two rooms one 9.5 m2 and the other at least 7.5 m2 (width 2.1) (NBC 2016 Part 3 cl. 12.2.2) | [9.5, 7.5] m2 | IN | checked (advice) | NBC 2016 Vol 1 (BIS, read 2026-11-11), 815883500 |
+| `room.kitchen_min` | Kitchen at least 5.0 m2 (width 1.8) with separate dining; 4.5 m2 with a separate store; kitchen-cum-dining 7.5 m2 (width 2.1); height 2.75 m (NBC 2016 Part 3 cl. 12.3) | 5.0 m2 | IN | checked (advice) | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
+| `room.height_min` | Habitable room height 2750 floor to slab soffit (pitched roof average 2750), 2400 under beams and to false ceiling or duct in air-conditioned rooms; kitchen 2750; bath and WC 2100 (NBC 2016 Part 3 cl. 12.2.1, 12.3.1, 12.4.1) | [2750, 2400] mm | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
+| `room.loft` | Loft: at most 25 percent of the room floor area, clear height under it 2.2 m, loft itself at most 1.5 m high (NBC 2016 Part 3 cl. 12.5) | {'area_ratio': 0.25, 'headroom': 2200, 'max_height': 1500} mixed | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 
 ## Structure
 

@@ -10,7 +10,7 @@ Architect AI: architect-ai-sketchup (commits cad23ba, 34feec2).
 | Scribd documents catalogued and kept | 1,333 of 1,464 catalogued |
 | Text documents read | 853 (about 10 unreadable: scrambled or blocked text) |
 | Drawing-only documents visually inspected | 480 of 480 logged; about 167 every page seen, about 313 seen in part (stated per row); 38 low value |
-| Rule base | 149 rules: 42 checked on every building, 50 drive generation, 57 reference (searchable) |
+| Rule base | 154 rules: 42 checked on every building, 50 drive generation, 62 reference (searchable) |
 | Knowledge files synced to Architect AI | 12 (rule base + 11 notes), manifest verified on a fresh checkout |
 
 ## 2. What was implemented
@@ -44,8 +44,9 @@ End-to-end on real briefs: "3 bhk house on 40x60 plot", "2 bhk flat", "4 bhk hou
 
 ## 4. Limits, stated honestly
 
-- No BIS primary text was read: NBC 2016, IS 732, IS 1742, IS 1172 and the Harmonised Guidelines 2021 values
-  come from secondary summaries and are marked "verify against the standard". Nothing here is code compliance.
+- BIS primary texts were read on 2026-11-11 (NBC 2016, IS 732, IS 1742, IS 1172, Harmonised Guidelines 2021):
+  eight rules corrected or confirmed with clause numbers, five added (GAP_AUDIT.md, "Primary-text check").
+  Nothing here is code compliance; local bye-laws can differ from the NBC.
 - About 313 drawing-only documents were seen only in part; the 399-page plumbing handbook did not render.
 - 57 rules are reference only (no geometry to check yet: point heights, cubicles, kitchen bands, refuge floors).
 - Commercial (hotel, restaurant, office, retail) standards are recorded but mostly not enforced.
@@ -56,7 +57,7 @@ End-to-end on real briefs: "3 bhk house on 40x60 plot", "2 bhk flat", "4 bhk hou
 
 ## 5. Next work
 
-1. Owner provides or approves purchase of the BIS texts; verify every "per summaries" value.
+1. Turn NBC Part 9 and IS 1172 fixture counts into rules; size rooms to the NBC widths.
 2. Apply reference rules where geometry exists (electrical point heights on elevations, public toilet cubicles,
    kitchen band heights, wardrobe loft zones).
 3. A region flag in the brief to choose IN or INTL values where they conflict.
