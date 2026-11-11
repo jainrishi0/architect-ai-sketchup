@@ -9,7 +9,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | Status | Rules |
 |---|---|
 | Reference only (searchable, not yet applied) | 64 |
-| Generated (drives what is drawn or placed) | 52 |
+| Generated (drives what is drawn or placed) | 53 |
 | Checked (measured on every building) | 43 |
 
 ## Accessibility
@@ -42,6 +42,7 @@ GUIDE general design guidance. Sources are Scribd document IDs or page slugs (se
 | `bath.ventilation` | Bath or WC: one wall on open air or a shaft, window or ventilator at least 0.3 m2 with side 0.3 m; impervious wall finish at least 1 m high; floor sloped to drain; a WC must have a door and must not open straight into a kitchen (NBC 2016 Part 3 cl. 12.4.3-12.4.4) | 0.3 m2 | IN | reference | NBC 2016 Vol 1 (BIS, read 2026-11-11) |
 | `toilet.office_counts` | Office toilets: WC 1 per 25 men and 1 per 15 women or part; wash basin 1 per 25; urinals none up to 6 men, 1 for 7-20, 2 for 21-45, 3 for 46-70, 4 for 71-100, then add 3 percent to 200 and 2.5 percent above; drinking fountain 1 per 100, not inside toilets; cleaner's sink 1 per floor (NBC 2016 Part 9 Sec 2 Table 1; IS 1172:1993 Table 2) | {'wc_men': 25, 'wc_women': 15, 'basin': 25, 'fountain': 100, 'urinal': [[6, 0], [20, 1], [45, 2], [70, 3], [100, 4]]} persons per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11), IS 1172:1993 (BIS, read 2026-11-11) |
 | `toilet.restaurant_counts` | Restaurant guest toilets: men 1 WC per 50 seats up to 200, women 2 per 50 seats, then 1 more each per 100 seats; urinals 1 per 50 men (men taken as two-thirds of guests); a basin for every WC; cleaner's sink 1 per restaurant; staff toilets by the factory-staff scale (NBC 2016 Part 9 Sec 2 Table 10) | {'wc_men_per': 50, 'wc_women_per_50': 2, 'over_200_per': 100, 'urinal_per': 50, 'male_share': 0.667} seats per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
+| `toilet.shop_counts` | Shops and retail: staff toilets of a single shop as for offices (Table 1); in a shopping building staff WCs by the factory-staff scale and public toilets for shoppers 1 WC and 1 basin per 50 (at least 2) for each sex, urinals 1 per 50, showers 1 per 100 maintenance staff (NBC 2016 Part 9 Sec 2 Table 15 and Note 1) | {'public_wc_per': 50, 'public_min': 2, 'urinal_per': 50} persons per fixture | IN | generated | NBC 2016 Vol 2 (BIS, read 2026-11-11) |
 | `san.dwelling_min` | A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1) | None  | IN | reference | NBC 2016 Vol 2 (BIS, read 2026-11-11), IS 1172:1993 (BIS, read 2026-11-11) |
 | `toilet.public_cubicle` | Public WC cubicle 900-1000 wide x 1200-1500 deep, door 600-800, partitions 1800-2100 with 150 floor gap; urinals at 680-800 centres; basins at about 970 centres | [900, 1500] mm | INTL | reference | 620444879, 842459632, 642176599, 978491253 |
 

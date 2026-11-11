@@ -10,7 +10,7 @@ Architect AI: architect-ai-sketchup (commits cad23ba, 34feec2).
 | Scribd documents catalogued and kept | 1,333 of 1,464 catalogued |
 | Text documents read | 853 (about 10 unreadable: scrambled or blocked text) |
 | Drawing-only documents visually inspected | 480 of 480 logged; about 167 every page seen, about 313 seen in part (stated per row); 38 low value |
-| Rule base | 159 rules: 43 checked on every building, 52 drive generation, 64 reference (searchable) |
+| Rule base | 160 rules: 43 checked on every building, 53 drive generation, 64 reference (searchable) |
 | Knowledge files synced to Architect AI | 12 (rule base + 11 notes), manifest verified on a fresh checkout |
 
 ## 2. What was implemented
@@ -57,7 +57,7 @@ End-to-end on real briefs: "3 bhk house on 40x60 plot", "2 bhk flat", "4 bhk hou
 
 ## 5. Next work
 
-1. Hotel lobby and banquet toilets, and a shop generator, when those are built (NBC Part 9 Tables 2-15).
+1. Hotel lobby and banquet toilets, and mall public toilets, when those generators are built (NBC Part 9 Tables 9, 15).
 2. Apply reference rules where geometry exists (electrical point heights on elevations, public toilet cubicles,
    kitchen band heights, wardrobe loft zones).
 3. A region flag in the brief to choose IN or INTL values where they conflict.

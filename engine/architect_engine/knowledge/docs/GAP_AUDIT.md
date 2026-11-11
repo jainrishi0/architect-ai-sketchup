@@ -82,4 +82,9 @@ and 7.5 m2 of the others. The six test briefs (1-4 BHK) meet every NBC area and 
 Third pass: office and restaurant toilets are now sized and drawn to the counts (WCs, basins, urinals) from NBC Part 9
 Sec 2 Table 1 and Table 10 (`toilet.restaurant_counts`); cafes get men's and women's toilets as Table 10 asks. Hotel
 guest floors have only en-suite baths, so no public-toilet table applies there; there is no shop generator yet.
-Offices under 20 people keep one shared toilet plus an accessible WC (not to the Table 1 split).
+
+Fourth pass: offices under 20 people now get men's and women's toilets too. New shop generator ("shop of 120 sqm",
+"retail shop 250 sqm with 10 staff", "showroom of 2000 sqft"): entry with cash counter, customer desk, sales floor with
+gondolas on a 2100 grid, store with a service door, staff room and staff toilets by the office scale (NBC Part 9
+Table 15 Note 1, `toilet.shop_counts`); an accessible WC from 150 m2. Mall public-toilet counts are stored, not used
+(no mall generator). `check_building` now confirms every counted fixture is drawn for any commercial building.

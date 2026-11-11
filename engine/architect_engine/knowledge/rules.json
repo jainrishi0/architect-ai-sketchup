@@ -2190,6 +2190,22 @@
    "status": "generated"
   },
   {
+   "id": "toilet.shop_counts",
+   "topic": "bathroom",
+   "statement": "Shops and retail: staff toilets of a single shop as for offices (Table 1); in a shopping building staff WCs by the factory-staff scale and public toilets for shoppers 1 WC and 1 basin per 50 (at least 2) for each sex, urinals 1 per 50, showers 1 per 100 maintenance staff (NBC 2016 Part 9 Sec 2 Table 15 and Note 1)",
+   "value": {
+    "public_wc_per": 50,
+    "public_min": 2,
+    "urinal_per": 50
+   },
+   "unit": "persons per fixture",
+   "region": "IN",
+   "sources": [
+    "NBC 2016 Vol 2 (BIS, read 2026-11-11)"
+   ],
+   "status": "generated"
+  },
+  {
    "id": "san.dwelling_min",
    "topic": "bathroom",
    "statement": "A dwelling with its own conveniences has at least a bathroom with tap and floor trap, a WC with flushing and ablution tap, and a kitchen sink or wash place; with only one WC, bath and WC are better in separate rooms (NBC 2016 Part 9 Sec 2 cl. 4.2.4.1; IS 1172 cl. 5.2.1)",
