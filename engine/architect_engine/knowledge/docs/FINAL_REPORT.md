@@ -57,7 +57,7 @@ End-to-end on real briefs: "3 bhk house on 40x60 plot", "2 bhk flat", "4 bhk hou
 
 ## 5. Next work
 
-1. Multi-storey malls and hotels (upper sales floors at 6 m2 per person; guest floors stacked over the lobby).
+1. Basements and parking levels under malls and hotels; lift sizing by a lift consultant.
 2. Apply reference rules where geometry exists (electrical point heights on elevations, public toilet cubicles,
    kitchen band heights, wardrobe loft zones).
 3. A region flag in the brief to choose IN or INTL values where they conflict.

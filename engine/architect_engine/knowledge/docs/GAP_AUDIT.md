@@ -97,3 +97,63 @@ lounge, back office, public toilets by Table 9 (`toilet.hotel_public_counts`), b
 exits from the hall and the lobby. Travel limits for shops and malls follow Part 4 Table 5 (mercantile 30 m, +50 percent
 sprinklered). Spans: shop bays stay within the 6 m maximum; the 4.5 m "preferred" span is the residential preference
 and stays advice for commercial floors.
+
+Sixth pass: multi-storey malls ("G+2 shopping mall with 12 shops per floor") and hotels ("5 storey hotel with 80
+rooms", "G+3 hotel with 12 rooms per floor"). Mall floors stack on one footprint; upper floors use 6 m2 per person
+(fewer public toilets, rooms sized by the ground floor); exit passages become stacked stairs discharging to the street.
+Hotels: the ground floor is laid on the guest floors' grid (lifts, stairs, corridor stack) with entrance lobby,
+reception, lounge, public toilets by Table 9, banquet hall and restaurant with kitchens; guest rooms numbered 101,
+201 ... by floor; floors of 12 rooms or fewer have one guest lift; a guest floor keeps its class size, a store takes any
+spare length. Fixes found on recheck: toilet layouts now face the room's real door; dining halls between 4.5 and 9 m
+deep get an aisle column line (6 m span limit); the cover sheet lists up to 102 drawings and further list sheets
+(A-00A ...) carry the rest; the guestroom-size check infers the class when no programme is passed.
+
+Owner review fixes (2026-11-12): lift shafts take a 1000 landing opening, not a swing door; stacked floor levels add
+each floor's own height (3600 hotel ground, 3300 guest floors); the hotel lobby, reception and lounge open into each
+other and the corridor; kitchens open to their halls, not the guest corridor; back office and luggage store open from
+the lift lobby. Malls: shop units are shells with a 3000 shopfront opening (no racks); lobbies open 3600 wide to the
+concourse; a service core with passenger and service lifts (multi-storey), public toilets 4.5 m deep on the concourse,
+a service passage and corridor behind them, staff toilets, electrical and plant rooms off the corridor; every wall
+on a half-bay grid. Commercial floor plans label the primary grid (lines with a column at both outer walls, no gap
+over 6 m); core columns stand off-grid.
+
+Owner review, second round (2026-11-12): public washrooms in hotels and malls are one suite: from the corridor or
+concourse a 2200 toilet lobby runs deep and splits into men's and women's washrooms of the same size and an accessible
+WC of 2200 x 2400 at its far end; washroom doors open only off the toilet lobby, set deep in it. Toilet fittings are
+laid out in the door's own frame (cubicles opposite the door, basins on the door wall clear of the swing, overflow on
+the end walls). Hotel ground floor: one lobby with the reception desk (1200 staff space, back office door behind it)
+and lounge groups (sofa, table, two armchairs) clear of the entrance and the columns; a lift alcove off the corridor
+with the luggage room behind it; no street doors on stairs, back office or luggage room; each hall one exit, each
+kitchen one door to its hall and one service door. Malls: no service corridor; staff share the public washrooms (their
+fittings counted in, NBC Part 9 Table 15); the electrical room behind the lifts opens from the store.
+
+Owner review, third round (2026-11-12): hotels have three lifts on every floor. West of the core the staff lift opens
+into the area behind it (housekeeping on guest floors; on the ground floor the back office, the area under it halved
+into luggage room and back office, both opening off the lobby behind and beside the reception desk). The lift lobby
+runs vertically from the corridor to the facade; the two guest lifts stand one behind the other on its east wall and
+open into it. Banquet halls and restaurants have two doors on the corridor; a single-floor banquet for more than 150
+adds one fire exit. Kitchen counters and the cooking line stop clear of the door swings; the hall door sits by the pass,
+the service door at the far end. Cabin desks face the door from the far wall. Spare length beside the hotel core widens
+the lift lobby instead of stretching a guestroom.
+
+Fourth round (2026-11-12): restaurants and cafes take the same washroom suite as hotels and malls, entered from the
+dining hall (waiting, entry and baby change by the entrance, hand-wash in view); the kitchen opens into the dishwash so
+the back of house reaches the service door; halls of 150 seats and more get a second exit, 300 and more a goods-in door.
+Furniture never stands in a door's swing in any commercial room: dining tables in a doorway are left out, other items
+slide along their wall or are left out; kitchen, dishwash and hand-wash fittings go on the longest wall run clear of
+doors, the cooking line becoming an island under the hood where store doors take the walls. Narrow hotel floors share
+the depth equally between the two guest lift shafts.
+
+Restaurant and cafe redesign (owner review, 2026-11-12): planned front of house to back of house with the guest,
+food, dirty-plate and goods streams apart. The dining hall fills the street front, entered directly (restaurants:
+host stand and cash at the door; cafes: counter service, an order and pick-up counter at the kitchen hatch with the
+cash and a display beside it and the queue kept clear). A guest column beside the hall: waiting lounge, baby change
+(100+ seats), an open hand-wash alcove (cafes: basins in the toilet lobby) and the washroom suite turned on its side,
+its toilet lobby entered from the hall; washrooms no longer than 6 m (overflow WCs and basins turn along the end walls).
+Behind the hall the kitchen (sized by area, 1.6:1, line on a clear wall or an island), the pass at a serving hatch,
+the dishwash on the hall side for the dirty-plate return (cafes wash up at a pot-wash sink in the kitchen), stores
+off the kitchen; a private dining room takes any extra band width in larger restaurants; back row: goods in (service
+door) into the kitchen, office, linen, the staff room and its WC off goods in and never off the kitchen (food hygiene).
+Tables are counted to the seats, window rows first, booths along a wide hall's window wall, a service station by the
+pass. Halls of 150+ seats get a second exit, 250+ a fire exit by the washrooms. Known limit: cafes under about 25 seats
+carry a full NBC washroom suite, so their halls run a little over the area-per-seat range.
