@@ -178,7 +178,14 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
         if kind == "shelves":
             n_sh = sec.get("shelves") or max(1, int((zt - level) // 380))
             step = (zt - level) / (n_sh + 1)
+            adj = bool(sec.get("adjustable"))
             for k in range(n_sh):
+                if adj:  # AI8: on four support pins, 1 mm clear of each side so it lifts out; no fixing, no back joint
+                    sh = P.board(f"S{i + 1} adjustable shelf {k + 1}", (w - 2, shelf_d, t), (x + 1, y0 + c["shelf_front_setback_mm"], level + step * (k + 1)),
+                                 cm, 2, ("x",), role="adjustable shelf")
+                    sh["bom"].append(P.hardware("Shelf support pin (32 mm system)", 4, note="not modelled"))
+                    add(sh)
+                    continue
                 add(P.board(f"S{i + 1} shelf {k + 1}", (w, shelf_d, t), (x, y0 + c["shelf_front_setback_mm"], level + step * (k + 1)),
                             cm, 2, ("x",)))
                 fixed[-1].append(level + step * (k + 1) + t / 2)
@@ -194,7 +201,7 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
             if sections[i]["type"] == "open":
                 continue
             span = sx1 - sx0
-            n = max(1, math.ceil(span / c["shutter_max_width_mm"]))
+            n = int(sections[i].get("shutters") or max(1, math.ceil(span / c["shutter_max_width_mm"])))  # AI8: as briefed
             lw = span / n
             for k in range(n):
                 lx = sx0 + k * lw + gap / 2

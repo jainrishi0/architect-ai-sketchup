@@ -38,14 +38,6 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Export library model meshes with the OBJ (AI10).
 - **Status:** open
 
-**CI-006: Piece sheet has no exploded view, no joinery**
-
-- **Module:** AI5 / AI8
-- **Severity:** moderate
-- **Evidence:** `ai5_piece_sheet` writes 4 scenes and a parts CSV only.
-- **Proposed fix:** Exploded scene and joinery from generator data (AI8 / AI9).
-- **Status:** open
-
 **CI-007: No standalone Ruby; syntax errors only show in SketchUp**
 
 - **Module:** tooling
@@ -175,3 +167,8 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Severity:** moderate
 - **Proposed fix:** Add these families to `stairs.py`, with the same checks.
 - **Status:** open
+
+**CI-C11 (was CI-006): Piece sheet had no exploded view and no joinery**
+
+- **Fixed by:** `joinery.joints` and `joinery.exploded` (AI8-M2).
+- **Test:** `test_ai8.Joinery`.

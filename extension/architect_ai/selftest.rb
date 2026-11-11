@@ -2118,7 +2118,7 @@ module ArchitectAI
          ENV.delete('ARCHITECT_AI_MODELS')
          d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
            File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
-       end] + ai4_steps + ai5_steps + ai6_steps + ai7_steps
+       end] + ai4_steps + ai5_steps + ai6_steps + ai7_steps + ai8_steps
     end
 
     # AI5 in SketchUp, with the local vision model (skipped when none is installed): a bedroom selected in the house,
@@ -2593,6 +2593,41 @@ module ArchitectAI
           shots += %w[detail top side].map { |k| File.join(dir, "stair_l_#{k}.png") }
           shots = shots.select { |f| File.file?(f) }
           [shots.size == 4, shots.join(', ')]
+        end
+      ]
+    end
+
+    # AI8 in SketchUp: a wardrobe from the owner's text brief (the sound 4-shutter alternative), placed with its exploded
+    # view; pictured from the front, side, top and in perspective (tmp/ai8_review)
+    def self.ai8_steps
+      st = {}
+      text = 'Create a 2400 mm wide, 600 mm deep and 2700 mm high wardrobe with three shutters, two drawers, full-length hanging and adjustable shelves.'
+      [
+        ->(nxt) do
+          Actions::PUBLIC['furniture_brief'].call('text' => text, 'choice' => 1) do |ok, msg, d|
+            item = d && model.find_entity_by_persistent_id(d['item'])
+            ex = d && model.find_entity_by_persistent_id(d['exploded'])
+            st['item'], st['ex'] = item, ex
+            movers = item ? house_tree(item.definition.entities).count { |e, _| e.respond_to?(:name) && e.name.to_s =~ /shutter \d \(opening\)/ } : 0
+            asked = d && d['questions'].to_a.any? { |q| q.include?('600 mm maximum') }
+            check('ai8_furniture_brief', ok && item && ex && movers == 4 && asked && d['alternatives'].size == 3,
+                  "#{msg[0, 200]} | shutters that open #{movers}; asked about the shutter width: #{asked}")
+            nxt.call
+          end
+        end,
+        sync('ai8_furniture_pictures') do
+          item, ex = st['item'], st['ex']
+          next [false, 'no wardrobe placed'] unless item&.valid? && ex&.valid?
+          dir = File.join(OUT_DIR, 'ai8_review')
+          FileUtils.mkdir_p(dir)
+          b = item.bounds
+          r = b.diagonal / 2
+          views = { 'front' => [0, -1, 0.02], 'side' => [1, 0, 0.02], 'top' => [0, 0, 1], 'persp' => [0.8, -1.0, 0.5] }
+          views.each { |k, w| shoot(File.join(dir, "wardrobe_#{k}.png"), b.center, r, w, k == 'persp') }
+          eb = ex.bounds
+          shoot(File.join(dir, 'wardrobe_exploded.png'), eb.center, eb.diagonal / 2, [0.8, -1.0, 0.5], true)
+          files = views.keys.map { |k| File.join(dir, "wardrobe_#{k}.png") } + [File.join(dir, 'wardrobe_exploded.png')]
+          [files.all? { |f| File.file?(f) }, files.join(', ')]
         end
       ]
     end

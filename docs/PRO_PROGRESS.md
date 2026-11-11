@@ -1684,3 +1684,49 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 - **Test harness:** the flow suite grew past the 1500 s launch limit (60 of 63 steps done). It now has 3000 s (`tools/selftest_sketchup.ps1`, overridable with `ARCHITECT_AI_DEADLINE`).
 
 **Not yet:** spiral, curved, floating and cantilevered stairs, and ramps; straight and L stairs at a turned plan's angle are not separately tested.
+
+## AI track - AI8-M1/M2: furniture from a text brief, joinery from the geometry (2026-11-12)
+
+**Furniture from a text brief (`furniture/brief.py`, engine job `furniture.brief`, SketchUp action `furniture_brief`)**
+
+- **The owner's acceptance brief** is "a 2400 mm wide, 600 mm deep and 2700 mm high wardrobe with three shutters, two drawers, full-length hanging and adjustable shelves". It is read exactly: the size, 3 shutters, 2 drawers, full-length hanging, adjustable shelves.
+- **Each shutter becomes one section:** full-length hanging, short hanging over the two drawers, and adjustable shelves.
+- **Missing values** come from the standards preset and are listed as assumptions (finish, handles). A missing width is asked about.
+- **A value that makes the piece unsound is asked about.** Three shutters across 2400 mm are 776 mm each, over the preset's 600 mm maximum, so the design asks "keep 3, or use 4?".
+- **Three alternatives are built:** as briefed, the sound 4-shutter version, and a mirrored layout. Each has its cutting list, materials, hardware, joinery and an exploded view.
+- **In SketchUp:** the chosen alternative is placed as editable components with working shutters, its exploded view beside it, and the questions and assumptions returned.
+- **The words are read by fixed rules.** No AI-generated code is run, and the local model is not needed.
+- **Casework:**
+  - a section can set its own shutter count;
+  - an adjustable shelf now sits 1 mm clear of the sides on four 32 mm-system pins, not fixed, so it lifts out.
+
+**Joinery from the geometry (`furniture/joinery.py`, CI-006)**
+
+- Every pair of boards that touch is a joint. Its method follows the parts' roles:
+  - carcass panels: cam-lock (minifix) and dowels, one pair per 400 mm, at least two;
+  - back panels: screwed at 150 mm centres;
+  - drawer boxes: dowelled and glued.
+- **Excluded:** hinged and sliding parts (their hinges and runners carry them), adjustable shelves (on pins), and back pieces meeting each other.
+- Hardware is counted from each joint's real length (basis "calculated", and "confirm with the workshop"). Before this it was a flat estimate of 4 per joint.
+- Every generated piece now reports its joinery, and `joinery.exploded(tree)` gives a static exploded view for drawings.
+
+**Tests**
+
+- `tests/test_ai8.py`, 6 tests:
+  - the owner's brief read exactly;
+  - the question about the unsound shutter, the three alternatives and their sections, shutter, drawer, rod and adjustable-shelf counts, and the mirrored layout;
+  - a missing width is asked about, other pieces work, W x D x H is read, nonsense is refused;
+  - the wardrobe's joint methods, no joint on shutters or on adjustable shelves, the cam-lock counts per joint length;
+  - adjustable shelves 1 mm clear with pins in the bill of materials;
+  - every template reports joinery and explodes, with no carcass parts touching in the exploded view.
+- SketchUp flow: `ai8_furniture_brief` (the sound alternative placed: 55 parts, 52 joints, 4 working shutters, the question asked) and `ai8_furniture_pictures` (front, side, top, perspective and the exploded view).
+- **Results:** engine 240 OK, flow 65/65, standard 83/83, house 15/15.
+
+**Visual review** (`tmp/ai8_review`): four oak shutters with bar handles on a plinth; the exploded view separates the carcass, shutters, shelves, backs and hinges cleanly.
+
+**Not yet (AI8):**
+
+- board materials as a selectable catalogue (BWP, BWR, MDF, HDF, particle board, acrylic, ...): the thickness and material per role are configurable through the standards preset, but there is no material picker;
+- opening-arc collision checks against walls and furniture (planned in AI11 interior validation);
+- lift-up storage beds;
+- briefs for sofas and beds take the size only.

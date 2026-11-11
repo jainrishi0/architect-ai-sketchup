@@ -82,6 +82,19 @@ def _furniture(params, job):
                     params.get("standards", "india"), params.get("overrides"))
 
 
+def _furniture_brief(params, job):
+    """AI8: furniture from a text brief: the read brief, questions, assumptions and up to three built alternatives,
+    each with its schedule, joinery and an exploded view."""
+    from .furniture import brief, joinery
+
+    job.report(0.1, "reading the brief")
+    out = brief.design(str(params.get("text") or ""), params.get("standards", "india"))
+    for a in out["alternatives"]:
+        a["joinery"] = joinery.joints(a["tree"])
+        a["exploded"] = joinery.exploded(a["tree"])
+    return out
+
+
 def _furniture_catalog():
     from .furniture.catalog import catalog
 
@@ -282,6 +295,7 @@ KINDS = {
     "ai.assistant": _design("assistant"),
     "ai.furniture_ref": _design("furniture_ref"),
     "furniture.generate": _furniture,
+    "furniture.brief": _furniture_brief,
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
     "knowledge.query": _knowledge,

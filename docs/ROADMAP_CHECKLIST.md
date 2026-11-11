@@ -40,8 +40,8 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Manufacturing parts: panels, shelves, backs, shutters, drawers, rods, hinges, runners, plinths, edge banding; bed rails, slats, lift-up; sofa frames, seats, piping | Partial: casework boards and cutting lists exist |
 | Board materials and thicknesses: BWP, BWR, MDF, HDF, particle board, solid wood, veneer, laminate, acrylic, glass, metal, stone, upholstery | Open |
 | Working mechanisms with arc, collision and clearance checks | Partial: motion exists, checks are open |
-| Custom furniture from a text brief: spec, questions, alternatives, preview, components, views, schedules, cutting list, BOQ | Partial: AI5 furniture from a photo with questions |
-| Joinery and exploded views (CI-006) | Open |
+| Custom furniture from a text brief: spec, questions, alternatives, preview, components, views, schedules, cutting list, BOQ | Done for casework (AI8-M1); beds and sofas take size only |
+| Joinery and exploded views (CI-006) | Done (AI8-M2) |
 | Procedural library, saved approved designs, licence-checked sources | Partial |
 
 ## AI9: drawings and documentation

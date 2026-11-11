@@ -78,6 +78,40 @@ module ArchitectAI
       Jobs.run(kind, job, label: kind == 'furniture.variations' ? 'Design variations' : 'Design furniture', &block)
     end
 
+    # AI8: a piece from a text brief ("a 2400 wide, 600 deep, 2700 high wardrobe with three shutters, two drawers..."):
+    # the engine reads it, asks what is critical, offers alternatives; the chosen one (default the first) is placed with
+    # its exploded view beside it, and the questions and assumptions come back for the panel.
+    def self.furniture_brief(args, &done)
+      text = args['text'].to_s.strip
+      return done.call(false, 'Describe the piece (for example: a 1800 mm wide wardrobe with two drawers)') if text.empty?
+
+      Jobs.run('furniture.brief', { 'text' => text }, label: 'Furniture from a brief') do |ok, d|
+        next done.call(false, d) unless ok
+
+        alts = d['alternatives'] || []
+        next done.call(false, "No design: #{(d['refused'] || []).map { |r| r['why'] }.join('; ')}") if alts.empty?
+
+        alt = alts[[args['choice'].to_i, alts.size - 1].min]
+        guard(done) do
+          at = free_origin
+          name = "#{d['template'].tr('_', ' ').capitalize} (brief)"
+          item = place_furniture({ 'tree' => alt['tree'], 'name' => name, 'template' => d['template'], 'status' => 'from a brief: awaiting approval',
+                                   'spec' => alt['spec'], 'schedule' => alt['schedule'] }, at)
+          w = alt['size_mm'][0].to_f
+          exploded = Builder.apply(model, [{ 'op' => 'furniture', 'tree' => alt['exploded'] }], name: "#{name} - exploded view",
+                                   at: at.offset(X_AXIS, (w * 1.6 + 1000).mm), attributes: { 'type' => 'drawing', 'of' => item.persistent_id.to_s })
+          model.selection.clear
+          model.selection.add(item)
+          hw = (alt['joinery'] || {})['hardware'] || {}
+          done.call(true, "#{alt['label']}: #{alt['parts']} parts, #{(alt['joinery'] || {})['joints'].to_a.size} joints " \
+                          "(#{hw.map { |k, v| "#{v} x #{k}" }.join(', ')}); exploded view beside it",
+                    'questions' => d['questions'], 'assumptions' => d['assumptions'], 'said' => d['said'],
+                    'alternatives' => alts.map { |a| a['label'] }, 'chosen' => alt['label'], 'joinery' => alt['joinery'],
+                    'item' => item.persistent_id, 'exploded' => exploded&.persistent_id)
+        end
+      end
+    end
+
     def self.design_furniture(args, &done)
       furniture_job(args, 'furniture.generate') do |ok, d|
         next done.call(false, d) unless ok

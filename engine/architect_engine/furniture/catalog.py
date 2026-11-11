@@ -186,6 +186,7 @@ def generate(template, params=None, lod=2, style=None, standards="india", overri
     if abs(size[0] - w) > 1.0:
         raise RuntimeError(f"generator bug: built width {size[0]} mm != specified {w} mm")
     parts = sum(1 for n, _ in walk(tree) if n["meshes"])  # SketchUp must end up with exactly this many leaf parts
+    from .joinery import joints
     return {"name": tree["name"], "template": template, "category": category, "tree": tree, "spec": spec.to_dict(),
-            "schedule": schedule(tree, spec.std), "size_mm": size, "faces": faces, "parts": parts,
+            "schedule": schedule(tree, spec.std), "size_mm": size, "faces": faces, "parts": parts, "joinery": joints(tree),
             "status": "prototype: awaiting visual approval"}
