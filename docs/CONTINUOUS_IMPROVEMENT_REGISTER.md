@@ -70,14 +70,6 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Layout reading with a vision model, validated against plan checks.
 - **Status:** open
 
-**CI-010: Wall scope sets the whole room's wall finish, not one wall's**
-
-- **Module:** AI5 / design spec
-- **Severity:** moderate
-- **Evidence:** A design limit.
-- **Proposed fix:** A per-wall finish field in the design spec (AI6 / AI7).
-- **Status:** open
-
 **CI-011: Plan with a stair cannot be turned after drafting**
 
 - **Module:** AI4
@@ -100,14 +92,6 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Severity:** major
 - **Evidence:** The owner's reviews of 2026-11-10.
 - **Proposed fix:** AI7 / AI10 detailing, real materials, model library.
-- **Status:** open
-
-**CI-014: A plain open passage cuts into its cross walls**
-
-- **Module:** builder (`rect_plan.to_coohom`, `coohom_plan.to_build`)
-- **Severity:** minor
-- **Evidence:** Passages run on the wall centreline, so the hole is cut 75 mm (115 mm at an outer wall) into each cross wall. Partitions were fixed in AI7-M3; plain passages keep the old width.
-- **Proposed fix:** The same trim for every passage, then re-baseline the passage widths in the tests (AI7-M5).
 - **Status:** open
 
 **CI-015: Fluted glass is drawn as translucent glass, without ribs**
@@ -163,3 +147,21 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Module:** AI7-M3 (`rect_plan.to_coohom`)
 - **Fixed by:** trimming only at real cross walls.
 - **Test:** `test_ai7.Partitions.test_plan_edit_photo_and_builder` (room count unchanged; fails on 27a7c07).
+
+**CI-018: Dado and picture rails butt-joint at corners; outside corners show a small notch**
+
+- **Module:** AI7-M5
+- **Severity:** minor
+- **Evidence:** Rails start 32 mm past a corner so they never overlap; at an outside corner of an L-shaped room the corner square is left open.
+- **Proposed fix:** Mitre the rail ends from the corner bisector.
+- **Status:** open
+
+**CI-C07 (was CI-010): Wall scope set the whole room's finish**
+
+- **Fixed by:** `wall_feature` (AI7-M5).
+- **Test:** `test_ai7.WallsII`.
+
+**CI-C08 (was CI-014): Plain open passages notched their cross walls**
+
+- **Fixed by:** a cross-wall-aware trim for every passage (AI7-M5).
+- **Test:** `test_ai7.WallsII.test_open_passages_stop_at_cross_wall_faces`.

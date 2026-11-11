@@ -313,5 +313,74 @@ class FloorsII(unittest.TestCase):  # AI7-M4
         self.assertGreaterEqual(len(gaps), 2)  # every open passage has its floor (the bare slab showed before)
         self.assertEqual(set(out["report"]["floor_transitions"]), {o["name"].split(" - ")[1] for o in gaps})
 
+
+class WallsII(unittest.TestCase):  # AI7-M5
+    def test_spec_and_words(self):
+        from architect_engine import instructions as I
+        DS.validate({"rooms": {"A-R1": {"wall_feature": {"side": "N", "finish": "walnut"}, "rails": {"dado": True, "picture": False}}}})
+        for bad in ({"wall_feature": {"side": "up", "finish": "walnut"}}, {"wall_feature": {"side": "N", "finish": "gold"}},
+                    {"rails": {"dado": "yes"}}, {"rails": {"crown": True}}):
+            with self.assertRaises(ValueError):
+                DS.validate({"rooms": {"A-R1": bad}})
+        rooms = [{"id": "G-R1", "name": "Living", "type": "living"}]
+        r = I.apply("walnut feature wall in the living room", rooms=rooms)["design"]["rooms"]["G-R1"]
+        self.assertEqual(r["wall_feature"], {"side": "longest", "finish": "walnut"})
+        self.assertNotIn("walls", r)  # one wall, not the room
+        r = I.apply("paint the north wall sage in the living room", rooms=rooms)["design"]["rooms"]["G-R1"]
+        self.assertEqual(r["wall_feature"], {"side": "N", "finish": "sage_paint"})
+        r = I.apply("dado rail and picture rail in the living room", rooms=rooms)["design"]["rooms"]["G-R1"]
+        self.assertEqual(r["rails"], {"dado": True, "picture": True})
+        self.assertEqual(I.apply("sage walls in the living room", rooms=rooms)["design"]["rooms"]["G-R1"]["walls"], "sage_paint")
+
+    def test_builder_feature_wall_and_rails(self):
+        import itertools
+        r = S.from_brief(BRIEFS["2bhk"], tempfile.mkdtemp())
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        rooms = C.build(dump, prof)["report"]["rooms"]
+        liv = next(x["id"] for x in rooms if x["type"] == "living")
+        bed = next(x["id"] for x in rooms if x["type"] == "bedroom")
+        out = C.build(dump, prof, design={"rooms": {
+            liv: {"wall_feature": {"side": "longest", "finish": "walnut"}, "rails": {"dado": True, "picture": True}},
+            bed: {"wall_feature": {"side": "N", "finish": "sage_paint"}, "rails": {"dado": True}, "panels": "neoclassical"}}})
+        self.assertIn("Walnut", out["report"]["wall_features"][liv])
+        self.assertIn("N wall", out["report"]["wall_features"][bed])
+        self.assertEqual(out["report"]["wall_rails"], {liv: ["Dado rail", "Picture rail"]})  # the panelled bedroom has its own dado
+        mats = {c["material"]["id"] for o in out["operations"] if o["name"].startswith("Wall finish") for c in o["tree"]["children"]}
+        self.assertTrue({"walnut", "sage_paint"} <= mats)
+        rails = [m for o in out["operations"] if o["name"].startswith("Wall rails") for _, m in meshes(o["tree"])]
+        self.assertGreater(len(rails), 4)
+        self.assertTrue(all(g.check(m) == (True, True) for m in rails))
+        self.assertEqual([1 for a, b in itertools.combinations(rails, 2) if overlap(a, b) > 1], [])
+        walnut = [m for o in out["operations"] if o["name"].startswith("Wall finish") for c in o["tree"]["children"]
+                  if c["material"]["id"] == "walnut" for _, m in meshes(c)]
+        self.assertTrue(walnut)
+        def on_wall(rl, w):  # the rail lies along the wall piece: same thin axis within 40 mm, overlapping along the wall
+            (wl, wh), (rl0, rh) = g.bounds(w), g.bounds(rl)
+            k = 0 if wh[0] - wl[0] < wh[1] - wl[1] else 1  # the thin (normal) axis of the lining piece
+            along = 1 - k
+            return abs((rl0[k] + rh[k]) / 2 - (wl[k] + wh[k]) / 2) < 40 and min(rh[along], wh[along]) - max(rl0[along], wl[along]) > 50
+        near = [rl for rl in rails for w in walnut if on_wall(rl, w)]
+        self.assertEqual(near, [])  # no rail runs across the feature wall
+
+    def test_open_passages_stop_at_cross_wall_faces(self):  # CI-014
+        from architect_engine import plan_edit as E
+        from architect_engine.rect_plan import Plan
+        from tests.test_plan_edit import draft
+        _, b = draft()
+        r = E.edit(b, "open the dining into the kitchen")  # a passage across the whole shared wall: it ends at cross walls
+        self.assertEqual(len(r["applied"]), 1, r)
+        b = r["bundle"]
+        p = Plan.from_dict(b["floors"][0]["plan"])
+        paths = E.save(b, tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        widths = sorted(s["width_mm"] for s in out["report"]["schedule"] if s["kind"] == "passage")
+        centre = sorted(abs(x1 - x0) + abs(y1 - y0) for _, _, x0, y0, x1, y1 in p.passages)
+        self.assertEqual(len(widths), len(centre))
+        self.assertTrue(all(w <= c for w, c in zip(widths, centre)))
+        self.assertLess(sum(widths), sum(centre))  # at least one end met a cross wall and stopped at its face
+        self.assertEqual(len([x for x in out["report"]["rooms"] if not x.get("opening_zone")]), len(p.rooms))  # no rooms merged
+
 if __name__ == "__main__":
     unittest.main()

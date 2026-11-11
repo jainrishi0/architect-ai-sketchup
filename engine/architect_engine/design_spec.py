@@ -16,7 +16,7 @@ from .furniture.styles import STYLES
 SOURCES = ("existing", "user", "recommended", "inferred", "unresolved")
 ROOM_TYPES = ("living", "dining", "kitchen", "bedroom", "bathroom", "study", "hall", "landing", "garage", "shaft", "room",
               "wardrobe", "theatre", "utility", "pantry")  # walk-in wardrobe, home theatre, utility / laundry, pantry
-FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border")
+FIELDS = ("type", "name", "floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails")
 LIGHTING = {"downlights": ("grid", "few", "none"), "pendants": (True, False), "track": (True, False), "wall_lights": (True, False)}
 # lighting (AI5): null = the builder's own rules (a lumen-method downlight grid, pendants over a dining table, a track on a
 # feature wall); a dict overrides any of: downlights grid | few (half) | none, pendants (one over the room's centre, or
@@ -108,6 +108,13 @@ def _decision(field, v, where):
     elif field == "floor_pattern":  # AI7-M2: laid as real planks (floors.py); null = laid plain
         if v is not None and v not in ("herringbone", "chevron"):
             raise ValueError(f"{where}: floor_pattern must be herringbone, chevron or null")
+    elif field == "wall_feature":  # AI7-M5 (CI-010): one wall in its own finish; side N/S/E/W or the longest wall
+        if v is not None:
+            if not isinstance(v, dict) or v.get("side") not in ("N", "S", "E", "W", "longest") or v.get("finish") not in FINISHES:
+                raise ValueError(f"{where}: wall_feature must be {{side: N|S|E|W|longest, finish}} or null")
+    elif field == "rails":  # AI7-M5: a dado rail at 900 mm and / or a picture rail 300 mm under the ceiling
+        if v is not None and (not isinstance(v, dict) or set(v) - {"dado", "picture"} or not all(isinstance(x, bool) for x in v.values())):
+            raise ValueError(f"{where}: rails must be {{dado: bool, picture: bool}} or null")
     elif field == "floor_border":  # AI7-M4: a band of planks along the walls, mitred at the corners; null = none
         if v is not None:
             if not isinstance(v, dict) or not isinstance(v.get("width_mm"), int) or isinstance(v.get("width_mm"), bool) \
@@ -187,7 +194,7 @@ def room(design, rid, kind):
     kind = own.get("type", kind)
     rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
     out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
-    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting", "floor_pattern", "floor_border"):
+    for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails"):
         if f in own:
             out[f] = copy.deepcopy(own[f])
     if out["ceiling"]["type"] == "cove":

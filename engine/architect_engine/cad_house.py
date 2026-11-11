@@ -1238,6 +1238,31 @@ def build(dump, profile, lod=2, design=None):
             pal = None if "walls" in dec["unresolved"] else dec["walls"]
             if pal:
                 lined.add(id(r))
+            # AI7-M5 (CI-010): one wall in its own finish: the longest edge facing the named side (or the longest edge)
+            wf, feat_i = dec.get("wall_feature"), None
+            if wf and pal:
+                cand = []
+                for i in range(len(r)):
+                    p0, p1 = r[i], r[(i + 1) % len(r)]
+                    L = math.dist(p0, p1)
+                    if L < 600:
+                        continue
+                    nx, ny = (p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L
+                    mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+                    if inside((mid[0] + nx * 30, mid[1] + ny * 30), r):
+                        nx, ny = -nx, -ny  # (nx, ny) points out of the room, towards the wall's side
+                    side = ("E" if nx > 0 else "W") if abs(nx) > abs(ny) else ("N" if ny > 0 else "S")
+                    if wf["side"] in ("longest", side):  # ranked by the solid wall left between its doors and windows
+                        u0 = ((p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L)
+                        solid = sum(t1 - t0 for t0, t1 in _cut_spans(L, _edge_gaps(p0, u0, (-nx, -ny), L, gaps)))
+                        cand.append((solid, i))
+                feat_i = max(cand)[1] if cand else None
+                report.setdefault("wall_features", {})[rid] = (f"{wf['side']} wall in {FINISHES[wf['finish']]['name'][3:]}" if feat_i is not None
+                                                               else f"no {wf['side']} wall long enough: not applied")
+            rails = {} if dec.get("panels") in PANEL_STYLES else dec.get("rails") or {}  # panelling carries its own dado
+            rail_z = [(z + 900 - 25, z + 900 + 25, "Dado rail")] * bool(rails.get("dado")) + \
+                     [(z + H - 300 - 20, z + H - 300 + 20, "Picture rail")] * bool(rails.get("picture"))
+            rail_parts = []
             for i in range(len(r)):
                 p0, p1 = r[i], r[(i + 1) % len(r)]
                 L = math.dist(p0, p1)
@@ -1260,6 +1285,17 @@ def build(dump, profile, lod=2, design=None):
                                                          for t0, t1, o in spans if o["kind"] != "window"])
                 if not pal:
                     continue
+                for t0, t1 in _cut_spans(L, spans) if rail_z and i != feat_i else []:  # solid wall only (not the feature wall)
+                    t0 = t0 + (PLASTER_IN + 20 if t0 < 1 else 0)  # butt joint at the corner: the next wall's rail runs past it
+                    if t1 - t0 < 100:
+                        continue
+                    q0, q1 = at(t0), at(t1)
+                    quad = [(q0[0] + nrm[0] * PLASTER_IN, q0[1] + nrm[1] * PLASTER_IN), (q1[0] + nrm[0] * PLASTER_IN, q1[1] + nrm[1] * PLASTER_IN),
+                            (q1[0] + nrm[0] * (PLASTER_IN + 20), q1[1] + nrm[1] * (PLASTER_IN + 20)),
+                            (q0[0] + nrm[0] * (PLASTER_IN + 20), q0[1] + nrm[1] * (PLASTER_IN + 20))]
+                    rail_parts += [(nm_, slab(quad, z0, z1), round(t1 - t0)) for z0, z1, nm_ in rail_z]
+                if i == feat_i:
+                    pal_keep, pal = pal, wf["finish"]  # this wall only
                 pieces = [(t0, t1, [(z + FIN, z + H - 6)]) for t0, t1 in _cut_spans(L, spans)]
                 for t0, t1, o in spans:
                     head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window" \
@@ -1281,6 +1317,17 @@ def build(dump, profile, lod=2, design=None):
                                 lining.append((strip(t0, t1, PLASTER_IN, max(z0, sp), z1), hi_m))
                         else:
                             lining.append((strip(t0, t1, PLASTER_IN, z0, z1), pal))
+                if i == feat_i:
+                    pal = pal_keep
+            if rail_parts:  # AI7-M5: hardwood rails, 50 x 20 (dado) and 40 x 20 (picture), painted to the trim
+                ops.append({"op": "furniture", "name": f"Wall rails - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Finishes",
+                            "tree": P.node("Wall rails", children=[P.node(f"{nm_} {k + 1}", [(m, False)], role="trim", material=FINISHES["white_paint"])
+                                                                   for k, (nm_, m, _) in enumerate(rail_parts)], role="trim",
+                                           bom=[{"type": "item", "item": f"{nm_}, hardwood, primed and painted", "unit": "m", "basis": "modelled",
+                                                 "qty": round(sum(l_ for n2, _, l_ in rail_parts if n2 == nm_) / 1000, 2)}
+                                                for nm_ in sorted({n2 for n2, _, _ in rail_parts})]),
+                            "item": {"type": "part", "category": "Finish - wall rails", "kind": "finish"}})
+                report.setdefault("wall_rails", {})[rid] = sorted({n2 for n2, _, _ in rail_parts})
             if lining:
                 ops.append({"op": "furniture", "name": f"Wall finish - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Finishes",
                             "tree": P.node("Wall finish", children=[P.node("Wall lining", [(m, False)], role="wall finish", material=FINISHES[mat])

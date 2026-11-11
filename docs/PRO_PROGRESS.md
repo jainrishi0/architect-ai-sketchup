@@ -1612,3 +1612,26 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 **Not yet:** a border band mitres round convex and orthogonal rooms only (an angled bay gets a plain band, CI-017); stone inlays.
 
 **Defect found in the M3 code, fixed in M4:** trimming a partition's opening to the cross walls assumed every end met a cross wall. The hall–living passage ends partway along a wall that carries on, so the trim left a 75 mm gap with no wall. The room outlines leaked through it, and the hall and living room were built as one 51 m² "hall". The trim now applies only where a wall really crosses the passage line. A regression test proves the room count stays the same when a partition is added; it fails on the M3 code.
+
+## AI track - AI7-M5: walls II (2026-11-11)
+
+- **One wall in its own finish (CI-010).** The design spec has a room field `wall_feature` ({side N/S/E/W or longest, finish}). The builder lines that wall alone in the finish and leaves the other walls in the room's palette.
+  - "Longest" means the longest solid wall, net of its doors and windows. In the first SketchUp review the raw longest wall was the window wall, so the walnut sat behind the curtains.
+  - The pool for a feature wall includes wood, stone and tile as well as paints.
+- **Dado and picture rails.** The design-spec field `rails` ({dado, picture}) adds hardwood rails, 50 x 20 mm at 900 mm and 40 x 20 mm 300 mm under the ceiling, on the solid wall only, proud of the lining.
+  - Rails stop at doors, windows and passages, and meet at corners with a butt joint.
+  - They are not put on the feature wall, or in a panelled room (its panelling carries its own dado).
+  - The bill of materials gives metres per rail.
+- **Plain words:** "walnut feature wall in the living room", "paint the north wall sage", "dado rail and picture rail", "no dado rail". "Sage walls" still sets the whole room.
+- **Reference photos:** a feature wall in stone, wood or wallpaper becomes `wall_feature` on the longest solid wall (a photo cannot say which side) in a contrasting tone.
+- **CI-014, fixed:** every open passage, not only partitions, now stops at a cross wall's face, so it no longer notches the cross walls. An end on a wall that carries on is left alone (the M4 lesson).
+
+**Tests**
+
+- `tests/test_ai7.py`, 3 new tests (19 in all):
+  - spec and words;
+  - a feature wall and rails in the builder: walnut and sage linings, closed rails with no clashes, no rail on the feature wall, no rails in a panelled room;
+  - passages stop at cross-wall faces with no rooms merged; the test fails on the old code, where widths equalled the centreline lengths.
+- SketchUp flow: `ai7_walls` (22 rail pieces and the walnut wall) and `ai7_walls_pictures` (two opposite corners).
+
+**Not yet:** stone and brick cladding as real tiles or bricks (moved to AI7-M9 façade, which shares the generator); mitred rail joints at outside corners (CI-018).

@@ -26,6 +26,7 @@ CONCEPT_WORDS = {"japandi": "japandi_calm", "scandinavian": "scandinavian_light"
                  "traditional": "traditional_indian", "biophilic": "biophilic_green", "mediterranean": "mediterranean_sun",
                  "transitional": "transitional_classic", "deco": "art_deco_neoclassical", "neoclassical": "classic_elegance"}
 WALL_POOL = sorted(set(WALLS) | {f for f, m in FINISHES.items() if m["category"] in ("Paint", "Plaster", "Wallpaper", "Masonry")})
+FEATURE_POOL = sorted(set(WALL_POOL) | {f for f, m in FINISHES.items() if m["category"] in ("Wood", "Stone", "Tile")})  # AI7-M5: one wall
 FLOOR_POOL = sorted(set(FLOORS) | {f for f, m in FINISHES.items() if m["category"] in ("Tile", "Concrete")})
 
 
@@ -171,9 +172,23 @@ def apply(text, design=None, rooms=(), ai=False, history=None):
                 for t in targets or everywhere:
                     _set(d, t, "skirting", on)
                 did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: skirting {'on' if on else 'off'}")
+            if {"dado", "picture"} & set(words) and "rail" in clause.lower():  # AI7-M5
+                rv = {k: not ({"no", "without", "remove"} & set(words)) for k in ("dado", "picture") if k in words}
+                for t in targets or everywhere:
+                    _set(d, t, "rails", {**(_entry(d, t).get("rails") or {}), **rv})
+                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: " + ", ".join(f"{k} rail {'on' if v else 'off'}" for k, v in rv.items()))
+            side = next((s_[0].upper() for s_ in ("north", "south", "east", "west") if s_ in words), None)
+            accent = {"accent", "feature"} & set(words) or (side and "wall" in words)
+            feat_f = _finish(words, FEATURE_POOL, single_ok=True) if accent else None
+            if feat_f:  # AI7-M5 (CI-010): "a walnut feature wall", "paint the north wall sage": one wall, not the room
+                for t in targets or everywhere:
+                    _set(d, t, "wall_feature", {"side": side or "longest", "finish": feat_f})
+                did.append(f"{', '.join(t[1] for t in targets) or 'dry rooms'}: {(side + ' wall') if side else 'feature wall'} {FINISHES[feat_f]['name'][3:]}")
             floorish = {"floor", "flooring"} & set(_words(clause.replace("floors", "floor")))
-            wallish = {"wall", "paint", "wallpaper"} & set(words)
+            wallish = ({"wall", "paint", "wallpaper"} & set(words)) and not feat_f
             for field, pool, hint in (("floor", FLOOR_POOL, floorish), ("walls", WALL_POOL, wallish)):
+                if field == "walls" and feat_f:
+                    continue
                 f = _finish(words, pool, single_ok=bool(hint))
                 other = _finish(words, WALL_POOL if field == "floor" else FLOOR_POOL)
                 if f and (hint or (not floorish and not wallish and not other)):

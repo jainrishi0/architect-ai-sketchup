@@ -243,6 +243,10 @@ def room_design(reading, design=None, target="house", pal=None):
         missed.append(f"walls {wl['treatment']}: no engine finish of that kind")
     feat = (reading.get("feature_wall") or {}).get("treatment")
     panel = PANELS.get(feat) or PANELS.get(wl.get("treatment"))
+    if feat and not PANELS.get(feat) and (reading.get("feature_wall") or {}).get("where") not in (None, "none"):
+        ff = _finish(WALL_CATEGORY.get(feat, ()), None, "dark" if wl.get("tone") != "dark" else "light")  # contrast with the walls
+        if ff:  # AI7-M5: a feature wall in its own finish (the photo cannot say which side: the room's longest wall)
+            edits.append(("wall_feature", {"side": "longest", "finish": ff}, f"feature wall {FINISHES[ff]['name'][3:]} ({feat}, longest wall)"))
     if panel:
         edits.append(("panels", panel, f"panelling {panel} (from {feat or wl.get('treatment')})"))
     ct = (reading.get("ceiling") or {}).get("type")

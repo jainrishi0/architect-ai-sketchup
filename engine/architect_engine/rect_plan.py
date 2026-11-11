@@ -333,11 +333,12 @@ class Plan:
         for rid, (name, kind, zone, x0, y0, x1, y1) in self.rooms.items():
             plan["rooms"].append({"name": f"{rid} {kind}", "roomTypeId": ROOM_TYPE_IDS.get(kind, 17), "position": pt((x0 + x1) / 2, (y0 + y1) / 2)})
         passages = []
-        segs = self.walls() if self.screens else []
+        segs = self.walls() if self.passages else []
         for a, b, x0, y0, x1, y1 in self.passages:
             sc = self.screen(a, b)
-            if sc:  # AI7-M3: a partition's opening stops at a cross wall's face (not its centreline), so the frame meets plaster;
-                # an end where the wall simply carries on (no cross wall) stays where it is, or the rooms would leak together
+            if True:  # AI7-M3 / M5 (CI-014): every opening stops at a cross wall's face (not its centreline), so it no longer
+                # notches the cross wall and a partition's frame meets plaster; an end where the wall simply carries on (no
+                # cross wall) stays where it is, or the rooms would leak together
                 h = y0 == y1
 
                 def half(px, py):  # half the thickness of a wall running across the passage line through (px, py), or 0

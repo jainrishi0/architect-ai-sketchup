@@ -2522,6 +2522,34 @@ module ArchitectAI
           end
           shots = shots.select { |f| File.file?(f) }
           [shots.size == 3, shots.join(', ')]
+        end,
+        # AI7-M5: one wall in its own finish and dado / picture rails, by plain instruction, then pictured
+        ->(nxt) do
+          rid = st['liv']
+          Actions::PUBLIC['house_instruct'].call('text' => "walnut feature wall in #{rid}; dado rail and picture rail in #{rid}") do |ok, msg, _d|
+            rails = named_parts(/\A(Dado|Picture) rail \d+\z/)
+            walnut = house_parts(House.find).select { |g| g.name.to_s.start_with?('Wall finish') }.any? do |g|  # the finish sits on the faces
+              house_tree(g.entities).any? { |e, _| [e.material, *e.definition.entities.grep(Sketchup::Face).map(&:material)].compact.any? { |m| m.display_name =~ /Walnut/ } }
+            end
+            check('ai7_walls', ok && rails >= 4 && walnut, "#{msg[0, 160]} | rail pieces #{rails}, walnut feature wall #{walnut}")
+            nxt.call
+          end
+        end,
+        sync('ai7_walls_pictures') do
+          house = House.find
+          dir = File.join(OUT_DIR, 'ai7_review')
+          z = House.zones(house).find { |zz| zz.get_attribute(DICT, 'room_id') == st['liv'] }
+          next [false, 'living room zone not found'] unless z
+          b = AIDesign.world_box(house, z)
+          shots = []
+          [[0.1, 0.1], [0.9, 0.9]].each_with_index do |(fx, fy), k|  # from two opposite corners, at eye height
+            eye = Geom::Point3d.new(b.min.x + b.width * fx, b.min.y + b.height * fy, b.min.z + 1500.mm)
+            model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(b.center.x, b.center.y, b.min.z + 1300.mm), Z_AXIS, true, 80)
+            shots << File.join(dir, "walls_#{st['liv']}_#{k + 1}.png")
+            model.active_view.write_image(filename: shots[-1], width: 1600, height: 1000, antialias: true)
+          end
+          shots = shots.select { |f| File.file?(f) }
+          [shots.size == 2, shots.join(', ')]
         end
       ]
     end
