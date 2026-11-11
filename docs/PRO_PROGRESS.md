@@ -1635,3 +1635,52 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 - SketchUp flow: `ai7_walls` (22 rail pieces and the walnut wall) and `ai7_walls_pictures` (two opposite corners).
 
 **Not yet:** stone and brick cladding as real tiles or bricks (moved to AI7-M9 façade, which shares the generator); mitred rail joints at outside corners (CI-018).
+
+## AI track - AI7-M6: stairs (2026-11-12)
+
+**`engine/architect_engine/stairs.py`**
+
+- **Straight stair:** one flight against the stair room's wall, with a landing at its foot.
+- **L stair:** two flights round a quarter landing, with a full-height newel at the landing's inner corner.
+- **Both are sized to the stair room.** The fewest risers within the riser limit, and the longest going inside the tread and comfort limits.
+- **A stair that does not fit is refused, with the room it would need.** For example: "a straight flight of 17 risers needs 5000 mm; the stair room is 4210 mm long".
+- **Each flight has:**
+  - an RCC waist under painted risers;
+  - oak treads with a 25 mm nosing;
+  - a handrail on the open side, on three balusters per tread (clear gaps under 100 mm), each standing on its own tread;
+  - newel posts clear of the nosings.
+- **Guards** run round the open edges of the upper-floor well, except where the flight arrives and along walls.
+
+**Checks against the stair standard (`stairs.checks`)**
+
+- Every stair type is checked for riser, tread, 2R + G, width and headroom against the knowledge base's rules (`stair.riser_max`, `stair.tread_min`, `stair.comfort`, `stair.width_min`, `stair.headroom`), each with its source.
+- The headroom value in the knowledge base is an international (US) figure, so the check says it is an assumption until the NBC figure is confirmed. No requirement was invented.
+- A new validation rule, **STR-005**, fails a build whose stair fails any of these checks.
+
+**Defect found and fixed: no headroom on the U stair's half landing.**
+
+- The upper-floor well covered only the two flights. The half landing (about 1.6 m up) sat under the first-floor slab (3.0 m): about 1.4 m of headroom, against 2030 mm.
+- The well now opens over the whole stair, and the guard follows its new edge. A regression test proves it.
+- A second effect, also fixed: the bigger guard stood where the upstairs decor placed a plant. Decor now treats every staircase as an obstacle on every storey it reaches.
+
+**One stair per storey pair (CI-012):** a three-floor plan now gets a stair from each floor to the next, stacked in the stair room. Before, the stair ran from the ground floor to the first floor only.
+
+**Plan edit:**
+
+- "make the stair L-shaped", "make the staircase straight", "make the stair a U dogleg".
+- Each is checked to fit before it is kept.
+- Moving the stair still points to the drafted options.
+
+**Tests**
+
+- `tests/test_ai7.py`, 4 new tests (23 in all):
+  - straight and L stairs at three sizes: closed, no clashes between box parts, all checks passing with sources, newel and tread counts;
+  - refusals;
+  - every failing check is flagged, and headroom is marked as an assumption;
+  - the U landing headroom regression, and the L stair by plan edit through the builder with STR-005 passing;
+  - two stairs in a three-floor plan.
+- `test_validation` has a planted fault for STR-005.
+- SketchUp flow: `ai7_stair_l` (the L stair by plan edit, built, with its checks) and `ai7_stair_pictures` (context, detail, top and side).
+- **Test harness:** the flow suite grew past the 1500 s launch limit (60 of 63 steps done). It now has 3000 s (`tools/selftest_sketchup.ps1`, overridable with `ARCHITECT_AI_DEADLINE`).
+
+**Not yet:** spiral, curved, floating and cantilevered stairs, and ramps; straight and L stairs at a turned plan's angle are not separately tested.

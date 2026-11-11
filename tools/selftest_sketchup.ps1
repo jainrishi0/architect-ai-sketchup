@@ -51,7 +51,10 @@ foreach ($run in 1..$Runs) {
   # SketchUp may use more than one process while starting, so watch every SketchUp started by this run.
   $ours = { Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object StartTime -ge $started }
   $titles = @{}
-  $deadline = (Get-Date).AddSeconds(1500) # 80 checks incl. PBR, eased edges and styling; a cold first launch ran just over 900 s
+  # 80 checks incl. PBR, eased edges and styling; a cold first launch ran just over 900 s. The AI flow suite grew past
+  # 1500 s at AI7-M6 (60 of 63 steps done): it gets 3000 s; ARCHITECT_AI_DEADLINE overrides both.
+  $limit = if ($env:ARCHITECT_AI_DEADLINE) { [int]$env:ARCHITECT_AI_DEADLINE } elseif ($Flow) { 3000 } else { 1500 }
+  $deadline = (Get-Date).AddSeconds($limit)
   do {
     Start-Sleep -Seconds 1
     & $ours | ForEach-Object { if ($_.MainWindowTitle) { $titles[$_.MainWindowTitle] = $true } }

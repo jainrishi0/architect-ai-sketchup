@@ -695,6 +695,29 @@ def op_partition(p, a, b, spec):
     return f"{what} partition{door} between {names} ({L:.0f} mm{', in the existing opening' if have else ''})"
 
 
+def op_stair(bundle, kind, p=None):
+    """AI7-M6: the stair's type (U dogleg, straight, L with a quarter landing) in its stair room. A straight or L stair
+    is sized to the room first (stairs.plan); one that does not fit is refused with the room it would need."""
+    from . import stairs as ST
+    st = bundle.get("stair")
+    if not st:
+        raise Refuse("this plan has no stair (draft a plan with more than one floor)")
+    if (st.get("type") or "U") == kind:
+        raise Refuse(f"the stair is already {'a U dogleg' if kind == 'U' else 'straight' if kind == 'straight' else 'L-shaped'}")
+    if kind != "U":
+        rise = ((p.ceiling if p else 3000) or 3000) + 150
+        try:
+            lay = ST.plan(kind, st["rect"], rise)
+        except ValueError as e:
+            raise Refuse(str(e))
+        bad = [c["id"] for c in ST.checks(lay["riser"], lay["going"], lay["width"], ST.headroom(lay, rise - 150)) if not c["pass"]]
+        if bad:
+            raise Refuse(f"a {kind} stair here fails {', '.join(bad)}")
+    bundle["stair"] = dict(st, type=kind)
+    what = {"U": "a U dogleg", "straight": "a straight flight", "L": "an L stair with a quarter landing"}[kind]
+    return f"the stair is now {what}" + (f" ({lay['risers']} risers of {lay['riser']:.0f} mm, goings {lay['going']:.0f} mm)" if kind != "U" else "")
+
+
 def _outer_span(p, room, side, want):
     x0, y0, x1, y1 = p.rect(room)
     lo, hi = (x0, x1) if side in ("S", "N") else (y0, y1)
@@ -864,6 +887,10 @@ def parse(p, clause, selected=None):
         if m2:
             corner = (SIDE_WORDS[m2.group(1)] + SIDE_WORDS[m2.group(2)]) if m2.group(1) else m2.group(3).upper()
         return {"op": "chamfer", "room": room_from(), "corner": corner, "size": n}
+    m_st = re.search(r"\b(stair|stairs|staircase)\b", low)
+    if m_st and re.search(r"\b(straight|l shaped|l shape|l type|quarter landing|u shaped|u shape|dogleg|dog leg|dog legged)\b", low):  # AI7-M6
+        kind = "straight" if "straight" in low else "L" if re.search(r"\b(l shaped|l shape|l type|quarter landing)\b", low) else "U"
+        return {"op": "stair", "type": kind}
     if re.search(r"\b(partition|partitions|glass wall|glazed wall|screen|glazing|slats|slatted)\b", low):  # AI7-M3
         if len(named) < 2:
             raise Ask("Between which two rooms should the partition go?")
@@ -978,7 +1005,7 @@ def parse(p, clause, selected=None):
 
 UNSUPPORTED = [(r"\bkitchen\b.*\b(l shaped|l shape|u shaped|parallel|galley|island)\b",
                 "kitchen counters are drawn by the engine from the kitchen's walls: change the kitchen's size, or its design (counter layout) in Design"),
-               (r"\b(stair|staircase|lift|elevator)\b", "the stair and lift are placed when a multi-floor plan is drafted: choose another option"),
+               (r"^(?!.*\b(straight|l shaped|l shape|l type|quarter landing|u shaped|u shape|dogleg|dog leg|dog legged)\b).*\b(stair|staircase|lift|elevator)\b", "the stair and lift are placed when a multi-floor plan is drafted (the stair's type can change: straight, L-shaped or U dogleg); choose another option to move them"),
                (r"\bmove the (kitchen|living|dining|bedroom|study|bathroom)\b.*\b(beside|next to|near)\b",
                 "moving a whole room is a new arrangement: compare the drafted options, or swap uses with 'make the X a Y'"),
                (r"\bmore private\b", "privacy is already a check (bedrooms off a private corridor behind a door); say which change you want")]
@@ -1031,6 +1058,8 @@ def _apply(p, op, bundle, floor=0):
         return p, op_open(p, op["a"], op["b"])
     if k == "partition":
         return p, op_partition(p, op["a"], op["b"], op.get("spec"))
+    if k == "stair":
+        return p, op_stair(bundle, op["type"], p)
     if k == "balcony":
         return p, op_balcony(p, op["room"], op.get("side"), op.get("depth"))
     if k == "bay":

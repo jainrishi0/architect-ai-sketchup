@@ -245,6 +245,18 @@ def _str4(ctx):
     return _pass(f"guard {st.get('guard_m')} m") if ok else _fail(["no handrail"])
 
 
+@rule("STR-005", "construction", "error", "The stair meets the stair standard (riser, tread, 2R + G, width, headroom)",
+      "every check in report.stairs.rules passes", "change the stair type or the stair room's size; the rule's source is listed",
+      source="knowledge: stair.riser_max, stair.tread_min, stair.comfort, stair.width_min, stair.headroom")
+def _str5(ctx):
+    """engine: report.stairs.rules (AI7-M6)"""
+    st = ctx["report"].get("stairs") or {}
+    if not st:
+        return {"ok": True, "evidence": ["no stair"], "count": 0, "na": True}
+    bad = [f"{c['id']}: {c['value']} (needs {c['limit']})" for c in st.get("rules", []) if not c["pass"]]
+    return _fail(bad) if bad else _pass(f"{len(st.get('rules', []))} stair checks pass")
+
+
 # ---- rooms by type: functional completeness --------------------------------------------------------------------------
 @rule("KIT-001", "construction", "warn", "Each kitchen has a sink, a hob and a fridge", "Kitchen sink, Kitchen hob, Refrigerator in the kitchen zone",
       "the kitchen run needs at least 3 modules (5 for the fridge); check the free wall")

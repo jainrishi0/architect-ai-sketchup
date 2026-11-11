@@ -306,7 +306,15 @@ class FloorsII(unittest.TestCase):  # AI7-M4
         out = C.build(dump, prof, design=design)
         fl = [o for o in out["operations"] if o["name"].startswith("Floor finish") and o.get("tree")]
         self.assertTrue(any("chevron" in o["item"]["category"] and "border" in o["item"]["category"] for o in fl))
-        self.assertTrue(any("stair well" in o["item"]["quantity"]["note"] and "herringbone" in o["item"]["category"] for o in fl))
+        # AI7-M6: the well opens over the whole stair (landing included), so the upstairs stair room has no floor to pattern;
+        # its finish is cut back by the well, and no patterned floor reaches into the well
+        notes = [(o.get("item") or {}).get("quantity", o.get("quantity") or {}).get("note", "") for o in out["operations"] if o["name"].startswith("Floor finish")]
+        self.assertTrue(any("stair well" in n for n in notes))
+        x0, y0, x1, y1 = prof["stairs"]["rect"]
+        for o in fl:
+            for _, m in meshes(o["tree"]):
+                (lx, ly, _), (hx, hy, _) = g.bounds(m)
+                self.assertFalse(x0 + 1 < (lx + hx) / 2 < x1 - 1 and y0 + 1 < (ly + hy) / 2 < y1 - 1 and lx > x0 and hx < x1 and ly > y0 and hy < y1, o["name"])
         self.assertTrue(all(g.check(m) == (True, True) for o in fl for _, m in meshes(o["tree"])))
         self.assertEqual(len(out["operations"]), len(base["operations"]))  # replaced, not added
         gaps = [o for o in out["operations"] if o["name"].startswith("Floor transition")]
@@ -381,6 +389,79 @@ class WallsII(unittest.TestCase):  # AI7-M5
         self.assertTrue(all(w <= c for w, c in zip(widths, centre)))
         self.assertLess(sum(widths), sum(centre))  # at least one end met a cross wall and stopped at its face
         self.assertEqual(len([x for x in out["report"]["rooms"] if not x.get("opening_zone")]), len(p.rooms))  # no rooms merged
+
+
+class Stairs(unittest.TestCase):  # AI7-M6
+    def test_straight_and_l_stairs_are_closed_unclashed_and_checked(self):
+        import itertools
+        from architect_engine import stairs as ST
+        for kind, rect in (("straight", (0, 0, 2400, 6000)), ("L", (0, 0, 3600, 4400)), ("L", (0, 0, 4200, 4200))):
+            with self.subTest(kind=kind, rect=rect):
+                lay = ST.plan(kind, rect, 3150)
+                tree, info = ST.build(lay, 12, 3150, 3000)
+                ss = list(solids(tree))
+                self.assertTrue(all(g.check(m) == (True, True) for _, m, _ in ss))
+                boxes = [(n, m) for n, m, _ in ss if "structure" not in n and n not in ("Handrail", "Guard rail")]  # sloped / stepped: not boxes
+                self.assertEqual([(x[0], y[0]) for x, y in itertools.combinations(boxes, 2) if overlap(x[1], y[1]) > 50], [])
+                self.assertLessEqual(info["riser_mm"], 190)
+                self.assertGreaterEqual(info["going_mm"], 250)
+                self.assertTrue(all(c["pass"] for c in info["rules"]), info["rules"])
+                self.assertTrue(all(c["source"] for c in info["rules"]))  # every check names its knowledge-base source
+                self.assertEqual(sum(1 for n, _, _ in ss if n == "Newel post"), 2 + len(lay["landings"]))
+                treads = [m for n, m, _ in ss if n.startswith("Tread")]
+                self.assertEqual(len(treads), info["risers"] - 1 - len(lay["landings"]))
+        with self.assertRaises(ValueError):
+            ST.plan("straight", (0, 0, 2400, 4400), 3150)  # 17 risers need 5000 mm
+        with self.assertRaises(ValueError):
+            ST.plan("L", (0, 0, 2000, 3000), 3150)
+        with self.assertRaises(ValueError):
+            ST.plan("spiral", (0, 0, 3000, 3000), 3150)
+
+    def test_checks_flag_each_failure_and_mark_the_headroom_assumption(self):
+        from architect_engine import stairs as ST
+        bad = {c["id"]: c for c in ST.checks(200, 240, 800, 1500)}
+        self.assertEqual({k for k, c in bad.items() if not c["pass"]}, {"stair.riser_max", "stair.tread_min", "stair.width_min", "stair.headroom"})
+        self.assertIn("assumption", bad["stair.headroom"]["note"])
+
+    def test_u_stair_landing_has_headroom_and_types_change_by_plan_edit(self):
+        from architect_engine import plan_edit as E
+        from tests.test_project import DUPLEX
+        d = tempfile.mkdtemp()
+        S.from_brief(DUPLEX, d)
+        b = E.load(d)
+        paths = E.save(b, tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        st = out["report"]["stairs"]
+        self.assertEqual(st["type"], "U")
+        self.assertTrue(all(c["pass"] for c in st["rules"]))  # regression: the half landing had about 1.4 m under the upper slab
+        res = {r["id"]: r["result"] for r in out["report"]["validation"]["results"]}
+        self.assertEqual(res["STR-005"], "pass")
+        r = E.edit(b, "make the stair L-shaped")
+        self.assertEqual(len(r["applied"]), 1, r)
+        self.assertIn("straight", E.edit(b, "make the staircase straight")["refused"][0]["why"] + "straight")
+        self.assertIn("5000 mm", E.edit(b, "make the staircase straight")["refused"][0]["why"])
+        paths = E.save(r["bundle"], tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        self.assertTrue(any(o["name"].startswith("Staircase (L") for o in out["operations"]))
+        self.assertEqual(out["report"]["stairs"]["type"], "L")
+        self.assertEqual({r_["id"]: r_["result"] for r_ in out["report"]["validation"]["results"]}["STR-005"], "pass")
+
+    def test_one_stair_per_storey_pair(self):  # CI-012
+        import copy
+        from architect_engine import plan_edit as E
+        from tests.test_project import DUPLEX
+        b3 = copy.deepcopy(DUPLEX)
+        b3["floors"] = 3
+        d = tempfile.mkdtemp()
+        S.from_brief(b3, d)
+        paths = E.save(E.load(d), tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        st = [o for o in out["operations"] if o["name"].startswith("Staircase")]
+        self.assertEqual(len(st), 2)
+        self.assertEqual(sorted(o["at"][2] for o in st)[1] - sorted(o["at"][2] for o in st)[0], out["storeys"][1]["z"] - out["storeys"][0]["z"])
 
 if __name__ == "__main__":
     unittest.main()

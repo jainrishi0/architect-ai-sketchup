@@ -78,14 +78,6 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Proposed fix:** Re-place the stair profile on a turn.
 - **Status:** open
 
-**CI-012: Stair drawn only between the ground and first floors**
-
-- **Module:** builder
-- **Severity:** moderate
-- **Evidence:** A Q8 limit.
-- **Proposed fix:** One stair per storey pair (AI7).
-- **Status:** open
-
 **CI-013: Owner judges the un-rendered look not yet premium**
 
 - **Module:** visual
@@ -165,3 +157,21 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 
 - **Fixed by:** a cross-wall-aware trim for every passage (AI7-M5).
 - **Test:** `test_ai7.WallsII.test_open_passages_stop_at_cross_wall_faces`.
+
+**CI-C09 (was CI-012): Stair drawn only between the ground and first floors**
+
+- **Fixed by:** one stair per storey pair (AI7-M6).
+- **Test:** `test_ai7.Stairs.test_one_stair_per_storey_pair`.
+
+**CI-C10: No headroom on the U stair's half landing (found in AI7-M6)**
+
+- **Severity:** major
+- **Fixed by:** the well opens over the whole stair.
+- **Test:** `test_ai7.Stairs.test_u_stair_landing_has_headroom_and_types_change_by_plan_edit`, rule STR-005.
+
+**CI-019: Spiral, curved, floating and cantilevered stairs, and ramps, are not built**
+
+- **Module:** AI7 stairs
+- **Severity:** moderate
+- **Proposed fix:** Add these families to `stairs.py`, with the same checks.
+- **Status:** open

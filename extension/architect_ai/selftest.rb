@@ -2550,6 +2550,49 @@ module ArchitectAI
           end
           shots = shots.select { |f| File.file?(f) }
           [shots.size == 2, shots.join(', ')]
+        end,
+        # AI7-M6: the stair turned into an L with a quarter landing by plan edit, built, checked and pictured
+        ->(nxt) do
+          Actions::PUBLIC['plan_edit'].call('text' => 'make the stair L-shaped') do |ok, msg, d|
+            st['stair_pe'] = d
+            fine = ok && d && d['applied'].size == 1
+            unless fine
+              check('ai7_stair_l', false, "#{msg} | #{d && (d['refused'] + d['questions'].to_a).inspect[0, 300]}")
+              next nxt.call
+            end
+            Actions::PUBLIC['plan_use'].call('folder' => d['folder'], 'label' => 'L stair (self-test)') do |ok2, msg2, _d2|
+              stair = house_parts(House.find).find { |g| g.name.to_s.start_with?('Staircase (L') }
+              info = House.read(House.find, 'stairs', {})
+              rules = (info['rules'] || []).map { |c| "#{c['id']} #{c['pass'] ? 'ok' : 'FAIL'}" }
+              treads = stair ? house_tree(stair.entities).count { |e, _| e.respond_to?(:name) && e.name.to_s =~ /\ATread \d/ } : 0
+              st['stair'] = stair
+              check('ai7_stair_l', ok2 && stair && info['type'] == 'L' && treads >= 10 && (info['rules'] || []).all? { |c| c['pass'] },
+                    "#{msg2[0, 100]} | treads #{treads}, #{info['risers']} risers of #{info['riser_mm']} mm, going #{info['going_mm']} mm; #{rules.join(', ')}")
+              nxt.call
+            end
+          end
+        end,
+        sync('ai7_stair_pictures') do
+          stair = st['stair']
+          next [false, 'no L stair built'] unless stair&.valid?
+          house = House.find
+          dir = File.join(OUT_DIR, 'ai7_review')
+          b = AIDesign.world_box(house, stair)
+          c = b.center
+          eye = Geom::Point3d.new(b.max.x - 250.mm, b.min.y + 250.mm, b.min.z + 1600.mm)  # inside the stair room's corner, at eye height
+          model.active_view.camera = Sketchup::Camera.new(eye, Geom::Point3d.new(c.x, c.y, b.min.z + 1300.mm), Z_AXIS, true, 75)
+          shots = [File.join(dir, 'stair_l_context.png')]
+          model.active_view.write_image(filename: shots[-1], width: 1600, height: 1000, antialias: true)
+          hidden = house_parts(house).reject { |g| g == stair || g.hidden? }
+          hidden.each { |g| g.hidden = true }
+          r = [b.diagonal / 2, 900.mm].max
+          shoot(File.join(dir, 'stair_l_detail.png'), c, r, [-0.8, -1.0, 0.7], true)
+          shoot(File.join(dir, 'stair_l_top.png'), c, r, [0, 0, 1], false)
+          shoot(File.join(dir, 'stair_l_side.png'), c, r, [1, 0, 0.05], false)
+          hidden.each { |g| g.hidden = false if g.valid? }
+          shots += %w[detail top side].map { |k| File.join(dir, "stair_l_#{k}.png") }
+          shots = shots.select { |f| File.file?(f) }
+          [shots.size == 4, shots.join(', ')]
         end
       ]
     end

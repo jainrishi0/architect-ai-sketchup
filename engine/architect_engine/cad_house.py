@@ -730,8 +730,8 @@ def _stair(sx0, sy0, sx1, sy1, land_y, going, rise_total, fin, upper_tris):
     # guard round the open edges of the upper-floor well (an edge against a wall needs none; flight 2 arrives on the west half)
     top = rise_total + fin
     guards, glen = [], 0.0
-    edges = [((xm - 50, sy0 - 40), (sx1 - 40, sy0 - 40), (0, -1)), ((sx1 + 40, sy0), (sx1 + 40, land_y + 40), (1, 0)),
-             ((sx1, land_y + 40), (sx0, land_y + 40), (0, 1)), ((sx0 - 40, land_y + 40), (sx0 - 40, sy0), (-1, 0))]
+    edges = [((xm - 50, sy0 - 40), (sx1 - 40, sy0 - 40), (0, -1)), ((sx1 + 40, sy0), (sx1 + 40, sy1 + 40), (1, 0)),
+             ((sx1, sy1 + 40), (sx0, sy1 + 40), (0, 1)), ((sx0 - 40, sy1 + 40), (sx0 - 40, sy0), (-1, 0))]  # the well is the whole stair (AI7-M6)
     for a, b, o in edges:
         mid_pt = ((a[0] + b[0]) / 2 + o[0] * 160, (a[1] + b[1]) / 2 + o[1] * 160)
         if upper_tris and in_wall(mid_pt, upper_tris):
@@ -944,20 +944,44 @@ def build(dump, profile, lod=2, design=None):
         land_y = sr["landing_y"]
         turn = int(sr.get("turn") or 0) % 360  # AI4-3: a drafted plan turned to its facing: the stair is drawn in the
         W0, D0 = sr.get("W0", 0), sr.get("D0", 0)  # plan's own frame (flights along y) and turned into place with it
-        upper = storeys[1]["triangles"] if len(storeys) > 1 and not turn else []
-        tree, info = _stair(sx0, sy0, sx1, sy1, land_y, sr["going"], H + SL, FIN, upper)
         at = {0: (0, 0), 90: (D0, 0), 180: (W0, D0), 270: (0, W0)}[turn]
-        ops.append({"op": "furniture", "name": "Staircase (U, dogleg)", "at": [at[0], at[1], storeys[0]["z"]], "rot": turn, "tag": "AI Stairs",
-                    "tree": tree, "item": {"type": "part", "category": "Stairs (RCC flights, oak treads, balustrade; visual)", "kind": "stair"},
-                    "_zone": (0, None)})
+        # AI7-M6: the stair type (U dogleg, straight, L with a quarter landing) and one stair per storey pair (CI-012)
+        from . import stairs as ST
+        kind = sr.get("type") or "U"
+        lay = None
+        if kind != "U":
+            try:
+                lay = ST.plan(kind, (sx0, sy0, sx1, sy1), H + SL)
+            except ValueError as e:
+                report.setdefault("stair_notes", []).append(f"{kind} stair not built ({e}): the U dogleg instead")
+                kind = "U"
+        info = None
+        for k in range(len(storeys) - 1):
+            upper = storeys[k + 1]["triangles"] if not turn else []
+            if lay:
+                tree, info_k = ST.build(lay, FIN, H + SL, H, upper)
+            else:
+                tree, info_k = _stair(sx0, sy0, sx1, sy1, land_y, sr["going"], H + SL, FIN, upper)
+                w_u = (sx1 - sx0) / 2 - 50 - STRING_T
+                info_k["width_mm"] = round(w_u)
+                info_k["headroom_mm"] = None  # the well opens over both flights and the landing
+                info_k["rules"] = ST.checks(info_k["riser_mm"], info_k["going_mm"], w_u, math.inf)
+            info = info or info_k
+            label = {"U": "U, dogleg", "straight": "straight", "L": "L, quarter landing"}[kind]
+            ops.append({"op": "furniture", "name": f"Staircase ({label})" + (f" - {storeys[k]['name']} to {storeys[k + 1]['name']}" if k else ""),
+                        "at": [at[0], at[1], storeys[k]["z"]], "rot": turn, "tag": "AI Stairs",
+                        "tree": tree, "item": {"type": "part", "category": "Stairs (RCC flights, oak treads, balustrade; visual)", "kind": "stair"},
+                        "_zone": (k, None)})
         fpt = {0: lambda x, y: (x, y), 90: lambda x, y: (D0 - y, x), 180: lambda x, y: (W0 - x, D0 - y), 270: lambda x, y: (y, W0 - x)}[turn]
 
         def _box(x0, y0, x1, y1):
             (a0, b0), (a1, b1) = fpt(x0, y0), fpt(x1, y1)
             return (min(a0, a1), min(b0, b1), max(a0, a1), max(b0, b1))
-        void = _box(sx0, sy0, sx1, land_y)
+        # the well: over the whole stair, landing included. Before AI7-M6 it stopped at the half landing, which left about
+        # 1.4 m of headroom on the landing under the upper slab (the stair.headroom rule asks 2030 mm)
+        void = _box(*lay["void"]) if lay else _box(sx0, sy0, sx1, sy1)
         sr = dict(sr, rect=list(_box(sx0, sy0, sx1, sy1)))
-        report["stairs"] = info
+        report["stairs"] = dict(info, type=kind, flights_between=len(storeys) - 1)
 
     for k, s in enumerate(storeys):
         z, name = s["z"], s["name"]
@@ -1175,7 +1199,7 @@ def build(dump, profile, lod=2, design=None):
                 # AI7-M2 / M4: every plank its own piece, clipped to the room (and round the stair well over it); a border
                 # band along the walls in its own finish, mitred at the corners
                 from . import floors as FL
-                over_well = [void] if void and si == 1 and _overlap(void, r) else []
+                over_well = [void] if void and si >= 1 and _overlap(void, r) else []
                 bw = (bord or {}).get("width_mm", 0)
                 lay = FL.lay(pat, r, over_well, bw) if pat else None
                 band, field = (lay["band"], lay["field"]) if lay else FL.border(r, bw, over_well)
@@ -1210,8 +1234,8 @@ def build(dump, profile, lod=2, design=None):
                     op["_zone"] = (si, ri)
                 continue
             # the stair well: the ceiling under it (lowest storey) and the floor finish over it (next storey) stop at it
-            well = [void] if void and si <= 1 and _overlap(void, r) else []
-            if well and si == 1 and not patterned and ops[-1]["name"].startswith("Floor finish"):  # floor finish over the well: rebuilt with the hole
+            well = [void] if void and _overlap(void, r) else []  # every storey: a stair rises from all but the top one
+            if well and si >= 1 and not patterned and ops[-1]["name"].startswith("Floor finish"):  # floor finish over the well: rebuilt with the hole
                 ff = ops.pop()
                 ops.append({"op": "furniture", "name": ff["name"], "at": [0, 0, 0], "rot": 0, "tag": "AI Floor finishes",
                             "tree": P.node("Floor finish", children=[P.node("Floor board", [(b, False)], role="floor finish", material=FINISHES[fin])
@@ -1221,7 +1245,7 @@ def build(dump, profile, lod=2, design=None):
                                                                                          lambda q: q[1] - void[1]), lambda q: void[3] - q[1]) or [(0, 0)] * 3))) / 1e6, 2),
                                                   "note": ff["quantity"]["note"] + ", less the stair well"}}})
             lintels = [lb for lb in (_bbox(_gap_quad(o)) for o in s["openings"]) if _overlap(lb, r)]  # passages crossing the outline
-            holes = (well if si == 0 else []) + lintels
+            holes = (well if si < len(storeys) - 1 else []) + lintels
             if holes and _orthogonal(r):
                 ops.append({"op": "furniture", "name": f"Ceiling - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
                             "tree": P.node("Ceiling", children=[P.node("Ceiling paint", [(b, False)], role="ceiling", material=FINISHES["white_paint"])
@@ -1464,7 +1488,7 @@ def build(dump, profile, lod=2, design=None):
             pts = [p for p in grid if all(math.dist(p, q) >= 300 for q in pendant_at[id(r)])
                    if not any(fa[0] <= p[0] <= fa[2] and fa[1] <= p[1] <= fa[3] for fa in feat_avoid)
                    if not any(lb[0] - 300 < p[0] < lb[2] + 300 and lb[1] - 300 < p[1] < lb[3] + 300 for lb in lintels)
-                   if not (sr and void and s is storeys[0] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
+                   if not (sr and void and s is not storeys[-1] and void[0] - 300 < p[0] < void[2] + 300 and void[1] - 300 < p[1] < sr["rect"][3] + 300)]
             if centre:
                 zc = z + H - cdrop
                 hatch = _hatch_spot(centre, pts) if ctype == "false" else None  # Q7: access to the ceiling void
@@ -2421,6 +2445,7 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
             mine = [footprint(o) for o in ops if o["op"] == "furniture" and o.get("_zone") == (si, storeys[si]["rooms"].index(r)) and "tree" in o
                     and (o.get("item") or {}).get("kind") not in ("lighting", "finish", "ceiling", "trim")
                     and not o["name"].startswith(("Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling", "Skirting", "Cornice", "Rug", "Downlight", "Pendant"))]
+            mine += [footprint(o) for o in ops if o["name"].startswith("Staircase")]  # its upper-floor guard stands in this storey too (AI7-M6)
             feats = [footprint(o)[0] for o in ops if o["op"] == "furniture" and o.get("_zone") == (si, storeys[si]["rooms"].index(r))
                      and o["name"].startswith("Feature wall")]  # a designed wall carries no extra art
             n = len(r)

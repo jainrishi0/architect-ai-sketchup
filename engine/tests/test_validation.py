@@ -62,6 +62,7 @@ class ValidationTest(unittest.TestCase):
             "STR-002": lambda o: o["report"]["stairs"]["checks"].update({"going >= 250": False}),
             "STR-003": lambda o: o["report"]["stairs"]["checks"].update({"550 <= 2R + G <= 700": False}),
             "STR-004": lambda o: o["report"]["stairs"].update(rail_points=[]),
+            "STR-005": lambda o: o["report"]["stairs"].update(rules=[{"id": "stair.headroom", "pass": False, "value": 1410, "limit": ">= 2030"}]),
             "KIT-001": lambda o: o["operations"].remove(first(o, "Kitchen sink")),
             "BTH-001": lambda o: [o["operations"].remove(x) for x in list(ops(o)) if "vanity" in x["name"].lower()],
             "MAT-001": lambda o: first(o, "Walls - ").pop("material"),

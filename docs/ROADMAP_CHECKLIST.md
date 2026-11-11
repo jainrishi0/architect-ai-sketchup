@@ -24,7 +24,8 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Layered wall systems by material (brick, AAC, concrete, gypsum, cavity, insulated) | Partial | Brick plus plaster and paint linings exist; material-typed assemblies are open (M7) |
 | Door and window families with hardware and real movement | Partial | 16 families, 14 with motion; French, louvred and corner windows are open (M8) |
 | Façade: stone and brick cladding, screens, louvres, fins, pergolas, canopies, gates | Partial | Chajjas, render, plinth band, balcony and terrace railings exist; the rest is M9 |
-| Staircases: straight, L, U, dogleg, spiral, curved, floating, ramps, checked against standards | Partial | U dogleg only (Q8); straight and L, one stair per storey pair and checks are M6 |
+| Staircases: straight, L, U, dogleg, checked against standards, one per storey pair | Done | M6 (`stairs.py`, STR-005) |
+| Staircases: spiral, curved, floating, cantilevered, ramps | Open | CI-019 |
 | Roofs: flat, sloped, gable, hip, curved, terraces, drainage | Partial | Flat roof slab, parapet and terraces exist; sloped roofs are M10 |
 | Site: boundary, levels, plinth, foundations, retaining walls, paving, ramps, steps | Partial | Plinth band only; the rest is M11 |
 | Structure (visual): columns, beams, lintels, slabs, plinth beams, parapets | Partial | Columns, lintels, slabs and parapet exist; beams and plinth beams are open |

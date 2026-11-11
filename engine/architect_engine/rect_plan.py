@@ -594,7 +594,7 @@ def build_floors(plans, names, stair=None, origins=None, terraces=()):
         sd = stair if isinstance(stair, dict) else {"rect": list(stair)}
         x0, y0, x1, y1 = sd["rect"]
         profile["stairs"] = {"rect": [x0, y0, x1, y1], "landing_y": round(y1 - (x1 - x0) / 2), "going": 280,
-                             "turn": sd.get("turn", 0), "W0": sd.get("W0", 0), "D0": sd.get("D0", 0)}
+                             "turn": sd.get("turn", 0), "W0": sd.get("W0", 0), "D0": sd.get("D0", 0), "type": sd.get("type", "U")}
     profile["blocks"] = dict(plans[0].blocks)
     profile["root_block"] = "plan"
     return bodies, passages, dump, profile
