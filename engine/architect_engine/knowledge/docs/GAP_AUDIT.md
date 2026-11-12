@@ -202,3 +202,20 @@ bedroom, then the walk-in through one door, then the bath off the far end of the
 - Lift lobby spine widened to 3.2 m.
 - Court windows staggered: north-facing windows at one end of their wall, south-facing at the other, so flats across a court do not look straight into each other.
 - Furniture rules (all plans): a bed head avoids a wall shared with a bath; a TV wall avoids a stair, lift or duct wall.
+
+## Apartment and hotel completion pass (2026-11-12)
+
+Apartments ("N flats per floor", "1bhk/2bhk/3bhk", "G+n", "stilt", "stilt + n"):
+- 1BHK (6.6 x 9.6 m frame, about 59 m2 net) and 3BHK (13.8 x 9.6 m, about 124 m2 net) flats on the same core as the 2BHK. Wet rooms on the courts, bedrooms on the front or outer walls, master deepest with walk-in then bath.
+- Two flats a floor of 1 or 3 BHK: one stair between two lifts behind the lobby. Above 15 m: a stair each side of two lifts.
+- Courts widen with height (about H/5, never under 3.6 m).
+- Ground floor of a block: main entrance door to the lobby. "Stilt": each flat footprint becomes parking with 2.5 x 5 m car bays straight off the front drive; mid-block rows get two-wheeler stands. Stilt columns stand between bays; lining them up with the floors above is left to the structural engineer (stated in the programme).
+- Briefs outside the plans (4 BHK, 3 or 5 flats) are drawn at the nearest size and say so in the report warnings.
+- Checks: the privacy sightlines now run per flat from each flat's own door. The attached-bath rule runs per flat, for every flat's master bedroom.
+
+Hotels:
+- Stairs enclosed: self-closing fire doors from the corridor, opening into the stair. Ground-floor stairs have their own doors straight outside.
+- Banquet hall and restaurant doors 1800 double, opening out. Each hall also has a direct exit through its outer wall. Kitchen service door to the hall 1500 (in/out pair).
+- One accessible guestroom per floor next to the lifts: 2400-wide bath, 1000 doors.
+
+Open: the core stays 8 m wide (four lifts and a 3.2 m spine); the lift lobby, fire lift and stair pressurisation are for the fire consultant.
