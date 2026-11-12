@@ -219,3 +219,39 @@ Hotels:
 - One accessible guestroom per floor next to the lifts: 2400-wide bath, 1000 doors.
 
 Open: the core stays 8 m wide (four lifts and a 3.2 m spine); the lift lobby, fire lift and stair pressurisation are for the fire consultant.
+
+## Review rounds with two AI reviewers (2026-11-12)
+
+Four scoring rounds: an architect lens and a drafting/code lens. Scores went from 3-6.5/10 to 7-8.5/10.
+- Flats:
+  - master larger than bedroom 2;
+  - passage 1.2 m clear;
+  - closed kitchen with a door;
+  - open utility alcove;
+  - bath doors open out;
+  - walk-in wardrobe on one long wall, its doors at the far ends;
+  - basin in the wash area;
+  - court-side bedroom windows become high frosted vents when the room has an outer window;
+  - 3BHK: bedroom 2 has its own bath, wider dining;
+  - fire stairs are flights plus landings (4.4 m), with doors opening into the stair on upper floors.
+- Stilt carries the typical floor's exact frame (no transfer). Car bays sit between the columns; stairs discharge to the open stilt; the report gives the parking count and any shortfall.
+- Hotel:
+  - guest-floor columns that land on ground walls come down; the rest sit on deep beams (span/8, at most 7.5 m) on the party-wall lines, so the halls stay clear;
+  - banquet rounds of 8;
+  - corridor 1.8 m;
+  - accessible room;
+  - stairs enclosed with exits outside.
+- Drawing:
+  - landscape when it fills better;
+  - Indian short names in small rooms (M.TOI, C.TOI, DRS, WASH, UTIL, STR);
+  - double-leaf doors at 1500 and over;
+  - lift cars;
+  - stair names on the landing;
+  - furniture tags only where they fit;
+  - storey names in the title block.
+- Still open (reviewers' list):
+  - room names sometimes over beds;
+  - some kitchens have the hob on a partition;
+  - hotel south-row entries too tight for a wardrobe;
+  - stilt holds 8 bays for 12 flats (warned);
+  - hotel ground still a basic lobby (no restaurant unless asked).
