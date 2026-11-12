@@ -43,7 +43,7 @@ module ArchitectAI
       CORNER_W = 1050.0    # blind corner unit
       CORNER_ZONE = 578.0  # the side run passes in front of the corner unit: base depth + shutter
       CORNER_FILLER = 75.0 # keeps the side run's pulls clear of the corner door
-      NAMES = { corner: 'Blind corner unit', hob: 'Hob unit', drawers: 'Drawer unit', sink: 'Sink unit', door: 'Base unit',
+      NAMES = { corner: 'Blind corner unit', hob: 'Hob unit', drawers: 'Drawer unit', sink: 'Sink unit', door: 'Base unit', pullout: 'Bottle pull-out',
                 tall: 'Tall pantry unit', wall: 'Wall unit', wall_glass: 'Wall unit, glass', chimney: 'Chimney unit', bridge: 'Bridge unit' }.freeze
       STYLES = {
         'olive_oak' => { front: ['olive laminate', [118, 128, 98]], upper: ['oak veneer', [196, 158, 114]], tile: ['ceramic tile celadon', [206, 218, 210]],
@@ -85,7 +85,8 @@ module ArchitectAI
       # the back wall from the corner of an L (or from a straight kitchen's left end), run b on the side wall of an L,
       # from its far end to the corner. Fixed units come first: L - corner, hob, fridge space, tall unit (sink on b);
       # straight - tall, fridge, 400, sink, 600 drawers, hob, which keeps a one-wall triangle inside the NKBA legs.
-      # Standard widths fill the rest with the fewest units; a leftover under 50 mm becomes a scribe filler (on an L's
+      # Standard widths fill the rest with the fewest units; a leftover of 150-299 mm becomes a bottle pull-out, one
+      # under 150 a scribe filler (on an L's
       # side run it joins the corner filler). Wall units follow run a: a chimney unit over the hob, a bridge over the
       # fridge. Raises ArgumentError when the brief does not fit.
       def plan(layout: 'l_shape', run_a: 3900, run_b: 2600, sink_run: 'b', tall: true, fridge: true, wall_units: true, glass: true,
@@ -105,7 +106,7 @@ module ArchitectAI
 
         ws, left = fill(run_a - (l ? need : head.sum(&:last)))
         mid = ws.each_with_index.map { |w, i| [l && i.zero? && sink_run == 'b' ? :drawers : :door, w.to_f] }
-        mid << [:filler, left] if left.positive?
+        mid << [left >= 150 ? :pullout : :filler, left] if left.positive?
         a = l ? head + mid + tail : head + mid
         b = []
         if l
@@ -114,8 +115,10 @@ module ArchitectAI
           raise ArgumentError, "run_b #{run_b.round} mm is too short: corner #{CORNER_ZONE.round} + #{fixed.map { |k, w| "#{k} #{w.round}" }.join(' + ')} = #{need_b.round} mm" if run_b < need_b
 
           ws_b, left_b = fill(run_b - need_b)
-          fixed[0] = [:filler, CORNER_FILLER + left_b]
-          b = (fixed + ws_b.each_with_index.map { |w, i| [i.zero? && sink_run == 'a' ? :drawers : :door, w.to_f] }).reverse
+          if left_b >= 150 then ws_b << left_b # a pull-out at the far end
+          else fixed[0] = [:filler, CORNER_FILLER + left_b]
+          end
+          b = (fixed + ws_b.each_with_index.map { |w, i| [w < 300 ? :pullout : (i.zero? && sink_run == 'a' ? :drawers : :door), w.to_f] }).reverse
         end
         n = Hash.new(0)
         code = ->(pre) { "#{pre}#{n[pre] += 1}" }
@@ -165,6 +168,7 @@ module ArchitectAI
                  when :hob then [{ drawers: [ih / 2.0] * 2 }]
                  when :drawers then [{ drawers: [ih / 4.0, ih / 4.0, ih / 2.0] }]
                  when :sink, :chimney, :bridge then [{ doors: n }]
+                 when :pullout then [{ drawers: [ih] }]
                  when :tall then [{ shelves: 5, doors: n }]
                  when :wall_glass then [{ doors: n, shelves: 1, style: :glass }]
                  else [{ doors: n, shelves: 1 }]
@@ -242,7 +246,9 @@ module ArchitectAI
         if l # corner: a blind panel over the blind bay, the filler on run b, the plinth returned round the corner
           n1 = f[:units][pl[:a][0][:code]][:inst]
           door_x = Casework.parts(n1, n1.transformation).select { |g, _| g.get_attribute(Casework::PART, 'part') =~ /shutter 1$/ }
-                           .map { |g, tr| (tr * g.definition.bounds.min).x.to_mm }.min.round(1) # tr already holds the part's own placement
+                           .map { |g, tr| (tr * g.definition.bounds.min).x.to_mm }.min # tr already holds the part's own placement
+          raise ArgumentError, 'corner unit has no shutter to clear' unless door_x
+          door_x = door_x.round(1)
           fb, fs0, = find.call(pos_b, :filler)
           y_f = yb0 + fs0
           g = ents.add_group
@@ -275,11 +281,12 @@ module ArchitectAI
         splashback(ents, :x, cy, l ? cx + 8 : wa0, wa1, top, wall_z, material: m[:tile])
         if l
           splashback(ents, :y, cx, yb0, cy - 8, top, wall_z, material: m[:tile])
-          if pl[:wall].any? # floating oak shelves over the side run, centred on its units
+          if pl[:wall].any? && pl[:b].any? { |u| u[:code] } # floating oak shelves over the side run's units
             span = [yb0, cy - CORNER_ZONE - find.call(pos_b, :filler)[0][:w]]
             len = [1200.0, span[1] - span[0]].min
+            len = 0 if len < 300 # too short for a shelf
             y0 = (span[0] + span[1] - len) / 2.0
-            f[:shelves] = [1560, 1900].each_with_index.map do |z, k|
+            f[:shelves] = len.zero? ? [] : [1560, 1900].each_with_index.map do |z, k|
               Casework.part(ents, "Floating shelf #{k + 1}", [cx, y0, z, cx + 250, y0 + len, z + 30], board: 'Solid oak', t: 30, len: len, wid: 250, band: '-', material: m[:upper])
             end
           end
@@ -312,7 +319,7 @@ module ArchitectAI
       # the boolean runs in one context; the part keeps its cut-list record. Returns the cut part (nil: no such part).
       def cut_part!(unit, part_name, poly, z0, z1)
         de = unit.definition.entities
-        part = de.grep(Sketchup::Group).find { |g| g.name == part_name } or return nil
+        part = de.grep(Sketchup::Group).find { |g| g.name == part_name } or raise ArgumentError, "#{unit.name} has no part #{part_name}"
         tool = Shapes.extrude(poly, z1 - z0).translate(0, 0, z0).to_group(de, name: 'cut', smooth: false)
         tool.transform!(unit.transformation.inverse)
         Modify.boolean(:subtract, part, tool)

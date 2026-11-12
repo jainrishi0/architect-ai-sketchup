@@ -139,4 +139,5 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P9 Blender as a separate application: own window or headless, allow-listed socket, model/camera/render/save, crash isolation (72/72, both modes); non-blocking renders open
 - [x] P10 cross-engine exchange: IFC classes, 8 export formats validated, IFC/DAE/GLB round trips incl. Blender (64/64); binary FBX, USD, IFC property sets open
 - [x] P11 benchmark B: modular kitchen built, checked against the planning guidelines, documented (7 sheets) and rendered (85/85)
-- [ ] P11 benchmarks A (in progress in its own session), C-G (open)
+- [x] P11 benchmark C: neo-classical living room - panelling by rule, fireplace, tray ceiling, chandelier, furniture group; 6 sheets; render (98/98)
+- [ ] P11 benchmarks A (in progress in its own session), D-G (D started)

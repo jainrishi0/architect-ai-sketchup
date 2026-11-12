@@ -50,7 +50,7 @@ module ArchitectAI
           slab.layer = Drawings.tag(model, 'CEILING SLAB')
           facts[:downlights] = [[1250, 2550], [2250, 2550], [650, 1350], [650, 2050], [2250, 1300]]
           facts[:downlights].each do |x, y|
-            Shapes.revolve([[0, 0], [45, 0], [45, 8], [38, 8], [38, 3], [0, 3]], segments: 32).translate(x, y, H - 10)
+            Shapes.revolve([[0, 0], [45, 0], [45, 8], [38, 8], [38, 3], [0, 3]], segments: 32).translate(x, y, H - 8)
                   .to_group(e, material: m[:ceiling], name: 'Recessed downlight')
           end
           # the kitchen from the engine's planner and builder: an L on the north and west walls (sink on the west run),

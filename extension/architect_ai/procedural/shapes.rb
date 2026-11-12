@@ -80,7 +80,15 @@ module ArchitectAI
         nb = path.size
         prev = ->(i) { closed ? path[(i - 1) % nb] : path[[i - 1, 0].max] }
         nxt = ->(i) { closed ? path[(i + 1) % nb] : path[[i + 1, nb - 1].min] }
-        tangents = path.each_index.map { |i| unit(vsub(nxt.call(i), prev.call(i))) }
+        # tangent at a corner: the bisector of the two legs (not the chord), so the mitred section lands on the corner
+        tangents = path.each_index.map do |i|
+          d0, d1 = vsub(path[i], prev.call(i)), vsub(nxt.call(i), path[i])
+          next unit(d1) if norm(d0) < 1e-9
+          next unit(d0) if norm(d1) < 1e-9
+
+          s = vadd(unit(d0), unit(d1))
+          norm(s) < 1e-9 ? unit(d1) : unit(s)
+        end
         n = unit(vsub(up, vmul(tangents[0], dot(up, tangents[0]))))
         n = unit(cross(tangents[0], [1, 0, 0])) if norm(n) < 1e-9
         sections = []

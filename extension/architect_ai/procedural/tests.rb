@@ -27,6 +27,7 @@ module ArchitectAI
           exchange_checks(model, out_dir)
           blender_link_checks(model, out_dir)
           kitchen_benchmark(model, out_dir)
+          living_benchmark(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -819,11 +820,121 @@ module ArchitectAI
         check('kitchen render', false, "#{e.class}: #{e.message}")
       end
 
-      # The kitchen benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen), for iteration.
-      def run_kitchen(model, out_dir)
+      # P11 benchmark C: the neo-classical living room built from the engine, its panelling checked against the layout
+      # rule (measured back), planning measured (and a seeded fault caught), documented (6 sheets) and rendered.
+      def living_benchmark(model, out_dir)
+        t0 = Time.now
+        model.pages.to_a.each { |p| model.pages.erase(p) }
+        model.entities.clear!
+        model.layers.purge_unused rescue nil
+        f = BenchmarkLiving.build(model)
+        trims = [f[:cornice], f[:tray_cornice], *f[:skirting], *f[:dado], *f[:architraves]]
+        frames = f[:panels].values.flat_map { |g, _| g.entities.grep(Sketchup::Group) }
+        fire = f[:fireplace].entities.grep(Sketchup::Group).reject { |g| g.name =~ /Jamb fluting/ } +
+               f[:fireplace].entities.grep(Sketchup::Group).select { |g| g.name =~ /Jamb fluting/ }
+        furn = [f[:sofa], f[:table], *f[:chairs], *f[:side_tables], f[:rug]].flat_map { |g| g.entities.grep(Sketchup::Group) }
+        lights = [f[:chandelier], *f[:sconces], *f[:lamps]].flat_map { |g| g.entities.grep(Sketchup::Group) } + [f[:rose]]
+        open = (trims + frames + fire + furn + lights).reject(&:manifold?)
+        check('living room: built from the engine - cornice and tray cornice as closed mitred loops, skirting and dado runs, window architraves, panel frames, fireplace, furniture, lighting; every piece a closed solid',
+              open.empty? && trims.size == 8 && frames.size == f[:panels].values.sum { |_, rows| rows.size }, "#{trims.size} runs, #{frames.size} panel frames, #{fire.size} fireplace parts, #{furn.size} furniture parts, open #{open.first(4).map(&:name)}")
+        pm = BenchmarkLiving.panels_measured(f)
+        intent = f[:panels].transform_values { |_, rows| rows }
+        rule = intent.map do |k, rows|
+          segs = rows.select { |r| r[4] }.group_by { |r| [r[4], r[5]] }
+          seg_ok = segs.all? do |(a, b), rs|
+            ss = rs.map { |r| [r[0], r[1]] }.uniq.sort
+            ws = ss.map { |s0, s1| s1 - s0 }
+            (ss.first[0] - a - (b - ss.last[1])).abs < 0.5 && ws.max - ws.min < 0.5
+          end
+          tiers = rows.select { |r| r[4] }.group_by { |r| [r[0].round(1), r[1].round(1)] }.values.all? { |rs| rs.map { |r| r[2] }.sort == [BenchmarkLiving::LOWER[0], BenchmarkLiving::UPPER[0]] }
+          len = k == :n || k == :s ? BenchmarkLiving::W : BenchmarkLiving::D
+          cs = pm[k].map { |s0, s1, z0, _| [((s0 + s1) / 2).round, z0.round] }
+          sym = %i[n s w].include?(k) ? cs.sort == cs.map { |c, z| [(len - c).round, z] }.sort : true
+          meas = pm[k].size == rows.size && pm[k].zip(rows.map { |r| r[0, 4] }.sort).all? { |m_, r| m_.zip(r).all? { |a, b| (a - b).abs < 0.6 } }
+          [k, seg_ok, tiers, sym, meas, rows.size]
+        end
+        check('living room panelling by rule (measured back from the model): equal margins and widths per segment, upper and lower tiers aligned, north, south and west walls mirror-symmetric',
+              rule.all? { |_, a, b, c, d, _| a && b && c && d }, rule.map { |k, a, b, c, d, n| "#{k}: #{n} frames, margins #{a}, tiers #{b}, symmetric #{c}, measured #{d}" }.join('; '))
+        pl = BenchmarkLiving.planning(f)
+        check('living room planning (measured): sofa and armchairs to the table, 900 circulation, conversation <= 3 m, door swing clear, table height, hearth (IRC), furniture to the firebox, chandelier headroom and axis',
+              pl.all? { |r| r[4] == 'PASS' }, pl.map { |r| "#{r[0]} #{r[1]} (#{r[2]}) #{r[4]}" }.join('; '))
+        mv = Geom::Transformation.translation(Procedural.pt([0, 300, 0]))
+        f[:sofa].transform!(mv)
+        bad = BenchmarkLiving.planning(f)
+        f[:sofa].transform!(mv.inverse)
+        check('living room planning: a seeded fault is caught (sofa moved 300 toward the table: too close, and the conversation still measured)',
+              bad.find { |r| r[0] == 'Sofa to coffee table' }[4] == 'FAIL' && BenchmarkLiving.planning(f).all? { |r| r[4] == 'PASS' }, bad.find { |r| r[0] == 'Sofa to coffee table' }.inspect)
+        fp = f[:fp]
+        full = 1800 * 450 * 3050 / 1e9
+        recess = 900 * 400 * 900 / 1e9
+        vol = fp[:breast].volume.to_f * (0.0254**3)
+        jambs = f[:fireplace].entities.grep(Sketchup::Group).count { |g| g.name =~ /\AJamb fluting/ }
+        check('fireplace: 900 x 900 x 400 firebox cut from the chimney breast by the boolean kernel (volume exact), firebrick lining, fluted jambs, mantel shelf at 1110, hearth 1600 x 600',
+              (vol - (full - recess)).abs < 0.001 && jambs == 2 && (fp[:shelf_z] - 1110).abs < 0.5 && (fp[:hearth].bounds.width.to_mm - 1600).abs < 0.5 && (fp[:hearth].bounds.height.to_mm - 600).abs < 0.5,
+              "breast #{vol.round(4)} m3 vs #{(full - recess).round(4)}, fluted jambs #{jambs}, shelf #{fp[:shelf_z]}, hearth #{fp[:hearth].bounds.width.to_mm.round} x #{fp[:hearth].bounds.height.to_mm.round}")
+        fs = [f[:sofa_facts], f[:chair_facts], f[:table_facts]]
+        check('living room furniture: sofa, armchairs and coffee table inside their ergonomic ranges (seat 400-470, seat depth 520-680, table 380-460)',
+              fs.all? { |x| x['ok'] }, fs.map(&:inspect).join('; '))
+        model.entities.active_section_plane = nil
+        sheets = BenchmarkLiving.drawings(model, f)
+        skp = File.join(out_dir, 'living_benchmark.skp')
+        model.save(skp)
+        base = File.join(out_dir, 'living_set')
+        out = Drawings.sheets(skp, sheets, base, project: 'Benchmark C - neo-classical living room (kernel-built)', client: 'Architect AI test')
+        check('living drawings: 6 sheets - L-001 schedules and checks, plan and RCP 1:30, 2 elevations 1:30, 4 moulding details 1:5 (scales read back); tables 6/9/4/11 rows',
+              out.map { |x| x['scale'] } == [nil, 30.0, 30.0, 30.0, 30.0, 5.0] && out[0]['tables'] == [6, 9, 4, 11] && out[5]['views'].size == 4,
+              out.map { |x| [x['sheet'], x['scale'], x['tables']] }.inspect)
+        lab = out.select { |x| x['labels'] }
+        views = out[1, 4] + out[5]['views']
+        check('living drawings: labels clear (plan, RCP, 2 elevations, details); every view line-weighted 0.15/0.35/0.15 with hatched cuts',
+              lab.size == 4 && lab.all? { |x| x['labels']['clear'] } && out[5]['views'].all? { |v| v['labels']['clear'] } &&
+              views.all? { |v| v['weights'] == [0.15, 0.35, 0.15] && v['hatch'] && v['hatch']['regions'].positive? },
+              "labels #{lab.map { |x| [x['sheet'], x['labels']] }}, details #{out[5]['views'].map { |v| v['labels'] }}, hatch #{views.map { |v| v['hatch'] && v['hatch']['regions'] }}")
+        dims = model.entities.grep(Sketchup::DimensionLinear)
+        lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
+        overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
+        want = [1000, 1800, 900, 450, 400, 1200, 600, 500, 180, 100, 750, 30, 80, 150, 62, 16, 20, 200, 60, 1110]
+        missing = want.reject { |v| lens.any? { |l| (l - v).abs < 0.5 } }
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        check('living drawings: dimensions measure the model (openings, breast, clearances, hearth, soffit, panel layout, moulding sizes; no overrides); LayOut reopens with 6 pages; PDF',
+              missing.empty? && overrides.zero? && pdf_ok && reopened == 6, "#{dims.size} dims, missing #{missing}, overrides #{overrides}, pages #{reopened}, pdf #{pdf_ok}")
+        ro = model.rendering_options
+        { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 1, 'ForegroundColor' => Sketchup::Color.new(60, 56, 52) }.each { |k, v| ro[k] = v rescue nil }
+        model.shadow_info['DisplayShadows'] = false rescue nil
+        cam = Sketchup::Camera.new(Procedural.pt([BenchmarkLiving::W - 350, 350, 1550]), Procedural.pt([2400, BenchmarkLiving::D - 450, 1250]), Z_AXIS)
+        cam.fov = 64
+        model.active_view.camera = cam
+        model.active_view.write_image(filename: File.join(out_dir, 'living_view.png'), width: 2400, height: 1350, antialias: true)
+        living_render(model, out_dir, cam) if Exchange.blender
+        check('living room: benchmark C built, checked and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('living room: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      def living_render(model, out_dir, cam)
+        st = BlenderLink.start(File.join(out_dir, 'blender_link'), window: ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1')
+        sent = BlenderLink.send_model(model)
+        BlenderLink.sync_camera(cam)
+        rig = BlenderLink.light_rig(model)
+        lm = BlenderLink.light_and_materials(model)
+        rr = BlenderLink.render('living_render.png', samples: 48, width: 1280, height: 720, exposure: -0.9) # white panelled room
+        BlenderLink.stop
+        lum = rr.dig('result', 'mean_luminance').to_f
+        kinds = rig.map { |l| l['kind'] }.tally
+        check('living room render (Cycles via the Blender link): 6 chandelier and 2 sconce candles, 2 table lamps as points, 2 windows as area lights, 4 downlights; exposed',
+              st['ok'] && sent['ok'] && lm['ok'] && rr['ok'] && kinds['POINT'] == 10 && kinds['AREA'] == 2 && kinds['SPOT'] == 4 && lum.between?(0.12, 0.7),
+              "lights #{kinds}, materials #{lm['materials'].is_a?(Hash) ? lm['materials']['matched'] : lm['materials']}, luminance #{lum}, #{rr.dig('result', 'seconds')} s")
+      rescue StandardError => e
+        BlenderLink.stop rescue nil
+        check('living room render', false, "#{e.class}: #{e.message}")
+      end
+
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living), for iteration.
+      def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        kitchen_benchmark(model, out_dir)
+        which == 'living' ? living_benchmark(model, out_dir) : kitchen_benchmark(model, out_dir)
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res

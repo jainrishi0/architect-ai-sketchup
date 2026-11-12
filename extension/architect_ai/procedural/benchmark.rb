@@ -45,7 +45,7 @@ module ArchitectAI
           slab.layer = Drawings.tag(model, 'CEILING SLAB')
           facts[:downlights] = [[900, 900], [W - 900, 900], [900, D - 900], [W - 900, D - 900]]
           facts[:downlights].each do |x, y|
-            Shapes.revolve([[0, 0], [45, 0], [45, 8], [38, 8], [38, 3], [0, 3]], segments: 32).translate(x, y, H - 10)
+            Shapes.revolve([[0, 0], [45, 0], [45, 8], [38, 8], [38, 3], [0, 3]], segments: 32).translate(x, y, H - 8)
                   .to_group(e, material: m[:white], name: 'Recessed downlight')
           end
           # skirting and cornice, mitred round the room (the path runs clockwise with the room on its left)

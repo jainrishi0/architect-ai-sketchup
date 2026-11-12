@@ -1,6 +1,6 @@
 # Architect AI Procedural Design Engine - loader and menu.
 # A native SketchUp engine for procedural geometry (docs/SKETCHUP_PROCEDURAL_ENGINE.md), loaded by ARCHITECT AI.
-%w[core mesh shapes modify patterns casework architecture furniture kitchen drawings benchmark benchmark_kitchen exchange blender_link tools tests].each { |f| require_relative f }
+%w[core mesh shapes modify patterns casework architecture furniture kitchen neoclassical drawings benchmark benchmark_kitchen benchmark_living exchange blender_link tools tests].each { |f| require_relative f }
 
 module ArchitectAI
   module Procedural

@@ -15,10 +15,11 @@ module ArchitectAI
 
       # A moulding swept along a run of wall (path in mm, z of the run), profile from PROFILES or [[x, z]...].
       # Profiles are swept with their x pointing away from the wall: give the path with the room on its left.
-      def moulding(entities, path, profile, material: nil, name: 'Moulding')
+      # closed: the path is a loop round the room (last point not repeated), mitred at every corner, no end cuts.
+      def moulding(entities, path, profile, material: nil, name: 'Moulding', closed: false)
         prof = profile.is_a?(String) ? PROFILES.fetch(profile) : profile
         loop = prof.map { |x, z| [-x, z] } # left of the path = into the room
-        m = Shapes.sweep(loop, path, up: [0, 0, 1])
+        m = Shapes.sweep(loop, path, up: [0, 0, 1], closed: closed)
         m.to_group(entities, material: material, name: name, smooth: false)
       end
 

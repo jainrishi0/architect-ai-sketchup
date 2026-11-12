@@ -109,7 +109,7 @@ module ArchitectAI
             next unless e.respond_to?(:definition)
             name = e.name.to_s.empty? ? e.definition.name : e.name
             t = tr * e.transformation
-            if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip)/
+            if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip|Chandelier candle|Sconce candle|Window \d+ x \d+)/
               b = Geom::BoundingBox.new
               e.definition.entities.each { |x| b.add(x.bounds) if x.respond_to?(:bounds) }
               found << [Regexp.last_match(1), t, b]
@@ -126,6 +126,8 @@ module ArchitectAI
           case kind
           when 'Recessed downlight' then { 'kind' => 'SPOT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.8)), 'watts' => 7 * 4, 'kelvin' => 3000, 'beam_deg' => 70 }
           when 'Table lamp' then { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z - 3.0)), 'watts' => 15, 'kelvin' => 2700, 'radius_mm' => 60 }
+          when 'Chandelier candle', 'Sconce candle' # a candle-lamp flame just over the candle
+            { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z + Procedural.mm(20))), 'watts' => 12, 'kelvin' => 2200, 'radius_mm' => 12 }
           when 'LED strip' # 10 W/m tape x 4, as the downlights: a long thin area light facing down
             w, d = b.width.to_mm, b.height.to_mm
             { 'kind' => 'AREA', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.5)), 'direction' => [0, 0, -1], 'watts' => ([w, d].max / 1000.0 * 40).round(1),

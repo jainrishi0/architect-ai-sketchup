@@ -1,5 +1,55 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 16: benchmark C, a neo-classical living room (P11)
+
+**98 of 98 checks pass, 440.3 s** (the living room alone 154 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
+- `living_view.png`;
+- `blender_link\living_render.png`: Cycles, 1280 x 720, 48 samples, 93 s;
+- `living_set.pdf`, `.layout`, and a PNG per sheet;
+- `living_benchmark.skp`.
+
+A 5400 x 4500 x 3200 room, built only with the engine. New `procedural/neoclassical.rb` and `benchmark_living.rb`; new furniture in `furniture.rb`.
+- **Panelling laid out by rule:**
+  - picture-frame mouldings swept round closed loops, with four true mitres;
+  - equal panel widths and margins in every wall segment;
+  - lower and upper tiers aligned, with a panel under each window and one over the door.
+- **Mouldings:** a cornice and a tray cornice as closed loops; skirting and dado runs that stop at the door architraves and the fireplace jambs; moulded window architraves.
+- **Chimney breast with a fireplace:**
+  - a firebox cut by the boolean kernel and lined with firebrick, with a cast-iron basket;
+  - a marble surround with fluted jambs, frieze and a mantel shelf with a bed moulding;
+  - a hearth sized to the opening;
+  - a gilt-framed overmantel mirror and brass sconces.
+- **Ceiling:** a tray ceiling with a 500 mm soffit, a ceiling rose and a six-arm chandelier.
+- **Furniture:** a sofa, two armchairs on turned legs, a marble coffee table, pedestal side tables with lamps and a bordered rug.
+
+| Check | Measured |
+|---|---|
+| Construction | 8 moulding runs, 33 panel frames, 22 fireplace parts, 46 furniture parts. Every piece is a closed solid |
+| Panelling (measured back from the model) | north 8, west 8, south 8, east 9 frames. Margins equal and widths equal per segment; tiers aligned; north, south and west walls mirror-symmetric. Each frame lies within 0.6 mm of where the rule put it |
+| Planning | sofa to table 450 (400-460); armchairs to table 400 / 400; circulation 900 / 900 / 1000; conversation 1877 / 1877 / 2800 (at most 3000); door swing clear; table 430; hearth 600 in front and 350 each side (IRC R1001.10: 508 / 305 for openings of 6 sq ft or more); furniture 970 from the firebox face (914); chandelier underside 2388; chandelier centred on the rose |
+| Seeded fault | sofa moved 300 toward the table: "Sofa to coffee table 150" fails |
+| Fireplace | breast volume 2.1465 m3 equals the box less the 900 x 900 x 400 recess; 2 fluted jambs; shelf at 1110; hearth 1600 x 600 |
+| Furniture | sofa seat 420, depth 660; armchair seat 450, depth 640; coffee table 430, all inside their ranges |
+| Drawings | 6 sheets: L-001 (index, furniture and lighting, panelling measured, planning checks); L-101 plan, L-102 RCP and L-201 / L-202 elevations at 1:30; L-501 four moulding details at 1:5 (cornice and soffit, dado and panel, skirting, mantel). Labels clear; line-weighted and hatched. 77 dimensions, all measuring the model. LayOut reopens; PDF |
+| Render | 6 chandelier and 2 sconce candles and 2 table lamps as points, 2 windows as area lights, 4 downlights; mean luminance 0.67 at -0.9 EV |
+
+**Faults found and fixed on the way:**
+- **Every swept mitre was slightly off.** The sweep took a corner's tangent from the chord to the next point, not the bisector, so frames came out 4 mm oversize on each side. It now uses the bisector of the two legs, which fixes the mitre for all mouldings, cornices included.
+- **The render was too bright (0.76)** because the walls were as white as the trim. The walls are now light greige under white trim, the herringbone has two oak tones and the rug a muted blue field.
+- **Review by a second AI agent** (read-only; 8 findings, all fixed):
+  - the rug sat inside the 15 mm floor, so the floor now lies under floor level 0;
+  - panel layout could truncate integer dimensions;
+  - degenerate frames were not refused;
+  - kitchen leftovers of 150-299 mm became one wide filler, and now become a bottle pull-out;
+  - a zero-length shelf was possible;
+  - a missing corner shutter raised an unexplained error;
+  - downlight trims floated 2 mm below the ceiling (also in benchmarks A and B);
+  - a failed cut-out went unreported, and now raises.
+
+**Not claimed:**
+- IRC and planning figures are guidelines, not a compliance statement.
+- Rendered light levels are not photometric.
+
 ## 2026-11-12: Procedural engine, milestone 15: the kitchen as a Claude tool; a chimney unit over every hood
 
 **87 of 87 checks pass, 285.9 s.**
