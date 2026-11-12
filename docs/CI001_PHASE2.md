@@ -54,3 +54,18 @@ Visual review: `tmp/ci001_plans/index.html` (old and new side by side; not in Gi
 - **Utility ventilation.** A utility beside the kitchen can have no window and no shaft (critic finding 6).
 - **Larger programmes.** 3BHK with a study, the premium 3BHK, 4BHK, villas, duplexes and irregular plots are not drawn by the new planner.
 - **Models and approval.** No SketchUp model of the new plans has been built or reviewed. CI-001 stays open until the owner accepts the plans.
+
+## Milestone 2 (2026-11-12, commit c145f86)
+
+- **Balcony.** 1.5 m deep and up to 3 m long, off the living room on the prime facade. The living room's glazing becomes a French door. Every gate still passes for 1BHK, 2BHK, 2BHK walk-in and 3BHK.
+- **Slack.** The living room may now grow by at most 30 % (was 60 %) and the dining room by 25 %. A living, dining or kitchen room longer than 1:2, or a bedroom longer than 1:1.6, costs heavily (the 1BHK bedroom went from 1:1.78 to 1:1.59).
+- **Ventilation.** Every windowless wet room gets a shaft, including a utility beside the kitchen (critic finding 6).
+- **Columns.** A span that cannot take a column on a wall is skipped and reported, instead of ending the search; "between" is now tested along the column line. The worst span is 5.65-5.85 m on the benchmarks.
+- **plan_quality.** Lobbies, passages, corridors and halls are judged as circulation (1.0 m clear minimum), not against foyer medians.
+- **Kitchen block.** A two-column end stack is available: foyer and pooja at the outer end, kitchen and services beside the dining room.
+- **Still open:**
+  - the 3BHK dining room is 2.85 x 7.4 m, because the band depth is set by the bedroom band;
+  - wardrobe alcoves are measured against walk-in medians;
+  - 3BHK study, premium 3BHK and 4BHK still fall back to the old solver (labelled);
+  - only the "bands" arrangement passes;
+  - no SketchUp model has been built.
