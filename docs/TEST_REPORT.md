@@ -1,5 +1,22 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 13: P7 lighting rig and PBR presets through Blender
+
+**73 of 73 checks pass, 156.3 s.** Evidence: `A:\SKETCHUP\ProceduralEngine\blender_link\render_lit.png` (960 x 540, Cycles 32 samples, denoised, 13 s).
+
+| Check | Measured |
+|---|---|
+| Light rig from the model | 7 lights read from the SketchUp model: 4 recessed downlights as 3000K spots aimed down, 2 table lamps as 2700K points in the shades, the window glass as a 5500K area light facing into the room |
+| PBR presets by material name | wood 2, brass 1, fabric 2, glass 2, stone 1, paint 2 materials set (roughness, metallic, transmission, sheen, coat) |
+| Exposure | mean luminance 0.129 unlit, 0.549 lit (accepted range 0.15-0.65) |
+
+**Faults found and fixed on the way:**
+- **Washed-out colours:** SketchUp writes MTL colours in sRGB and Blender's OBJ importer reads them as linear, so walnut rendered beige. Imported base colours are now converted to linear once (13 materials).
+- **The first-render sun and grey sky stayed in the scene** and added to the rig. The rig now replaces them and keeps a faint sky only.
+- **Overexposure (0.84) traced to the colours, not the lights;** light levels were also lowered.
+
+**Not claimed:** light levels are an artistic calibration (LED watts x 4 as Blender watts), not photometric. There are no IES profiles yet. V-Ray from scripts remains blocked (a modal dialog hung SketchUp earlier).
+
 ## 2026-11-12: Procedural engine, milestone 12: Blender as a separate application (P9)
 
 **72 of 72 checks pass**, run twice. Headless: 130.7 s. With Blender's own window open: 133.1 s; the window appeared as "(Unsaved) - Blender 5.2.3 LTS".

@@ -549,6 +549,14 @@ module ArchitectAI
           png = File.join(work, 'render.png')
           dims = File.exist?(png) ? File.binread(png, 24)[16, 8].unpack('NN') : []
           check('blender link: Cycles render of the room written by Blender (480 x 270 PNG)', rr['ok'] && dims == [480, 270], "#{rr.inspect[0, 300]} png #{dims}")
+          rig = BlenderLink.light_and_materials(model)
+          lit = BlenderLink.render('render_lit.png', samples: 32, width: 960, height: 540)
+          hit = rig['materials'].is_a?(Hash) ? rig['materials']['matched'].to_h : {}
+          dark, bright = rr.dig('result', 'mean_luminance').to_f, lit.dig('result', 'mean_luminance').to_f
+          check('P7 lighting and PBR: 4 downlight spots (3000K), 2 lamp points (2700K), window area light; wood, brass, fabric, glass, stone presets; lit render well exposed',
+                rig['ok'] && rig['lights'].to_h['lights'] == 7 && %w[oak brass linen glass travertine].all? { |k| hit[k].to_i.positive? } &&
+                lit['ok'] && bright.between?(0.15, 0.65) && bright > dark * 1.5,
+                "lights #{rig['lights'].inspect}, materials #{hit.inspect}, luminance unlit #{dark} -> lit #{bright}, #{lit.dig('result', 'seconds')} s")
           sv = BlenderLink.save('scene.blend')
           op = BlenderLink.open_file('scene.blend')
           check('blender link: the scene saved as .blend and opened again', sv['ok'] && op['ok'] && op.dig('result', 'objects').to_i > 100, "#{sv.inspect[0, 200]} #{op.inspect[0, 200]}")

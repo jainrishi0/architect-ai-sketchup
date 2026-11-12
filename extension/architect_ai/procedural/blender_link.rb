@@ -92,6 +92,54 @@ module ArchitectAI
         call('camera', { 'eye_mm' => mm.call(cam.eye), 'target_mm' => mm.call(cam.target), 'fov' => cam.fov })
       end
 
+      # PBR presets by material-name keyword (P7). Values are the usual starting points, tuned by eye, not measured.
+      PBR = [[%w[oak walnut wood plank], { 'roughness' => 0.45, 'coat' => 0.15 }], [%w[brass bronze gold], { 'metallic' => 1.0, 'roughness' => 0.28 }],
+             [%w[steel aluminium chrome], { 'metallic' => 1.0, 'roughness' => 0.2 }], [%w[linen boucle fabric velvet sage], { 'roughness' => 0.9, 'sheen' => 0.5 }],
+             [%w[glass], { 'transmission' => 1.0, 'roughness' => 0.02, 'ior' => 1.5 }], [%w[travertine stone marble], { 'roughness' => 0.35 }],
+             [%w[white wall plaster paint], { 'roughness' => 0.75 }]].freeze
+
+      # The model's light fittings as Blender lights: recessed downlights -> spots aimed down (LED watts x 4 as Blender
+      # watts, an artistic calibration, not photometric), table lamps -> warm points in the shade, window glass ->
+      # an area light in the opening facing the room (daylight through it).
+      def light_rig(model)
+        found = []
+        walk = lambda do |ents, tr|
+          ents.each do |e|
+            next unless e.respond_to?(:definition)
+            name = e.name.to_s.empty? ? e.definition.name : e.name
+            t = tr * e.transformation
+            if name =~ /\A(Recessed downlight|Table lamp|Window glass)/
+              b = Geom::BoundingBox.new
+              e.definition.entities.each { |x| b.add(x.bounds) if x.respond_to?(:bounds) }
+              found << [Regexp.last_match(1), t, b]
+            else
+              walk.call(e.definition.entities, t)
+            end
+          end
+        end
+        walk.call(model.entities, Geom::Transformation.new)
+        mid = model.bounds.center
+        found.map do |kind, t, b|
+          c = t * b.center
+          mm = ->(p) { p.to_a.map { |v| v.to_mm.round(1) } }
+          case kind
+          when 'Recessed downlight' then { 'kind' => 'SPOT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.8)), 'watts' => 7 * 4, 'kelvin' => 3000, 'beam_deg' => 70 }
+          when 'Table lamp' then { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z - 3.0)), 'watts' => 15, 'kelvin' => 2700, 'radius_mm' => 60 }
+          else
+            w, h = [b.width, b.height].max.to_mm, b.depth.to_mm
+            into = Geom::Vector3d.new(mid.x - c.x, mid.y - c.y, 0)
+            into = (into.x.abs > into.y.abs ? Geom::Vector3d.new(into.x <=> 0, 0, 0) : Geom::Vector3d.new(0, into.y <=> 0, 0))
+            { 'kind' => 'AREA', 'location_mm' => mm.call(c.offset(into, 2)), 'direction' => into.to_a, 'watts' => 120, 'kelvin' => 5500, 'size_mm' => [w.round, h.round] }
+          end
+        end
+      end
+
+      def light_and_materials(model)
+        l = call('lights', { 'lights' => light_rig(model) })
+        m = call('materials', { 'presets' => PBR })
+        { 'ok' => l['ok'] && m['ok'], 'lights' => l['result'] || l['error'], 'materials' => m['result'] || m['error'] }
+      end
+
       def render(name, samples: 16, width: 640, height: 360)
         call('render', { 'path' => File.join(workdir, name), 'samples' => samples, 'width' => width, 'height' => height })
       end

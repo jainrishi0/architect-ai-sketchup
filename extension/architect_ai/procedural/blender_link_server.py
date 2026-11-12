@@ -63,7 +63,19 @@ def import_obj(a):
     # SketchUp writes OBJ Z-up in inches (scale: metres per file unit)
     bpy.ops.wm.obj_import(filepath=path, global_scale=float(a.get("scale", 0.0254)), up_axis="Z", forward_axis="Y",
                           use_split_objects=True, use_split_groups=True)
-    return measure()
+    # SketchUp writes MTL colours in sRGB; Blender's importer takes them as linear, which washes every colour out
+    # (walnut renders beige). Convert each imported base colour once.
+    lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    fixed = 0
+    for m in bpy.data.materials:
+        p = m.node_tree and next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None)
+        if p is None or m.get("architect_ai_linear") or p.inputs["Base Color"].is_linked:
+            continue
+        r, g, b, al = p.inputs["Base Color"].default_value
+        p.inputs["Base Color"].default_value = (lin(r), lin(g), lin(b), al)
+        m["architect_ai_linear"] = True
+        fixed += 1
+    return dict(measure(), colours_linearised=fixed)
 
 
 @command
@@ -79,6 +91,73 @@ def camera(a):
     cam.data.angle = math.radians(float(a.get("fov", 35)))
     bpy.context.scene.camera = cam
     return {"location_mm": [round(v * 1000, 1) for v in cam.location], "fov": round(math.degrees(cam.data.angle), 3)}
+
+
+def kelvin_rgb(k):
+    """Approximate colour of a black body at k kelvin (Tanner Helland's fit), 0-1."""
+    t = k / 100.0
+    r = 255 if t <= 66 else 329.698727446 * ((t - 60) ** -0.1332047592)
+    g = 99.4708025861 * math.log(t) - 161.1195681661 if t <= 66 else 288.1221695283 * ((t - 60) ** -0.0755148492)
+    b = 255 if t >= 66 else (0 if t <= 19 else 138.5177312231 * math.log(t - 10) - 305.0447927307)
+    return tuple(max(0.0, min(1.0, c / 255.0)) for c in (r, g, b))
+
+
+@command
+def lights(a):
+    """Replace the link's lights: [{kind SPOT|POINT|AREA, location_mm, watts, kelvin, direction?, size_mm?, beam_deg?}]."""
+    # the rig replaces any earlier link lights, including the first-render sun, and keeps only a faint sky
+    for o in [o for o in bpy.data.objects if o.name.startswith(("ArchitectAI Light", "ArchitectAI Sun"))]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    sc = bpy.context.scene
+    sc.world = sc.world or bpy.data.worlds.new("ArchitectAI World")
+    sc.world.use_nodes = True
+    bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs[1].default_value = float(a.get("ambient", 0.05))
+    for i, l in enumerate(a["lights"]):
+        kind = l["kind"].upper()
+        if kind not in ("SPOT", "POINT", "AREA"):
+            raise ValueError(f"light kind {kind}")
+        d = bpy.data.lights.new(f"ArchitectAI Light {i + 1}", kind)
+        d.energy = float(l["watts"])
+        d.color = kelvin_rgb(float(l.get("kelvin", 3000)))
+        if kind == "SPOT":
+            d.spot_size = math.radians(float(l.get("beam_deg", 60)))
+            d.spot_blend = 0.4
+        if kind == "AREA":
+            d.shape = "RECTANGLE"
+            d.size, d.size_y = (v / 1000.0 for v in l.get("size_mm", [1000, 1000]))
+        else:
+            d.shadow_soft_size = float(l.get("radius_mm", 40)) / 1000.0
+        o = bpy.data.objects.new(f"ArchitectAI Light {i + 1}", d)
+        o.location = Vector(l["location_mm"]) / 1000.0
+        o.rotation_euler = Vector(l.get("direction", [0, 0, -1])).to_track_quat("-Z", "Y").to_euler()
+        bpy.context.scene.collection.objects.link(o)
+    return {"lights": len(a["lights"])}
+
+
+PBR_INPUTS = {"roughness": "Roughness", "metallic": "Metallic", "transmission": "Transmission Weight", "sheen": "Sheen Weight",
+              "coat": "Coat Weight", "ior": "IOR"}
+
+
+@command
+def materials(a):
+    """PBR presets by name: [[["oak", "walnut"], {"roughness": 0.45, ...}], ...]; keywords are plain text, not patterns."""
+    hits = {}
+    for words, values in a["presets"]:
+        n = 0
+        for m in bpy.data.materials:
+            if not any(w.lower() in m.name.lower() for w in words):
+                continue
+            m.use_nodes = True
+            p = next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None)
+            if p is None:
+                continue
+            for k, v in values.items():
+                if k in PBR_INPUTS and PBR_INPUTS[k] in p.inputs:
+                    p.inputs[PBR_INPUTS[k]].default_value = float(v)
+            n += 1
+        hits[words[0]] = n
+    return {"matched": hits}
 
 
 @command
@@ -103,9 +182,14 @@ def render(a):
     sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = "PNG"
     sc.render.filepath = inside(a["path"])
+    sc.cycles.use_denoising = bool(a.get("denoise", True))
     t = time.time()
     bpy.ops.render.render(write_still=True)
-    return {"path": sc.render.filepath, "seconds": round(time.time() - t, 2)}
+    img = bpy.data.images.load(sc.render.filepath, check_existing=False)
+    px = img.pixels[:]
+    lum = [0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2] for i in range(0, len(px), 4 * 7)]
+    bpy.data.images.remove(img)
+    return {"path": sc.render.filepath, "seconds": round(time.time() - t, 2), "mean_luminance": round(sum(lum) / max(len(lum), 1), 4)}
 
 
 @command

@@ -130,7 +130,8 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P6 drawing engine slice 3: section hatches and line-weight classes (37/37)
 - [x] P6 drawing engine slice 4: joinery details at 1:5 (39/39)
 - [x] P6 services layouts: E-101 electrical, E-102 lighting and switching (47/47)
-- [ ] P7 materials, lighting, rendering (partial: PBR, V-Ray lights; scripted renders blocked)
+- [x] P7 slice: light rig from the model + PBR presets + Cycles render through the Blender link (73/73)
+- [ ] P7 IES, procedural textures, coves/LED strips, photometric levels; V-Ray scripted renders blocked (open)
 - [x] P8 engine functions as allow-listed Claude tools: 6 proc_* tools with closed schemas (46/46)
 - [x] P9 Blender as a separate application: own window or headless, allow-listed socket, model/camera/render/save, crash isolation (72/72, both modes); non-blocking renders open
 - [x] P10 cross-engine exchange: IFC classes, 8 export formats validated, IFC/DAE/GLB round trips incl. Blender (64/64); binary FBX, USD, IFC property sets open
