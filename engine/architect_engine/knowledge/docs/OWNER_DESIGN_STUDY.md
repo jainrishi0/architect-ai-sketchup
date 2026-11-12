@@ -52,5 +52,15 @@ are deleted after the study; the owner's own originals are left in place. Nothin
 - **cad-blocks.net:** licence is personal, non-commercial viewing only; no copying or commercial use. Not usable
   in the generator.
 - **dwgmodels.com:** robots.txt disallows its download paths for all bots. Not used for automated study.
-- **freecadfloorplans.com, firstinarchitecture.co.uk, cad-atlas.com, arcat.com:** terms not yet read (ARCAT refuses
-  automated fetches). To be checked one by one before any download.
+- **freecadfloorplans.com:** personal, educational and informational use only; no reproducing, copying, redistributing
+  or selling its content without consent. A plan may be viewed and studied by hand for patterns (own-words notes);
+  its files and blocks may not be copied into the generator or the repository.
+- **firstinarchitecture.co.uk:** use for one's own personal and business purposes, but no reuse or adaptation of its
+  material without permission, no commercial exploitation, no automated collection (scraping, robots), and an
+  express ban on using its content to train generative AI. Not used.
+- **cad-atlas.com:** site context only (building footprints, streets) built from OpenStreetMap and other open data
+  under ODbL 1.0 (share-alike, attribution); the first export is free, later ones are paid. Site plans could come
+  straight from OpenStreetMap under the same licence instead, with attribution.
+- **arcat.com:** behind a bot check (Cloudflare); not accessed.
+- Conclusion: none of the sites licenses its blocks for use inside a generator. Usable sources are the owner's own
+  drawings and licence-clear libraries (CC0 / public domain), or blocks drawn here from standard dimensions.
