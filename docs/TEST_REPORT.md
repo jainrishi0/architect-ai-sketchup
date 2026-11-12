@@ -20,6 +20,26 @@
 
 **Open (visual):** LayOut-native hatches and lineweight classes; markers drawn in LayOut; 1:5/1:10 details; services layouts.
 
+## 2026-11-12: Procedural engine, milestone 4: drawing engine slice 2
+
+**35 of 35 checks pass, 23.3 s.** The benchmark set is now 7 LayOut sheets (PDF 1.5 MB, `.layout` reopens with 7 pages). Outputs are at `A:\SKETCHUP\ProceduralEngine\drawing_set*`, outside the repository.
+
+| Check | Measured |
+|---|---|
+| 7 sheets at true scale | G-001 schedules (no viewport); A-101 plan, A-102 RCP, A-201, A-202, A-301 at 1:25; J-101 at 1:20 (scales read back) |
+| G-001 tables read from the model | sheet index 7 rows; door and window schedule 2 rows (window size measured from the glazing); furniture, joinery and lighting 5 lines with quantities and sizes from group bounds |
+| Sheet labels | 13 labels in LayOut on 4 sheets; every text box inside the drawing area, clear of the drawing's extent and of the other labels |
+| Boolean keeps identity | the subtract result keeps operand A's name and tag |
+| Dimensions | 53 dimensions; every displayed value equals its measured distance |
+
+**Faults found and fixed on the way:**
+- **Labels in the model** were either hidden by LayOut (their text lay behind the section poché, so only leaders printed) or collided with dimensions. Labels are now LayOut text in the viewport corners, mapped from model points through the scene camera, with leaders to the point.
+- **Boolean results lost their names,** so the cut S and E walls were filed with the furniture and vanished from the RCP. The boolean now keeps operand A's name and tag; a check covers it.
+- **RCP showed the floor and furniture.** Floor, furniture and joinery sit on a `FLOOR AND FF&E` tag, hidden only in the RCP scene.
+- **Schedule sizes** read the rotated wardrobe as 659 wide; sizes now list the longer plan side first.
+
+**Open (visual):** LayOut-native hatches and lineweight classes; markers drawn in LayOut; 1:5/1:10 details; services layouts.
+
 ## 2026-11-12: Procedural engine, milestone 3: drawing engine (first slice)
 
 **33 of 33 checks pass, 18.5 s.** The suite now builds a bedroom with the kernel in a clean model:
@@ -42,11 +62,7 @@ It then documents the room as 5 LayOut sheets with PDF and PNG exports. The PDF,
 - **Elevation cut:** the cut plane passed through the bed, filling it black; it now sits in front of the bed.
 - **Style not kept:** loose rendering options were not saved into the style, so the scenes kept a grey sky; the style is now updated.
 
-**Open (visual):**
-- two plan labels land outside the viewport, leaving only their leaders;
-- LayOut-native hatches and lineweight classes;
-- elevation and section markers drawn in LayOut rather than in the model;
-- schedules as tables.
+**Open (visual), at the time:** two plan labels outside the viewport, and schedules as tables (both done in milestone 4); hatches and lineweights; markers in LayOut.
 
 ## 2026-11-12: Procedural engine, milestone 2: parametric casework
 
