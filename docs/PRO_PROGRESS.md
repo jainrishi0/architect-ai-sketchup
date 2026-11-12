@@ -1730,3 +1730,89 @@ Plan: [AI7_PLAN.md](AI7_PLAN.md).
 - opening-arc collision checks against walls and furniture (planned in AI11 interior validation);
 - lift-up storage beds;
 - briefs for sofas and beds take the size only.
+
+## AI track - AI9 to AI14 (2026-11-12)
+
+### AI9-M1: documents from the model (`documents.py`, job `documents.export`, action `house_documents`)
+
+**Schedules**
+
+- Rooms: area, floor finish and pattern, wall finishes with measured m2, ceiling, skirting, rails, light fittings.
+- Finishes: per surface and finish, measured m2 and rooms.
+- Lighting: fittings per room.
+- Openings: doors, windows, passages and partitions, with their positions.
+
+**BOQ**
+
+- Every line has a unit and its basis: measured (summed from the geometry), calculated, schedule or estimated.
+- Wastage is configurable per category. The defaults are marked as trade allowances, which are assumptions.
+- Lines cover flooring, wall finishes, skirting (m), ceilings (m2), the net volumes of masonry and RCC (visual), openings by family and width, lighting, furniture (grouped) and stairs.
+
+**Exports**
+
+- Each exported file is re-opened and checked:
+  - CSVs (row counts);
+  - an XLSX workbook (6 sheets, written with the standard library, so no new dependency);
+  - a DXF plan per storey (ezdxf, already installed): wall footprints, room outlines with names and areas, opening tags, and overall dimensions in millimetres.
+- Labels are moved apart so none overlaps another.
+- The build report now carries room outlines and opening positions.
+
+**Fixed in review:**
+
+- tiled walls had no wastage;
+- numbered furniture was listed line by line;
+- ceilings and skirting were missing from the BOQ;
+- ezdxf's default dimension style printed 2245000 for 22450 mm.
+
+### AI10-M1: materials, views and renderer adapters
+
+- **`materials.audit()`:** all 78 finishes have colour, roughness and metallic. The 51 textured finishes have colour, normal and roughness maps at real size, with their source and licence. Glass is transparent. 0 gaps.
+- **Views beyond the composed eye-level views:**
+  - an axonometric per storey (parallel projection);
+  - a walkthrough path from the entrance through the doorways, breadth first, skipping dead-end service rooms.
+- **SketchUp action `house_scenes`** makes "AI - " scenes from all of them. Walkthrough cameras stand 600 mm back from each doorway (the first review had the jamb filling the frame). The result says these are viewport previews, not renders.
+- **`docs/RENDER_ADAPTERS.md`** lists what is installed here and how far each renderer is tested: Blender 5.2 with Cycles (tested route), Enscape 4.16 and V-Ray 7.40 (installed, not tested from ARCHITECT AI), D5 and Twinmotion (not installed).
+
+### AI11-M1: rule engine and defect register (`validation.py`)
+
+- **Parameters and presets:** rules take parameters from an Indian or international preset, each with its source. Door minima come from the knowledge base (NBC, checked). Where the international profile has no source, it repeats the Indian value and says so. Project overrides are allowed, and every result lists the parameters it used.
+- **Rule records** now carry their parameters and the project types they apply to.
+- **`defects()`:** one register entry per failing evidence item, with:
+  - a stable ID;
+  - severity (critical, major, moderate, minor, informational);
+  - location (rooms and openings read from the evidence) and component;
+  - evidence, detection method and suggested correction;
+  - status: new, then open, then fixed when compared with the previous register;
+  - the regression test that covers it.
+- **The register** is written with every documents export (`defects.json`, `defects.csv`) and kept across exports.
+- **`autofix()`:** applies only the safe corrections (default names, a missing material set to "to confirm"). Everything else is returned for the designer's approval.
+- **Acceptance (`tests/test_ai11.py`):** seven defects planted in a real duplex build are detected, located and classified. The register marks them fixed once they are removed. Only the two safe ones are corrected automatically.
+- **The acceptance test also found a real regression from AI7-M6:** rooms wholly inside the enlarged stair well kept an empty floor and an empty ceiling. These are now dropped, and the room is reported as open to the well.
+
+### AI12-M1: the project pipeline (`pipeline.py`, job `project.pipeline`, action `project_pipeline`)
+
+- **Steps:** brief, options, approval, model, interiors, furniture, validation, documents, delivery.
+- **Each task records:** its dependencies, an inputs hash, outputs, validation and error state, attempts, seconds, and whether it needs approval.
+- **Approval is a real gate.**
+- **Partial regeneration:** a task is reused when its inputs did not change and its outputs are still on disk. A new instruction reruns only the interiors and what follows them.
+- **Resume after restart, cancel, and failure handling:** the state is saved after every task, a failing task is retried, and the tasks after it are marked blocked.
+- **The delivery manifest holds:** the brief, the approved option, the design, the instructions applied, the documents, the furniture with its cutting lists, the assumptions, the outstanding defects and the revision history.
+- **In SketchUp** the approved plan is built and saved as `delivery/model.skp`.
+- **Benchmarks** (`tools/pipeline_benchmark.py`, results in `docs/PIPELINE_RUNS.md`): 1BHK to 4BHK, a larger residence, a duplex, a reference-image project and a custom-furniture project.
+- **The first benchmark run found a real Windows defect:** the state file could not be replaced while another process briefly held it, and 3 of 8 projects failed. Saving now retries with a backoff and falls back to writing in place.
+
+### AI13-M1: dashboard and health (`health.py`, job `system.health`, action `dashboard`, panel tab "Dashboard", `tools/setup_check.ps1`)
+
+- **Health checks:** Python, packages, Ollama and its models, the vision model, textures on disk, disk space, and Ruby load errors. Each failed check comes with its fix. The local AI being down does not fail the whole check.
+- **The dashboard shows:**
+  - recent projects (a projects index updated every time a house is placed), searchable;
+  - this project's progress and the last 10 activities;
+  - warnings;
+  - backups (plan versions and design states).
+- **The setup check** finds what is installed and reports what is missing. It installs, downloads and replaces nothing. On this machine every item is present.
+
+### AI14: the scorecard and the loop (`tools/scorecard.py`, `docs/SCORECARD.md`)
+
+- Every rating is computed from evidence: the test loader's counts, the benchmark runs, the register's open and closed items, and the roadmap checklist.
+- Ratings are in words (meets, partly, gap), with no invented percentages.
+- The loop continues from `docs/ROADMAP_CHECKLIST.md` and the register.

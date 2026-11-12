@@ -16,11 +16,51 @@ from .furniture import geom as g
 SEVERITIES = ("info", "warn", "error", "blocker")
 RULES = []
 
+# AI11: rule parameters by practice profile. Each value says where it comes from: a knowledge-base rule (checked
+# against its source) or "typical (assumption)". No requirement is invented: where the international profile has no
+# source of its own it repeats the Indian value and says so.
+PRESETS = {
+    "IN": {
+        "door_min_mm": (700, "knowledge: bath.door_min (NBC, checked)"),
+        "door_max_mm": (1300, "typical single leaf (assumption)"),
+        "double_door_mm": ((1200, 1800), "typical double leaf (assumption)"),
+        "sill_mm": ((600, 1200), "knowledge: str.window_sill 600-900, widened to 1200 for high sills (assumption)"),
+        "wall_mm": ((60, 700), "drafting plausibility (assumption)"),
+        "room_area_min_m2": (2.0, "drafting plausibility: a sliver loop (assumption)"),
+        "light_ratio": (0.8, "80 % of the SP 72 / EN 12464-1 target (assumption)"),
+    },
+    "INTL": {
+        "door_min_mm": (700, "no international source in the knowledge base yet: the Indian value (assumption)"),
+        "door_max_mm": (1300, "typical single leaf (assumption)"),
+        "double_door_mm": ((1200, 1800), "typical double leaf (assumption)"),
+        "sill_mm": ((600, 1200), "typical (assumption)"),
+        "wall_mm": ((60, 700), "drafting plausibility (assumption)"),
+        "room_area_min_m2": (2.0, "drafting plausibility (assumption)"),
+        "light_ratio": (0.8, "80 % of the EN 12464-1 target (assumption)"),
+    },
+}
+PROJECT_TYPES = ("residential", "commercial", "hospitality")
+SAFE_FIXES = {"HIE-002": "rename default SketchUp names to the part's role", "MAT-001": "assign the neutral 'to confirm' finish"}
 
-def rule(rid, category, severity, description, expected, fix, human_review=False, source=None):
+
+def params_for(preset="IN", overrides=None):
+    """{name: value} for a preset, with the caller's overrides; and {name: source}."""
+    if preset not in PRESETS:
+        raise ValueError(f"preset must be one of {', '.join(PRESETS)}")
+    vals = {k: v for k, (v, _) in PRESETS[preset].items()}
+    src = {k: s_ for k, (_, s_) in PRESETS[preset].items()}
+    for k, v in (overrides or {}).items():
+        if k not in vals:
+            raise ValueError(f"unknown rule parameter {k}")
+        vals[k], src[k] = v, "project override"
+    return vals, src
+
+
+def rule(rid, category, severity, description, expected, fix, human_review=False, source=None, params=(), applies=PROJECT_TYPES):
     def wrap(fn):
         RULES.append({"id": rid, "category": category, "severity": severity, "description": description, "method": fn.__doc__ or "",
-                      "expected": expected, "fix": fix, "human_review": human_review, "source": source, "fn": fn})
+                      "expected": expected, "fix": fix, "human_review": human_review, "source": source, "params": list(params),
+                      "applies_to": list(applies), "fn": fn})
         return fn
     return wrap
 
@@ -99,7 +139,7 @@ def _wal1(ctx):
 
 
 @rule("WAL-002", "walls", "warn", "Wall thickness within 60-700 mm", "every wall element's strip width (from its plan area and perimeter) in 60..700 mm",
-      "check the hatch: a wall outside this range is likely a drafting error")
+      "check the hatch: a wall outside this range is likely a drafting error", params=("wall_mm",))
 def _wal2(ctx):
     """engine: plan extent of each wall solid"""
     from shapely.geometry import Polygon
@@ -114,7 +154,8 @@ def _wal2(ctx):
             # the strip width of an element with this area and perimeter (exact for a rectangle; an L or T junction
             # piece gives its arm width, not its bounding box)
             t = (P - math.sqrt(max(P * P - 16 * A, 0.0))) / 4  # t*L = A, 2(t + L) = P
-            if not 59 <= t <= 701:
+            lo_, hi_ = ctx["params"]["wall_mm"]
+            if not lo_ - 1 <= t <= hi_ + 1:
                 bad.append(f"{o['name']}: {round(t)} mm")
     return _fail(bad) if bad else _pass()
 
@@ -128,10 +169,11 @@ def _rom1(ctx):
     return _fail(bad) if bad else _pass()
 
 
-@rule("ROM-002", "rooms", "warn", "Room areas are plausible (>= 2 m2; shafts excepted)", "area_m2 >= 2 unless a shaft", "check the drawing for a sliver loop")
+@rule("ROM-002", "rooms", "warn", "Room areas are plausible (>= 2 m2; shafts excepted)", "area_m2 >= 2 unless a shaft", "check the drawing for a sliver loop",
+      params=("room_area_min_m2",))
 def _rom2(ctx):
     """engine: report.rooms[].area_m2"""
-    bad = [f"{r['id']}: {r['area_m2']} m2" for r in ctx["report"]["rooms"] if r["area_m2"] < 2 and r["type"] != "shaft" and not r.get("opening_zone")]
+    bad = [f"{r['id']}: {r['area_m2']} m2" for r in ctx["report"]["rooms"] if r["area_m2"] < ctx["params"]["room_area_min_m2"] and r["type"] != "shaft" and not r.get("opening_zone")]
     return _fail(bad) if bad else _pass()
 
 
@@ -153,19 +195,21 @@ def _rom4(ctx):
 
 # ---- openings ------------------------------------------------------------------------------------------------------
 @rule("OPN-001", "openings", "warn", "Door clear widths 700-1300 mm (single leaf), up to 1800 mm (double)", "width in 700..1300, double 1200..1800",
-      "check the opening in the drawing", human_review=True, source="typical residential practice; confirm against NBC 2016 Part 3")
+      "check the opening in the drawing", human_review=True, source="typical residential practice; confirm against NBC 2016 Part 3",
+      params=("door_min_mm", "door_max_mm", "double_door_mm"))
 def _opn1(ctx):
     """engine: report.schedule"""
     bad = [f"{r['ref']}: {r['width_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "door"
-           and not (1200 <= r["width_mm"] <= 1800 if r.get("family") == "double" else 700 <= r["width_mm"] <= 1300)]
+           and not (ctx["params"]["double_door_mm"][0] <= r["width_mm"] <= ctx["params"]["double_door_mm"][1] if r.get("family") == "double"
+                    else ctx["params"]["door_min_mm"] <= r["width_mm"] <= ctx["params"]["door_max_mm"])]
     return _fail(bad) if bad else _pass()
 
 
 @rule("OPN-002", "openings", "warn", "Window sills 600-1200 mm above the floor", "sill_mm in 600..1200",
-      "set the sill in the drawing profile", human_review=True, source="typical; fall protection below 900 needs a guard check")
+      "set the sill in the drawing profile", human_review=True, source="typical; fall protection below 900 needs a guard check", params=("sill_mm",))
 def _opn2(ctx):
     """engine: report.schedule"""
-    bad = [f"{r['ref']}: {r['sill_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "window" and not 600 <= r["sill_mm"] <= 1200]
+    bad = [f"{r['ref']}: {r['sill_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "window" and not ctx["params"]["sill_mm"][0] <= r["sill_mm"] <= ctx["params"]["sill_mm"][1]]
     return _fail(bad) if bad else _pass()
 
 
@@ -198,14 +242,14 @@ def _clr2(ctx):
 
 # ---- lighting ------------------------------------------------------------------------------------------------------
 @rule("LGT-001", "lighting", "warn", "Designed ambient light reaches at least 80 % of the room-type target", "design_lux >= 0.8 x target (cove rooms: 0.7 x 0.8)",
-      "add fittings or raise the lumen output", human_review=True, source="lux targets: SP 72 / EN 12464-1 residential practice")
+      "add fittings or raise the lumen output", human_review=True, source="lux targets: SP 72 / EN 12464-1 residential practice", params=("light_ratio",))
 def _lgt1(ctx):
     """engine: report.lighting (lumen method)"""
     bad = []
     for rid, L in ctx["report"].get("lighting", {}).items():
         if L["type"] == "shaft":
             continue
-        need = L["target_lux"] * 0.8 * (0.7 if L.get("plus") else 1.0)
+        need = L["target_lux"] * ctx["params"]["light_ratio"] * (0.7 if L.get("plus") else 1.0)
         if L["design_lux"] < need:
             bad.append(f"{rid} {L['type']}: {L['design_lux']} of {L['target_lux']} lux")
     return _fail(bad) if bad else _pass()
@@ -358,19 +402,92 @@ def _rul1(ctx):
 
 
 # ---- runner --------------------------------------------------------------------------------------------------------
-def run(ops, report):
-    """All rules over a build output. Returns {summary, results}; results keep every rule's record (no callables)."""
-    ctx = {"ops": ops, "report": report}
+def run(ops, report, preset="IN", params=None, project_type="residential"):
+    """All rules over a build output. Returns {summary, results}; results keep every rule's record (no callables), the
+    parameters in force and where each comes from. Rules not meant for the project type are reported as n/a."""
+    vals, src = params_for(preset, params)
+    ctx = {"ops": ops, "report": report, "params": vals}
     results = []
     for r in RULES:
+        if project_type not in r["applies_to"]:
+            rec = {k: v for k, v in r.items() if k != "fn"}
+            rec.update(result="n/a", evidence=[f"not for {project_type} projects"], count=0)
+            results.append(rec)
+            continue
         try:
             out = r["fn"](ctx)
         except Exception as e:  # a broken rule is itself a finding, never a crash of the build
             out = {"ok": False, "evidence": [f"rule error: {type(e).__name__}: {e}"], "count": 1}
         rec = {k: v for k, v in r.items() if k != "fn"}
-        rec.update(result="n/a" if out.get("na") else ("pass" if out["ok"] else "fail"), evidence=out["evidence"], count=out["count"])
+        rec.update(result="n/a" if out.get("na") else ("pass" if out["ok"] else "fail"), evidence=out["evidence"], count=out["count"],
+                   parameters={k: {"value": vals[k], "source": src[k]} for k in r["params"]})
         results.append(rec)
     fails = [x for x in results if x["result"] == "fail"]
     summary = {"rules": len(results), "pass": sum(x["result"] == "pass" for x in results), "fail": len(fails), "n/a": sum(x["result"] == "n/a" for x in results),
                "by_severity": dict(collections.Counter(x["severity"] for x in fails)), "human_review": [x["id"] for x in results if x["human_review"]]}
+    summary.update(preset=preset, project_type=project_type)
     return {"summary": summary, "results": results}
+
+
+# ---- AI11: the defect register ---------------------------------------------------------------------------------------
+SEVERITY_CLASS = {"blocker": "critical", "error": "major", "warn": "moderate", "info": "informational"}
+
+
+def _locate(text):
+    """Where a defect is: room ids (G-R3), opening refs (G-D2), storeys and part names quoted in the evidence."""
+    import re
+    rooms = re.findall(r"\b[A-Z0-9]{1,3}-R\d+\b", text)
+    refs = re.findall(r"\b[A-Z0-9]{1,3}-[DWP]\d+\b", text)
+    part = text.split(":")[0].strip() if ":" in text else text.strip()
+    return {"rooms": sorted(set(rooms)), "openings": sorted(set(refs)), "component": part[:80]}
+
+
+def defects(validation, previous=None):
+    """One register entry per failing rule and evidence item: {id, rule, severity (critical..informational), category,
+    location, component, evidence, method, correction, human_review, status, regression_test, safe_fix}. With the
+    previous register, entries keep their ids: still failing -> open, gone -> fixed, new -> new."""
+    import hashlib
+    now = []
+    for r in validation["results"]:
+        if r["result"] != "fail":
+            continue
+        for ev in r["evidence"] or [r["description"]]:
+            did = "DEF-" + hashlib.sha1(f"{r['id']}|{ev}".encode()).hexdigest()[:8]
+            loc = _locate(str(ev))
+            now.append({"id": did, "rule": r["id"], "severity": SEVERITY_CLASS.get(r["severity"], "moderate"), "category": r["category"],
+                        "location": {"rooms": loc["rooms"], "openings": loc["openings"]}, "component": loc["component"], "evidence": str(ev),
+                        "method": r["method"], "correction": r["fix"], "human_review": r["human_review"],
+                        "safe_fix": SAFE_FIXES.get(r["id"]), "status": "new",
+                        "regression_test": f"tests/test_validation.py planted fault {r['id']}"})
+    if previous:
+        before = {d["id"]: d for d in previous}
+        for d in now:
+            if d["id"] in before:
+                d["status"] = "open"
+        ids = {d["id"] for d in now}
+        now += [dict(d, status="fixed") for d in previous if d["id"] not in ids and d["status"] != "fixed"]
+    return now
+
+
+def autofix(ops, validation):
+    """The safe corrections only (SAFE_FIXES): names and missing materials. Everything else needs the designer's
+    approval and is returned in `needs_approval`. Returns {applied, needs_approval}; `ops` is changed in place."""
+    applied, ask = [], []
+    for r in validation["results"]:
+        if r["result"] != "fail":
+            continue
+        if r["id"] == "MAT-001":
+            for o in ops:
+                if o["op"] == "solid" and not o.get("material"):
+                    o["material"] = {"id": "to_confirm", "name": "AI Finish to confirm", "category": "Paint", "color": [200, 200, 200]}
+                    applied.append(f"MAT-001: {o['name']} given the 'to confirm' finish")
+        elif r["id"] == "HIE-002":
+            import re
+            for o in ops:
+                if re.match(r"^(Group|Component)#\d+$", o["name"]):
+                    new = (o.get("category") or (o.get("item") or {}).get("category") or "Part") + f" {len(applied) + 1}"
+                    applied.append(f"HIE-002: {o['name']} renamed {new}")
+                    o["name"] = new
+        else:
+            ask.append({"rule": r["id"], "fix": r["fix"], "evidence": r["evidence"][:5]})
+    return {"applied": applied, "needs_approval": ask}

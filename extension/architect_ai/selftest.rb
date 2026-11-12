@@ -417,7 +417,7 @@ module ArchitectAI
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 9 && off.empty? && # AI1: the AI Design tab has the house workspace (no model needed)
+          ok = Panel.visible? && tabs.size == 10 && off.empty? && # AI13: + Dashboard # AI1: the AI Design tab has the house workspace (no model needed)
                info['swatches'].to_i == 78 && # 60 + 14 ambientCG finishes (2026-11-09) + the sheer curtain (2026-11-10) + fluted, frosted glass, EPDM seal (AI7-M3)
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
@@ -2118,7 +2118,7 @@ module ArchitectAI
          ENV.delete('ARCHITECT_AI_MODELS')
          d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
            File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
-       end] + ai4_steps + ai5_steps + ai6_steps + ai7_steps + ai8_steps
+       end] + ai4_steps + ai5_steps + ai6_steps + ai7_steps + ai8_steps + ai9_steps + ai10_steps + ai12_13_steps
     end
 
     # AI5 in SketchUp, with the local vision model (skipped when none is installed): a bedroom selected in the house,
@@ -2628,6 +2628,91 @@ module ArchitectAI
           shoot(File.join(dir, 'wardrobe_exploded.png'), eb.center, eb.diagonal / 2, [0.8, -1.0, 0.5], true)
           files = views.keys.map { |k| File.join(dir, "wardrobe_#{k}.png") } + [File.join(dir, 'wardrobe_exploded.png')]
           [files.all? { |f| File.file?(f) }, files.join(', ')]
+        end
+      ]
+    end
+
+    # AI9 in SketchUp: the house's schedules, BOQ, workbook and DXF plans written beside it and checked on reopen
+    def self.ai9_steps
+      [
+        ->(nxt) do
+          dir = File.join(OUT_DIR, 'ai9_review', 'flow')
+          Actions::PUBLIC['house_documents'].call('dir' => dir) do |ok, msg, d|
+            files = d ? d['files'].to_h.keys : []
+            plans = files.count { |f| f.end_with?('.dxf') }
+            storeys = House.read(House.find, 'storeys', []).size
+            check('ai9_documents', ok && plans == storeys && files.include?('boq.csv') && files.include?('schedules.xlsx') &&
+                                   files.all? { |f| File.file?(File.join(dir, f)) },
+                  "#{msg[0, 200]} | #{plans} plans for #{storeys} storeys; #{files.join(', ')}")
+            nxt.call
+          end
+        end
+      ]
+    end
+
+    # AI10 in SketchUp: composed scenes (room views, axonometrics, walkthrough), pictured from the scenes themselves
+    def self.ai10_steps
+      [
+        ->(nxt) do
+          Actions::PUBLIC['house_scenes'].call({}) do |ok, msg, d|
+            ai = model.pages.to_a.select { |pg| pg.name.start_with?('AI - ') }
+            storeys = House.read(House.find, 'storeys', []).size
+            axo_parallel = ai.select { |pg| pg.name.include?('axonometric') }.all? { |pg| !pg.camera.perspective? }
+            check('ai10_scenes', ok && d && d['axonometric'] == storeys && d['walkthrough'] >= 3 && axo_parallel && ai.size == d['room_views'] + d['axonometric'] + d['walkthrough'],
+                  "#{msg} | #{ai.size} AI scenes; axonometrics in parallel projection: #{axo_parallel}")
+            nxt.call
+          end
+        end,
+        sync('ai10_scene_pictures') do
+          dir = File.join(OUT_DIR, 'ai10_review')
+          FileUtils.mkdir_p(dir)
+          picks = model.pages.to_a.select { |pg| pg.name =~ /axonometric|Walkthrough 0[1-3]/ }
+          files = picks.map do |pg|
+            model.pages.selected_page = pg
+            model.active_view.camera = pg.camera
+            f = File.join(dir, "#{pg.name.sub('AI - ', '').tr(' ', '_')}.png")
+            model.active_view.write_image(filename: f, width: 1600, height: 1000, antialias: true)
+            f
+          end
+          [!files.empty? && files.all? { |f| File.file?(f) }, files.join(', ')]
+        end
+      ]
+    end
+
+    # AI12 / AI13 in SketchUp: the dashboard (health, projects, this project), then a whole project from a brief:
+    # stopped at the approval gate, approved, delivered, the approved plan built here and saved into the delivery folder
+    def self.ai12_13_steps
+      st = {}
+      folder = File.join(OUT_DIR, 'ai12_review', "project_#{Time.now.strftime('%H%M%S')}")
+      brief = { 'bhk' => 2, 'carpet_sqft' => 1100, 'rooms' => [], 'must_have' => [], 'avoid' => [], 'unclear' => [] }
+      [
+        ->(nxt) do
+          Actions::PUBLIC['dashboard'].call({}) do |ok, msg, d|
+            health = d ? d['health'].to_a : []
+            check('ai13_dashboard', ok && health.size >= 8 && d['projects'].to_a.any? && d['current']['rooms'].to_i.positive?,
+                  "#{msg} | health #{health.count { |c| c['ok'] }}/#{health.size}, projects #{d && d['projects'].to_a.size}, " \
+                  "this project #{d && d['current']['rooms']} rooms, #{d && d['current'].dig('backups', 'plan_versions')} plan versions")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['project_pipeline'].call('folder' => folder, 'brief' => brief) do |ok, msg, d|
+            gated = d && d['tasks'] && d['tasks']['approve'] == 'awaiting approval' && d['options'].to_a.size >= 2
+            st['gated'] = gated
+            check('ai12_pipeline_gate', ok && gated, "#{msg[0, 160]} | options #{d && d['options'].to_a.map { |o| o['key'] }.join(', ')}")
+            nxt.call
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['project_pipeline'].call('folder' => folder, 'brief' => brief, 'approve' => 'best',
+                                                   'instructions' => 'walnut feature wall in the living room',
+                                                   'furniture' => ['a 1800 mm wide wardrobe with two drawers']) do |ok, msg, d|
+            skp = d && d['skp']
+            man = d && d['manifest'] && File.file?(d['manifest']) ? JSON.parse(File.read(d['manifest'])) : {}
+            check('ai12_pipeline_delivery', ok && skp && File.file?(skp) && man['documents'].to_a.include?('schedules.xlsx') && House.find,
+                  "#{msg[0, 200]} | manifest: #{man['documents'].to_a.size} documents, #{man['outstanding_issues'].to_a.size} outstanding issues")
+            nxt.call
+          end
         end
       ]
     end

@@ -1,0 +1,72 @@
+"""AI12: the project pipeline: approval gate, delivery, partial regeneration, cancel / resume, failure and recovery."""
+
+import json
+import os
+import tempfile
+import unittest
+
+from architect_engine import pipeline as PL
+
+from tests.test_layout_solver import BRIEFS
+
+WARDROBE = "a 1800 mm wide wardrobe with two drawers"
+
+
+def status(st):
+    return {k: v["status"] for k, v in st["tasks"].items()}
+
+
+class Pipeline(unittest.TestCase):
+    def test_gate_delivery_and_partial_regeneration(self):
+        f = tempfile.mkdtemp()
+        st = PL.run(f, BRIEFS["2bhk"])
+        s = status(st)
+        self.assertEqual(s["approve"], "awaiting approval")
+        self.assertTrue(st["tasks"]["approve"]["needs_approval"])
+        self.assertTrue(all(s[t] == "blocked" for t in ("model", "interiors", "validate", "documents", "delivery")))
+        st = PL.run(f, BRIEFS["2bhk"], approve="best", instructions="walnut feature wall in the living room", furniture=[WARDROBE])
+        s = status(st)
+        self.assertTrue(all(v in ("done", "reused") for v in s.values()), s)
+        self.assertEqual((s["brief"], s["options"]), ("reused", "reused"))  # the gate's work is not redone
+        with open(os.path.join(f, "delivery", "manifest.json"), encoding="utf-8") as fh:
+            m = json.load(fh)
+        for k in ("brief", "approved_option", "design", "documents", "furniture", "assumptions", "outstanding_issues", "revision_history"):
+            self.assertIn(k, m)
+        self.assertIn("schedules.xlsx", m["documents"])
+        self.assertTrue(any("feature wall" in a for a in m["instructions_applied"]))
+        self.assertTrue(os.path.exists(os.path.join(f, "delivery", "documents", "plan_Apartment.dxf")) or
+                        any(n.endswith(".dxf") for n in os.listdir(os.path.join(f, "delivery", "documents"))))
+        # a new instruction: only the interiors and what follows them run again
+        st = PL.run(f, BRIEFS["2bhk"], approve="best", instructions="sage walls in the bedroom", furniture=[WARDROBE])
+        s = status(st)
+        self.assertEqual([t for t in PL.ORDER if s[t] == "reused"], ["brief", "options", "approve", "model", "furniture"])
+        self.assertEqual([t for t in PL.ORDER if s[t] == "done"], ["interiors", "validate", "documents", "delivery"])
+        self.assertEqual(len(st["runs"]), 3)  # the revision history
+
+    def test_cancel_resume_failure_and_recovery(self):
+        f = tempfile.mkdtemp()
+        calls = {"n": 0}
+
+        def cancel_at_model():
+            calls["n"] += 1
+            return calls["n"] >= 4  # brief, options, approve run; asked before the model: stop
+        st = PL.run(f, BRIEFS["2bhk"], approve="best", cancel=cancel_at_model)
+        s = status(st)
+        self.assertEqual(s["model"], "cancelled")
+        self.assertEqual(s["approve"], "done")
+        st = PL.run(f, BRIEFS["2bhk"], approve="best")  # resumed from pipeline.json
+        s = status(st)
+        self.assertEqual(s["approve"], "reused")
+        self.assertEqual(s["delivery"], "done")
+        bad = PL.run(tempfile.mkdtemp(), {"carpet_sqft": 900}, approve="best", retries=1)
+        b = bad["tasks"]["brief"]
+        self.assertEqual((b["status"], b["attempts"]), ("failed", 2))  # retried once, then failed with its reason
+        self.assertIn("bhk", b["error"])
+        self.assertTrue(all(status(bad)[t] == "blocked" for t in PL.ORDER[1:]))
+        wrong = PL.run(tempfile.mkdtemp(), BRIEFS["2bhk"], approve="Z")
+        self.assertIn("no option 'Z'", wrong["tasks"]["approve"]["error"])
+        self.assertTrue(os.path.exists(os.path.join(f, "pipeline.json")))
+
+
+if __name__ == "__main__":
+    unittest.main()

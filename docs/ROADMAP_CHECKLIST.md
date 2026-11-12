@@ -48,58 +48,58 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 
 | Item | Status |
 |---|---|
-| Architectural drawings: plans, dimensioned and setting-out plans, elevations, sections, stairs, roof | Partial: the presentation package has plans, cutaways and RCP views (viewport) |
-| Interior drawings: furniture, flooring, wall finishes, RCP, lighting, electrical, joinery elevations | Partial |
+| Architectural drawings: plans, dimensioned and setting-out plans, elevations, sections, stairs, roof | Partial: a DXF floor plan per storey with walls, rooms, areas, tags and overall dimensions (AI9-M1); elevations and sections are viewport images only; no setting-out plan |
+| Interior drawings: furniture, flooring, wall finishes, RCP, lighting, electrical, joinery elevations | Partial: RCP and room views (package); flooring, finish and lighting **schedules** (AI9-M1); no electrical or switch layouts |
 | Construction details | Open |
-| Annotation without overlaps: dimensions, levels, grids, labels, tags, scales, north, legends | Open |
-| Schedules: rooms, doors, windows, furniture, materials, finishes, lighting, electrical, hardware, joinery, cutting lists | Partial: doors, windows, partitions, stair, furniture cutting lists |
-| BOQ from geometry with deductions and wastage; each quantity's basis marked | Partial: BOQ rows with basis |
-| Validated exports: PDF, DWG/DXF, CSV, XLSX, images, SKP | Partial: CSV, images, SKP |
+| Annotation without overlaps: dimensions, levels, grids, labels, tags, scales, north, legends | Partial: room labels, areas, opening tags and overall dimensions, with overlaps prevented (tested); levels, grids, north arrow, scale and legends open |
+| Schedules: rooms, doors, windows, furniture, materials, finishes, lighting, electrical, hardware, joinery, cutting lists | Partial: rooms, openings, finishes, lighting, furniture, cutting lists and joinery done; electrical and hardware schedules open |
+| BOQ from geometry with deductions and wastage; each quantity's basis marked | Done (AI9-M1: measured, calculated, schedule; configurable wastage) |
+| Validated exports: PDF, DWG/DXF, CSV, XLSX, images, SKP | Partial: CSV, XLSX, DXF (re-opened and checked), images, SKP; PDF and DWG open |
 
 ## AI10: materials, lighting, rendering
 
 | Item | Status |
 |---|---|
-| PBR materials: roughness, metal, normal, bump, scale, rotation, grain, UVs | Partial |
-| Daylight, sun studies, every fitting type | Partial |
-| Cameras: eye level, wide, details, axonometric, exploded, exterior, walkthrough | Partial: package views |
-| Renderer adapters documented (Enscape, V-Ray, D5, Twinmotion, Blender/Cycles) | Partial: Cycles export exists (CI-004) |
-| Render quality control; renders and previews labelled | Partial |
+| PBR materials: roughness, metal, normal, bump, scale, rotation, grain, UVs | Done for every finish (`materials.audit`, 0 gaps); displacement and IOR are left to the renderer |
+| Daylight, sun studies, every fitting type | Partial: sun and sky plus spot and bulb lights in Cycles; no sun-study animation; track and wall lights are emissive only |
+| Cameras: eye level, wide, details, axonometric, exploded, exterior, walkthrough | Partial: eye level (composed), axonometric, walkthrough (AI10-M1), exploded furniture (AI8), exterior (package); no detail close-up composer |
+| Renderer adapters documented (Enscape, V-Ray, D5, Twinmotion, Blender/Cycles) | Done as documentation (`RENDER_ADAPTERS.md`); only Cycles tested; V-Ray adapter open (needs a licensed session) |
+| Render quality control; renders and previews labelled | Partial: labelling done; automatic render quality control open |
 
 ## AI11: validation
 
 | Item | Status |
 |---|---|
-| Geometry, architectural, interior and documentation checks | Partial: `validation.py`, 27 rules |
-| Configurable rule engine (id, category, description, source, project types, parameters, severity, method, result, correction); Indian and international presets | Partial |
-| Defect register: severity, location, evidence, status, regression test | Partial: the CI register (manual) |
-| Acceptance: seeded defects detected, located and classified | Open |
+| Geometry, architectural, interior and documentation checks | Partial: 29 rules; schedule and BOQ consistency checks in the export; drawing-to-model consistency open |
+| Configurable rule engine with presets, sources and no invented requirements | Done (AI11-M1) |
+| Defect register: severity, location, evidence, status, regression test | Done (AI11-M1; kept across exports) |
+| Acceptance: seeded defects detected, located and classified; safe fixes; approval for the rest | Done (`test_ai11`) |
 
 ## AI12: end-to-end production
 
 | Item | Status |
 |---|---|
-| Pipeline from new project to delivery | Partial: steps exist as separate actions |
-| Orchestrated tasks: dependencies, status, retry, cancel, resume | Open |
-| Partial regeneration, versioning, rollback, delivery package | Partial |
-| Acceptance runs: apartment, larger house, multi-floor, reference-image project, custom furniture, with times and failures | Open |
+| Pipeline from new project to delivery | Done for a structured brief (AI12-M1); CAD or PDF intake and rendering are not in the pipeline yet |
+| Orchestrated tasks: dependencies, status, retry, cancel, resume | Done (`test_ai12`) |
+| Partial regeneration, versioning, rollback, delivery package | Done: inputs-hash reuse, plan versions, manifest and `model.skp` |
+| Acceptance runs: apartment, larger house, multi-floor, reference-image project, custom furniture, with times and failures | Done: 8 projects, 8 delivered (`PIPELINE_RUNS.md`) |
 
 ## AI13: application and dashboard
 
 | Item | Status |
 |---|---|
-| Dashboard: projects, progress, activity, errors, backups, search | Open |
-| Workspace navigators and managers | Partial: panel |
-| Central AI interface and contextual assistant | Partial: the AI5 assistant |
-| Health checks, logs, recovery, backups, one-click setup | Partial |
+| Dashboard: projects, progress, activity, errors, backups, search | Done (AI13-M1); "new project" and "open project" buttons are open |
+| Workspace navigators and managers | Partial: the panel's tabs; floor and room navigators open |
+| Central AI interface and contextual assistant | Partial: the AI5 assistant and selection actions |
+| Health checks, logs, recovery, backups, one-click setup | Done: health, setup check (installs nothing), load-error log, pipeline resume; automatic backups open |
 
 ## AI14: continuous improvement
 
 | Item | Status |
 |---|---|
-| Module audit, evidence-based scorecard | Open |
-| Benchmark projects: 1–4 BHK, villa, duplex, irregular plot, multi-floor, styles | Open |
-| Performance measurement | Open |
+| Module audit, evidence-based scorecard | Done (`tools/scorecard.py`, `SCORECARD.md`) |
+| Benchmark projects: 1–4 BHK, villa, duplex, irregular plot, multi-floor, styles | Partial: 1–4 BHK, a larger residence, a duplex, reference-image and furniture projects; villa and irregular plot open |
+| Performance measurement | Partial: times per pipeline task; RAM, VRAM and SketchUp responsiveness not measured |
 | A regression test for every fixed defect | Done since AI5 (the register's closed items name their tests) |
 
 ## System-wide

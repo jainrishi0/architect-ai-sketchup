@@ -818,6 +818,27 @@ App.report = report;
 sketchup.ready();
 report();
 
+const Dashboard = {
+  async load() {
+    const r = await App.call("dashboard", { search: $("#dash-search").value });
+    log(r.ok, r.text);
+    if (!r.ok) return;
+    const d = r.data;
+    $("#dash-health").innerHTML = `<h3>Health</h3><table><tbody>${(d.health || []).map((c) =>
+      `<tr><td>${c.ok ? "ok" : "<b>check</b>"}</td><td>${esc(c.check)}</td><td>${esc(c.detail)}${c.fix ? " - " + esc(c.fix) : ""}</td></tr>`).join("")}</tbody></table>`;
+    const c = d.current || {};
+    $("#dash-current").innerHTML = c.rooms === undefined ? "<p class=\"hint\">No house in this model yet.</p>" :
+      `<h3>This project</h3><p>${c.rooms} rooms on ${c.storeys} storeys · plan ${esc(c.progress.plan)} · ${c.progress.scenes} AI scenes · documents ${esc(c.progress.documents)}</p>
+       <p>Backups: ${c.backups.plan_versions} plan versions, ${c.backups.design_history} design states</p>
+       <ul>${(c.activity || []).map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` +
+      ((d.warnings || []).length ? `<h3>Warnings</h3><ul>${d.warnings.map((w) => `<li class="cons">${esc(w)}</li>`).join("")}</ul>` : "");
+    $("#dash-projects").innerHTML = `<h3>Recent projects</h3><table><thead><tr><th>Project</th><th>Updated</th><th>Rooms</th><th>Rules</th><th>Last</th></tr></thead><tbody>${
+      (d.projects || []).map((p) => `<tr title="${esc(p.path)}"><td>${esc(p.title)}</td><td>${esc(p.updated)}</td><td>${p.rooms}</td><td>${esc(p.rules)}</td><td>${esc(p.last)}</td></tr>`).join("")}</tbody></table>`;
+  },
+};
+$("#dash-refresh").addEventListener("click", () => Dashboard.load());
+$("#dash-search").addEventListener("keydown", (e) => { if (e.key === "Enter") Dashboard.load(); });
+
 $("#project-record").addEventListener("click", async (e) => {
   e.currentTarget.disabled = true;
   const r = await App.call("project_record", {});

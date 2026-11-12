@@ -172,3 +172,29 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 
 - **Fixed by:** `joinery.joints` and `joinery.exploded` (AI8-M2).
 - **Test:** `test_ai8.Joinery`.
+
+**CI-020: `engine.log` mixes the output of more than one engine process**
+
+- **Module:** extension (`engine.rb`)
+- **Severity:** minor
+- **Evidence:** On 2026-11-12 the log began with the current engine's banner followed by fragments of old tracebacks. More than one engine process appends to the same file (the orphaned listener on 8765 and the test engine on 8775).
+- **Proposed fix:** One log per engine process (pid in the file name), the newest five kept.
+- **Status:** open
+
+**CI-021: A long test run is broken when the laptop sleeps**
+
+- **Module:** tooling
+- **Severity:** moderate
+- **Evidence:** The engine suite took 11,756 s instead of about 600 s. Two benchmark tasks took 1957 s and 5192 s and ran in about 10 s on a re-run. The SketchUp flow lost its result.
+- **Proposed fix:** Keep the machine awake during test runs (an approval-free power request, `SetThreadExecutionState`, from the test runner). Until then, re-run anything that ran across a sleep.
+- **Status:** open
+
+**CI-C12: Pipeline state not saved when Windows held the file (found by the AI12 benchmark)**
+
+- **Fixed by:** a retrying replace, then an in-place write.
+- **Test:** the benchmark delivered 8 of 8 projects (`PIPELINE_RUNS.md`).
+
+**CI-C13: Empty floor and ceiling parts in a room wholly inside the stair well (AI7-M6 regression, found by AI11)**
+
+- **Fixed by:** dropping empty finishes and reporting `open_to_stair_well`.
+- **Test:** `test_ai11` (GEO-002 clean on the duplex).

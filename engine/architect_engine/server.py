@@ -95,6 +95,30 @@ def _furniture_brief(params, job):
     return out
 
 
+def _documents(params, job):
+    """AI9: schedules, BOQ and drawings for a house, from its plan and design (the same deterministic build)."""
+    import json as _json
+
+    from . import cad_house, documents
+
+    job.report(0.1, "rebuilding the model data")
+    with open(params["dump_path"], encoding="utf-8") as f1, open(params["profile_path"], encoding="utf-8") as f2:
+        out = cad_house.build(_json.load(f1), _json.load(f2), design=params.get("design"))
+    job.report(0.6, "writing schedules, BOQ and plans")
+    return documents.export(out, params["out_dir"], params.get("wastage"))
+
+
+def _pipeline(params, job):
+    """AI12: the project pipeline from a structured brief to the delivery package (resumable in params['folder'])."""
+    from . import pipeline
+
+    job.report(0.05, "running the project pipeline")
+    st = pipeline.run(params["folder"], params["brief"], approve=params.get("approve"), design=params.get("design"),
+                      furniture=params.get("furniture") or (), instructions=params.get("instructions"),
+                      cancel=job._cancel.is_set, preset=params.get("preset", "IN"))
+    return {"tasks": st["tasks"], "folder": params["folder"]}
+
+
 def _furniture_catalog():
     from .furniture.catalog import catalog
 
@@ -296,6 +320,9 @@ KINDS = {
     "ai.furniture_ref": _design("furniture_ref"),
     "furniture.generate": _furniture,
     "furniture.brief": _furniture_brief,
+    "documents.export": _documents,
+    "project.pipeline": _pipeline,
+    "system.health": _direct(lambda d: __import__("architect_engine.health", fromlist=["run"]).run()),
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
     "knowledge.query": _knowledge,

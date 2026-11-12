@@ -309,7 +309,8 @@ class FloorsII(unittest.TestCase):  # AI7-M4
         # AI7-M6: the well opens over the whole stair (landing included), so the upstairs stair room has no floor to pattern;
         # its finish is cut back by the well, and no patterned floor reaches into the well
         notes = [(o.get("item") or {}).get("quantity", o.get("quantity") or {}).get("note", "") for o in out["operations"] if o["name"].startswith("Floor finish")]
-        self.assertTrue(any("stair well" in n for n in notes))
+        # a room partly over the well is cut back by it; a room wholly inside it has no floor at all (reported, AI11)
+        self.assertTrue(any("stair well" in n for n in notes) or out["report"].get("open_to_stair_well"))
         x0, y0, x1, y1 = prof["stairs"]["rect"]
         for o in fl:
             for _, m in meshes(o["tree"]):

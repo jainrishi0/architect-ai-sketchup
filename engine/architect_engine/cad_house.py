@@ -1061,6 +1061,7 @@ def build(dump, profile, lod=2, design=None):
             # Q5: opening schedule (door / window / passage), per storey, in plan order
             report.setdefault("schedule", []).append({
                 "ref": ref, "storey": name, "kind": o["kind"], "exterior": o["exterior"], "width_mm": round(w), "wall_mm": round(t),
+                "centre": [round(o["centre"][0]), round(o["centre"][1])],  # AI9: opening tags on the plans
                 "family": "double" if o["kind"] == "door" and w > 1250 else "panelled" if o["kind"] == "door" and o["exterior"] else "flush" if o["kind"] == "door"
                 else ("sliding" if w >= 1800 else "casement") if o["kind"] == "window" else screen or "open passage",
                 "height_mm": profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) - profile.get("sill", 900)
@@ -1186,7 +1187,8 @@ def build(dump, profile, lod=2, design=None):
             typed[id(r)], decided[id(r)] = kind, dec
             s.setdefault("kinds", {})[ri] = kind
             report["rooms"].append({"id": rid, "storey": s["name"], "type": kind, "type_source": source, "name": dec.get("name"),
-                                    "area_m2": round(abs(_area(r)) / 1e6, 2), "vertices": len(r)})
+                                    "area_m2": round(abs(_area(r)) / 1e6, 2), "vertices": len(r),
+                                    "outline": [[round(p_[0]), round(p_[1])] for p_ in r]})  # AI9: drawings label and outline the room
             report["unresolved"] += [{"room": rid, "decision": f} for f in dec["unresolved"]]
             z = s["z"]
             fin = dec["floor"]
@@ -1953,6 +1955,17 @@ def build(dump, profile, lod=2, design=None):
     for kind, (score, s, e, d) in best_of.items():  # L1: eye 1.2 m, level camera, 55 deg vertical (24 mm full frame)
         views.append({"name": f"{s['name']} {kind}", "eye": [e[0], e[1], s["z"] + 1200],
                       "target": [e[0] + d[0] * 3000, e[1] + d[1] * 3000, s["z"] + 1200], "fov": 55, "score": round(score, 2)})
+    # a room wholly inside the stair well has no floor (upper storey) or no ceiling (lower storey) left: those parts are
+    # dropped and the room is reported as open to the well (AI11 GEO-002 caught the empty parts after AI7-M6)
+    def _empty(o):
+        if o.get("mesh") is not None:
+            return not o["mesh"].get("v")
+        return "tree" in o and not any(vs for _, vs, _ in world_meshes(o["tree"]))
+    gone = [o for o in ops if o["name"].startswith(("Floor finish", "Ceiling")) and _empty(o)]
+    if gone:
+        ops[:] = [o for o in ops if not any(o is g_ for g_ in gone)]
+        report["open_to_stair_well"] = sorted(o["name"] for o in gone)
+    report["views_extra"] = _more_views(storeys, typed, H)  # AI10: an axonometric per storey and a walkthrough path
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
     report["adjusted"] = list(_GEN_NOTES)  # plan blocks resized to a generator's range
@@ -1963,6 +1976,66 @@ def build(dump, profile, lod=2, design=None):
     coohom = coohom_plan.export(storeys, H, profile.get("sill", 900), profile.get("head", 2100))
     return {"operations": ops, "report": report, "views": views, "coohom": coohom, "design": spec,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
+
+
+def _more_views(storeys, typed, H):
+    """AI10: per storey an axonometric (parallel projection, from the south-west, above the walls) and one walkthrough
+    path on the ground floor: from the room the main entrance opens into, room centre to doorway to room centre, every
+    room reached through the openings (breadth first), eye 1.6 m. Rooms with no way in are left out of the path."""
+    from shapely.geometry import LineString, Polygon as SPg
+    out = []
+    for s in storeys:
+        if not s["rooms"]:
+            continue
+        xs = [p[0] for r in s["rooms"] for p in r]
+        ys = [p[1] for r in s["rooms"] for p in r]
+        c = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, s["z"] + H / 2)
+        d = math.hypot(max(xs) - min(xs), max(ys) - min(ys))
+        out.append({"name": f"{s['name']} axonometric", "kind": "axonometric", "eye": [c[0] - d, c[1] - d, c[2] + 1.2 * d],
+                    "target": [c[0], c[1], c[2]], "parallel": True, "height": round(d * 0.75)})
+    s = storeys[0]
+    polys = [SPg(r).buffer(0) for r in s["rooms"]]
+    links = collections.defaultdict(list)  # room index -> [(other room, opening centre)]
+    entry = None
+    for o in s["openings"]:
+        if o["kind"] not in ("door", "passage"):
+            continue
+        gap = SPg(_gap_quad(o)).buffer(30)
+        near = [i for i, pg in enumerate(polys) if pg.intersects(gap)]
+        if o.get("exterior") and near and entry is None:
+            entry = near[0]
+        for a in near:
+            for b in near:
+                if a != b:
+                    links[a].append((b, tuple(o["centre"])))
+    if entry is None or not polys:
+        return out
+    seen, order, path = {entry}, [entry], []
+    queue = collections.deque([entry])
+    via = {}
+    while queue:
+        a = queue.popleft()
+        for b, c in links[a]:
+            if b not in seen:
+                seen.add(b)
+                via[b] = (a, c)
+                order.append(b)
+                queue.append(b)
+    eye = s["z"] + 1600
+
+    def centre(i):
+        p = polys[i].representative_point()
+        return [round(p.x), round(p.y), eye]
+    path.append(centre(entry))
+    parents = {via[b][0] for b in order[1:]}
+    service = ("bathroom", "wardrobe", "utility", "pantry", "shaft", "room", None)
+    order = [order[0]] + [b for b in order[1:] if b in parents or typed.get(id(s["rooms"][b])) not in service]  # no dead-end service rooms
+    for b in order[1:]:  # each new room reached from its parent through the doorway
+        a, c = via[b]
+        path += [centre(a), [round(c[0]), round(c[1]), eye], centre(b)]
+    names = [typed.get(id(s["rooms"][i])) or "room" for i in order]
+    out.append({"name": f"{s['name']} walkthrough", "kind": "walkthrough", "path": path, "rooms": names, "eye_mm": 1600})
+    return out
 
 
 def _cove(face, ceiling, storey, kind, width=420, drop=220):

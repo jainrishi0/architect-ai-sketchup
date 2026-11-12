@@ -18,6 +18,7 @@
 
   <div class="layout">
     <nav aria-label="Workflow">
+      <button data-tab="dashboard" title="Dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-5H4zM13 4v5h7V4z"/></svg><span>Dashboard</span></button>
       <button data-tab="architecture" class="active" title="Floor plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg><span>Floor plan</span></button>
       <button data-tab="ai" title="Design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span>Design</span></button>
       <button data-tab="furniture" title="Catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V5h10v5M5 10h14v4H5zM7 14v6M17 14v6"/></svg><span>Catalog</span></button>
@@ -30,6 +31,15 @@
     </nav>
 
     <main>
+      <section id="tab-dashboard" class="tab">
+        <h2>Dashboard</h2>
+        <p class="hint">Health of the engine and the local AI, your recent projects, this project's progress, recent activity,
+          warnings and backups. Nothing is installed or changed from here.</p>
+        <div class="row"><input id="dash-search" placeholder="Search projects"><button class="primary" id="dash-refresh">Refresh</button></div>
+        <div id="dash-health"></div>
+        <div id="dash-current"></div>
+        <div id="dash-projects"></div>
+      </section>
       <section id="tab-architecture" class="tab active">
         <h2>Floor plan</h2>
         <p class="hint">Step 1 of the workflow: start from your CAD floor plan, or build a single room. Then Design, Catalog and

@@ -288,6 +288,125 @@ module ArchitectAI
       end
     end
 
+    # AI9: the house's documents: room, finish, lighting and opening schedules, a BOQ with each quantity's basis, an XLSX
+    # workbook and a DXF plan per storey, written into a folder beside the model (or args['dir']) and checked on reopen
+    def self.documents(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      dump, prof = house.get_attribute(DICT, 'dump_path'), house.get_attribute(DICT, 'profile_path')
+      return done.call(false, 'This house has no plan files to document') unless dump && prof && File.file?(dump) && File.file?(prof)
+
+      dir = args['dir'] || (model.path.empty? ? nil : File.join(File.dirname(model.path), "#{model.title}_documents"))
+      return done.call(false, 'Save the model first: the documents are written next to it') unless dir
+
+      Jobs.run('documents.export', { 'dump_path' => dump, 'profile_path' => prof, 'design' => read(house, 'design', nil), 'out_dir' => dir },
+               label: 'Schedules, BOQ and drawings') do |ok, d|
+        next done.call(false, d) unless ok
+
+        bad = d['checks'].reject { |c| c['ok'] }
+        done.call(bad.empty?, "#{d['files'].size} files in #{dir}: #{d['boq_rows']} BOQ lines; " +
+                              (bad.empty? ? 'every file re-opened and checked' : "failed checks: #{bad.map { |c| c['file'] }.join(', ')}"),
+                  d.merge('dir' => dir))
+      end
+    end
+
+    # AI10: SketchUp scenes from the build's composed views: the eye-level room views, an axonometric per storey
+    # (parallel projection) and the walkthrough (one scene per room on the path, looking on to the next point).
+    # Earlier AI scenes are replaced; the user's own scenes are kept.
+    def self.scenes(_args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      views, extra = read(house, 'views', []), read(house, 'views_extra', [])
+      pages = model.pages
+      model.start_operation('ARCHITECT AI: scenes', true)
+      pages.to_a.select { |pg| pg.name.start_with?('AI - ') }.each { |pg| pages.erase(pg) }
+      add = lambda do |name, eye, target, persp, fov: 55.0, height: nil|
+        cam = Sketchup::Camera.new(Geom::Point3d.new(*eye.map(&:mm)), Geom::Point3d.new(*target.map(&:mm)), Z_AXIS, persp, fov)
+        cam.height = height.mm if height && !persp
+        model.active_view.camera = cam
+        pages.add("AI - #{name}")
+      end
+      views.each { |v| add.call(v['name'], v['eye'], v['target'], true, fov: v['fov'] || 55) }
+      n_axo = n_walk = 0
+      extra.each do |v|
+        if v['kind'] == 'axonometric'
+          add.call(v['name'], v['eye'], v['target'], false, height: v['height'])
+          n_axo += 1
+        elsif v['kind'] == 'walkthrough'
+          pts = v['path'] # the entry room, then (room, doorway, next room) for every room reached
+          pts[1..].each_slice(3) do |from, door, into|
+            next unless door && into && door != into
+
+            # 600 mm back from the doorway into the room it comes from, so the jambs frame the view instead of filling it
+            dx, dy = from[0] - door[0], from[1] - door[1]
+            len = Math.hypot(dx, dy)
+            eye = len > 1 ? [door[0] + dx / len * 600, door[1] + dy / len * 600, door[2]] : door
+            add.call("Walkthrough #{format('%02d', n_walk + 1)}", eye, into, true, fov: 65)
+            n_walk += 1
+          end
+        end
+      end
+      model.commit_operation
+      done.call(true, "#{views.size} room views, #{n_axo} axonometric, #{n_walk} walkthrough scenes (viewport previews, not renders)",
+                'room_views' => views.size, 'axonometric' => n_axo, 'walkthrough' => n_walk)
+    end
+
+    # AI12: a project from a structured brief to delivery. The engine runs the pipeline (options, approval, interiors,
+    # furniture, validation, documents, manifest) in args['folder']; once delivered, the approved plan is built here as
+    # the editable model and a copy is saved into the delivery folder. Without args['approve'] it stops at the approval
+    # gate and returns the options to choose from.
+    def self.pipeline(args, &done)
+      folder = args['folder'] or return done.call(false, 'Choose a project folder')
+      job = { 'folder' => folder, 'brief' => args['brief'], 'approve' => args['approve'], 'instructions' => args['instructions'],
+              'furniture' => args['furniture'] || [], 'design' => args['design'] }
+      Jobs.run('project.pipeline', job, label: 'Project pipeline') do |ok, d|
+        next done.call(false, d) unless ok
+
+        t = d['tasks']
+        status = t.transform_values { |x| x['status'] }
+        unless %w[done reused].include?(status['delivery'])
+          stop = t.values.find { |x| !%w[done reused].include?(x['status']) }
+          opts = (t['options']['outputs'] || {})['options']
+          next done.call(status['approve'] == 'awaiting approval', "Pipeline stopped at #{stop['id']}: #{stop['status']} #{stop['error']}",
+                         'tasks' => status, 'options' => opts)
+        end
+        plan = t['approve']['outputs'].slice('dump_path', 'profile_path')
+        Jobs.run('house.build', plan.merge('design' => t['interiors']['outputs']['design']), label: 'Build the approved plan') do |ok2, b|
+          next done.call(false, b) unless ok2
+
+          @plan = plan
+          place(b, plan, "Project pipeline (option #{t['approve']['outputs']['key']})", [])
+          skp = File.join(folder, 'delivery', 'model.skp')
+          saved = model.save_copy(skp)
+          done.call(saved && File.file?(skp), "Delivered: #{b['operations'].size} parts built; model saved to #{skp}",
+                    'tasks' => status, 'skp' => skp, 'manifest' => File.join(folder, 'delivery', 'manifest.json'))
+        end
+      end
+    end
+
+    # AI13: the dashboard: health checks, recent projects (searchable), this project's progress, recent activity,
+    # errors and warnings, and backups (plan versions and design history)
+    def self.dashboard(args, &done)
+      Jobs.run('system.health', {}, label: 'Health check') do |ok, h|
+        projects = File.file?(PROJECTS) ? (JSON.parse(File.read(PROJECTS)) rescue []) : []
+        q = args['search'].to_s.downcase
+        projects = projects.select { |p| "#{p['title']} #{p['path']}".downcase.include?(q) } unless q.empty?
+        house = find
+        cur = {}
+        if house
+          rooms, hist = read(house, 'rooms', []), read(house, 'history', [])
+          folders = plan_folders(house)
+          versions = folders ? Dir.glob(File.join(folders[0], '**', 'plan.json')).size : 0
+          cur = { 'rooms' => rooms.size, 'storeys' => read(house, 'storeys', []).size,
+                  'activity' => hist.last(10).reverse.map { |x| "#{x['time']}  #{x['label']}" },
+                  'backups' => { 'plan_versions' => versions, 'design_history' => hist.size },
+                  'progress' => { 'plan' => folders ? 'drafted' : 'from a drawing', 'model' => 'built', 'scenes' => model.pages.to_a.count { |pg| pg.name.start_with?('AI - ') },
+                                  'documents' => model.path.empty? ? 'save the model first' : (Dir.exist?(File.join(File.dirname(model.path), "#{model.title}_documents")) ? 'written' : 'not yet') } }
+        end
+        warnings = ok ? h['checks'].reject { |c| c['ok'] }.map { |c| "#{c['check']}: #{c['detail']} - #{c['fix']}" } : ["engine: #{h}"]
+        done.call(true, ok ? "Health: #{h['summary']}; #{projects.size} projects" : 'The AI engine is not reachable',
+                  'health' => ok ? h['checks'] : [], 'projects' => projects, 'current' => cur, 'warnings' => warnings)
+      end
+    end
+
     def self.plan_versions(_args, &done)
       house = find or return done.call(false, 'Build the house first')
       folders = plan_folders(house) or return done.call(false, 'This house has no drafted plan')
@@ -368,7 +487,25 @@ module ArchitectAI
     # stored on it; an imported drawing (anything in the model that is not ARCHITECT AI geometry) goes to a hidden tag.
     HISTORY_MAX = 30
 
+    # AI13: the dashboard's project list (one line per saved model with a house), kept in the user's data folder
+    PROJECTS = File.join(ENV['LOCALAPPDATA'] || Dir.tmpdir, 'ArchitectAI', 'projects.json')
+
+    def self.record_project(d, label)
+      list = File.file?(PROJECTS) ? (JSON.parse(File.read(PROJECTS)) rescue []) : []
+      key = model.path.empty? ? "(unsaved) #{model.title}" : model.path
+      v = (d['report']['validation'] || {})['summary'] || {}
+      entry = { 'path' => key, 'title' => model.title.empty? ? 'Untitled' : model.title, 'updated' => Time.now.strftime('%Y-%m-%d %H:%M'),
+                'last' => label, 'rooms' => d['report']['rooms'].size, 'storeys' => (d['storeys'] || []).size,
+                'rules' => "#{v['pass']}/#{v['rules']}", 'fails' => v['fail'] }
+      list = [entry] + list.reject { |e| e['path'] == key }
+      FileUtils.mkdir_p(File.dirname(PROJECTS))
+      File.write(PROJECTS, JSON.generate(list.first(50)))
+    rescue StandardError => e
+      warn "ARCHITECT AI: project list not updated (#{e.message})" # the build itself is never failed by the dashboard
+    end
+
     def self.place(d, plan, label, history, extra = {})
+      record_project(d, label)
       hist = (history + [{ 'label' => label, 'time' => Time.now.strftime('%Y-%m-%d %H:%M'), 'design' => d['design'] }]).last(HISTORY_MAX)
       house = Builder.apply(model, d['operations'], name: NAME, replace: NAME,
                             attributes: { 'type' => 'house', 'design' => JSON.generate(d['design']), 'dump_path' => plan['dump_path'],
@@ -376,6 +513,7 @@ module ArchitectAI
                                           'history' => JSON.generate(hist),
                                           # Q10: the presentation package reads these back from the model
                                           'views' => JSON.generate(d['views'] || []), 'storeys' => JSON.generate(d['storeys'] || []),
+                                          'views_extra' => JSON.generate(d['report']['views_extra'] || []),
                                           'schedule' => JSON.generate(d['report']['schedule'] || []),
                                           'stairs' => JSON.generate(d['report']['stairs'] || {}),
                                           'validation' => JSON.generate(d['report']['validation'] || {}),
