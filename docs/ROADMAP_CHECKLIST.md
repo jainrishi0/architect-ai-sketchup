@@ -122,7 +122,8 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P3 engine architecture (first version) - `docs/SKETCHUP_PROCEDURAL_ENGINE.md`, `docs/ARCHITECT_AI_ENGINE_ARCHITECTURE.md`
 - [x] P4 procedural geometry kernel 0.1.0 - 24/24 checks in SketchUp (`docs/TEST_REPORT.md`)
 - [ ] P4 UVs, solidify, trimmed herringbone (partial)
-- [ ] P5 architecture and construction-grade furniture on the kernel (partial: patterns, existing generators, interactive DC pattern)
+- [x] P5 parametric casework with construction, cut list, clickable doors and drawers, exploded copy (29/29)
+- [ ] P5 architecture generators and other furniture families on the kernel (partial)
 - [ ] P6 drawing engine: LayOut sheets, hatches, lineweights, markers, title blocks (partial: section-plane elevations with dimension chains)
 - [ ] P7 materials, lighting, rendering (partial: PBR, V-Ray lights; scripted renders blocked)
 - [ ] P8 engine functions as allow-listed Claude tools (open)

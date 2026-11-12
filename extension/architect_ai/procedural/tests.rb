@@ -227,6 +227,63 @@ module ArchitectAI
           cf.transform!(Geom::Transformation.translation(Procedural.pt([x, 4200, 0])))
           check('coffered ceiling: 5 + 4 beams', cf.entities.grep(Sketchup::Group).size == 9, "#{cf.entities.grep(Sketchup::Group).size} beams")
         end
+        casework_checks(e, m)
+      end
+
+      # Casework: a three-bay wardrobe and a base unit built like joinery, read back as a cut list, every door and
+      # drawer opened through its Dynamic Component attribute.
+      def casework_checks(e, m)
+        timed('casework wardrobe') do
+          x = slot(2400)
+          mats = { carcass: m[:oak], front: m[:walnut], hardware: m[:brass], plinth: m[:walnut] }
+          bays = [{ w: 1, shelves: 4, doors: 2, style: :flat }, { w: 1, drawers: [220, 220], rail: 320, doors: 2, style: :glass },
+                  { w: 1, shelves: 5, doors: 2, style: :fluted }]
+          wr = Casework.cabinet(e, x, 0, 2400, 2400, 600, bays: bays, materials: mats, name: 'Wardrobe 2400')
+          s = size(wr)
+          rows = Casework.cut_list(wr)
+          count = ->(re) { rows.count { |r| r['part'] =~ re } }
+          back = rows.find { |r| r['part'] == 'Back' }
+          area = rows.select { |r| r['board'].to_s =~ /plywood|HDHMR/i }.sum { |r| r['len'] * r['wid'] } / 1e6
+          ok = (s[0] - 2400).abs < 0.6 && (s[2] - 2400).abs < 0.6 && count.call(/^Side /) == 2 && count.call(/^Partition/) == 2 &&
+               count.call(/shelf/) == 9 && count.call(/shutter \d$|shutter \d fluted glass/) >= 4 && count.call(/drawer \d front$/) == 2 &&
+               count.call(/runner/) == 4 && back && (back['len'] - (2300 - 36 + 16)).abs < 0.2
+          check('casework: 2400 wardrobe built as joinery (sides, partitions, grooved back, shelves, drawers on runners)', ok,
+                "size #{s} mm, #{rows.size} parts, back #{back && back['len']} x #{back && back['wid']}, board #{area.round(2)} m2")
+          check('casework: cut list read from the model carries board, thickness, sizes, edge banding',
+                rows.all? { |r| r['board'] && r['t'] && r['len'].to_f.positive? && r['wid'].to_f.positive? }, "#{rows.size} rows, e.g. #{rows.first.inspect}")
+          moved = interactive_moves(wr)
+          check('casework: every shutter and drawer opens (Dynamic Component)', moved[:total] >= 8 && moved[:moved] == moved[:total],
+                "#{moved[:moved]} of #{moved[:total]} moved and returned")
+          ex = Casework.explode(e, wr, factor: 0.5, offset: [0, 2400, 0])
+          check('casework: exploded copy (parts pushed apart, original untouched)', ex.bounds.width > wr.bounds.width && (size(wr)[0] - 2400).abs < 0.6,
+                "exploded #{size(ex)} mm")
+        end
+        timed('casework base unit') do
+          x = slot(600)
+          bu = Casework.cabinet(e, x, 0, 600, 720, 560, bays: [{ drawers: [180], shelves: 1, doors: 1 }], plinth: 100,
+                                materials: { carcass: m[:plaster], front: m[:sage], hardware: m[:brass] }, name: 'Base unit 600')
+          rows = Casework.cut_list(bu)
+          check('casework: 600 base unit, 1 drawer + 1 shutter + 1 shelf', (size(bu)[0] - 600).abs < 0.6 && rows.count { |r| r['part'] =~ /shutter 1$/ } == 1,
+                "#{rows.size} parts, size #{size(bu)} mm")
+        end
+      end
+
+      # Open every clickable part by its own custom attribute (swing / slide), redraw the cabinet, read the move.
+      def interactive_moves(top)
+        dcc = $dc_observers.respond_to?(:get_latest_class) ? $dc_observers.get_latest_class : nil
+        parts = top.definition.entities.grep(Sketchup::ComponentInstance).select { |i| i.definition.get_attribute('dynamic_attributes', 'onclick') }
+        return { total: parts.size, moved: 0 } unless dcc
+        moved = parts.count do |i|
+          attr, val = i.definition.get_attribute('dynamic_attributes', 'onclick') =~ /"slide"/ ? ['slide', -20.0] : ['swing', 60.0]
+          before = i.transformation.to_a
+          i.set_attribute('dynamic_attributes', attr, val)
+          dcc.redraw_with_undo(top)
+          changed = i.transformation.to_a != before
+          i.set_attribute('dynamic_attributes', attr, 0.0)
+          dcc.redraw_with_undo(top)
+          changed && i.transformation.to_a.zip(before).all? { |a, b| (a - b).abs < 1e-6 }
+        end
+        { total: parts.size, moved: moved }
       end
 
       # A failing operation must leave the model exactly as it was (undo-safe transactions).

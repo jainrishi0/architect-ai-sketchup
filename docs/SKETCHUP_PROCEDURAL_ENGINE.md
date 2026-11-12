@@ -36,6 +36,20 @@
 |  | `slat_screen(w, h, sw:, sd:, gap:)` | slatted partitions (instanced) |
 |  | `coffered_ceiling(w, d, z, nx, ny, bw:, bd:)` | coffered ceilings |
 
+## Casework (`procedural/casework.rb`)
+
+`Casework.cabinet(entities, x0, y0, w, h, d, bays: [...], plinth:, t:, back_t:, gap:, materials:, name:)` builds a cabinet the way a joinery shop does:
+- an 18 mm board carcass: sides full height, top and bottom between them;
+- a 6 mm back let into an 8 mm groove;
+- a recessed plinth and full-depth partitions;
+- per bay: shelves, a hanging rail, and drawer boxes (15 mm sides, 6 mm bottom) on full-extension runners behind 18 mm fronts;
+- shutters (`:flat`, `:fluted` reeded, `:glass` aluminium-framed fluted glass) on 35 mm cup hinges, with bar handles. Shutters fully overlay the sides and half-overlay shared partitions.
+
+Every part is a group carrying `ai_part` attributes (part, board, thickness, length, width, edge banding, grain):
+- `Casework.cut_list(cabinet)` reads them back;
+- `Casework.explode(entities, cabinet, factor:)` makes an exploded copy;
+- every door and drawer is a Dynamic Component that opens on click (custom `swing` / `slide` attributes drive the `_rotz` / `_y` formulas).
+
 ## Tests
 
 `Procedural::Tests.run(model, showcase:, out_dir:)` builds every generator and modifier in a fresh model. It compares the result with the exact answer (volume, size, counts, solidity) and writes `procedural_test_result.json`; with `showcase` it also writes a picture and a `.skp`. The checks run in real SketchUp 2026; there is no standalone Ruby on this machine.

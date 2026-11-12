@@ -1,5 +1,19 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 2: parametric casework
+
+**29 of 29 checks pass, 2.0 s** (the 24 geometry checks plus 5 casework checks). The first casework run passed 27 of 29 and found two faults, fixed before this run:
+- right-hinged shutters' hinge arms pointed outward, so the wardrobe measured 2422 wide;
+- adjacent bays both overlaid the full partition, so neighbouring shutters overlapped. Shared partitions are now half-overlay.
+
+| Check | Measured |
+|---|---|
+| 2400 x 2400 x 600 three-bay wardrobe as joinery | exactly 2400 wide and 2400 high; 47 parts: 2 sides, 2 partitions, back 2280 x 2380 (the 8 mm groove tongues included), 9 shelves, 2 drawers on 4 runners, 6 shutters (flat, aluminium-framed fluted glass, reeded) |
+| cut list read back from the model | 47 rows with board, thickness, length, width, banding and grain; 23.33 m2 of board |
+| every shutter and drawer opens (Dynamic Component attribute -> formula) | 8 of 8 moved and returned |
+| exploded copy | 3591 x 949 x 3571 mm; the original is unchanged |
+| 600 base unit (drawer, shutter, shelf) | 600 wide, 16 parts |
+
 ## 2026-11-12: Architect AI Procedural Design Engine 0.1.0 (first milestone)
 
 **Environment:**
