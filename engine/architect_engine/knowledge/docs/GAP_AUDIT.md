@@ -195,3 +195,10 @@ line the open-to-sky courts, which serve as their duct: living, dining and kitch
 front; bedroom 2 beside a wash area and the common bath; the master suite deepest at the outer corner, entered as
 bedroom, then the walk-in through one door, then the bath off the far end of the walk-in.
 
+
+## Tower floor review points closed (2026-11-12)
+
+- Foyer privacy: the flat door enters facing the foyer's solid wall; the 900 archway to the passage sits off its line of sight, so no bedroom door is seen from the entrance.
+- Lift lobby spine widened to 3.2 m.
+- Court windows staggered: north-facing windows at one end of their wall, south-facing at the other, so flats across a court do not look straight into each other.
+- Furniture rules (all plans): a bed head avoids a wall shared with a bath; a TV wall avoids a stair, lift or duct wall.
