@@ -1,10 +1,11 @@
 {
  "source": "architectural-cad-bim-automation",
- "source_commit": "f4d4970",
+ "source_commit": "c8d7863",
  "files": {
   "rules.json": "21514fb2a17b894946772f0b21e3bf52b3fe411066d664efea19d7a5575e10f4",
   "docs/DESIGN_AND_DRAFTING_STANDARDS.md": "d2afcd6e3bcb4facc0bf49e90a14b0dbc8958853750ebbf677b9a78e31f687d4",
   "docs/DRAWING_REVIEWS.md": "0f63016f9c661eab03d5fad22e8bc6762fb47715b6616028abb257b7dc582e46",
+  "docs/DWGMODELS_STUDY.md": "fc5786b99d76d04dabff18e62dc614c5d51d70547bd01f24c46977fdafffd563",
   "docs/FINAL_REPORT.md": "b414b6f11b333dbe6d6204365bc7d3a159084e0d0e437f5ce2a23e3c8e185513",
   "docs/FLAT_ROOM_STATISTICS.md": "568cf002aac7c66bd448746beeae12eddb75e94ca2764af6b84b73b0ae290686",
   "docs/GAP_AUDIT.md": "f3116ef2efcee890f2fd9b0d80c282e126bf27ff5f5fe4735f39e77077d527aa",
