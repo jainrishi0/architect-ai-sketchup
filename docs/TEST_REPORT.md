@@ -1,5 +1,63 @@
 # Test report
 
+## 2026-11-13: Procedural engine, milestone 20: benchmark G, a complete residential project (P11)
+
+**133 of 133 checks pass, 1077.0 s** (the residence alone about 280 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
+- `residence_set.pdf`, `.layout`, and a PNG per sheet;
+- `residence_view.png`;
+- `blender_link\residence_render.png` and `residence_interior_render.png`;
+- `residence_benchmark.skp`.
+
+A two-storey house on a 13 x 10 m RC frame and a 20.8 x 16.3 m plot, built only with the engine (`benchmark_residence.rb`, new `sanitary.rb`):
+- **Shell:** the frame, 31 walls and 13 partitions with 14 doors and 17 windows cut in, 19 floor finishes, a dog-leg stair with handrails, a landing guard and a glass guard round the well, a cantilevered south balcony with its glass guard, a parapet.
+- **Spaces:** an L kitchen from the planner (chimney unit over the hob) with a utility; 5 bathrooms (WC, vanity, shower); 4 beds; 9 cabinets from the casework engine; living and lounge furniture; a stair-hall slat screen.
+- **Site:** a compound wall, a gate and a forecourt.
+
+| Check | Measured |
+|---|---|
+| Construction | every part closed (687 parts) |
+| Rooms (NBC 2016 Part 3 figures) | areas from the finish faces, widths and heights by rays: habitable >= 12.66 m2, >= 2655 wide at the reference point, >= 3038 high; kitchen 15.64 m2; baths 4.8-10.88 m2 |
+| Light and air | window openings (incl. frames) 0.11-0.28 of the floor; bath and utility ventilators >= 0.45 m2 |
+| Doors (lining) | entrance 1000, rooms 900, baths and utility 800, heights >= 2100 |
+| Fittings (IPC 405.3.1 / 417.4, rays) | WC side >= 400, WC front >= 1350, lavatory front >= 1501, lavatory side >= 410, WC to lavatory >= 790; shower >= 790 x 1190. A WC moved 200 toward the screen is caught (200 < 381) |
+| Stair, guards | riser 160, going 270, 2R+G 590, width 1000, landing 1000; headroom >= 3210 (rays); handrail top 929 over the nosing line; guard tops 1070-1095, landing, well and balcony (rays) |
+| Services, site | every upper bath over a wet room below; setbacks E 4.5, W/S/N 3.0 m measured from the slab edge to the plot |
+| Kitchen (NKBA) | triangle 1547 / 1309 / 2480; landings, hood, aisles pass |
+| Drawings | 11 sheets:<br>- G-001 to G-004 schedules: rooms, design-stage checks, doors and windows, kitchen planning, joinery (193 board panels nested on 45 sheets), quantities<br>- G-100 site plan at 1:200 with setbacks<br>- 2 plans, 2 elevations and a stair section at 1:100<br>- enlarged kitchen and master-bath plans at 1:40<br>59 dims, none overridden; labels clear; LayOut reopens; PDF |
+| Renders | the exterior in sun and sky; the living and dining by the model's own light rig (103 lights) |
+
+**Reviews:**
+- **Second-agent code review, round 1:** 8 findings, all fixed:
+  - the 600 vanity was 315 from the wall and 725 from the WC, which broke IPC (the baths were re-laid);
+  - rail heights only echoed their input (now rays to the nosing line);
+  - widths were taken at one point (relabelled);
+  - openings now say "incl. frames";
+  - the tolerance is 0.01 mm;
+  - the column is checked against 300;
+  - rays are cast from the landing too.
+- **GPT and Gemini, round 1:** 6.5 and 6.3 / 10. Round 2 changes:
+  - the common bath door moved out of the entrance sightline;
+  - the master suite is entered through the dressing room;
+  - bedroom 2 gets a lobby off the hall;
+  - a utility with its own window;
+  - a balcony;
+  - a slat screen;
+  - 800 bath doors;
+  - a site plan with setbacks;
+  - a stacking check.
+- **ChatGPT, round 2:** 8.0 / 10 ("a strong, well-developed residential design").
+
+**Faults found and fixed on the way:**
+- **Drawings:** upper-floor and elevation drawings showed ground-floor furniture through the slab and walls. FF&E is now tagged per storey, and elevations show no FF&E.
+- **Elevation dims** sat behind their own section plane. The planes moved.
+- **Nesting:** an HDHMR back marked with a grain could not turn to fit a sheet. Backs have no grain now.
+- **A failed save** let LayOut read the previous run's model. The test now removes the old file and fails if the save fails.
+
+**Not claimed:**
+- These are design-stage checks against cited figures, not a statutory approval. The local bye-laws govern.
+- No structural design: frame sizes are rules of thumb.
+- No MEP drawings, sun or ventilation studies, parking layout or balcony-edge detail. ChatGPT's remaining points are the path to 10.
+
 ## 2026-11-12: Procedural engine, milestone 19: benchmark F, furniture manufacturing (P11)
 
 **122 of 122 checks pass, 724.1 s** (the furniture alone 10 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:

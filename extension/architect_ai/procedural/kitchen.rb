@@ -152,7 +152,7 @@ module ArchitectAI
       # Build a planned kitchen into ents. corner: [x, y] where run a's back wall starts (an L's inside corner); run a
       # runs +x with its back on y and fronts facing -y, run b has its back on x and runs -y away from the corner.
       # m: materials (see `materials`). Returns the facts: units by code, worktop, cut-outs, fittings, spans, corner.
-      def build(ents, pl, m, corner: [0, 0], top: 860.0, wt: 40.0, depth: 560.0, wall_z: 1460.0, wall_h: 720.0, wall_d: 350.0, ceiling: 2700.0)
+      def build(ents, pl, m, corner: [0, 0], top: 860.0, wt: 40.0, depth: 560.0, wall_z: 1460.0, wall_h: 720.0, wall_d: 350.0, ceiling: 2700.0, shelves: true)
         cx, cy = corner
         l = pl[:layout] == 'l_shape'
         h = top - wt
@@ -281,7 +281,7 @@ module ArchitectAI
         splashback(ents, :x, cy, l ? cx + 8 : wa0, wa1, top, wall_z, material: m[:tile])
         if l
           splashback(ents, :y, cx, yb0, cy - 8, top, wall_z, material: m[:tile])
-          if pl[:wall].any? && pl[:b].any? { |u| u[:code] } # floating oak shelves over the side run's units
+          if shelves && pl[:wall].any? && pl[:b].any? { |u| u[:code] } # floating oak shelves over the side run's units (off where a window is)
             span = [yb0, cy - CORNER_ZONE - find.call(pos_b, :filler)[0][:w]]
             len = [1200.0, span[1] - span[0]].min
             len = 0 if len < 300 # too short for a shelf

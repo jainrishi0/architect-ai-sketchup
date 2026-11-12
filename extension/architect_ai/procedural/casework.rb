@@ -101,7 +101,7 @@ module ArchitectAI
         part(e, 'Top', [x0 + t, y0, h - t, x0 + w - t, y0 + d, h], board: 'MR plywood', t: t, len: w - 2 * t, wid: d, band: 'L1', material: mc)
         # back in an 8 mm groove 12 mm from the rear edge: its size includes the two 8 mm tongues each way
         part(e, 'Back', [x0 + t - 8, y0 + d - 12 - back_t, z0 + t - 8, x0 + w - t + 8, y0 + d - 12, h - t + 8],
-             board: 'HDHMR', t: back_t, len: hb - 2 * t + 16, wid: w - 2 * t + 16, band: '', material: mc)
+             board: 'HDHMR', t: back_t, len: hb - 2 * t + 16, wid: w - 2 * t + 16, band: '', grain: '-', material: mc) # HDHMR has no grain: it may turn to nest
         if plinth.positive? # wall units hang with no plinth
           part(e, 'Plinth (recessed 50)', [x0 + t, y0 + 50, 0, x0 + w - t, y0 + 50 + t, plinth], board: 'MR plywood', t: t, len: w - 2 * t, wid: plinth, band: 'L1', material: materials[:plinth] || mc)
         end

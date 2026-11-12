@@ -31,6 +31,7 @@ module ArchitectAI
           restaurant_benchmark(model, out_dir)
           architecture_benchmark(model, out_dir)
           furniture_benchmark(model, out_dir)
+          residence_benchmark(model, out_dir)
           library_checks(model, out_dir)
           furnimaker_checks(model, out_dir)
         elsif !showcase
@@ -1188,6 +1189,112 @@ module ArchitectAI
         check('furniture: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end
 
+      # P11 benchmark G: a complete residential project - a two-storey house built from the engine, measured against NBC
+      # room figures, IPC fitting clearances, the stair, the kitchen planning and the frame (and a seeded fault caught),
+      # scheduled, drawn on 11 sheets and rendered outside and in.
+      def residence_benchmark(model, out_dir)
+        t0 = Time.now
+        fresh_model!(model)
+        model.layers.purge_unused rescue nil
+        f = BenchmarkResidence.build(model)
+        ff = f[:frame_facts]
+        leafs = lambda do |g|
+          g.entities.grep(Sketchup::Group).flat_map { |x| x.entities.grep(Sketchup::Face).any? ? [x] : leafs.call(x) }
+        end
+        groups = [f[:frame], f[:stair], f[:guard], f[:balcony_guard], f[:parapet], *f[:rails].map { |r| r[:g] }, *f[:doors].map { |d| d[:g] }, *f[:windows].map { |w| w[:g] },
+                  *f[:baths].flat_map { |b| [b[:shower], b[:wc], b[:vanity]] }, *f[:beds]]
+        parts = groups.flat_map { |g| leafs.call(g) } + f[:walls].map { |w| w[:g] } + f[:rooms].map { |r| r[:finish] } + [f[:balcony_slab]]
+        open = parts.reject(&:manifold?)
+        check('residence: built from the engine - RC frame (12 columns, 34 beams, 2 slabs, the well cut), 31 walls and 13 partitions, 14 doors, 17 windows, 19 floor finishes (utility, lobby, balcony), a dog-leg stair (2 flights, 4 handrails, a landing guard, a glass guard), a balcony with a glass guard, an L kitchen with a chimney unit, 5 baths, 4 beds, 9 cabinets, a site wall; every part closed',
+              ff[:columns].size == 12 && ff[:beams].size == 34 && ff[:slabs].size == 2 && f[:walls].size == 44 && f[:doors].size == 14 && f[:windows].size == 17 &&
+              f[:rooms].size == 19 && f[:stair_facts][:flights].size == 2 && f[:rails].size == 5 && f[:baths].size == 5 && f[:beds].size == 4 && f[:joinery].size == 9 &&
+              f[:kitchen][:chimney] && open.empty?,
+              "#{parts.size} parts, kitchen units #{f[:kitchen][:units].keys}, open #{open.first(3).map(&:name)}")
+        mz = BenchmarkResidence.measure(model, f)
+        rows = BenchmarkResidence.checks(model, f, mz)
+        check('residence checks (measured): rooms by rays and finish areas (NBC 2016 Part 3 area, width, height, openings, bath ventilators), door linings, WC / lavatory / shower clearances by rays (IPC), stair (riser, going, width, landing, headroom, rails, guards), frame',
+              rows.all? { |r| r[4] == 'PASS' }, rows.map { |r| "#{r[0]} #{r[1]} (#{r[2]}) #{r[4]}" }.join('; '))
+        krows = BenchmarkResidence.kitchen_rows(f)
+        check('residence kitchen: the engine\'s L in the house - NKBA planning measured (triangle, landings, hood, aisles to the room\'s walls), nothing failing',
+              krows.none? { |r| r[4] == 'FAIL' } && krows.count { |r| r[4] == 'PASS' } >= 6, krows.map { |r| "#{r[0]} #{r[1]} #{r[4]}" }.join('; '))
+        b0 = f[:baths].first
+        move = Geom::Transformation.translation(Procedural.pt([200, 0, 0]))
+        begin
+          b0[:wc].transform!(move)
+          bad = BenchmarkResidence.fixtures(model, b0)[:wc_side]
+        ensure
+          b0[:wc].transform!(move.inverse) # always put the WC back
+        end
+        good = BenchmarkResidence.fixtures(model, b0)[:wc_side]
+        check('residence: a seeded fault is caught - a WC moved 200 toward the shower measures under 381 to the screen (IPC 405.3.1), and clear again once restored',
+              bad < 381 && good >= 381, "moved #{bad.round}, restored #{good.round}")
+        sheets = BenchmarkResidence.drawings(model, f)
+        skp = File.join(out_dir, 'residence_benchmark.skp')
+        begin # a stale file must never stand in for this run's; a file another SketchUp holds open gets a new name
+          [skp, skp.sub(/\.skp\z/, '.skb')].each { |x| File.delete(x) if File.exist?(x) }
+        rescue SystemCallError
+          skp = File.join(out_dir, "residence_benchmark_#{Time.now.strftime('%H%M%S')}.skp")
+        end
+        raise IOError, "could not save #{skp}" unless model.save(skp) && File.mtime(skp) > t0
+        base = File.join(out_dir, 'residence_set')
+        out = Drawings.sheets(skp, sheets, base, project: 'Benchmark G - complete residence (kernel-built)', client: 'Architect AI test')
+        lab = out.select { |x| x['labels'] }
+        views = out[4, 6] + out[10]['views']
+        check('residence drawings: 11 sheets - G-001..G-004 schedules (rooms, checks, doors and windows, kitchen, joinery, quantities), a site plan at 1:200 with the setbacks, 2 plans, 2 elevations and a section at 1:100, enlarged kitchen and bath plans at 1:40 (scales read back); labels clear; line-weighted and hatched',
+              out.map { |x| x['scale'] } == [nil, nil, nil, nil, 200.0, 100.0, 100.0, 100.0, 100.0, 100.0, 40.0] && out[0]['tables'] == [11, 19] && out[1]['tables'] == [rows.size] &&
+              out[2]['tables'] == [14, 17] && lab.size == 6 && lab.all? { |x| x['labels']['clear'] } && out[10]['views'].all? { |v| v['labels']['clear'] } &&
+              views.all? { |v| v['weights'] == [0.15, 0.35, 0.15] } && views.count { |v| v['hatch'] && v['hatch']['regions'].positive? } >= 5,
+              out.map { |x| [x['sheet'], x['scale'], x['tables'], x['labels'], x['hatch'] && x['hatch']['regions']] }.inspect + " views #{out[10]['views'].map { |v| [v['labels'], v['hatch'] && v['hatch']['regions']] }}")
+        dims = model.entities.grep(Sketchup::DimensionLinear)
+        lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
+        overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
+        missing = [4000, 5000, 13_000, 10_000, 1000, 1800, 2300, 2800, 1700, 1600, 2430, 2100, 3200, 1100, 13_300, 3770, 4770, 2885, 20_800, 17_800, 10_300, 4500].reject { |v| lens.any? { |l| (l - v).abs < 0.5 } }
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        check('residence drawings: dimensions measure the model (plot and setbacks, grid, south openings, stair run and landing, well, levels and parapet, kitchen and bath; no overrides); LayOut reopens with 11 pages; PDF',
+              missing.empty? && overrides.zero? && pdf_ok && reopened == 11, "#{dims.size} dims, missing #{missing}, overrides #{overrides}, pages #{reopened}, pdf #{pdf_ok}")
+        check('residence schedules: joinery - the 9 cabinets and the 5 bath vanity bases to board panels nested on sheets; quantities (concrete, masonry, finishes, openings, fittings, rails) read from the model',
+              f[:joinery_panels].positive? && f[:nested].values.all?(&:positive?) && f[:boq].size >= 10 && f[:boq].all? { |r| r[1].to_f.positive? || r[1].include?('/') },
+              "panels #{f[:joinery_panels]}, sheets #{f[:nested]}, quantities #{f[:boq].map { |r| "#{r[0]} #{r[1]} #{r[2]}" }.join('; ')}")
+        ro = model.rendering_options
+        { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 1, 'ForegroundColor' => Sketchup::Color.new(60, 56, 52) }.each { |k, v| ro[k] = v rescue nil }
+        model.shadow_info['DisplayShadows'] = true rescue nil
+        (model.layers['SITE'].visible = true) rescue nil
+        cam = Sketchup::Camera.new(Procedural.pt([25_000, -13_000, 7500]), Procedural.pt([6000, 5000, 2600]), Z_AXIS)
+        cam.fov = 45
+        model.active_view.camera = cam
+        model.active_view.write_image(filename: File.join(out_dir, 'residence_view.png'), width: 2400, height: 1350, antialias: true)
+        residence_render(model, out_dir, cam) if Exchange.blender
+        check('residence: benchmark G built, checked and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('residence: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      # Two renders in one link session: the exterior in the link's sun and sky, then the living and dining inside, lit
+      # by the model's own fittings (downlights, lamps, pendants, the chandelier) and its windows.
+      def residence_render(model, out_dir, cam)
+        st = BlenderLink.start(File.join(out_dir, 'blender_link'), window: ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1')
+        sent = BlenderLink.send_model(model)
+        BlenderLink.sync_camera(cam)
+        li = BlenderLink.call('lights', { 'lights' => [] })
+        ma = BlenderLink.call('materials', { 'presets' => BlenderLink::PBR })
+        ext = BlenderLink.render('residence_render.png', samples: 32, width: 1280, height: 720)
+        inside = Sketchup::Camera.new(Procedural.pt([8300, 600, 1500]), Procedural.pt([1500, 3600, 1200]), Z_AXIS)
+        inside.fov = 65
+        BlenderLink.sync_camera(inside)
+        rig = BlenderLink.light_rig(model)
+        lm = BlenderLink.light_and_materials(model)
+        int = BlenderLink.render('residence_interior_render.png', samples: 48, width: 1280, height: 720, exposure: -0.5)
+        BlenderLink.stop
+        l1, l2 = ext.dig('result', 'mean_luminance').to_f, int.dig('result', 'mean_luminance').to_f
+        check('residence renders (Cycles via the Blender link): the exterior in sun and sky, the living and dining by the model\'s light rig; PBR presets; both exposed',
+              st['ok'] && sent['ok'] && li['ok'] && ma['ok'] && ext['ok'] && lm['ok'] && int['ok'] && l1.between?(0.12, 0.8) && l2.between?(0.1, 0.75),
+              "exterior #{l1}, interior #{l2}, lights #{rig.map { |l| l['kind'] }.tally}, #{ext.dig('result', 'seconds')} + #{int.dig('result', 'seconds')} s")
+      rescue StandardError => e
+        BlenderLink.stop rescue nil
+        check('residence renders', false, "#{e.class}: #{e.message}")
+      end
+
       # The model library picker (extension/architect_ai/models.rb): a source page per kind, a downloaded file and a
       # component from the model added under a kind, a repeated name kept apart, the turn kept in library.json, sizes
       # indexed; bad kinds, non-.skp files, a turn that is not a quarter and placing a file from outside the library refused.
@@ -1281,11 +1388,11 @@ module ArchitectAI
         check('furnimaker: mesh route', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(2).join(' | ')}")
       end
 
-      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture | library | furnimaker).
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture | residence | library | furnimaker).
       def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark, 'library' => :library_checks, 'furnimaker' => :furnimaker_checks }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
+        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark, 'residence' => :residence_benchmark, 'library' => :library_checks, 'furnimaker' => :furnimaker_checks }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res

@@ -1,0 +1,94 @@
+# Architect AI Procedural Design Engine - bathroom fittings and the bed (P5; benchmark G).
+# Each piece except the shower is built at the origin with its back on y = 0, centred on x = 0, facing -y, so a caller
+# can turn it to face any way and set its back on a wall. WC: a close-coupled cistern and a vitreous pan, pedestal and
+# seat from superellipsoids and rounded boxes. Vanity: a casework base, a stone top with the basin cut out, an
+# undermount basin (the kitchen's solidified bowl), a tap and a mirror. Shower (built in place): a stone tray, a fixed
+# 10 mm glass screen on its open sides, a riser, an arm and a head, a drain. Bed: plinth, upholstered base,
+# channel-tufted headboard, mattress, pillows and a throw.
+module ArchitectAI
+  module Procedural
+    module Sanitary
+      module_function
+
+      # Close-coupled WC: cistern 380 x 180 from 400 to 780 on the wall, pan 320 wide with its rim at 400, seat to 430;
+      # 650 from the wall to the seat front.
+      def wc(ents, materials: {})
+        g = ents.add_group
+        g.name = 'WC'
+        e = g.entities
+        mv, ms = materials[:ceramic], materials[:seat] || materials[:ceramic]
+        Shapes.rounded_box(380, 180, 380, r_plan: 30, r_top: 20).translate(0, -90, 400).to_group(e, material: mv, name: 'Cistern')
+        Shapes.superellipsoid(160, 200, 200, e1: 0.6, e2: 0.7).translate(0, -420, 200).to_group(e, material: mv, name: 'Pan')
+        Shapes.rounded_box(300, 260, 200, r_plan: 60, r_top: 10).translate(0, -280, 0).to_group(e, material: mv, name: 'Pedestal')
+        Shapes.superellipsoid(180, 230, 15, e1: 0.4, e2: 0.6).translate(0, -420, 415).to_group(e, material: ms, name: 'Seat')
+        g
+      end
+
+      # Vanity w wide: a 450-deep casework base to 820, a 20 mm stone top (470 deep, 10 proud each end) with the basin
+      # cut-out, an undermount basin, a tap, and a mirror w x 900 from 1100 on the wall.
+      def vanity(ents, w: 600, materials: {})
+        g = ents.add_group
+        g.name = "Vanity #{w.round}"
+        e = g.entities
+        Casework.cabinet(e, -w / 2.0, -450, w, 820, 450, bays: [{ doors: w > 500 ? 2 : 1 }],
+                                                             materials: { carcass: materials[:carcass], front: materials[:front], hardware: materials[:metal] }, name: 'Vanity base')
+        Kitchen.worktop(e, [[-w / 2.0 - 10, -470], [w / 2.0 + 10, -470], [w / 2.0 + 10, 0], [-w / 2.0 - 10, 0]], 840, 20,
+                        [['Basin cut-out 380 x 280', Kitchen.rrect(0, -240, 380, 280, 30)]], material: materials[:stone])
+        Kitchen.sink_bowl(e, 0, -240, 820, 400, 300, depth: 150, r: 40, rb: 30, material: materials[:ceramic]).name = 'Basin (undermount)'
+        Kitchen.tap(e, 0, -40, 840, [0, -1], reach: 150, rise: 200, material: materials[:metal])
+        Kitchen.blk(-w / 2.0, -6, 1100, w / 2.0, 0, 2000).to_group(e, material: materials[:mirror], name: 'Mirror')
+        g
+      end
+
+      # Front-loading washing machine 600 x 600 x 850: a rounded body, a round glass door 340 across at 420, a control
+      # strip. Back on y = 0, facing -y.
+      def washer(ents, materials: {})
+        g = ents.add_group
+        g.name = 'Washing machine'
+        e = g.entities
+        Shapes.rounded_box(600, 600, 850, r_plan: 25, r_top: 20).translate(0, -300, 0).to_group(e, material: materials[:body], name: 'Washer body')
+        Shapes.extrude(Shapes.circle(170, 32), 25).transform! { |x, y, z| [x, -595 - z, 420 + y] }.to_group(e, material: materials[:glass], name: 'Washer door')
+        Kitchen.blk(-280, -604, 770, 280, -598, 830).to_group(e, material: materials[:metal], name: 'Washer controls', smooth: false)
+        g
+      end
+
+      # Shower on a plan rectangle (world, mm) on the floor at z: a 40 mm stone tray, a fixed 10 mm glass screen inside
+      # each open edge (:s, :n, :e, :w), a riser 40 off the `wall` side, an arm 300 into the shower and a 220 head, a
+      # drain. Returns [group, facts].
+      def shower(ents, x0, y0, x1, y1, z, open: [:s], wall: :n, materials: {})
+        g = ents.add_group
+        g.name = 'Shower'
+        e = g.entities
+        Kitchen.blk(x0, y0, z, x1, y1, z + 40).to_group(e, material: materials[:stone], name: 'Shower tray', smooth: false)
+        Shapes.extrude(Shapes.circle(45, 24), 3).translate((x0 + x1) / 2.0, (y0 + y1) / 2.0, z + 40).to_group(e, material: materials[:metal], name: 'Drain')
+        open.each do |side|
+          a, b, c, d = { s: [x0, y0, x1, y0 + 10], n: [x0, y1 - 10, x1, y1], w: [x0, y0, x0 + 10, y1], e: [x1 - 10, y0, x1, y1] }.fetch(side)
+          Kitchen.blk(a, b, z + 40, c, d, z + 2000).to_group(e, material: materials[:glass], name: 'Shower screen 10', smooth: false)
+        end
+        hx, hy = { n: [(x0 + x1) / 2.0, y1 - 40], s: [(x0 + x1) / 2.0, y0 + 40], e: [x1 - 40, (y0 + y1) / 2.0], w: [x0 + 40, (y0 + y1) / 2.0] }.fetch(wall)
+        dx, dy = { n: [0, -1], s: [0, 1], e: [-1, 0], w: [1, 0] }.fetch(wall) # from the wall into the shower
+        Shapes.sweep(Shapes.circle(10, 12), [[hx, hy, z + 900], [hx, hy, z + 2100]], up: [1, 0, 0]).to_group(e, material: materials[:metal], name: 'Shower riser')
+        Shapes.sweep(Shapes.circle(10, 12), [[hx, hy, z + 2100], [hx + dx * 300, hy + dy * 300, z + 2100]]).to_group(e, material: materials[:metal], name: 'Shower arm')
+        Shapes.extrude(Shapes.circle(110, 32), 10).translate(hx + dx * 300, hy + dy * 300, z + 2075).to_group(e, material: materials[:metal], name: 'Shower head')
+        [g, { 'size_mm' => [x1 - x0, y1 - y0], 'open' => open }]
+      end
+
+      # Bed for a w x l mattress, head on y = 0, foot toward -y: recessed plinth to 100, upholstered base to 350, mattress
+      # to 550, a channel-tufted headboard to 1100, two pillows, a throw. Returns [group, facts].
+      def bed(ents, w: 1800, l: 2000, materials: {})
+        g = ents.add_group
+        g.name = "Bed #{w.round} x #{l.round}"
+        e = g.entities
+        mf, mw, ml = materials[:fabric], materials[:wood], materials[:linen] || materials[:fabric]
+        Kitchen.blk(-w / 2.0 + 60, -l + 60, 0, w / 2.0 - 60, -100, 100).to_group(e, material: mw, name: 'Bed plinth', smooth: false)
+        Shapes.rounded_box(w + 40, l, 250, r_plan: 30, r_top: 30).translate(0, -l / 2.0 - 40, 100).to_group(e, material: mf, name: 'Bed base')
+        hb = Patterns.channel_tufted(e, w + 160, 900, ((w + 160) / 200).round, depth: 100, z0: 200, material: mf)
+        hb.transform!(Geom::Transformation.translation(Procedural.pt([-(w + 160) / 2.0, 0, 0])))
+        Shapes.superellipsoid(w / 2.0 - 10, l / 2.0 - 30, 100, e1: 0.12, e2: 0.12).translate(0, -l / 2.0 - 60, 450).to_group(e, material: ml, name: 'Mattress')
+        [-w / 4.0, w / 4.0].each { |px| Shapes.superellipsoid(w / 4.0 - 40, 110, 90, e1: 0.45, e2: 0.35).translate(px, -260, 620).to_group(e, material: ml, name: 'Pillow') }
+        Shapes.superellipsoid(w / 2.0 + 20, 320, 50, e1: 0.25, e2: 0.12).translate(0, -l + 420, 560).to_group(e, material: materials[:throw] || mf, name: 'Throw')
+        [g, { 'mattress_mm' => [w, l], 'top_mm' => 550 }]
+      end
+    end
+  end
+end

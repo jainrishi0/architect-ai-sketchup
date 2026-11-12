@@ -144,4 +144,5 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P11 benchmark D: biophilic restaurant - green wall, grown tree, baffle ceiling, seating; IBC occupant load and egress measured; 4 sheets; render (105/105)
 - [x] P11 benchmark E: complex architecture - RC frame, stacked dog-legs to the roof, guards, curtain wall, parapet, head room, pergola; headroom by rays; 7 sheets; render (112/112)
 - [x] P11 benchmark F: furniture manufacturing - machining from the model, nesting, banding, hardware, DXF per panel, CNC and nesting sheets (122/122)
-- [ ] P11 benchmarks A (in progress in its own session), G (open)
+- [x] P11 benchmark G: complete residence - two storeys, 19 rooms, kitchen + utility, 5 baths, stair, balcony, site; rooms, fittings, doors, stair and setbacks measured; 11 sheets; renders; GPT round 2 8.0 / 10 (133/133)
+- [ ] P11 benchmark A (in progress in its own session)
