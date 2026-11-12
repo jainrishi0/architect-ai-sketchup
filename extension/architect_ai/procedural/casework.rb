@@ -122,7 +122,7 @@ module ArchitectAI
       def build_bay(e, bay, x0, y0, z0, w, h, d, t, gap, mc, mf, mh, label, ov = [t, t])
         zcur = z0
         (bay[:drawers] || []).each_with_index do |dh, i|
-          drawer(e, x0, y0, zcur, w, dh, d, t, gap, mc, mf, mh, "#{label} drawer #{i + 1}", ov)
+          drawer(e, x0, y0, zcur, w, dh, d, t, gap, mc, mf, mh, "#{label} drawer #{i + 1}", ov, drop: i.zero? ? t : 0)
           zcur += dh
         end
         # shelves evenly over the rest (adjustable: 5 mm pins, 2 mm setback)
@@ -138,7 +138,7 @@ module ArchitectAI
         end
         doors = bay[:doors] || 0
         return if doors.zero?
-        dz0 = zcur
+        dz0 = (bay[:drawers] || []).empty? ? zcur - t : zcur # the lowest front overlays the bottom board
         dh = z0 + h + t - dz0 # shutters overlay the top board
         dw = (w + ov[0] + ov[1]) / doors.to_f
         doors.times do |k|
@@ -179,7 +179,8 @@ module ArchitectAI
         dc_hinge(comp, name, hinge_left ? -100 : 100)
       end
 
-      def drawer(e, x0, y0, z0, w, h, d, t, gap, mc, mf, mh, name, ov = [t, t])
+      # drop: how far the front reaches below the box (the lowest front overlays the carcass bottom board)
+      def drawer(e, x0, y0, z0, w, h, d, t, gap, mc, mf, mh, name, ov = [t, t], drop: 0)
         g = e.add_group
         ge = g.entities
         side = 15
@@ -192,8 +193,8 @@ module ArchitectAI
         part(ge, "#{name} back", [bx0 + side, by1 - side, bz0, bx1 - side, by1, bz1 - 10], board: 'Birch plywood', t: side, len: bx1 - bx0 - 2 * side, wid: bz1 - bz0 - 10, band: 'L1', material: mc)
         part(ge, "#{name} box front", [bx0 + side, by0, bz0, bx1 - side, by0 + side, bz1], board: 'Birch plywood', t: side, len: bx1 - bx0 - 2 * side, wid: bz1 - bz0, band: 'L1', material: mc)
         part(ge, "#{name} bottom", [bx0 + side, by0 + side, bz0, bx1 - side, by1 - side, bz0 + 6], board: 'HDHMR', t: 6, len: bx1 - bx0 - 2 * side, wid: by1 - by0 - 2 * side, material: mc)
-        part(ge, "#{name} front", [x0 - ov[0] + gap / 2.0, y0 - t, z0 + gap / 2.0, x0 + w + ov[1] - gap / 2.0, y0, z0 + h - gap / 2.0], board: 'MR plywood + laminate',
-             t: t, len: w + ov[0] + ov[1] - gap, wid: h - gap, band: 'L1 L2 W1 W2', material: mf)
+        part(ge, "#{name} front", [x0 - ov[0] + gap / 2.0, y0 - t, z0 - drop + gap / 2.0, x0 + w + ov[1] - gap / 2.0, y0, z0 + h - gap / 2.0], board: 'MR plywood + laminate',
+             t: t, len: w + ov[0] + ov[1] - gap, wid: h + drop - gap, band: 'L1 L2 W1 W2', material: mf)
         [bx0 - run, bx1].each { |rx| part(ge, "#{name} runner", [rx, by0, bz0 + 10, rx + run, by1, bz0 + 55], board: 'Full-extension runner 45 kg', t: run, len: by1 - by0, wid: 45, material: mh) }
         handle(ge, x0 + w / 2.0, y0 - t, z0 + h / 2.0, [w * 0.4, 400].min, vertical: false, material: mh)
         comp = to_comp(g, name, [x0, y0 - t, z0])
@@ -201,6 +202,15 @@ module ArchitectAI
       end
 
       # Cut list read back from the model: every part group under `root`, with its manufacturing record.
+      # Every part of a cabinet with its world transformation: [[group, transformation]] (tr: the root's own).
+      def parts(root, tr)
+        root.definition.entities.flat_map do |x|
+          next [] unless x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)
+          t = tr * x.transformation
+          x.get_attribute(PART, 'part') ? [[x, t]] : parts(x, t)
+        end
+      end
+
       def cut_list(root)
         rows = []
         walk = lambda do |ents|

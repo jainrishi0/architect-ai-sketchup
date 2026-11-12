@@ -85,16 +85,17 @@ module ArchitectAI
       # Line-weight classes (pt per pixel of SketchUp line width): the full view thin, objects medium. The cut is the
       # heaviest class, drawn as the outline of the section hatches (CUT_STROKE, pt): a viewport of the cut structure
       # alone would paint the walls beyond over everything in front of them.
-      LINE_WEIGHTS = { base: 0.15, 'obj' => 0.35 }.freeze
+      # 'anno' (dimensions, markers) is restacked on top: the objects viewport's faces would otherwise cover them.
+      LINE_WEIGHTS = { base: 0.15, 'obj' => 0.35, 'anno' => 0.15 }.freeze
       CUT_STROKE = 1.2
       PATTERNS = File.join(ENV['ProgramData'] || 'C:/ProgramData', "SketchUp/SketchUp 20#{Sketchup.version.to_i}/LayOut/PatternFills/Material Symbols")
 
       # Model point (mm array or Point3d) -> sheet point (in). LayOut keeps the scene's camera target at the viewport
       # centre at true scale, so the mapping is the camera axes over the scale.
-      def paper_map(cam, scale)
+      def paper_map(cam, scale, bounds = VP)
         right = (cam.direction * cam.up).normalize
         up = cam.up.normalize
-        cx, cy = VP[0] + VP[2] / 2, VP[1] + VP[3] / 2
+        cx, cy = bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2
         lambda do |p|
           v = (p.is_a?(Array) ? Procedural.pt(p) : p) - cam.target
           [cx + v.dot(right) / scale, cy - v.dot(up) / scale]
@@ -143,13 +144,15 @@ module ArchitectAI
       def hatch!(doc, layer, page, s)
         origin = Procedural.pt(s[:cut][0, 3])
         normal = Geom::Vector3d.new(*s[:cut][3, 3]).normalize
-        to_paper = paper_map(s[:camera], s[:scale])
+        bounds = s[:bounds] || VP
+        to_paper = paper_map(s[:camera], s[:scale], bounds)
         regions, area = 0, 0.0
         s[:hatch].each do |g, tr, pattern|
           file = File.join(PATTERNS, "#{pattern}.png")
           raise ArgumentError, "hatch pattern missing: #{file}" unless File.exist?(file)
           slice(g, tr, origin, normal).each do |lp|
-            pts = lp.map { |p| Geom::Point2d.new(*to_paper.call(p)) }
+            pts = clip(lp.map(&to_paper), bounds).map { |x, y| Geom::Point2d.new(x, y) }
+            next if pts.size < 3
             path = Layout::Path.new(pts[0], pts[1])
             pts[2..].each { |p| path.append_point(p) }
             path.close
@@ -169,6 +172,26 @@ module ArchitectAI
         { 'regions' => regions, 'area_mm2' => (area * (25.4 * s[:scale])**2).round, 'stroke' => CUT_STROKE }
       end
 
+      # A polygon ([[x, y]]) clipped to a rectangle [x, y, w, h] (Sutherland-Hodgman): a cropped detail viewport shows
+      # only part of a cut, so its hatch must stop at the crop.
+      def clip(pts, b)
+        x0, y0, x1, y1 = b[0], b[1], b[0] + b[2], b[1] + b[3]
+        [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]].reduce(pts) do |poly, (k, edge, sign)|
+          next [] if poly.empty?
+          inside = ->(p) { (p[k] - edge) * sign >= 0 }
+          (poly + [poly[0]]).each_cons(2).flat_map do |a, b2|
+            cross = lambda do
+              t = (edge - a[k]) / (b2[k] - a[k])
+              [a[0] + t * (b2[0] - a[0]), a[1] + t * (b2[1] - a[1])]
+            end
+            if inside[b2] then inside[a] ? [b2] : [cross.call, b2]
+            elsif inside[a] then [cross.call]
+            else []
+            end
+          end
+        end
+      end
+
       # A drawing as stacked scenes, one per line-weight class: the full view, then "<name> | <class>" showing only that
       # class's tags (classes: {'obj' => tags}). Returns the full view's page.
       def scene_stack(model, name, eye, target, up, height_mm, cut_pt, cut_normal, show_tags, all_tags, classes)
@@ -181,19 +204,31 @@ module ArchitectAI
       # corner nearest its point, clear of the drawing's extent, with a leader to the point. LayOut keeps the scene's
       # camera target at the viewport centre, so a model point maps to paper through the camera axes and the scale.
       # labels: [[text, [x, y, z] mm]]; extent: [[min], [max]] mm. Returns {'count', 'clear'}.
-      def labels!(doc, layer, page, cam, scale, labels, extent)
-        to_paper = paper_map(cam, scale)
-        corners = extent[0].zip(extent[1]).then { |(x0, x1), (y0, y1), (z0, z1)| [x0, x1].product([y0, y1], [z0, z1]) }.map(&to_paper)
-        ex0, ex1 = corners.map(&:first).minmax
-        ey0, ey1 = corners.map(&:last).minmax
+      # With no extent (a cropped detail) the texts form a column right of the viewport, each near its point's height.
+      def labels!(doc, layer, page, cam, scale, labels, extent, bounds: VP)
+        to_paper = paper_map(cam, scale, bounds)
+        if extent
+          corners = extent[0].zip(extent[1]).then { |(x0, x1), (y0, y1), (z0, z1)| [x0, x1].product([y0, y1], [z0, z1]) }.map(&to_paper)
+          ex0, ex1 = corners.map(&:first).minmax
+          ey0, ey1 = corners.map(&:last).minmax
+        else
+          ex0, ey0, ex1, ey1 = bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3]
+        end
         slots = Hash.new(0)
+        last_y = -1.0
         boxes = labels.map { |str, at| [str, to_paper.call(at)] }
-                      .sort_by { |_, (_, py)| py < (ey0 + ey1) / 2 ? -py : py } # nearest the drawing takes the first slot
+                      .sort_by { |_, (_, py)| extent.nil? || py >= (ey0 + ey1) / 2 ? py : -py } # nearest the drawing takes the first slot
                       .map do |str, (px, py)|
-          left, top = px < (ex0 + ex1) / 2, py < (ey0 + ey1) / 2
-          k = (slots[[left, top]] += 1) - 1
-          tx = left ? ex0 - 0.2 : ex1 + 0.2
-          ty = top ? ey0 - 0.25 - k * 0.32 : ey1 + 0.25 + k * 0.32
+          if extent
+            left, top = px < (ex0 + ex1) / 2, py < (ey0 + ey1) / 2
+            k = (slots[[left, top]] += 1) - 1
+            tx = left ? ex0 - 0.2 : ex1 + 0.2
+            ty = top ? ey0 - 0.25 - k * 0.32 : ey1 + 0.25 + k * 0.32
+          else
+            left = false
+            tx = ex1 + 0.3
+            ty = last_y = [py, last_y + 0.3].max
+          end
           anchor = left ? Layout::FormattedText::ANCHOR_TYPE_CENTER_RIGHT : Layout::FormattedText::ANCHOR_TYPE_CENTER_LEFT
           t = Layout::FormattedText.new(str, Geom::Point2d.new(tx, ty), anchor)
           st = t.style
@@ -295,28 +330,15 @@ module ArchitectAI
             facts << { 'sheet' => s[:number], 'tables' => s[:tables].map { |t| t[:rows].size } }
             next
           end
-          # line-weight classes: stacked viewports of the same view, upper ones heavier with no background
-          stack = [[s[:scene], LINE_WEIGHTS[:base]]] + (s[:stack] ? %w[obj].map { |k| ["#{s[:scene]} | #{k}", LINE_WEIGHTS[k]] } : [])
-          vps = stack.each_with_index.map do |(scene_name, weight), k|
-            v = Layout::SketchUpModel.new(skp_path, Geom::Bounds2d.new(*VP))
-            v.current_scene = scene_index(v, scene_name)
-            v.perspective = false rescue nil
-            v.render_mode = Layout::SketchUpModel::HYBRID_RENDER rescue nil
-            v.preserve_scale_on_resize = true rescue nil
-            v.scale = 1.0 / s[:scale] if s[:scale]
-            v.line_weight = weight
-            v.display_background = false if k.positive?
-            doc.add_entity(v, layer, page)
-            v.render if v.render_needed?
-            v
+          if s[:views] # a detail sheet: several cropped viewports, each with its own caption
+            vf = s[:views].map { |v| view!(doc, layer, page, skp_path, v) }
+            caption!(doc, layer, page, s)
+            facts << { 'sheet' => s[:number], 'scale' => s[:scale].to_f, 'views' => vf }
+            next
           end
-          vp = vps.first
-          idx = scene_index(vp, s[:scene])
-          hat = hatch!(doc, layer, page, s) if s[:hatch]
-          lab = labels!(doc, layer, page, s[:camera], s[:scale], s[:labels], s[:extent]) if s[:labels]
+          f = view!(doc, layer, page, skp_path, s)
           caption!(doc, layer, page, s)
-          facts << { 'sheet' => s[:number], 'scene_index' => idx, 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab, 'hatch' => hat,
-                    'weights' => vps.map { |v| v.line_weight.round(2) }, 'backgrounds' => vps.map(&:display_background?) }.compact
+          facts << { 'sheet' => s[:number] }.merge(f)
         end
         doc.save("#{out_base}.layout")
         doc.export("#{out_base}.pdf")
@@ -326,6 +348,33 @@ module ArchitectAI
           Procedural.log(:warn, "png export: #{e.message}")
         end
         facts
+      end
+
+      # One model view on a sheet: stacked line-weight viewports in v[:bounds] (default: the full drawing area), then
+      # hatches, labels and an optional caption under it. Returns the view's facts.
+      def view!(doc, layer, page, skp_path, v)
+        bounds = v[:bounds] || VP
+        # line-weight classes: stacked viewports of the same view, upper ones heavier with no background
+        stack = [[v[:scene], LINE_WEIGHTS[:base]]] + (v[:stack] ? %w[obj anno].map { |k| ["#{v[:scene]} | #{k}", LINE_WEIGHTS[k]] } : [])
+        vps = stack.each_with_index.map do |(scene_name, weight), k|
+          x = Layout::SketchUpModel.new(skp_path, Geom::Bounds2d.new(*bounds))
+          x.current_scene = scene_index(x, scene_name)
+          x.perspective = false rescue nil
+          x.render_mode = Layout::SketchUpModel::HYBRID_RENDER rescue nil
+          x.preserve_scale_on_resize = true rescue nil
+          x.scale = 1.0 / v[:scale] if v[:scale]
+          x.line_weight = weight
+          x.display_background = false if k.positive?
+          doc.add_entity(x, layer, page)
+          x.render if x.render_needed?
+          x
+        end
+        vp = vps.first
+        hat = hatch!(doc, layer, page, v) if v[:hatch]
+        lab = labels!(doc, layer, page, v[:camera], v[:scale], v[:labels], v[:extent], bounds: bounds) if v[:labels]
+        text(doc, layer, page, v[:caption], bounds[0], bounds[1] + bounds[3] + 0.12, size: 8, bold: true) if v[:caption]
+        { 'scene_index' => scene_index(vp, v[:scene]), 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab, 'hatch' => hat,
+          'weights' => vps.map { |x| x.line_weight.round(2) }, 'backgrounds' => vps.map(&:display_background?) }.compact
       end
 
       def scene_index(vp, name)

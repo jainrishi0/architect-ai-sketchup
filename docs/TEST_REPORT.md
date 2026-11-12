@@ -1,5 +1,27 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 6: joinery details at 1:5
+
+**39 of 39 checks pass, 93.7 s.** The set is now 8 sheets. New is J-501, wardrobe details at 1:5, with four cropped detail viewports:
+1. plan detail at the side and shutter;
+2. plan detail at the back panel and wall;
+3. section detail at the plinth and bottom;
+4. section detail at the top and shutter.
+
+Each detail has hatches clipped to its crop (plywood for boards, brick for the wall), dimensions, labels in a column beside it, and a caption.
+
+| Check | Measured |
+|---|---|
+| J-501 | 4 views at 1:5 (scale read back), each with 3 line-weight viewports, 2-3 hatch regions clipped to the crop, labels clear |
+| Construction read back from the model | slicing the wardrobe's parts with the detail planes: sides, shutter, bottom and top 18; back 6; plinth 18 x 100, recessed 50; shutter starts at z 101, overlaying the bottom board |
+
+**Faults found and fixed on the way:**
+- **Construction flaw found by the detail:** shutters and the lowest drawer front started above the bottom board (z 119), leaving its edge exposed. The lowest front now overlays the bottom board (1 mm gap), and a check holds it.
+- **Dimensions hidden in details:** the objects viewport's faces (the skirting beyond) covered the base viewport's dimensions. Dimensions and markers now go in a third, annotation-only viewport on top (0.15 pt, no background).
+- **Section-detail dims on the cut plane** were clipped; they now sit 2 mm behind it.
+
+**Open:** the back panel overlaps the side where the groove would be (the groove itself is not cut). The 12/6 dims at the back are cramped at 1:5. Services layouts are still open.
+
 ## 2026-11-12: Procedural engine, milestone 5: hatches and line weights
 
 **37 of 37 checks pass, 61.5 s** (the stacked viewports make the LayOut render slower).

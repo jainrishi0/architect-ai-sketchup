@@ -98,10 +98,11 @@ module ArchitectAI
         tags = %w[A-101 plan, A-201 elevation, A-202 elevation, A-301 section, J-101 joinery].each_slice(2).map { |n, _| Drawings.tag(model, "DIM #{n}") }
         t_plan, t_ea, t_eb, t_sec, t_j = tags
         t_rcp = Drawings.tag(model, 'DIM A-102 rcp')
+        t_det = Drawings.tag(model, 'DIM J-501 details')
         t_slab = Drawings.tag(model, 'CEILING SLAB')
         t_ffe = Drawings.tag(model, 'FLOOR AND FF&E')
         t_str, t_ceil, t_floor = ['STRUCTURE', 'CEILING', 'FLOOR FINISH'].map { |n| Drawings.tag(model, n) }
-        cls = { 'obj' => [t_ffe, t_ceil] }
+        cls = { 'obj' => [t_ffe, t_ceil], 'anno' => tags + [t_rcp, t_det] }
         dl = facts[:downlights]
         Drawings.dim_chain(e, [[0, -T, H - 50], [dl[0][0], -T, H - 50], [dl[1][0], -T, H - 50], [W, -T, H - 50]], [0, -500, 0], t_rcp)
         Drawings.dim_chain(e, [[W + T, 0, H - 50], [W + T, dl[0][1], H - 50], [W + T, dl[2][1], H - 50], [W + T, D, H - 50]], [500, 0, 0], t_rcp)
@@ -126,7 +127,15 @@ module ArchitectAI
         # joinery sheet: front dims of the wardrobe
         Drawings.dim_chain(e, [[690, 400, 0], [690, 1600, 0], [690, 2800, 0]], [0, 0, -300], t_j)
         Drawings.dim_chain(e, [[690, 2800, 0], [690, 2800, 100], [690, 2800, 2400]], [0, 300, 0], t_j)
-        all = tags + [t_rcp, t_slab, t_ffe, t_str, t_ceil, t_floor]
+        # J-501 detail dimensions (wardrobe: carcass X 0..600 from the wall, shutters 600..618, side L at Y 400..418);
+        # section-detail dims sit just behind the cut plane (y 700), on its kept side
+        Drawings.dim_chain(e, [[600, 380, 1195], [618, 380, 1195]], [0, -30, 0], t_det)
+        Drawings.dim_chain(e, [[660, 400, 1195], [660, 418, 1195]], [20, 0, 0], t_det)
+        Drawings.dim_chain(e, [[0, 650, 1195], [12, 650, 1195], [18, 650, 1195]], [0, 20, 0], t_det)
+        Drawings.dim_chain(e, [[640, 702, 0], [640, 702, 100], [640, 702, 118]], [20, 0, 0], t_det)
+        Drawings.dim_chain(e, [[550, 702, 40], [600, 702, 40]], [0, 0, -20], t_det)
+        Drawings.dim_chain(e, [[640, 702, 2382], [640, 702, 2400]], [20, 0, 0], t_det)
+        all = tags + [t_rcp, t_slab, t_ffe, t_str, t_ceil, t_floor, t_det]
         pages = []
         pages << Drawings.scene_stack(model, 'A-101 Furnished plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, 1195], [0, 0, -1], [t_plan, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
         pages << Drawings.scene_stack(model, 'A-102 Reflected ceiling plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, H - 1], [0, 0, -1], [t_rcp, t_str, t_ceil], all, cls)
@@ -134,6 +143,14 @@ module ArchitectAI
         pages << Drawings.scene_stack(model, 'A-202 Elevation B', [20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [1500, 0, 0], [-1, 0, 0], [t_eb, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
         pages << Drawings.scene_stack(model, 'A-301 Section A-A', [W + 20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [W - 1000, 0, 0], [-1, 0, 0], [t_sec, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
         pages << Drawings.scene_stack(model, 'J-101 Wardrobe W1', [20000, 1600, 1300], [0, 1600, 1300], [0, 0, 1], 3100, [700, 0, 0], [-1, 0, 0], [t_j, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
+        show_d = [t_det, t_slab, t_ffe, t_str, t_ceil, t_floor]
+        dp = [[500, 515, :plan], [100, 515, :plan], [480, 135, :sec], [480, 2245, :sec]].each_with_index.map do |(x, y, kind), k|
+          if kind == :plan
+            Drawings.scene_stack(model, "J-501 detail #{k + 1}", [x, y, 30000], [x, y, 0], [0, 1, 0], 400, [0, 0, 1200], [0, 0, -1], show_d, all, cls)
+          else
+            Drawings.scene_stack(model, "J-501 detail #{k + 1}", [x, -20000, y], [x, D, y], [0, 0, 1], 400, [0, 700, 0], [0, 1, 0], show_d, all, cls)
+          end
+        end
         all.each { |t| t.visible = false }
         [t_slab, t_ffe, t_str, t_ceil, t_floor].each { |t| t.visible = true }
         rt = facts[:room].transformation
@@ -141,6 +158,18 @@ module ArchitectAI
         hatch = facts[:room].definition.entities.grep(Sketchup::Group).filter_map do |g|
           pat = patterns.find { |re, _| g.name =~ re }&.last
           [g, rt * g.transformation, pat] if pat
+        end
+        w_hatch = Casework.parts(facts[:wardrobe], rt * facts[:wardrobe].transformation).filter_map do |g, tr|
+          board = g.get_attribute(Casework::PART, 'board').to_s
+          pat = if board =~ /ply|HDHMR/i then 'Plywood'
+                elsif board =~ /Aluminium/i then 'Aluminum'
+                end
+          [g, tr, pat] if pat
+        end
+        dv = lambda do |k, title, x, y, w_mm, h_mm, labels|
+          pg = dp[k]
+          { scene: pg.name, scale: 5, camera: pg.camera, cut: pg.get_attribute('architect_ai', 'cut'), hatch: hatch + w_hatch, stack: true,
+            bounds: [x, y, w_mm / 127.0, h_mm / 127.0], labels: labels, caption: "#{k + 1}  #{title}  1:5" } # 127 mm of model per inch at 1:5
         end
         ext = [[-T, -T, 0], [W + T, D + T, H + 100]]
         model.entities.active_section_plane = nil
@@ -159,7 +188,19 @@ module ArchitectAI
             labels: [['WALNUT SHUTTERS, BRASS BAR PULLS', [600, 1000, 1500]], ['FLUTED GLASS SHUTTERS, ALUMINIUM FRAMES', [600, 2200, 1700]]] },
           { number: 'A-301', title: 'Section A-A', scene: pages[4].name, scale: 25, camera: pages[4].camera, cut: pages[4].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true },
           { number: 'J-101', title: 'Wardrobe W1 - joinery', scene: pages[5].name, scale: 20, camera: pages[5].camera, cut: pages[5].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true,
-            notes: ['CUT LIST (from the model)'] + cut.group_by { |r| [r['board'], r['t']] }.map { |(bd, t), rs| "#{rs.size} x #{bd} #{t} mm, #{(rs.sum { |r| r['len'] * r['wid'] } / 1e6).round(2)} m2" } }
+            notes: ['CUT LIST (from the model)'] + cut.group_by { |r| [r['board'], r['t']] }.map { |(bd, t), rs| "#{rs.size} x #{bd} #{t} mm, #{(rs.sum { |r| r['len'] * r['wid'] } / 1e6).round(2)} m2" } },
+          { number: 'J-501', title: 'Wardrobe W1 - details', scale: 5,
+            views: [dv.call(0, 'PLAN DETAIL: SIDE AND SHUTTER', 0.8, 0.9, 400, 370,
+                            [['SIDE: 18 MM MR PLY, 1 MM EDGE BAND', [450, 409, 1200]], ['SHELF ON 5 MM PINS', [450, 560, 1000]],
+                             ['SHUTTER: 18 MM MR PLY + LAMINATE', [609, 620, 1200]]]),
+                    dv.call(1, 'PLAN DETAIL: BACK PANEL', 6.6, 0.9, 400, 370,
+                            [['SIDE: 18 MM MR PLY', [200, 409, 1200]], ['MASONRY WALL, PLASTERED', [-60, 560, 1200]],
+                             ['BACK: 6 MM HDHMR, 8 MM INTO SIDE GROOVE', [15, 640, 1200]]]),
+                    dv.call(2, 'SECTION DETAIL: PLINTH AND BOTTOM', 0.8, 5.6, 440, 390,
+                            [['BOTTOM: 18 MM MR PLY', [400, 700, 109]], ['SHUTTER OVERLAYS BOTTOM, 1 MM GAP', [609, 700, 250]],
+                             ['PLINTH 100, RECESSED 50', [541, 700, 60]], ['OAK HERRINGBONE FLOOR, 15 MM', [350, 700, 8]]]),
+                    dv.call(3, 'SECTION DETAIL: TOP AND SHUTTER', 6.6, 5.6, 440, 390,
+                            [['TOP: 18 MM MR PLY', [400, 700, 2391]], ['SHUTTER OVERLAYS TOP, 1 MM GAP', [609, 700, 2300]]])] }
         ]
         [schedule_sheet(model, facts, sheets)] + sheets
       end

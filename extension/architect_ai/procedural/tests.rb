@@ -306,27 +306,51 @@ module ArchitectAI
         model.save(skp)
         base = File.join(out_dir, 'drawing_set')
         facts_s = Drawings.sheets(skp, sheets, base, project: 'Benchmark bedroom (kernel-built)', client: 'Architect AI test')
-        check('drawings: 7 sheets - schedules, plan, RCP, 2 elevations, section at 1:25, joinery at 1:20 (scales read back)',
-              facts_s.size == 7 && facts_s.map { |f| f['scale'] } == [nil, 25.0, 25.0, 25.0, 25.0, 25.0, 20.0], facts_s.inspect)
+        check('drawings: 8 sheets - schedules, plan, RCP, 2 elevations, section at 1:25, joinery at 1:20, details at 1:5 (scales read back)',
+              facts_s.size == 8 && facts_s.map { |f| f['scale'] } == [nil, 25.0, 25.0, 25.0, 25.0, 25.0, 20.0, 5.0], facts_s.inspect)
         lab = facts_s.select { |f| f['labels'] }
         check('drawings: sheet labels in LayOut, clear of the drawing and of each other (plan, RCP, 2 elevations)',
               lab.size == 4 && lab.all? { |f| f['labels']['clear'] } && lab.sum { |f| f['labels']['count'] } == 13, lab.map { |f| [f['sheet'], f['labels']] }.inspect)
         vs = facts_s.select { |f| f['weights'] }
-        check('drawings: line-weight classes - every drawing stacks the full view at 0.15 pt and objects at 0.35 pt without background; cut outlined at 1.2 pt',
-              vs.size == 6 && vs.all? { |f| f['weights'] == [0.15, 0.35] && f['backgrounds'] == [true, false] && f.dig('hatch', 'stroke') == 1.2 }, vs.map { |f| [f['sheet'], f['weights'], f['backgrounds']] }.inspect)
+        check('drawings: line-weight classes - every drawing stacks the full view at 0.15 pt, objects at 0.35 pt and annotation at 0.15 pt (no backgrounds); cut outlined at 1.2 pt',
+              vs.size == 6 && vs.all? { |f| f['weights'] == [0.15, 0.35, 0.15] && f['backgrounds'] == [true, false, false] && f.dig('hatch', 'stroke') == 1.2 }, vs.map { |f| [f['sheet'], f['weights'], f['backgrounds']] }.inspect)
         bw, bd, bt = Benchmark::W, Benchmark::D, Benchmark::T
         want = bt * (2 * (bw + 2 * bt) + 2 * bd - 900 - 1500) # plan cut of the four walls, less the door and window gaps
         plan = facts_s.find { |f| f['sheet'] == 'A-101' }&.dig('hatch') || {}
         check('drawings: section hatches - brick on every cut wall, concrete on the cut slab; plan hatch area = wall cut area within 1%',
               plan['regions'] == 6 && (plan['area_mm2'].to_f - want).abs < want * 0.01 && vs.all? { |f| f.dig('hatch', 'regions').to_i >= 3 },
               "plan #{plan.inspect} vs #{want.round} mm2; #{vs.map { |f| [f['sheet'], f['hatch']] }.inspect}")
+        det = facts_s.find { |f| f['sheet'] == 'J-501' } || {}
+        dvs = det['views'] || []
+        check('drawings: J-501 - 4 cropped detail views at 1:5, each line-weighted, hatched to its crop and labelled clear',
+              dvs.size == 4 && dvs.all? { |v| v['scale'] == 5.0 && v['weights'] == [0.15, 0.35, 0.15] && v.dig('hatch', 'regions').to_i >= 2 && v.dig('labels', 'clear') },
+              dvs.map { |v| [v['scale'], v['hatch'], v['labels']] }.inspect)
+        # construction read back from the model: slice the wardrobe's parts with the detail planes
+        wd = model.entities.grep(Sketchup::Group).find { |g| g.name == 'Benchmark bedroom' }
+        wdi = wd && wd.definition.entities.find { |x| x.respond_to?(:definition) && x.name == 'Wardrobe W1' }
+        ps = wdi ? Casework.parts(wdi, wd.transformation * wdi.transformation) : []
+        cut = lambda do |name, pt_, n|
+          g, tr = ps.find { |p, _| p.get_attribute(Casework::PART, 'part') == name }
+          next nil unless g
+          pts = Drawings.slice(g, tr, Procedural.pt(pt_), Geom::Vector3d.new(*n)).flatten
+          (0..2).map { |k| pts.map { |p| p.to_a[k].to_mm }.minmax }
+        end
+        hz, vy = [[0, 0, 1200], [0, 0, 1]], [[0, 700, 0], [0, 1, 0]]
+        side, back, sh = cut.call('Side L', *hz), cut.call('Back', *hz), cut.call('Wardrobe W1 bay 1 shutter 1', *hz)
+        bot, pl, top = cut.call('Bottom', *vy), cut.call('Plinth (recessed 50)', *vy), cut.call('Top', *vy)
+        sh_v = cut.call('Wardrobe W1 bay 1 shutter 1', *vy)
+        w = ->(r, k) { r ? (r[k][1] - r[k][0]).round(1) : nil }
+        got = { side: w.(side, 1), back: w.(back, 0), shutter: w.(sh, 0), bottom: w.(bot, 2), top: w.(top, 2), plinth_t: w.(pl, 0), plinth_h: w.(pl, 2),
+                recess: pl && (600 - pl[0][1]).round(1), shutter_from: sh_v && sh_v[2][0].round(1) }
+        check('details match the model: side, shutter, bottom, top 18; back 6; plinth 18 x 100 recessed 50; shutter overlays the bottom board from z 101 (sliced)',
+              got == { side: 18.0, back: 6.0, shutter: 18.0, bottom: 18.0, top: 18.0, plinth_t: 18.0, plinth_h: 100.0, recess: 50.0, shutter_from: 101.0 }, got.inspect)
         tb = facts_s.first['tables'] || []
-        check('drawings: G-001 tables from the model (sheet index 7, openings 2, furniture and lighting >= 5 lines)',
-              tb[0] == 7 && tb[1] == 2 && tb[2].to_i >= 5, "rows #{tb.inspect}")
+        check('drawings: G-001 tables from the model (sheet index 8, openings 2, furniture and lighting >= 5 lines)',
+              tb[0] == 8 && tb[1] == 2 && tb[2].to_i >= 5, "rows #{tb.inspect}")
         pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
         lay_ok = File.exist?("#{base}.layout")
         reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
-        check('drawings: LayOut file saved and reopens with 7 pages; PDF exported', pdf_ok && lay_ok && reopened == 7,
+        check('drawings: LayOut file saved and reopens with 8 pages; PDF exported', pdf_ok && lay_ok && reopened == 8,
               "pdf #{File.exist?("#{base}.pdf") ? File.size("#{base}.pdf") : 0} bytes, layout reopened pages #{reopened}")
         dims = []
         model.entities.each { |x| dims << x if x.is_a?(Sketchup::DimensionLinear) }
