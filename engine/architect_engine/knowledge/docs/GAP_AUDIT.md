@@ -255,3 +255,40 @@ Four scoring rounds: an architect lens and a drafting/code lens. Scores went fro
   - hotel south-row entries too tight for a wardrobe;
   - stilt holds 8 bays for 12 flats (warned);
   - hotel ground still a basic lobby (no restaurant unless asked).
+
+## Review rounds 5-17 (2026-11-13)
+
+Scores from two AI reviewers went from 7-8.5/10 to these final ones:
+- Architect: 2BHK 9, 3BHK 9, floor over stilt 9, hotel guest floor 9; stilt 8.5, hotel ground 8.5.
+- Drafting reviewer: 2BHK 9, floor over stilt 9; the rest 8-8.5.
+
+Changes in these rounds:
+- Label placer:
+  - places the exact text it prints;
+  - furniture blocks count as solid and columns as obstacles;
+  - falls back to the name without the flat letter, then to short Indian forms;
+  - small lobbies full of fittings go untagged;
+  - one lift-lobby label;
+  - stair name on the far wall and the UP/DN note by the flight.
+- Doors and fittings:
+  - doors hang at the nearer corner;
+  - the stair near-landing is as deep as the door leaf;
+  - wardrobes keep 300 mm clear of door leaves.
+- Hotel structure:
+  - every guest-floor column stands on a ground column or a transfer beam (span/8 deep, at most 9 m), with a frame check for unsupported columns above;
+  - halls keep columns only at their ends.
+- Hotel rooms:
+  - all beds head the same way (none head to head);
+  - a wardrobe in every room;
+  - desk/TV in every room;
+  - fire doors on the lift lobby;
+  - the main door clear of columns;
+  - the accessible WC has a grab rail, the basin out of the turning space and a drawn 1500 circle;
+  - a dishwash beside the pot wash.
+- Stilt: 8 bays between the carried columns plus a tandem pair in each court (12 for 12 flats); 3 two-wheeler stands per block; a 7 m rear drive.
+
+Still open:
+- Stilt: no disabled bay, wheel stops or drawn drive aisle.
+- Hotel kitchen: no cold room.
+- Hotel stairs: the shaft is longer than the flights.
+- Hotel: 42 rooms for 40 asked (reported).
