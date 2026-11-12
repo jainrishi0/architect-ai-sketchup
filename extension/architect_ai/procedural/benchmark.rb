@@ -151,6 +151,8 @@ module ArchitectAI
             Drawings.scene_stack(model, "J-501 detail #{k + 1}", [x, -20000, y], [x, D, y], [0, 0, 1], 400, [0, 700, 0], [0, 1, 0], show_d, all, cls)
           end
         end
+        ep = [Drawings.scene_stack(model, 'E-101 Electrical layout', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, 1195], [0, 0, -1], [t_str, t_ffe], all, cls),
+              Drawings.scene_stack(model, 'E-102 Lighting layout', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, H - 1], [0, 0, -1], [t_str, t_ceil], all, cls)]
         all.each { |t| t.visible = false }
         [t_slab, t_ffe, t_str, t_ceil, t_floor].each { |t| t.visible = true }
         rt = facts[:room].transformation
@@ -200,9 +202,43 @@ module ArchitectAI
                             [['BOTTOM: 18 MM MR PLY', [400, 700, 109]], ['SHUTTER OVERLAYS BOTTOM, 1 MM GAP', [609, 700, 250]],
                              ['PLINTH 100, RECESSED 50', [541, 700, 60]], ['OAK HERRINGBONE FLOOR, 15 MM', [350, 700, 8]]]),
                     dv.call(3, 'SECTION DETAIL: TOP AND SHUTTER', 6.6, 5.6, 440, 390,
-                            [['TOP: 18 MM MR PLY', [400, 700, 2391]], ['SHUTTER OVERLAYS TOP, 1 MM GAP', [609, 700, 2300]]])] }
+                            [['TOP: 18 MM MR PLY', [400, 700, 2391]], ['SHUTTER OVERLAYS TOP, 1 MM GAP', [609, 700, 2300]]])] },
+          services_sheet('E-101', 'Electrical layout', ep[0], hatch, electrical(facts),
+                         [[:switch2, nil, '2-way light switch, 6 A', '1200 door, 750 bed'], [:circle, 'S', '6 A switched socket', '600 bed, 300 other'],
+                          [:circle, 'U', 'USB A+C charging socket', '600'], [:circle, 'P', '16 A power socket (AC)', '2100'],
+                          [:box, 'AC', 'Split AC indoor unit', '2300'], [:circle, 'TV', 'TV outlet', '1100'], [:circle, 'D', 'Data outlet (CAT6)', '1100']]),
+          services_sheet('E-102', 'Lighting and switching layout', ep[1], hatch, lighting(facts),
+                         [[:downlight, nil, 'Recessed downlight 3000K 7 W', 'ceiling'], [:lamp, nil, 'Table lamp on bedside socket', '-'],
+                          [:switch2, nil, '2-way light switch', '1200 door, 750 bed'], [nil, :solid, 'Switching, lighting circuit', '-'],
+                          [nil, :dashed, '2-way strapper', '-']], wiring: [%w[SW1 DL2], %w[DL2 DL1], %w[DL1 DL3], %w[DL3 DL4], ['SW2', 'DL3', true]])
         ]
         [schedule_sheet(model, facts, sheets)] + sheets
+      end
+
+      # Electrical points: [id, symbol, mark, [x, y, z] (wall point, mm), inward normal]. Door latch side switches,
+      # bedside sockets and USB either side of the bed, TV wall opposite the bed, AC on the window wall.
+      def electrical(facts)
+        n_s, n_n, n_e = [0, 1], [0, -1], [-1, 0]
+        [['SW1', :switch2, nil, [2750, 0, 1200], n_s], ['SW2', :switch2, nil, [650, D, 750], n_n],
+         ['S1', :circle, 'S', [900, D, 600], n_n], ['U1', :circle, 'U', [1180, D, 600], n_n],
+         ['U2', :circle, 'U', [3420, D, 600], n_n], ['S2', :circle, 'S', [3700, D, 600], n_n],
+         ['S3', :circle, 'S', [1800, 0, 300], n_s], ['TV1', :circle, 'TV', [2050, 0, 1100], n_s], ['D1', :circle, 'D', [2300, 0, 1100], n_s],
+         ['S5', :circle, 'S', [4000, 0, 300], n_s], ['AC1', :box, 'AC', [W, 2950, 2300], n_e], ['P1', :circle, 'P', [W, 3300, 2100], n_e]]
+      end
+
+      # Lighting points read from the model's facts: the four downlights, the two table lamps, the two 2-way switches.
+      def lighting(facts)
+        b = facts[:bed]
+        facts[:downlights].each_with_index.map { |(x, y), i| ["DL#{i + 1}", :downlight, nil, [x, y, H], nil] } +
+          [['L1', :lamp, nil, [b[:x0] - 330, D - 320, H], nil], ['L2', :lamp, nil, [b[:x1] + 330, D - 320, H], nil]] +
+          electrical(facts).select { |s| s[1] == :switch2 }
+      end
+
+      # A services sheet: the plan or RCP underlay shifted right, the legend at the left.
+      def services_sheet(number, title, pg, hatch, items, legend, wiring: nil)
+        { number: number, title: title, scene: pg.name, scale: 25, camera: pg.camera, cut: pg.get_attribute('architect_ai', 'cut'), hatch: hatch,
+          stack: true, bounds: [3.6, 0.6, 8.6, 9.6], services: items, wiring: wiring, legend: legend,
+          notes: ['Heights AFFL to the centre of the box.', 'Ratings as marked; final circuiting', 'by the licensed electrician.'] }
       end
 
       # G-001: sheet index, door and window schedule, furniture and joinery schedule - every size measured from the

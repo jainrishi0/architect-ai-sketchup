@@ -388,14 +388,14 @@ module ArchitectAI
         model.save(skp)
         base = File.join(out_dir, 'drawing_set')
         facts_s = Drawings.sheets(skp, sheets, base, project: 'Benchmark bedroom (kernel-built)', client: 'Architect AI test')
-        check('drawings: 8 sheets - schedules, plan, RCP, 2 elevations, section at 1:25, joinery at 1:20, details at 1:5 (scales read back)',
-              facts_s.size == 8 && facts_s.map { |f| f['scale'] } == [nil, 25.0, 25.0, 25.0, 25.0, 25.0, 20.0, 5.0], facts_s.inspect)
+        check('drawings: 10 sheets - schedules, plan, RCP, 2 elevations, section, joinery 1:20, details 1:5, electrical and lighting 1:25 (scales read back)',
+              facts_s.size == 10 && facts_s.map { |f| f['scale'] } == [nil, 25.0, 25.0, 25.0, 25.0, 25.0, 20.0, 5.0, 25.0, 25.0], facts_s.inspect)
         lab = facts_s.select { |f| f['labels'] }
         check('drawings: sheet labels in LayOut, clear of the drawing and of each other (plan, RCP, 2 elevations)',
               lab.size == 4 && lab.all? { |f| f['labels']['clear'] } && lab.sum { |f| f['labels']['count'] } == 13, lab.map { |f| [f['sheet'], f['labels']] }.inspect)
         vs = facts_s.select { |f| f['weights'] }
         check('drawings: line-weight classes - every drawing stacks the full view at 0.15 pt, objects at 0.35 pt and annotation at 0.15 pt (no backgrounds); cut outlined at 1.2 pt',
-              vs.size == 6 && vs.all? { |f| f['weights'] == [0.15, 0.35, 0.15] && f['backgrounds'] == [true, false, false] && f.dig('hatch', 'stroke') == 1.2 }, vs.map { |f| [f['sheet'], f['weights'], f['backgrounds']] }.inspect)
+              vs.size == 8 && vs.all? { |f| f['weights'] == [0.15, 0.35, 0.15] && f['backgrounds'] == [true, false, false] && f.dig('hatch', 'stroke') == 1.2 }, vs.map { |f| [f['sheet'], f['weights'], f['backgrounds']] }.inspect)
         bw, bd, bt = Benchmark::W, Benchmark::D, Benchmark::T
         want = bt * (2 * (bw + 2 * bt) + 2 * bd - 900 - 1500) # plan cut of the four walls, less the door and window gaps
         plan = facts_s.find { |f| f['sheet'] == 'A-101' }&.dig('hatch') || {}
@@ -426,13 +426,17 @@ module ArchitectAI
                 recess: pl && (600 - pl[0][1]).round(1), shutter_from: sh_v && sh_v[2][0].round(1) }
         check('details match the model: side, shutter, bottom, top 18; back 6; plinth 18 x 100 recessed 50; shutter overlays the bottom board from z 101 (sliced)',
               got == { side: 18.0, back: 6.0, shutter: 18.0, bottom: 18.0, top: 18.0, plinth_t: 18.0, plinth_h: 100.0, recess: 50.0, shutter_from: 101.0 }, got.inspect)
+        e1, e2 = %w[E-101 E-102].map { |n| facts_s.find { |f| f['sheet'] == n }&.dig('services') || {} }
+        check('drawings: services - E-101 12 electrical points, E-102 8 lighting points with 5 switching runs; all on the plan, legends 7 and 5 rows',
+              e1['symbols'] == 12 && e1['inside'] && e1['legend'] == 7 && e2['symbols'] == 8 && e2['wires'] == 5 && e2['inside'] && e2['legend'] == 5,
+              "E-101 #{e1.inspect}; E-102 #{e2.inspect}")
         tb = facts_s.first['tables'] || []
-        check('drawings: G-001 tables from the model (sheet index 8, openings 2, furniture and lighting >= 5 lines)',
-              tb[0] == 8 && tb[1] == 2 && tb[2].to_i >= 5, "rows #{tb.inspect}")
+        check('drawings: G-001 tables from the model (sheet index 10, openings 2, furniture and lighting >= 5 lines)',
+              tb[0] == 10 && tb[1] == 2 && tb[2].to_i >= 5, "rows #{tb.inspect}")
         pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
         lay_ok = File.exist?("#{base}.layout")
         reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
-        check('drawings: LayOut file saved and reopens with 8 pages; PDF exported', pdf_ok && lay_ok && reopened == 8,
+        check('drawings: LayOut file saved and reopens with 10 pages; PDF exported', pdf_ok && lay_ok && reopened == 10,
               "pdf #{File.exist?("#{base}.pdf") ? File.size("#{base}.pdf") : 0} bytes, layout reopened pages #{reopened}")
         dims = []
         model.entities.each { |x| dims << x if x.is_a?(Sketchup::DimensionLinear) }

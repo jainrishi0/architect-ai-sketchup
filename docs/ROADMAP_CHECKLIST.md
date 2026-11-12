@@ -128,7 +128,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P6 drawing engine slice 2: RCP, schedules and sheet index as tables, sheet labels clear of the drawing (35/35)
 - [x] P6 drawing engine slice 3: section hatches and line-weight classes (37/37)
 - [x] P6 drawing engine slice 4: joinery details at 1:5 (39/39)
-- [ ] P6 services layouts (open)
+- [x] P6 services layouts: E-101 electrical, E-102 lighting and switching (47/47)
 - [ ] P7 materials, lighting, rendering (partial: PBR, V-Ray lights; scripted renders blocked)
 - [x] P8 engine functions as allow-listed Claude tools: 6 proc_* tools with closed schemas (46/46)
 - [ ] P9 Blender as a separate application window (open)

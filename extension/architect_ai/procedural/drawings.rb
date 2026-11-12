@@ -262,7 +262,7 @@ module ArchitectAI
           cx = x
           row.each_with_index do |cell, c|
             rect(doc, layer, page, cx, y, widths[c], row_h, stroke: r.zero? ? 0.8 : 0.35)
-            text(doc, layer, page, cell.to_s, cx + 0.06, y + 0.07, size: 7, bold: r.zero?)
+            text(doc, layer, page, cell.to_s, cx + 0.06, y + 0.07, size: 7, bold: r.zero?) unless cell.to_s.empty? # LayOut refuses empty text
             cx += widths[c]
           end
           y += row_h
@@ -373,8 +373,110 @@ module ArchitectAI
         hat = hatch!(doc, layer, page, v) if v[:hatch]
         lab = labels!(doc, layer, page, v[:camera], v[:scale], v[:labels], v[:extent], bounds: bounds) if v[:labels]
         text(doc, layer, page, v[:caption], bounds[0], bounds[1] + bounds[3] + 0.12, size: 8, bold: true) if v[:caption]
-        { 'scene_index' => scene_index(vp, v[:scene]), 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab, 'hatch' => hat,
+        svc = services!(doc, layer, page, v, bounds) if v[:services]
+        svc['legend'] = legend!(doc, layer, page, v[:legend], 0.7, 0.9) if svc && v[:legend]
+        { 'scene_index' => scene_index(vp, v[:scene]), 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab, 'hatch' => hat, 'services' => svc,
           'weights' => vps.map { |x| x.line_weight.round(2) }, 'backgrounds' => vps.map(&:display_background?) }.compact
+      end
+
+      def styled(e, width: 0.5, fill: nil)
+        st = e.style
+        st.stroke_width = width rescue nil
+        if fill
+          st.solid_filled = true
+          st.fill_color = Sketchup::Color.new(*fill)
+        else
+          st.solid_filled = false rescue nil
+        end
+        e.style = st
+        e
+      end
+
+      # A services symbol centred at (x, y) on the sheet: :circle or :box with a mark (sockets, TV, data, AC),
+      # :switch / :switch2 (one-way / two-way), :downlight (circle with a cross), :lamp (circle with a centre ring).
+      def symbol!(doc, layer, page, glyph, mark, x, y, r: 0.075)
+        put = ->(e) { doc.add_entity(e, layer, page) }
+        pt = ->(a, b) { Geom::Point2d.new(a, b) }
+        line = ->(a, b) { put.(styled(Layout::Path.new(pt.(*a), pt.(*b)), width: 0.5)) }
+        case glyph
+        when :circle, :downlight, :lamp
+          put.(styled(Layout::Ellipse.new(Geom::Bounds2d.new(x - r, y - r, 2 * r, 2 * r)), fill: [255, 255, 255]))
+          if glyph == :downlight
+            k = r * 0.7
+            line.([x - k, y - k], [x + k, y + k])
+            line.([x - k, y + k], [x + k, y - k])
+          elsif glyph == :lamp
+            put.(styled(Layout::Ellipse.new(Geom::Bounds2d.new(x - r * 0.4, y - r * 0.4, r * 0.8, r * 0.8))))
+          end
+        when :box
+          put.(styled(Layout::Rectangle.new(Geom::Bounds2d.new(x - r * 1.5, y - r, r * 3, r * 2)), fill: [255, 255, 255]))
+        when :switch, :switch2
+          line.([x, y], [x + r * 1.6, y - r * 1.6])
+          line.([x + r * 1.6, y - r * 1.6], [x + r * 2.2, y - r * 1.0])
+          line.([x + r * 1.1, y - r * 1.1], [x + r * 1.7, y - r * 0.5]) if glyph == :switch2
+          put.(styled(Layout::Ellipse.new(Geom::Bounds2d.new(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9)), fill: [20, 20, 20]))
+        else raise ArgumentError, "unknown symbol #{glyph}"
+        end
+        return unless mark && %i[circle box].include?(glyph)
+
+        t = Layout::FormattedText.new(mark, pt.(x, y), Layout::FormattedText::ANCHOR_TYPE_CENTER_CENTER)
+        st = t.style
+        st.font_size = mark.size > 1 ? 4.5 : 6 rescue nil
+        st.font_family = 'Arial' rescue nil
+        t.style = st
+        put.(t)
+      end
+
+      # Services on a plan view: every item [id, glyph, mark, [x, y, z] mm, inward normal [nx, ny]] sits 120 mm into
+      # the room from its wall point; wiring [[from id, to id, two_way?]] is a shallow arc between symbol centres
+      # (dashed when two-way), drawn first so the symbols' white fill covers its ends. Returns the facts.
+      def services!(doc, layer, page, v, bounds)
+        to_paper = paper_map(v[:camera], v[:scale], bounds)
+        pos = v[:services].to_h do |id, _g, _m, at, n|
+          n ||= [0, 0]
+          [id, to_paper.call([at[0] + n[0] * 120, at[1] + n[1] * 120, at[2] || 0])]
+        end
+        wires = (v[:wiring] || []).map do |a, b, two_way|
+          pa, pb = pos.fetch(a), pos.fetch(b)
+          dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+          cx, cy = (pa[0] + pb[0]) / 2 - dy * 0.18, (pa[1] + pb[1]) / 2 + dx * 0.18
+          pts = (0..16).map do |i|
+            t = i / 16.0
+            Geom::Point2d.new((1 - t)**2 * pa[0] + 2 * (1 - t) * t * cx + t * t * pb[0], (1 - t)**2 * pa[1] + 2 * (1 - t) * t * cy + t * t * pb[1])
+          end
+          path = Layout::Path.new(pts[0], pts[1])
+          pts[2..].each { |p| path.append_point(p) }
+          st = path.style
+          st.stroke_width = 0.35 rescue nil
+          st.stroke_pattern = Layout::Style::STROKE_PATTERN_DASH if two_way rescue nil
+          path.style = st
+          doc.add_entity(path, layer, page)
+          path
+        end
+        v[:services].each { |id, g, m, _at, _n| symbol!(doc, layer, page, g, m, *pos[id]) }
+        x0, y0, x1, y1 = bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3]
+        { 'symbols' => pos.size, 'wires' => wires.size, 'inside' => pos.values.all? { |x, y| x.between?(x0, x1) && y.between?(y0, y1) },
+          'kinds' => v[:services].map { |s| s[1].to_s }.tally }
+      end
+
+      # Legend: a ruled table whose first column carries each symbol. rows: [[glyph or nil, mark, description, height]]
+      def legend!(doc, layer, page, rows, x, y)
+        row_h = 0.3
+        table!(doc, layer, page, x, y, 'Legend', ['', 'Description', 'Height AFFL'], rows.map { |_g, _m, desc, h| ['', desc, h] }, [0.45, 1.6, 1.0], row_h: row_h)
+        rows.each_with_index do |(g, m, _d, _h), i|
+          cy = y + 0.32 + row_h * (i + 1) + row_h / 2
+          if g
+            symbol!(doc, layer, page, g, m, x + (g.to_s.start_with?('switch') ? 0.16 : 0.225), cy)
+          else # a wiring sample: m is :solid or :dashed
+            path = Layout::Path.new(Geom::Point2d.new(x + 0.06, cy), Geom::Point2d.new(x + 0.39, cy))
+            st = path.style
+            st.stroke_width = 0.35 rescue nil
+            st.stroke_pattern = Layout::Style::STROKE_PATTERN_DASH if m == :dashed rescue nil
+            path.style = st
+            doc.add_entity(path, layer, page)
+          end
+        end
+        rows.size
       end
 
       def scene_index(vp, name)

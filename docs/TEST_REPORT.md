@@ -1,5 +1,27 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 8: services layouts
+
+**47 of 47 checks pass, 62.6 s.** The set is now 10 sheets. Two are new:
+- **E-101 Electrical layout:** 12 points:
+  - 2-way switches at the door and the bed;
+  - 6 A sockets and USB outlets either side of the bed;
+  - TV, data and a socket on the wall opposite the bed;
+  - a 16 A point and the AC unit on the window wall;
+  - a low-level socket by the door.
+- **E-102 Lighting and switching layout:** the four downlights and both table lamps, read from the model, with the switching runs drawn as arcs and the 2-way strapper dashed.
+
+Both use a plan or RCP underlay without dimensions, hatched walls, and a legend table that carries each symbol with its height above the finished floor.
+
+| Check | Measured |
+|---|---|
+| E-101 | 12 symbols, all inside the plan; legend 7 rows |
+| E-102 | 8 symbols, 5 switching runs, all inside the plan; legend 5 rows |
+
+**Fault fixed:** LayOut refuses empty text, so a table's empty cells (the legend's symbol column) are now skipped.
+
+**Not claimed:** circuit design or code compliance. The sheet notes leave final circuiting to the licensed electrician, and mounting heights are the design's, not a standard's.
+
 ## 2026-11-12: Procedural engine, milestone 7: the engine as Claude's tools (P8)
 
 **46 of 46 checks pass, 61.6 s.** Six allow-listed tools: `proc_cabinet`, `proc_shape`, `proc_pattern`, `proc_moulding`, `proc_cut_list` and `proc_check`. Claude sends arguments only, never code. Each tool has a closed JSON schema, which MCP clients receive. The arguments are checked again in Ruby; that check is the trust boundary.
