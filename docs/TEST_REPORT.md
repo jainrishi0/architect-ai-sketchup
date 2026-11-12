@@ -1,5 +1,46 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 14: benchmark B, a modular kitchen (P11)
+
+**85 of 85 checks pass, 262.5 s** (the kitchen alone 112.6 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
+- `kitchen_view.png`: SketchUp view;
+- `blender_link\kitchen_render.png`: Cycles render, 1280 x 720, 48 samples, 77 s;
+- `kitchen_set.pdf`, `.layout`, and a PNG per sheet;
+- `kitchen_benchmark.skp`.
+
+An L-shaped kitchen in a 3900 x 3200 room, built only with the engine:
+- 10 casework units: 6 base, 2 wall, 1 bridge, 1 tall pantry;
+- a quartz worktop with sink and hob cut-outs;
+- an undermount sink, a gas hob, a chimney hood and a mixer tap;
+- a blind corner with a filler, LED strips, splashback and floor tiles, floating shelves and a refrigerator.
+
+New module `procedural/kitchen.rb`, benchmark `procedural/benchmark_kitchen.rb`.
+
+| Check | Measured |
+|---|---|
+| Construction | 10 units, 152 parts, every one a closed solid with its cut-list record. Exposed carcass ends are finished like the fronts |
+| Worktop | 40 mm at 860, an L scribed to the runs. The boolean kernel cuts the sink (420 x 740) and hob (740 x 450) openings. Net area 2.088 m2 equals the outline less the cut-outs. The same cut-outs are taken out of the sink and hob unit tops, which keep their cut-list records |
+| Planning (NKBA guidelines, measured) | work triangle legs 1511 / 1438 / 2582, total 5530 (limit 1219-2743 each, 7925 total). Sink landings 723 / 520 (610 / 457). Hob landings 620 / 470 (381 / 305). Hood 684 over the pan supports (makers 650-750). Wall units 600 over the worktop. Aisles 2600 / 3300 / 2461 (1067) |
+| Seeded defects | hood 820, fridge 6 m away, short sink landings: 5 rules fail as they should |
+| Movement | all 20 doors and drawers open (Dynamic Components). The west-run drawers fully out clear the north run's pulls by 35 mm. The corner door is hinged away from the corner, 25.6 mm clear of the west-run pulls |
+| Fittings | sink bowl and hood are closed sheet shells. Thickness from volume / area: bowl 1.2 mm, canopy 1.2 mm, flue 1.0 mm. Hob: 4 burners, 10 pan-support bars, 4 knobs. Swept gooseneck tap |
+| Finishes | 148 splashback tiles 300 x 75 in running bond, cut to the band, 96.7 % tile face after the joints. 42 floor tiles 600 x 600 cut to the room, 99.3 % |
+| Drawings | 7 sheets, scales read back: K-001 schedules (index, cabinet schedule, fittings); K-002 planning checks and BOQ; K-101 plan with the work triangle; K-201 and K-202 elevations; K-301 section through the hob, all 1:25; K-501 four details at 1:5. Labels clear. Every view line-weighted 0.15 / 0.35 / 0.15 with hatched cuts. 74 dimensions, all measuring the model, no overrides. LayOut reopens with 7 pages; PDF exported |
+| Render | through the Blender link: the 2 LED strips as area lights, 5 downlight spots, the window. PBR presets now include quartz, laminate and ceramic. Mean luminance 0.66 at -0.6 EV |
+
+**Faults found and fixed on the way:**
+- **Solidify thinned sharp corners** to t x cos 45 (the hood flue measured 0.71 mm for 1.0). It now offsets each vertex to the point t inside every adjacent face plane: a least-squares solve, exact where up to three planes meet. The P4 bent-panel check still passes.
+- **A part's world corner was transformed twice.** A shutter's parts carry their hinge shift, so the blind panel came out 406 mm through the west wall. The corner is now read from the definition bounds.
+- **A 42-character label ran off the sheet** on an elevation; labels shortened.
+- **The render was too bright** (0.72). The render command takes an exposure, clamped to +/- 5 stops.
+- **Tiny 1:5 dimensions overlapped as chains** ("2218"). They are now drawn apart. The section marker sat on a dimension and now sits beyond the overall dimensions.
+
+**Not claimed:**
+- NKBA figures are planning guidelines, not regulations. The hood range is the makers' typical installation range.
+- The refrigerator is an appliance outline (by others), not construction.
+- Electrical and plumbing layouts for the kitchen are open.
+- No Claude tool builds a kitchen yet (`proc_kitchen` is open).
+
 ## 2026-11-12: Procedural engine, milestone 13: P7 lighting rig and PBR presets through Blender
 
 **73 of 73 checks pass, 156.3 s.** Evidence: `A:\SKETCHUP\ProceduralEngine\blender_link\render_lit.png` (960 x 540, Cycles 32 samples, denoised, 13 s).

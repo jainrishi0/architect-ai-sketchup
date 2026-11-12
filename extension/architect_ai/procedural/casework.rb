@@ -85,7 +85,7 @@ module ArchitectAI
       end
 
       # Build a cabinet at origin (x0, y0) [front-left-bottom, front face at y0, back at y0 + d].
-      #   bays:   [{w:, shelves:, drawers: [h, ...] (from the bottom), doors: 0|1|2, style: :flat|:fluted|:glass}]
+      #   bays:   [{w:, shelves:, drawers: [h, ...] (from the bottom), doors: 0|1|2, style: :flat|:fluted|:glass, hinge: :left|:right}]
       def cabinet(entities, x0, y0, w, h, d, bays:, plinth: 100, t: 18, back_t: 6, gap: 2, materials: {}, name: 'Cabinet')
         mc = materials[:carcass]
         mf = materials[:front] || mc
@@ -102,7 +102,9 @@ module ArchitectAI
         # back in an 8 mm groove 12 mm from the rear edge: its size includes the two 8 mm tongues each way
         part(e, 'Back', [x0 + t - 8, y0 + d - 12 - back_t, z0 + t - 8, x0 + w - t + 8, y0 + d - 12, h - t + 8],
              board: 'HDHMR', t: back_t, len: hb - 2 * t + 16, wid: w - 2 * t + 16, band: '', material: mc)
-        part(e, 'Plinth (recessed 50)', [x0 + t, y0 + 50, 0, x0 + w - t, y0 + 50 + t, plinth], board: 'MR plywood', t: t, len: w - 2 * t, wid: plinth, band: 'L1', material: materials[:plinth] || mc)
+        if plinth.positive? # wall units hang with no plinth
+          part(e, 'Plinth (recessed 50)', [x0 + t, y0 + 50, 0, x0 + w - t, y0 + 50 + t, plinth], board: 'MR plywood', t: t, len: w - 2 * t, wid: plinth, band: 'L1', material: materials[:plinth] || mc)
+        end
         # bays separated by full-depth partitions
         bx = x0 + t
         inner_w = w - 2 * t - t * (bays.size - 1)
@@ -144,7 +146,7 @@ module ArchitectAI
         doors.times do |k|
           sx0 = x0 - ov[0] + k * dw + gap / 2.0
           sx1 = sx0 + dw - gap
-          hinge_left = doors == 1 ? true : k.zero?
+          hinge_left = doors == 1 ? bay[:hinge] != :right : k.zero? # a single door hangs left unless hinge: :right
           shutter(e, sx0, y0, dz0 + gap / 2.0, sx1, dz0 + dh - gap / 2.0, t, hinge_left, bay[:style] || :flat, mf, mh, "#{label} shutter #{k + 1}")
         end
       end

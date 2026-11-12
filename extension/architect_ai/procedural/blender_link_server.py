@@ -183,6 +183,7 @@ def render(a):
     sc.render.image_settings.file_format = "PNG"
     sc.render.filepath = inside(a["path"])
     sc.cycles.use_denoising = bool(a.get("denoise", True))
+    sc.view_settings.exposure = max(-5.0, min(5.0, float(a.get("exposure", 0.0))))  # stops; clamped
     t = time.time()
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(sc.render.filepath, check_existing=False)

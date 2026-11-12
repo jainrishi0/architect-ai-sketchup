@@ -96,7 +96,8 @@ module ArchitectAI
       PBR = [[%w[oak walnut wood plank], { 'roughness' => 0.45, 'coat' => 0.15 }], [%w[brass bronze gold], { 'metallic' => 1.0, 'roughness' => 0.28 }],
              [%w[steel aluminium chrome], { 'metallic' => 1.0, 'roughness' => 0.2 }], [%w[linen boucle fabric velvet sage], { 'roughness' => 0.9, 'sheen' => 0.5 }],
              [%w[glass], { 'transmission' => 1.0, 'roughness' => 0.02, 'ior' => 1.5 }], [%w[travertine stone marble], { 'roughness' => 0.35 }],
-             [%w[white wall plaster paint], { 'roughness' => 0.75 }]].freeze
+             [%w[white wall plaster paint], { 'roughness' => 0.75 }], [%w[laminate lacquer], { 'roughness' => 0.4 }],
+             [%w[ceramic tile], { 'roughness' => 0.15, 'coat' => 0.4 }], [%w[quartz porcelain], { 'roughness' => 0.3 }]].freeze
 
       # The model's light fittings as Blender lights: recessed downlights -> spots aimed down (LED watts x 4 as Blender
       # watts, an artistic calibration, not photometric), table lamps -> warm points in the shade, window glass ->
@@ -108,7 +109,7 @@ module ArchitectAI
             next unless e.respond_to?(:definition)
             name = e.name.to_s.empty? ? e.definition.name : e.name
             t = tr * e.transformation
-            if name =~ /\A(Recessed downlight|Table lamp|Window glass)/
+            if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip)/
               b = Geom::BoundingBox.new
               e.definition.entities.each { |x| b.add(x.bounds) if x.respond_to?(:bounds) }
               found << [Regexp.last_match(1), t, b]
@@ -125,6 +126,10 @@ module ArchitectAI
           case kind
           when 'Recessed downlight' then { 'kind' => 'SPOT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.8)), 'watts' => 7 * 4, 'kelvin' => 3000, 'beam_deg' => 70 }
           when 'Table lamp' then { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z - 3.0)), 'watts' => 15, 'kelvin' => 2700, 'radius_mm' => 60 }
+          when 'LED strip' # 10 W/m tape x 4, as the downlights: a long thin area light facing down
+            w, d = b.width.to_mm, b.height.to_mm
+            { 'kind' => 'AREA', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.5)), 'direction' => [0, 0, -1], 'watts' => ([w, d].max / 1000.0 * 40).round(1),
+              'kelvin' => 3000, 'size_mm' => [w.round, d.round] }
           else
             w, h = [b.width, b.height].max.to_mm, b.depth.to_mm
             into = Geom::Vector3d.new(mid.x - c.x, mid.y - c.y, 0)
@@ -140,8 +145,8 @@ module ArchitectAI
         { 'ok' => l['ok'] && m['ok'], 'lights' => l['result'] || l['error'], 'materials' => m['result'] || m['error'] }
       end
 
-      def render(name, samples: 16, width: 640, height: 360)
-        call('render', { 'path' => File.join(workdir, name), 'samples' => samples, 'width' => width, 'height' => height })
+      def render(name, samples: 16, width: 640, height: 360, exposure: 0.0)
+        call('render', { 'path' => File.join(workdir, name), 'samples' => samples, 'width' => width, 'height' => height, 'exposure' => exposure })
       end
 
       def save(name) = call('save', { 'path' => File.join(workdir, name) })

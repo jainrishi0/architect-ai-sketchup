@@ -26,6 +26,7 @@ module ArchitectAI
           drawing_benchmark(model, out_dir)
           exchange_checks(model, out_dir)
           blender_link_checks(model, out_dir)
+          kitchen_benchmark(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -655,6 +656,157 @@ module ArchitectAI
         check('drawings: benchmark built and documented', true, "#{(Time.now - t0).round(1)} s")
       rescue StandardError => e
         check('drawings: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      # P11 benchmark B: the modular kitchen built from the engine, measured against the planning guidelines (and a
+      # seeded bad layout), opened front by front, documented (7 sheets) and rendered (SketchUp; Cycles via Blender).
+      def kitchen_benchmark(model, out_dir)
+        t0 = Time.now
+        model.pages.to_a.each { |p| model.pages.erase(p) }
+        model.entities.clear!
+        model.layers.purge_unused rescue nil
+        f = BenchmarkKitchen.build(model)
+        u = f[:units]
+        rows = u.values.flat_map { |x| Casework.cut_list(x[:inst]) }
+        leaves = u.values.flat_map { |x| Casework.parts(x[:inst], x[:inst].transformation) }
+        open = leaves.reject { |g, _| g.manifold? }
+        check('kitchen: L-shaped kitchen from the casework engine - 6 base, 2 wall, 1 bridge, 1 tall unit; every board, front and runner a closed solid with its cut-list record',
+              u.size == 10 && open.empty? && rows.size == leaves.size && rows.all? { |r| r['board'] && r['len'].to_f.positive? },
+              "#{u.size} units, #{rows.size} parts, open #{open.first(3).map { |g, _| g.name }}")
+        area = ->(pl) { pl.each_with_index.sum { |(x, y), i| x2, y2 = pl[(i + 1) % pl.size]; x * y2 - x2 * y }.abs / 2.0 }
+        wt = f[:worktop]
+        want = area.call(f[:outline]) - f[:cutouts].sum { |_, pl| area.call(pl) }
+        net = wt.get_attribute(Casework::PART, 'net_area_mm2').to_f
+        tops = f[:top_cuts]
+        check('kitchen: quartz worktop 40 at 860, L scribed to the runs; sink and hob cut-outs by the boolean kernel (net area = outline - cut-outs, 0.5 %); the unit tops below cut too, keeping their records',
+              wt.manifold? && (net - want).abs / want < 0.005 && (wt.bounds.max.z.to_mm - 860).abs < 0.5 && (wt.bounds.depth.to_mm - 40).abs < 0.5 &&
+              tops.all? { |g| g&.manifold? && g.get_attribute(Casework::PART, 'part') == 'Top' },
+              "net #{(net / 1e6).round(3)} m2 vs #{(want / 1e6).round(3)}, top z #{wt.bounds.max.z.to_mm.round(1)}, unit tops #{tops.map { |g| g && [g.manifold?, g.get_attribute(Casework::PART, 'part')] }}")
+        pl = BenchmarkKitchen.planning(f)
+        ks = Kitchen.check(pl)
+        check('kitchen planning (measured): work triangle legs 1219-2743, total <= 7925; sink and hob landings; hood 650-750 over the hob; wall units 450-650 over the worktop; aisles >= 1067',
+              ks.all? { |r| r[4] == 'PASS' }, ks.map { |r| "#{r[0]} #{r[1]} (#{r[2]}) #{r[4]}" }.join('; '))
+        bad = Kitchen.check(pl.merge(hood_gap: 820, triangle: pl[:triangle][0, 2] + [[6000, 0]], sink_landing: [300, 200]))
+        check('kitchen planning: seeded defects caught (hood 820 over the hob, fridge 6 m away, short sink landings)',
+              bad.count { |r| r[4] == 'FAIL' } >= 5, bad.select { |r| r[4] == 'FAIL' }.map { |r| "#{r[0]} #{r[1]}" }.join('; '))
+        moved = u.values.map { |x| interactive_moves(x[:inst]) }
+        corner = kitchen_corner(f)
+        check('kitchen: all 20 doors and drawers open (Dynamic Components); corner - west-run drawers fully out clear the north run by >= 25, the corner door hangs away from the corner clear of the west-run pulls',
+              moved.sum { |x| x[:total] } == 20 && moved.sum { |x| x[:moved] } == 20 && !corner[:drawer_gaps].empty? && corner[:drawer_gaps].all? { |g| g >= 25 } &&
+              corner[:hinge_right] && corner[:door_clear] >= 20,
+              "#{moved.sum { |x| x[:moved] }} of #{moved.sum { |x| x[:total] }} moved; #{corner.inspect}")
+        thick = lambda do |g| # sheet thickness from a closed shell: volume / half its face area
+          a = g.entities.grep(Sketchup::Face).sum(&:area)
+          (g.volume.to_f / (a / 2.0)).to_mm.round(2)
+        end
+        bowl = f[:sink].entities.grep(Sketchup::Group).find { |g| g.name =~ /\ABowl/ }
+        shells = f[:hood].entities.grep(Sketchup::Group).select { |g| g.name =~ /canopy|Flue/ }
+        hob = f[:hob].entities.grep(Sketchup::Group)
+        fit = [bowl] + shells + hob + f[:tap].entities.grep(Sketchup::Group)
+        tb, th = thick.call(bowl), shells.map { |g| thick.call(g) }
+        check('kitchen fittings: sink bowl and hood are closed sheet shells (thickness from volume / area: bowl ~1.2, canopy ~1.2, flue ~1.0); hob 4 burners, 10 pan-support bars, 4 knobs; swept tap; all closed',
+              fit.all?(&:manifold?) && tb.between?(1.0, 1.3) && th[0].between?(1.0, 1.3) && th[1].between?(0.8, 1.1) &&
+              hob.count { |g| g.name == 'Burner' } == 4 && hob.count { |g| g.name == 'Pan support bar' } == 10 && hob.count { |g| g.name == 'Knob' } == 4,
+              "bowl #{tb} mm, hood #{th}, hob parts #{hob.size}, open #{fit.reject(&:manifold?).map(&:name)}")
+        re = f[:room].definition.entities
+        tiles = re.grep(Sketchup::Group).select { |g| g.name == 'Splashback tiles' }.flat_map { |g| g.entities.grep(Sketchup::Group) }
+        floor = re.grep(Sketchup::Group).find { |g| g.name == 'Floor tiles' }.entities.grep(Sketchup::Group)
+        face = ->(gs) { gs.sum { |g| g.get_attribute(Casework::PART, 'len') * g.get_attribute(Casework::PART, 'wid') } }
+        band = (2550 - 8) * 600.0 + (3200 - 8 - 597) * 600.0
+        inside = tiles.all? { |g| b = g.bounds; b.min.z.to_mm >= 859.9 && b.max.z.to_mm <= 1460.1 && b.max.x.to_mm <= 2550.1 && b.min.y.to_mm >= 596.9 }
+        r1, r2 = face.call(tiles) / band, face.call(floor) / (3900 * 3200.0)
+        check('kitchen finishes: splashback 300 x 75 in running bond cut to its band (nothing outside, 94-99 % tile face after joints); floor 600 x 600 cut to the room (98-100 %)',
+              inside && r1.between?(0.94, 0.99) && r2.between?(0.98, 1.0), "#{tiles.size} tiles, face #{r1.round(4)}; #{floor.size} floor tiles, #{r2.round(4)}")
+        model.entities.active_section_plane = nil
+        ro = model.rendering_options
+        { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 1, 'ForegroundColor' => Sketchup::Color.new(60, 56, 52) }.each { |k, v| ro[k] = v rescue nil }
+        model.shadow_info['DisplayShadows'] = false rescue nil
+        sheets = BenchmarkKitchen.drawings(model, f)
+        skp = File.join(out_dir, 'kitchen_benchmark.skp')
+        model.save(skp)
+        base = File.join(out_dir, 'kitchen_set')
+        fs = Drawings.sheets(skp, sheets, base, project: 'Benchmark B - modular kitchen (kernel-built)', client: 'Architect AI test')
+        check('kitchen drawings: 7 sheets - K-001 and K-002 schedules, plan, 2 elevations, section at 1:25, 4 details at 1:5 (scales read back); tables 7/10/6 and 10/7 rows',
+              fs.map { |x| x['scale'] } == [nil, nil, 25.0, 25.0, 25.0, 25.0, 5.0] && fs[0]['tables'] == [7, 10, 6] && fs[1]['tables'] == [10, 7] && fs[6]['views'].size == 4,
+              fs.map { |x| [x['sheet'], x['scale'], x['tables']] }.inspect)
+        lab = fs.select { |x| x['labels'] }
+        views = fs[2, 4] + fs[6]['views']
+        check('kitchen drawings: labels clear (plan, 2 elevations, details); every view line-weighted 0.15/0.35/0.15 with hatched cuts (walls, worktop; boards, tiles, steel at 1:5)',
+              lab.size == 3 && lab.all? { |x| x['labels']['clear'] } && fs[6]['views'].all? { |v| v['labels']['clear'] } &&
+              views.all? { |v| v['weights'] == [0.15, 0.35, 0.15] && v['hatch']['regions'].positive? },
+              "labels #{lab.map { |x| [x['sheet'], x['labels']] }}, details #{fs[6]['views'].map { |v| v['labels'] }}, hatch #{views.map { |v| v['hatch'] && v['hatch']['regions'] }}")
+        dims = model.entities.grep(Sketchup::DimensionLinear)
+        lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
+        overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
+        legs = pl[:triangle].each_with_index.map { |p, i| q = pl[:triangle][(i + 1) % 3]; Math.hypot(q[0] - p[0], q[1] - p[1]) }
+        want_d = [1050, 900, 600, 750, 450, 75, 100, 720, 40, 600, 520, 22, 18, 50, 10, 200, 7, pl[:hood_gap]] + legs
+        missing = want_d.reject { |v| lens.any? { |l| (l - v).abs < 0.5 } }
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        check('kitchen drawings: dimensions measure the model (units, filler, heights, worktop, hood gap, triangle legs; no overrides); LayOut reopens with 7 pages; PDF',
+              missing.empty? && overrides.zero? && pdf_ok && reopened == 7, "#{dims.size} dims, missing #{missing.map { |v| v.round(1) }}, overrides #{overrides}, pages #{reopened}, pdf #{pdf_ok}")
+        view = model.active_view
+        cam = Sketchup::Camera.new(Procedural.pt([3550, 300, 1650]), Procedural.pt([700, 2750, 950]), Z_AXIS)
+        cam.fov = 62
+        view.camera = cam
+        view.write_image(filename: File.join(out_dir, 'kitchen_view.png'), width: 2400, height: 1350, antialias: true)
+        kitchen_render(model, out_dir, cam) if Exchange.blender
+        check('kitchen: benchmark B built, checked and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('kitchen: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      # Corner of the L: open each west-run drawer fully (its own onclick distance), measure its gap to the north run's
+      # corner unit (pulls included); read the corner door's hinge side and its free edge against the west-run pulls.
+      def kitchen_corner(f)
+        dcc = $dc_observers.respond_to?(:get_latest_class) ? $dc_observers.get_latest_class : nil
+        w2, n1 = f[:units]['W2'][:inst], f[:units]['N1'][:inst]
+        n1_front = n1.bounds.min.y.to_mm
+        gaps = w2.definition.entities.grep(Sketchup::ComponentInstance).filter_map do |i|
+          oc = i.definition.get_attribute('dynamic_attributes', 'onclick').to_s
+          next unless oc =~ /"slide",0,(-?[\d.]+)/ && dcc
+
+          i.set_attribute('dynamic_attributes', 'slide', Regexp.last_match(1).to_f)
+          dcc.redraw_with_undo(w2)
+          b = i.definition.bounds
+          ymax = (0..7).map { |k| (w2.transformation * i.transformation * b.corner(k)).y.to_mm }.max
+          i.set_attribute('dynamic_attributes', 'slide', 0.0)
+          dcc.redraw_with_undo(w2)
+          (n1_front - ymax).round(1)
+        end
+        door = n1.definition.entities.grep(Sketchup::ComponentInstance).find { |i| i.definition.get_attribute('dynamic_attributes', 'onclick').to_s =~ /swing/ }
+        pulls = %w[W1 W2 W3].map { |c| f[:units][c][:inst].bounds.max.x.to_mm }.max
+        { drawer_gaps: gaps, hinge_right: door.definition.get_attribute('dynamic_attributes', 'onclick').to_s =~ /,100\)/ ? true : false,
+          door_clear: (f[:door_x] - pulls).round(1) }
+      end
+
+      # Cycles render of the kitchen through the Blender link: LED strips as area lights, downlights, the window.
+      def kitchen_render(model, out_dir, cam)
+        st = BlenderLink.start(File.join(out_dir, 'blender_link'), window: ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1')
+        sent = BlenderLink.send_model(model)
+        BlenderLink.sync_camera(cam)
+        rig = BlenderLink.light_rig(model)
+        lm = BlenderLink.light_and_materials(model)
+        rr = BlenderLink.render('kitchen_render.png', samples: 48, width: 1280, height: 720, exposure: -0.6) # white room: a stop down
+        BlenderLink.stop
+        lum = rr.dig('result', 'mean_luminance').to_f
+        leds = rig.count { |l| l['kind'] == 'AREA' && l['direction'] == [0, 0, -1] }
+        check('kitchen render (Cycles via the Blender link): 2 LED strips as area lights, 5 downlights, the window; PBR presets incl. quartz, laminate, tile; exposed',
+              st['ok'] && sent['ok'] && lm['ok'] && rr['ok'] && leds == 2 && rig.count { |l| l['kind'] == 'SPOT' } == 5 && lum.between?(0.12, 0.7),
+              "lights #{rig.map { |l| l['kind'] }.tally}, materials #{lm['materials'].is_a?(Hash) ? lm['materials']['matched'] : lm['materials']}, luminance #{lum}, #{rr.dig('result', 'seconds')} s")
+      rescue StandardError => e
+        BlenderLink.stop rescue nil
+        check('kitchen render', false, "#{e.class}: #{e.message}")
+      end
+
+      # The kitchen benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen), for iteration.
+      def run_kitchen(model, out_dir)
+        @steps = []
+        t0 = Time.now
+        kitchen_benchmark(model, out_dir)
+        res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
+        File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
+        res
       end
 
       # A failing operation must leave the model exactly as it was (undo-safe transactions).

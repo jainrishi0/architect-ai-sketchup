@@ -156,8 +156,10 @@ module ArchitectAI
       # ---- booleans on solid groups (SketchUp solid tools; both must be manifold) --------------------------------
       # Solidify (Blender's modifier): an open surface mesh becomes a closed shell of thickness t. Points move t
       # along the averaged vertex normal, against the face winding; the offset copy is wound the other way and every
-      # boundary edge (used by one face) gets a side quad, so the result is manifold.
-      def solidify(mesh, t)
+      # boundary edge (used by one face) gets a side quad, so the result is manifold. even: each vertex moves to the
+      # point t inside every adjacent face plane (least squares; exact where up to three planes meet), so walls meeting
+      # at a sharp corner keep the full thickness instead of t x cos 45 (Blender: Solidify, Even Thickness).
+      def solidify(mesh, t, even: true)
         pts, faces = mesh.points, mesh.faces
         newell = lambda do |f| # polygon normal of any planar or slightly warped face
           n = [0.0, 0.0, 0.0]
@@ -169,9 +171,13 @@ module ArchitectAI
           end
           Shapes.unit(n)
         end
+        fn = faces.map { |f| newell.call(f) }
         vn = Array.new(pts.size) { [0.0, 0.0, 0.0] }
-        faces.each { |f| n = newell.call(f); f.each { |i| vn[i] = Shapes.vadd(vn[i], n) } }
-        inner = pts.each_with_index.map { |p, i| Shapes.vsub(p, Shapes.vmul(Shapes.unit(vn[i]), t)) }
+        faces.each_with_index { |f, k| f.each { |i| vn[i] = Shapes.vadd(vn[i], fn[k]) } }
+        vn.map! { |v| Shapes.unit(v) }
+        adj = Array.new(pts.size) { [] }
+        faces.each_with_index { |f, k| f.uniq.each { |i| adj[i] << fn[k] } }
+        inner = pts.each_with_index.map { |p, i| Shapes.vsub(p, even ? even_offset(adj[i], vn[i], t) : Shapes.vmul(vn[i], t)) }
         n0 = pts.size
         edge_use = Hash.new(0)
         faces.each { |f| f.each_with_index { |a, k| edge_use[[a, f[(k + 1) % f.size]].sort] += 1 } }
@@ -183,6 +189,19 @@ module ArchitectAI
           end
         end
         Mesh.new(pts + inner, out)
+      end
+
+      # The offset v with n . v = t for every adjacent face normal n (least squares), lightly pulled toward t x vn so a
+      # flat or two-face vertex stays determined; Cramer's rule on the 3 x 3 normal equations.
+      def even_offset(normals, vn, t)
+        lam = 1e-3 * normals.size
+        a = Array.new(3) { |r| Array.new(3) { |c| r == c ? lam : 0.0 } }
+        b = vn.map { |x| lam * t * x }
+        normals.each { |n| 3.times { |r| 3.times { |c| a[r][c] += n[r] * n[c] }; b[r] += t * n[r] } }
+        det = ->(m) { m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]) }
+        d0 = det.call(a)
+        return Shapes.vmul(vn, t) if d0.abs < 1e-12
+        (0..2).map { |k| det.call(a.map.with_index { |row, r| row.each_with_index.map { |v, c| c == k ? b[r] : v } }) / d0 }
       end
 
       # Box (triplanar) texture mapping, Blender's "Box" projection: every face takes the texture at world scale
@@ -210,6 +229,7 @@ module ArchitectAI
         Validate.solid!(a, 'boolean operand A')
         Validate.solid!(b, 'boolean operand B')
         name, layer = a.name, a.layer
+        attrs = (a.attribute_dictionaries || []).map { |d| [d.name, d.keys.zip(d.values)] } # e.g. a part's cut-list record
         r = case op
             when :union then a.union(b)
             when :subtract then b.subtract(a) # SketchUp: other.subtract(self) keeps `other` minus self
@@ -218,6 +238,7 @@ module ArchitectAI
             end
         r.name = name # SketchUp's result is a fresh group: keep A's identity
         r.layer = layer
+        attrs.each { |dn, kv| kv.each { |k, v| r.set_attribute(dn, k, v) } }
         r
       end
     end

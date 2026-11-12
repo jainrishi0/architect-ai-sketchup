@@ -124,15 +124,18 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P4 UVs (box projection, world scale), solidify, trimmed herringbone (49/49); swept profiles with holes open
 - [x] P5 parametric casework with construction, cut list, clickable doors and drawers, exploded copy (29/29)
 - [x] P5 slice: stairs (straight, spiral), railings, doors, windows, dining table, dining chair, sofa on the kernel with checks and tools (58/58)
-- [ ] P5 roofs, facades, pergolas, layered walls; kitchens, TV units, beds and further families on the kernel (open)
+- [x] P5 modular kitchen on the kernel: runs of casework units, worktop with boolean cut-outs, sink, hob, hood, tap, corner blind panel and filler, splashback and floor tiles, NKBA planning checks (85/85)
+- [ ] P5 roofs, facades, pergolas, layered walls; TV units, beds and further families on the kernel (open)
 - [x] P6 drawing engine first slice: section-cut scenes, dimension chains, markers, LayOut sheets at true scale, title block, PDF (33/33)
 - [x] P6 drawing engine slice 2: RCP, schedules and sheet index as tables, sheet labels clear of the drawing (35/35)
 - [x] P6 drawing engine slice 3: section hatches and line-weight classes (37/37)
 - [x] P6 drawing engine slice 4: joinery details at 1:5 (39/39)
 - [x] P6 services layouts: E-101 electrical, E-102 lighting and switching (47/47)
 - [x] P7 slice: light rig from the model + PBR presets + Cycles render through the Blender link (73/73)
-- [ ] P7 IES, procedural textures, coves/LED strips, photometric levels; V-Ray scripted renders blocked (open)
+- [x] P7 LED strips as area lights in the Blender light rig; render exposure (85/85)
+- [ ] P7 IES, procedural textures, coves, photometric levels; V-Ray scripted renders blocked (open)
 - [x] P8 engine functions as allow-listed Claude tools: 6 proc_* tools with closed schemas (46/46)
 - [x] P9 Blender as a separate application: own window or headless, allow-listed socket, model/camera/render/save, crash isolation (72/72, both modes); non-blocking renders open
 - [x] P10 cross-engine exchange: IFC classes, 8 export formats validated, IFC/DAE/GLB round trips incl. Blender (64/64); binary FBX, USD, IFC property sets open
-- [ ] P11 benchmarks A-G (A in progress)
+- [x] P11 benchmark B: modular kitchen built, checked against the planning guidelines, documented (7 sheets) and rendered (85/85)
+- [ ] P11 benchmarks A (in progress in its own session), C-G (open)
