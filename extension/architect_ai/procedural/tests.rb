@@ -24,6 +24,7 @@ module ArchitectAI
         if showcase && out_dir
           showcase!(model, out_dir)
           drawing_benchmark(model, out_dir)
+          exchange_checks(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -468,6 +469,49 @@ module ArchitectAI
       end
 
       # Drawing benchmark: a clean model, the kernel-built bedroom, scenes, LayOut sheets, PDF; measured.
+      # P10: the benchmark room classified for IFC, exported to every format, each file read back, and round trips
+      # through SketchUp's own importers and through Blender (FBX in, GLB out, GLB back into SketchUp).
+      def exchange_checks(model, out_dir)
+        @ents = nil # the test bed is gone (the drawing benchmark cleared the model)
+        timed('exchange') do
+          room = model.entities.grep(Sketchup::Group).find { |g| g.name == 'Benchmark bedroom' }
+          want = [room.bounds.width, room.bounds.height, room.bounds.depth].map { |v| v.to_mm.round(1) } # x, y, z: orientation counts
+          same = ->(got, tol) { got.to_a.size == 3 && got.zip(want).all? { |g, w| (g - w).abs <= [tol * w, 2.0].max } }
+          tally = Exchange.classify!(model, room)
+          check('exchange: every part classified IFC 2x3 - 4 walls, slab, window, coverings, light fittings, furnishings',
+                tally['IfcWall'] == 4 && tally['IfcSlab'] == 1 && tally['IfcWindow'] == 1 && tally['IfcCovering'] >= 3 &&
+                tally['IfcFlowTerminal'] == 6 && tally['IfcFurnishingElement'] >= 6, tally.inspect)
+          dir = File.join(out_dir, 'exchange')
+          files = Exchange.export_all(model, dir, 'benchmark_room')
+          check('exchange: exported to IFC, DAE, OBJ, FBX, STL, DWG, DXF, 3DS', files.values.all? { |f| f['ok'] }, files.transform_values { |f| f['bytes'] }.inspect)
+          v = Exchange.validate(files, want)
+          ifc = v['ifc'] || {}
+          ent = ifc['entities'] || {}
+          n = ->(*ks) { ks.sum { |k| ent[k].to_i } }
+          check('exchange: the IFC holds 4 walls, a slab, a window, coverings, furnishings and light fittings as typed entities, units stated, names kept',
+                n.('IFCWALL', 'IFCWALLSTANDARDCASE') >= 4 && n.('IFCSLAB') >= 1 && n.('IFCWINDOW') >= 1 && n.('IFCCOVERING') >= 3 &&
+                n.('IFCFURNISHINGELEMENT', 'IFCFURNITURE') >= 6 && n.('IFCFLOWTERMINAL', 'IFCDISTRIBUTIONFLOWELEMENT', 'IFCLIGHTFIXTURE') >= 6 &&
+                ifc['length_unit'].to_s.include?('METRE') && ifc['names'], ifc.inspect)
+          check('exchange: OBJ size equals the room, DAE carries geometry and names, FBX/STL/DWG/DXF/3DS files well formed',
+                v.dig('obj', 'unit_match') && v.dig('dae', 'geometries').to_i.positive? && v.dig('dae', 'names') && v.dig('fbx', 'header') &&
+                v.dig('stl', 'triangles').to_i.positive? && v.dig('dwg', 'version').to_s.start_with?('AC10') && v.dig('dxf', 'sections').to_i >= 4 && v.dig('3ds', 'main_chunk'),
+                v.reject { |k, _| k == 'ifc' }.inspect)
+          ri = Exchange.import_back(model, files['ifc']['path'], classified: true)
+          rd = Exchange.import_back(model, files['dae']['path'])
+          check('exchange round trip in SketchUp: IFC and DAE re-imported at the room\'s size and orientation (+/- 2 mm); IFC walls come back classified',
+                ri['ok'] && same.call(ri['size'], 0) && ri['classes'].to_h.key?('IfcWall') && rd['ok'] && same.call(rd['size'], 0),
+                "want #{want}; ifc #{ri.inspect}; dae #{rd.inspect}")
+          per_m = { 'mm' => 0.001, 'cm' => 0.01, 'm' => 1.0, 'inch' => 0.0254 }[v.dig('obj', 'unit_match')] || 0.0254
+          bl = Exchange.blender_round_trip(files['obj']['path'], File.join(dir, 'benchmark_room_blender.glb'), File.join(dir, 'blender_result.json'), scale: per_m)
+          rg = bl['ok'] ? Exchange.import_back(model, File.join(dir, 'benchmark_room_blender.glb')) : {}
+          check('exchange through Blender: OBJ into Blender, its GLB back into Blender and into SketchUp keep the room\'s size and orientation (+/- 0.5 %) and names',
+                bl['ok'] && same.call(bl.dig('source', 'size_mm'), 0.005) && same.call(bl.dig('glb', 'size_mm'), 0.005) && bl.dig('glb', 'names').to_a.any? { |n| n.include?('Wardrobe') } &&
+                rg['ok'] && same.call(rg['size'], 0.005),
+                "want #{want}; blender #{bl.reject { |k, _| k == 'source' || k == 'glb' }.inspect} source #{bl['source']&.reject { |k, _| k == 'names' }.inspect} " \
+                "glb #{bl['glb']&.reject { |k, _| k == 'names' }.inspect}; back in SketchUp #{rg.inspect}")
+        end
+      end
+
       def drawing_benchmark(model, out_dir)
         t0 = Time.now
         model.pages.to_a.each { |p| model.pages.erase(p) }

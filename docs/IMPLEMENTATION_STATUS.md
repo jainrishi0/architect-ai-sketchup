@@ -29,7 +29,7 @@ Updated 2026-11-12.
 | P7 | Materials, lighting, rendering | partial | PBR materials (AI10); V-Ray lights placed by script (37 on the bedroom); script-driven V-Ray renders blocked (a modal dialog hung SketchUp); Cycles adapter exists |
 | P8 | Claude design director connected to the engine (allow-listed MCP tools for each generator) | done | `procedural/tools.rb`: proc_cabinet, proc_shape, proc_pattern, proc_moulding, proc_cut_list, proc_check, each with a closed JSON schema checked in Ruby (types, ranges, enums, NaN, feasibility); listed and dispatched by `mcp.rb`, schemas passed to clients by `mcp_stdio.py`. 7 checks in SketchUp incl. the bridge handler in-process. Open: the socket round trip runs in the official self-test, not yet re-run with these tools |
 | P9 | Blender as a separate application window | open | the Coohom "window" does not exist to copy; needs design (process, status, MCP link) |
-| P10 | Cross-engine exchange (SKP, IFC, GLB, FBX, OBJ, DXF) | partial | glTF -> OBJ -> DAE -> SketchUp import works with textures (bedroom asset pipeline); others open |
+| P10 | Cross-engine exchange (SKP, IFC, GLB, FBX, OBJ, DXF) | done (core) | `procedural/exchange.rb` + `blender_exchange.py`: IFC classification, export to IFC/DAE/OBJ/FBX/STL/DWG/DXF/3DS, each file read back; IFC and DAE re-imported at size and orientation with IFC classes; OBJ -> Blender -> GLB -> Blender and SketchUp at size, orientation and names; 64/64. Open: binary FBX, USD, IFC property sets |
 | P11 | Benchmarks A-G | partial | A (luxury bedroom) in progress in its own session; B-G open |
 | P12 | Docs and GitHub milestones | in progress | this file, `TEST_REPORT.md`; commits listed below |
 

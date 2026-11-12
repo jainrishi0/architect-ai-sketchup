@@ -133,5 +133,5 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [ ] P7 materials, lighting, rendering (partial: PBR, V-Ray lights; scripted renders blocked)
 - [x] P8 engine functions as allow-listed Claude tools: 6 proc_* tools with closed schemas (46/46)
 - [ ] P9 Blender as a separate application window (open)
-- [ ] P10 cross-engine exchange (partial: glTF -> OBJ -> DAE import)
+- [x] P10 cross-engine exchange: IFC classes, 8 export formats validated, IFC/DAE/GLB round trips incl. Blender (64/64); binary FBX, USD, IFC property sets open
 - [ ] P11 benchmarks A-G (A in progress)

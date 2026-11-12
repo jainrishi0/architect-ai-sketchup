@@ -1,5 +1,27 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 11: cross-engine exchange (P10)
+
+**64 of 64 checks pass, 244.8 s.** Exports are written to `A:\SKETCHUP\ProceduralEngine\exchange`, outside the repository. Every size check is orientation-sensitive (x, y, z), not sorted.
+
+| Check | Measured |
+|---|---|
+| IFC classification | every part of the benchmark room classified (IFC 2x3): 4 walls, 1 slab, 1 window, 4 coverings, 6 light fittings, 10 furnishings |
+| Exports | IFC 790 KB, DAE 3.1 MB, OBJ 1.7 MB, FBX 3.7 MB, STL 1.0 MB (20,150 triangles), DWG 13 MB (AC1015), DXF 36 MB, 3DS |
+| IFC read back | SketchUp 2026 writes IFC4 and maps the classes onto IFC4 entities: 4 IFCWALL, 1 IFCSLAB, 1 IFCWINDOW, 4 IFCCOVERING, 10 IFCFURNITURE, 6 IFCDISTRIBUTIONFLOWELEMENT; length unit metre; names kept |
+| OBJ read back | 9,664 vertices; extents 4660 x 4060 x 2850 mm (file in inches, Z-up) |
+| IFC re-import | the classified elements come back at 4660 x 4060 x 2850 mm, with walls, slab, window, coverings, furniture and fittings still classified |
+| DAE re-import | 4660 x 4060 x 2850 mm |
+| Blender 5.2 round trip | OBJ into Blender: 431 named meshes, 11 materials, 4660 x 4060 x 2850 mm. Blender's GLB re-imported into Blender, and into SketchUp: same size and orientation |
+
+**Faults found and fixed on the way:**
+- **Exports missed the slab and the furniture.** Exporters write only visible geometry, and the last drawing scene hid them. Exports now show every tag except annotation and clear the section cut, then restore both.
+- **SketchUp's FBX is ASCII; Blender 5.2 reads only binary FBX.** The Blender leg goes through OBJ.
+- **The room arrived in Blender lying on its back.** SketchUp writes OBJ Z-up and Blender's importer assumes Y-up; the import now states Z-up. This was hidden until the size checks stopped sorting the axes.
+- **IFC re-import measured large:** the import also carries the site, the project and 64 unnamed proxies (nested parts), giving a 7260 x 6660 x 3760 mm envelope. The check measures the classified building elements.
+
+**Open:** a binary FBX path, USD/USDZ, IFC property sets (materials, finishes), and the open questions about the 64 proxies.
+
 ## 2026-11-12: Procedural engine, milestone 10: P5 architecture and furniture families
 
 **58 of 58 checks pass, 104.6 s.** A close-up review image is written beside the showcase: `procedural_showcase_p5.png`.
