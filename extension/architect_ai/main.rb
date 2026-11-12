@@ -1,7 +1,7 @@
 require 'json'
 # A file that fails to load is written to load_error.log (SketchUp's own error dialog cannot be read by the test
 # runner), then the error is raised as before.
-%w[bridge engine jobs units builder models style house ai_design actions panel mcp render_export motion package procedural/procedural].each do |f|
+%w[bridge engine jobs units builder models style house ai_design actions panel furnimaker mcp render_export motion package procedural/procedural].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e
@@ -71,7 +71,8 @@ module ArchitectAI
       command('Build Room', 'room', 'Build a 4 x 5 m room shell beside your model') { run_quick('build_room') },
       command('Technical Drawings', 'drawings', 'Create plan and elevation scenes') { run_quick('drawings') },
       command('Bill of Quantities', 'boq', 'Calculate quantities in the panel') { Panel.show('boq') },
-      command('Render 4K Image', 'render', 'Export the current view as a 4K image') { run_quick('render') }
+      command('Render 4K Image', 'render', 'Export the current view as a 4K image') { run_quick('render') },
+      command('FurniMaker', 'furnimaker', 'Make a SketchUp furniture model from a photo, at its real size, into the model library') { FurniMaker.show }
     ]
 
     menu = UI.menu('Extensions').add_submenu('ARCHITECT AI')

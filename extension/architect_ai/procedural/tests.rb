@@ -32,6 +32,7 @@ module ArchitectAI
           architecture_benchmark(model, out_dir)
           furniture_benchmark(model, out_dir)
           library_checks(model, out_dir)
+          furnimaker_checks(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -1230,11 +1231,61 @@ module ArchitectAI
         ENV['ARCHITECT_AI_MODELS'] = old
       end
 
-      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture | library).
+      # FurniMaker (extension/architect_ai/furnimaker.rb): a CC0 photo (Poly Haven) through the mesh route on the local
+      # GPU into a SketchUp component at the confirmed size - light, smooth, coloured, facing the front - then into the
+      # model library; bad input refused. Skipped (and said so) where the mesh route is not installed.
+      def furnimaker_checks(model, out_dir)
+        load File.expand_path('../models.rb', __dir__)
+        load File.expand_path('../furnimaker.rb', __dir__)
+        fm, lib = ArchitectAI::FurniMaker, ArchitectAI::Models
+        photo = File.join(fm::HOME, 'test', 'modern_arm_chair_01.png')
+        unless fm.mesh_ready? && File.file?(photo)
+          return check('furnimaker: mesh route (not installed here: skipped)', true, "ready #{fm.mesh_ready?}, photo #{File.file?(photo)}")
+        end
+
+        fresh_model!(model)
+        refused = [-> { fm.mesh_command(__FILE__, [700, 800, 850], 20_000) }, -> { fm.mesh_command(photo, [700, 800, 9000], 20_000) },
+                   -> { fm.mesh_command(photo, [700, 800], 20_000) }].count { |l| (l.call && false) rescue true }
+        size = [700, 800, 850]
+        res = fm.run_mesh(photo, size, 20_000)
+        defn = fm.build(model, res, 'FurniMaker test armchair')
+        model.entities.add_instance(defn, IDENTITY)
+        b = defn.bounds
+        dims = [b.width, b.height, b.depth].map { |v| v.to_mm.round(1) }
+        faces = defn.entities.grep(Sketchup::Face)
+        edges = defn.entities.grep(Sketchup::Edge)
+        soft = edges.count(&:soft?) / [edges.size, 1].max.to_f
+        colours = faces.map(&:material).compact.uniq.size
+        # facing the front (-y): an armchair's backrest stands at the rear, so its highest points are behind the middle
+        pts = faces.flat_map { |f| f.vertices.map { |v| v.position } }.uniq
+        rear, front = pts.select { |q| q.y.to_mm > size[1] / 4.0 }, pts.select { |q| q.y.to_mm < -size[1] / 4.0 } # the outer quarters: a reclined back crosses the middle
+        top = ->(qs) { qs.map { |q| q.z.to_mm }.max.to_f }
+        faces_front = top.call(rear) > top.call(front) + 100
+        old = ENV['ARCHITECT_AI_MODELS']
+        ENV['ARCHITECT_AI_MODELS'] = File.join(out_dir, 'library_test')
+        FileUtils.rm_rf(ENV['ARCHITECT_AI_MODELS'])
+        saved = fm.save(defn, 'armchair')
+        cat = lib.catalog(model).select { |x| x['kind'] == 'armchair' }
+        ENV['ARCHITECT_AI_MODELS'] = old
+        view = model.active_view
+        view.camera = Sketchup::Camera.new(Procedural.pt([-1600, -2600, 1500]), Procedural.pt([0, 0, 400]), Z_AXIS)
+        view.zoom_extents
+        view.write_image(filename: File.join(out_dir, 'furnimaker_view.png'), width: 1600, height: 1200, antialias: true)
+        st = res['stats'] || {}
+        check('furnimaker: a photo to a SketchUp model on the local GPU (TripoSR) - the confirmed size to 1 mm, a light mesh, soft edges, its colours, facing the front, saved to the library; bad photo or sizes refused',
+              res['ok'] && dims.zip(size).all? { |a, w| (a - w).abs <= 1.0 } && faces.size.between?(3000, 21_000) && soft > 0.8 && colours >= 3 &&
+              faces_front && cat.size == 1 && [cat[0]['w'], cat[0]['d'], cat[0]['h']] == size && refused == 3,
+              "#{res['ok'] ? '' : res['error']} size #{dims}, #{faces.size} faces (raw #{st['raw_faces']}), soft #{(soft * 100).round} %, #{colours} colours, " \
+              "rear top #{top.call(rear).round} vs front top #{top.call(front).round}, #{st['seconds']} s on #{st['device']}, saved #{File.basename(saved.to_s)}, library #{cat.map { |x| [x['w'], x['d'], x['h']] }}, refused #{refused}")
+      rescue StandardError => e
+        check('furnimaker: mesh route', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(2).join(' | ')}")
+      end
+
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture | library | furnimaker).
       def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark, 'library' => :library_checks }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
+        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark, 'library' => :library_checks, 'furnimaker' => :furnimaker_checks }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res

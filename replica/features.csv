@@ -1,0 +1,24 @@
+feature,area,priority,original,clone,notes
+Photo upload (JPG PNG WebP up to 4096 px),input,must,FurniMesh + AIM,no,FurniMaker dialog: pick a photo
+Tips for a good photo (plain background even light),input,should,FurniMesh,no,hint text in the dialog
+Several photos of one piece,input,could,AIM,no,mesh route: multi-view needs a model that fuses views
+Text description as input,input,could,AIM,no,parametric route: the description fills the spec
+Background removal,pipeline,must,FurniMesh,no,mesh route: rembg (MIT) once approved; parametric route does not need it
+Read the piece from the photo (type style parts materials),pipeline,must,FurniMesh (implicit) + AIM,no,local qwen2.5vl:7b vision reading (exists: ai.furniture_ref)
+Confirm real sizes,pipeline,must,FurniMesh (cm scale only),no,FurniMaker asks width depth height; a photo has no scale
+Mesh generation from one image,pipeline,should,FurniMesh v2 + AIM,no,needs approval: TripoSR or TRELLIS on the local GPU
+Parametric editable construction,pipeline,must,none (FurniMaker's own),no,Furniture Studio templates: real parts and joinery
+Texture or colour from the photo,pipeline,should,FurniMesh (baked diffuse) + AIM (PBR),no,parametric: finish colours sampled from the photo; mesh: vertex colour or baked texture
+Part segmentation into groups,pipeline,should,FurniMesh (paid) + AIM Part Mode,no,parametric parts are groups by construction
+Decimate to a light polygon budget,export,must,FurniMesh,no,mesh route: Blender decimate to about 20K-70K triangles
+Soft smooth edges on import,export,must,FurniMesh,no,soften edges after import so it reads as surfaces
+Real scale (mm) and standing on the floor facing front,export,must,FurniMesh (cm),no,FurniMaker scales to the confirmed size and turns to face -Y
+One-click load into SketchUp,delivery,must,AIM,no,FurniMaker inserts the result into the model
+Save to the model library under its kind,delivery,must,none (ARCHITECT AI library),no,every build then uses it
+Preview before saving,delivery,should,FurniMesh viewer,no,the piece is placed in the model and selected
+Variations,delivery,could,none,no,3 variations of the spec (exists: furniture_variations)
+Progress and failure messages,ux,must,FurniMesh + AIM,no,Jobs progress; honest reasons
+Photoreal render of a screenshot,render,skip,FurniMesh AI Render,no,out of scope: ARCHITECT AI renders with Cycles
+Free model library,library,skip,FurniMesh,no,linked from the Library tab (owner downloads)
+Format converter (GLB FBX STL),export,skip,FurniMesh,no,SketchUp only
+Proprietary trained models and data,engine,skip,FurniMesh v2 / AIM,no,cannot be cloned; open-source models instead

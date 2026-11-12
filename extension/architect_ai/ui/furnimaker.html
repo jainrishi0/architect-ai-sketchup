@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FurniMaker</title>
+<link rel="stylesheet" href="panel.css">
+<style>
+  body { overflow: auto; }
+  main { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+  h2 { font-size: 13px; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  #photo-preview { display: block; max-width: 100%; max-height: 220px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised); color: var(--text); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #log li.err { color: var(--err); }
+  #log li.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>FURNIMAKER</h1>
+    <div class="muted">A furniture photo becomes a SketchUp model at its real size, then joins your model library. Everything runs on this computer.</div>
+    <div class="muted" id="state">Checking…</div>
+  </div>
+
+  <section class="card">
+    <h2>1. Photo</h2>
+    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span></div>
+    <div id="photo-wrap"></div>
+    <p class="muted">Best: one piece, seen from the front three-quarter, on a plain background, in even light. JPG, PNG, WebP.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. What it is and its real size</h2>
+    <div class="grid2">
+      <label>Kind<select id="kind"></select></label>
+      <label>Route<select id="route">
+        <option value="auto">Automatic</option>
+        <option value="mesh">Shape from the photo (mesh)</option>
+        <option value="parametric">Built from parts (parametric)</option>
+      </select></label>
+    </div>
+    <div class="grid3" style="margin-top:8px">
+      <label>Width mm<input id="w" type="number" min="50" max="4000" step="10"></label>
+      <label>Depth mm<input id="d" type="number" min="50" max="4000" step="10"></label>
+      <label>Height mm<input id="h" type="number" min="50" max="4000" step="10"></label>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <label>Detail (mesh)<select id="detail"><option value="light">Light, about 10 000 faces</option>
+        <option value="standard" selected>Standard, about 25 000 faces</option><option value="fine">Fine, about 60 000 faces</option></select></label>
+    </div>
+    <p class="muted">A photo has no scale: confirm the real width, depth and height. The mesh route copies the photo's shape and colours as one
+      smooth surface (sofas, armchairs, lamps, decor). The parametric route builds real construction with editable parts (tables, cabinets, beds).</p>
+  </section>
+
+  <section class="card">
+    <h2>3. Make it</h2>
+    <div class="actions">
+      <button class="primary" id="make" disabled>Make model</button>
+      <button id="place" disabled>Place again</button>
+      <button id="save" disabled>Save to the model library</button>
+    </div>
+    <ul id="log"></ul>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const FM = {
+  seq: 0, handlers: {}, photo: null, sizes: {},
+  call(action, args, onReply) {
+    const id = ++this.seq;
+    this.handlers[id] = onReply || (() => {});
+    sketchup.fm(JSON.stringify({ id, action, args: args || {} }));
+  },
+  reply(msg) { // a long job answers twice: "working…" (done false), then its result
+    const h = this.handlers[msg.id];
+    if (!h) return;
+    if (!msg.data || msg.data.done !== false) delete this.handlers[msg.id];
+    h(msg);
+  },
+};
+function log(ok, text) {
+  const li = document.createElement("li");
+  li.className = ok ? "ok" : "err";
+  li.textContent = text;
+  $("#log").prepend(li);
+}
+function fillSize() {
+  const s = FM.sizes[$("#kind").value] || [800, 800, 800];
+  [$("#w").value, $("#d").value, $("#h").value] = s;
+}
+FM.call("state", {}, (r) => {
+  $("#state").textContent = r.text;
+  $("#kind").innerHTML = r.data.kinds.map((k) => `<option value="${k}">${k.replace(/_/g, " ")}</option>`).join("");
+  FM.sizes = r.data.sizes;
+  $("#kind").value = "armchair";
+  fillSize();
+  if (!r.data.mesh) { $("#route").value = "parametric"; $("#route").querySelector('[value="mesh"]').disabled = true; }
+});
+$("#kind").addEventListener("change", fillSize);
+$("#pick").addEventListener("click", () => FM.call("photo", {}, (r) => {
+  if (!r.ok) return log(false, r.text);
+  FM.photo = r.data.path;
+  $("#photo-name").textContent = r.text;
+  const img = document.createElement("img");
+  img.id = "photo-preview";
+  img.alt = "The chosen furniture photo";
+  img.src = r.data.url;
+  $("#photo-wrap").replaceChildren(img);
+  $("#make").disabled = false;
+}));
+$("#make").addEventListener("click", () => {
+  $("#make").disabled = true;
+  const args = { photo: FM.photo, kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value,
+                 size: [Number($("#w").value), Number($("#d").value), Number($("#h").value)] };
+  FM.call("make", args, (r) => {
+    log(r.ok, r.text);
+    if (r.data && r.data.done === false) return;
+    $("#make").disabled = false;
+    const made = r.ok && r.data && r.data.route === "mesh";
+    $("#place").disabled = !made;
+    $("#save").disabled = !made;
+  });
+});
+$("#place").addEventListener("click", () => FM.call("place", {}, (r) => log(r.ok, r.text)));
+$("#save").addEventListener("click", () => FM.call("save", { kind: $("#kind").value }, (r) => log(r.ok, r.text)));
+</script>
+</body>
+</html>
