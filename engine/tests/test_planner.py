@@ -21,7 +21,7 @@ def best(brief):
 
 class ReferenceTypology(unittest.TestCase):
     def test_flats_pass_every_gate_and_check(self):
-        for b in ("1bhk", "2bhk", "3bhk", "3bhk study", "3bhk premium"):
+        for b in ("1bhk", "2bhk", "3bhk", "3bhk study", "3bhk premium", "4bhk"):
             with self.subTest(brief=b):
                 rep, p = best(b)[0]
                 self.assertTrue(rep["gates_passed"], rep["gates"])
@@ -51,6 +51,12 @@ class ReferenceTypology(unittest.TestCase):
         self.assertLess(bed["ratio"], 1.75)  # the old solver: 3.4 x 9.1 m (1:2.66); open: the references reach 1:1.2-1.4
         self.assertLess(rep["quality"]["carpet_ratio"], 1.1)  # the old solver: +96 %
 
+    def test_four_bedrooms_open_off_one_passage_behind_the_living_dining(self):
+        _, p = best("4bhk")[0]
+        g = p.graph()
+        self.assertIn("LOB", g["LIV"] | g["DIN"])
+        self.assertTrue(all("LOB" in g[b] or g[b] & {"DR" + b[2:]} for b in ("BRM", "BR2", "BR3", "BR4")))
+
     def test_the_same_brief_gives_the_same_plan(self):
         a = N.alternatives(P.from_brief(BRIEFS["2bhk"]))[0][1]
         b = best("2bhk")[0][1]
@@ -58,7 +64,8 @@ class ReferenceTypology(unittest.TestCase):
         self.assertEqual(h(a), h(b))
 
     def test_a_programme_it_cannot_draw_falls_back_visibly(self):
-        opts = N.options(P.from_brief(BRIEFS["4bhk"]), "S")
+        from tests.test_project import DUPLEX
+        opts = N.options(P.from_brief(DUPLEX), "S")  # two storeys: not drawn by the new planner yet
         self.assertTrue(opts)
         self.assertTrue(all(o["title"].startswith("Fallback (old solver)") and "fallback" in o["assess"] for o in opts))
 

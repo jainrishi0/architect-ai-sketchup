@@ -187,7 +187,7 @@ def _variants(spec, kind):
     # owner, 2026-11-12: the entrance opens into a foyer that leads FIRST into the living room, never into the dining
     # room or kitchen: the band runs foyer -> living -> dining -> kitchen (guest to service)
     svc = ["KIT"] + [x for x in ("UTL", "PAN", "STF", "SWC") if x in spec["leaves"]]
-    orders = [(fo, so, st) for fo in (0, 1) for so in ((0, 1, 2, 3, 4, 5) if len(svc) > 2 else (0, 1)) for st in (False, True)]  # st: dining over kitchen (compact)
+    orders = [(fo, so, st) for fo in (0, 1) for so in (range(8) if len(svc) > 2 else (0, 1)) for st in (False, True)]  # st: dining over kitchen (compact)
     splits = sorted({(n + 1) // 2, n // 2, n - 1, 1} - {0}) if n > 1 else [1]
     for order, k, flip, under, mirror, bo, endf, bflip in itertools.product(orders, splits, (False, True), (None, "bath", "extra"),
                                                                                (False, True), (False, True), (False, True), (False, True)):
@@ -199,7 +199,7 @@ def _variants(spec, kind):
         fcol = fcol if fo == 0 else fcol[::-1]
         foy = fcol[0] if len(fcol) == 1 else ("V", fcol)
         if so >= 2:  # a big service block: the kitchen over (or under) its service rooms side by side, either order
-            rest = svc[1:] if so < 4 else sorted(svc[1:], key=lambda k: k != "STF")  # the staff room needs an outer wall: at the row's end
+            rest = svc[1:] if so < 4 else sorted(svc[1:], key=lambda k: (k != "STF") == (so < 6))  # the staff room needs an outer wall: at either end of the row
             row = rest[0] if len(rest) == 1 else ("H", rest)
             kit = ("V", ["KIT", row] if so % 2 == 0 else [row, "KIT"])
         else:
@@ -237,6 +237,16 @@ def _variants(spec, kind):
             ld = [foy, "LIV", ("V", ["DIN", kit]) if st else "DIN"] + ([] if st else [kit])
             yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), ("H", parts)])), "kind": kind,
                    "label": f"{len(left)} bedroom(s) left of the passage, {len(right)} right" + (", a toilet under it" if under == "bath" else "")}
+            if n >= 4 and k == splits[0] and not under:  # a 4BHK: a short passage cannot reach four suites, so it runs
+                # the width of the flat behind the living-dining room, every suite on the rear facade off it
+                row = [_suite_tree(s_, "N", flip, bo) for s_ in suites]
+                if bo and lob_x:  # the powder room on the passage, back to back with the end suite's toilet
+                    st_ = row[-1][1][0]
+                    row[-1] = ("V", [("H", (list(st_[1]) if isinstance(st_, tuple) else [st_]) + lob_x), row[-1][1][1]])
+                else:
+                    row += lob_x
+                yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), "LOB", ("H", row[::-1] if bflip else row)])),
+                       "kind": kind, "label": "every bedroom on the rear facade off a passage across the flat"}
         else:  # wing: the living-dining column beside the bedroom block round a short lobby
             front = [_suite_tree(s_, "S", flip, bo) for s_ in left]
             rear = [_suite_tree(s_, "N", flip, bo) for s_ in right] + extras + mid_under
@@ -264,15 +274,14 @@ def search(spec, kind, aspects=None):
     out.sort(key=lambda t: t[0])
     # refinement: the best variants get their room areas tuned (each within a band; the living room absorbs slack as in
     # the reference flats) by coordinate descent, so band depths and room widths are set as an architect sets them
-    done, refined = set(), []
+    done, refined, labels = set(), [], set()
     for sc0, h0, s0, v, tree, geom, notes in out:
-        if repr(tree) in done:
-            continue
-        done.add(repr(tree))
+        if repr(tree) in done or (len(done) >= 40 and v["label"] in labels):
+            continue  # past the best 40, one more of each kind of variant not yet tried: a family that only works
+        done.add(repr(tree))  # once its sizes are tuned (the 4BHK passage across the flat) still gets its chance
+        labels.add(v["label"])
         for a0 in sorted({round(geom[0] / geom[1], 2), 1.0}):
             refined.append(_refine(spec, v, rules, a0))
-        if len(done) >= 40:
-            break
     out = sorted(refined + out, key=lambda t: t[0])
     return out
 

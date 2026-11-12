@@ -16,7 +16,7 @@ Every known weakness is listed here with its evidence and what would fix it. An 
   - **Phase 1:** root causes in `docs/CI001_ROOT_CAUSES.md`.
   - **Phase 2 (in progress, `docs/CI001_PHASE2.md`):** `planner.py` encodes the owner's reference plans (`knowledge/docs/OWNER_REFERENCE_PLANS.md`). 1BHK, 2BHK and 3BHK pass every rule check and gate, with carpet within 10 % of the brief and circulation of 6-11 %. A first random-search attempt was rejected by the owner and by a critic agent.
   - **Still open:**
-    - 3BHK study, premium 3BHK, 4BHK and houses fall back (labelled) to the old solver;
+    - 3BHK study, premium 3BHK and 4BHK now draw on the new planner and pass every gate (CI001_PHASE2 milestones 4-5); 4BHK large draws but fails the furniture and span gates; houses and multi-storey programmes fall back (labelled) to the old solver;
     - living and dining absorb slack, with no balcony yet;
     - only one arrangement passes;
     - the utility can lack ventilation;

@@ -93,3 +93,18 @@ Visual review: `tmp/ci001_plans/index.html` (old and new side by side; not in Gi
 - **4BHK still falls back to the old solver (labelled).** Its best single-floor tree fails three rules at once: the living room does not reach the lobby, the powder room does not reach the lobby, and a staff room has no window. The plan-type study says a 4BHK is usually G+1, so it moves to item 2e (G+1 typology).
 - **The "wing" arrangement** draws but fails the furniture gate and one corridor-width check: item 2d stays partial.
 - **Speed:** a premium 3BHK takes about 2 minutes to plan (bands arrangement), against seconds for 1-2BHK. The pipeline benchmark should be re-run (`tools/pipeline_benchmark.py`).
+
+## Milestone 5 (2026-11-12): 4BHK on the new planner (checklist item 2d)
+
+- **4BHK (4,000 sq ft, study, theatre, staff room, pooja, powder room) now draws on the new planner and passes every gate.** It no longer falls back to the old solver.
+  - New "bands" variant for four suites: one passage, 1.2 m wide, runs the width of the flat behind the living-dining band, and every suite sits on the rear facade off it. A short passage between two bedroom columns could not reach four suites and still open off the living room.
+  - The powder room sits on the passage, back to back with the end suite's toilet.
+  - The staff room may sit at either end of the service row, so it keeps a window whichever way the plan is mirrored.
+  - The size refinement now also tries the best tree of each kind of variant beyond the top 40, so a family that only works once sized gets its chance.
+- **Self-critique of the drawn 4BHK (`tmp/ci001_plans/4bhk_bands/plan.svg`), honest:**
+  - the living room is 4.6 x 11.6 m (1:2.5), because the foyer column stacks foyer, pooja, study and theatre and sets a deep front band;
+  - the kitchen is oversized (7.25 x 4.25 m);
+  - the passage is 17 m long; circulation is still 7.3 %;
+  - a reference luxury 4BHK would put the bedrooms in two wings round the living-dining room. That typology is not built yet.
+- **4BHK large (5,500 sq ft)** draws but fails two gates: the living room cannot be furnished clear of its openings, and one span is over 6.5 m. It is shown with the failing gates named, never as good.
+- The fallback test now uses the two-storey duplex brief: multi-storey programmes still go to the old solver (item 2e).
