@@ -163,3 +163,22 @@ floor to men's, women's and accessible); a small office keeps its server room in
 get a staff WC (behind the guest lifts, or beside the banquet kitchen off the corridor where the floor is narrow).
 Multi-storey malls: an up and a down escalator in the entrance and upper lobbies (shop bands 11.4 m deep for the run);
 stairs on floors between the ground and the top are marked UP / DN.
+
+Independent review round (2026-11-12): doors now carry a swing (in or out). Exterior doors of commercial buildings
+and accessible WC doors open outward (escape direction; the accessible WC's turning circle stays clear). Restaurants
+of 40 seats and more get a second dining-hall exit at the far end. Shops put the sales floor on the street with a
+glazed shopfront either side of an 1800 entrance, the cash and wrap counter beside it, and side-wall shelving; shops
+with up to 6 staff use one staff WC and an accessible (unisex) WC instead of a full washroom suite. Mall shopfronts
+open the whole bay less 300 nibs; concourse end exits are 1800; the street door of a multi-storey mall stands clear of
+the escalators. The preferred-span check (3.0-4.5 m) applies to houses only; commercial frames are judged by the 6 m
+limit. Not done: separate fire-rated stair enclosures, banquet service doors, accessible hotel guestrooms.
+
+Owner reference plans (2026-11-12, docs/knowledge/drawing-reviews/batch_17_owner_reference_plans.md): measured
+against them, generated flats are 1.5-2 times the reference carpet areas, run passages of 7-12.5 m across the plan
+(references: one short passage under about 2 m serving the bedrooms and toilets), give a 1BHK an oversized bath
+(about 9 m2 against 1.7-3.3 m2), and add dressing rooms the references never have. A trial flat programme with the
+reference sizes (combined living / dining, toilets about 3 m2, a dry utility) fitted a 2BHK well (83 m2 gross, toilets
+1.6 x 2.1 and 1.6 x 1.75) but made 1BHK kitchens too narrow and 3BHK bedrooms open through each other, so it was not
+kept. Next: a compact-flat typology in the layout engine (living / dining across the front, a short bedroom lobby,
+wet rooms clustered on one duct) and a multi-flat floor with flats mirrored about a stair and lift core.
+
