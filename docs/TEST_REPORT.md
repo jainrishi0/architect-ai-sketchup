@@ -1,5 +1,33 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 3: drawing engine (first slice)
+
+**33 of 33 checks pass, 18.5 s.** The suite now builds a bedroom with the kernel in a clean model:
+- walls with a door and window cut by boolean;
+- a herringbone floor, a mitred skirting and cornice;
+- a fluted panel, a channel bed and nightstands;
+- the joinery wardrobe.
+
+It then documents the room as 5 LayOut sheets with PDF and PNG exports. The PDF, PNGs and `.layout` are at `A:\SKETCHUP\ProceduralEngine\drawing_set*`, outside the repository.
+
+| Check | Measured |
+|---|---|
+| 5 sheets, model viewports at true scale | A-101 plan, A-201 and A-202 elevations, A-301 section at 1:25; J-101 joinery at 1:20 (scale read back from the viewports) |
+| LayOut file reopens; PDF exported | 5 pages on reopen; PDF 1.1 MB |
+| dimensions are the model's own | 45 dimensions; room 4660 x 4060, door 900, window 1500, bed 1830, wardrobe 1200 + 1200, 2300, ceiling 2750 all present; every displayed value equals its measured distance |
+
+**Faults found and fixed on the way:**
+- **Scene changes animated**, so exports were caught mid-move; transitions are now off.
+- **Units:** the template's imperial units made the dimensions read `4' 2 3/8"`. Drawings now use whole millimetres with no suffix; the check failed correctly until then.
+- **Elevation cut:** the cut plane passed through the bed, filling it black; it now sits in front of the bed.
+- **Style not kept:** loose rendering options were not saved into the style, so the scenes kept a grey sky; the style is now updated.
+
+**Open (visual):**
+- two plan labels land outside the viewport, leaving only their leaders;
+- LayOut-native hatches and lineweight classes;
+- elevation and section markers drawn in LayOut rather than in the model;
+- schedules as tables.
+
 ## 2026-11-12: Procedural engine, milestone 2: parametric casework
 
 **29 of 29 checks pass, 2.0 s** (the 24 geometry checks plus 5 casework checks). The first casework run passed 27 of 29 and found two faults, fixed before this run:

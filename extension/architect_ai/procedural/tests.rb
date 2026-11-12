@@ -22,6 +22,7 @@ module ArchitectAI
         abort_check(model)
         if showcase && out_dir
           showcase!(model, out_dir)
+          drawing_benchmark(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -284,6 +285,45 @@ module ArchitectAI
           changed && i.transformation.to_a.zip(before).all? { |a, b| (a - b).abs < 1e-6 }
         end
         { total: parts.size, moved: moved }
+      end
+
+      # Drawing benchmark: a clean model, the kernel-built bedroom, scenes, LayOut sheets, PDF; measured.
+      def drawing_benchmark(model, out_dir)
+        t0 = Time.now
+        model.pages.to_a.each { |p| model.pages.erase(p) }
+        model.entities.clear!
+        facts = Benchmark.build(model)
+        sheets = Benchmark.drawings(model, facts)
+        skp = File.join(out_dir, 'drawing_benchmark.skp')
+        model.save(skp)
+        sheets.each do |s|
+          pg = model.pages[s[:scene]]
+          model.pages.selected_page = pg
+          model.active_view.write_image(filename: File.join(out_dir, "scene_#{s[:number]}.png"), width: 1800, height: 1270, antialias: true)
+        end
+        model.save(skp)
+        base = File.join(out_dir, 'drawing_set')
+        facts_s = Drawings.sheets(skp, sheets, base, project: 'Benchmark bedroom (kernel-built)', client: 'Architect AI test')
+        check('drawings: 5 sheets with model viewports at true scale (1:25 x 4, 1:20 joinery)',
+              facts_s.size == 5 && facts_s.map { |f| f['scale'] } == [25.0, 25.0, 25.0, 25.0, 20.0], facts_s.inspect)
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        lay_ok = File.exist?("#{base}.layout")
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        check('drawings: LayOut file saved and reopens with 5 pages; PDF exported', pdf_ok && lay_ok && reopened == 5,
+              "pdf #{File.exist?("#{base}.pdf") ? File.size("#{base}.pdf") : 0} bytes, layout reopened pages #{reopened}")
+        dims = []
+        model.entities.each { |x| dims << x if x.is_a?(Sketchup::DimensionLinear) }
+        lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
+        # Dimension#text is the string the drawing shows: it must equal the measured distance (no override, no rounding error)
+        overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
+        want = { 'room x (4200 + 2 walls)' => 4660.0, 'room y' => 4060.0, 'door' => 900.0, 'window' => 1500.0, 'bed' => 1830.0,
+                 'wardrobe bay' => 1200.0, 'wardrobe height' => 2300.0, 'ceiling' => 2750.0 }
+        missing = want.reject { |_, v| lens.any? { |l| (l - v).abs < 0.5 } }.keys
+        check('drawings: dimensions measure the model (room, door, window, bed, wardrobe, ceiling; no overrides)',
+              dims.size >= 25 && missing.empty? && overrides.zero?, "#{dims.size} dimensions, missing #{missing.inspect}, overrides #{overrides}")
+        check('drawings: benchmark built and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('drawings: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end
 
       # A failing operation must leave the model exactly as it was (undo-safe transactions).
