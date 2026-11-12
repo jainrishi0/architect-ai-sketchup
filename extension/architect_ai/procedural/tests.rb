@@ -31,6 +31,7 @@ module ArchitectAI
           restaurant_benchmark(model, out_dir)
           architecture_benchmark(model, out_dir)
           furniture_benchmark(model, out_dir)
+          library_checks(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -1186,11 +1187,54 @@ module ArchitectAI
         check('furniture: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end
 
-      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture).
+      # The model library picker (extension/architect_ai/models.rb): a source page per kind, a downloaded file and a
+      # component from the model added under a kind, a repeated name kept apart, the turn kept in library.json, sizes
+      # indexed; bad kinds, non-.skp files, a turn that is not a quarter and placing a file from outside the library refused.
+      def library_checks(model, out_dir)
+        load File.expand_path('../models.rb', __dir__) # the repository's version, over any installed copy
+        lib = ArchitectAI::Models
+        root = File.join(out_dir, 'library_test')
+        FileUtils.rm_rf(root)
+        old = ENV['ARCHITECT_AI_MODELS']
+        ENV['ARCHITECT_AI_MODELS'] = root
+        fresh_model!(model)
+        g = model.entities.add_group
+        Shapes.rounded_box(2000, 900, 800).to_group(g.entities, name: 'Sofa body')
+        inst = g.to_component
+        inst.definition.name = 'Test sofa'
+        src = File.join(out_dir, 'library_test_download.skp')
+        inst.definition.save_as(src)
+        a = lib.add_file(src, 'sofa', rot: 90)
+        b = lib.add_definition(inst.definition, 'sofa')
+        c = lib.add_file(src, 'sofa')
+        cat = lib.catalog(model).select { |x| x['kind'] == 'sofa' }
+        placed = lib.pick(model, a, 90) # the placing tool is cancelled at once; the turned wrapper stays to be read
+        model.select_tool(nil)
+        turned = placed.entities.grep(Sketchup::ComponentInstance).first&.transformation&.xaxis
+        lib.set_rot('sofa', b, 0) # a 0 turn on a file without one leaves library.json as it was
+        File.write(File.join(root, 'library.json'), '{ broken')
+        kept = ((lib.set_rot('sofa', b, 90) && false) rescue true) && File.read(File.join(root, 'library.json')) == '{ broken'
+        refused = [-> { lib.add_file(src, 'spaceship') }, -> { lib.add_file(__FILE__, 'sofa') }, -> { lib.pick(model, src) }, -> { lib.set_rot('sofa', a, 45) },
+                   -> { lib.source_url('furnimesh', 'sofa&x=1') }]
+                  .count { |l| (l.call && false) rescue true }
+        urls = [lib.source_url('furnimesh', 'sofa'), lib.source_url('furnimesh', 'vase'), lib.source_url('3dwarehouse', 'dining_table')]
+        want = ['https://furnimesh.com/library/format/skp/sofa/', 'https://furnimesh.com/library/decor/', 'https://3dwarehouse.sketchup.com/search/models?q=dining+table']
+        check('model library picker: a downloaded .skp and a component in the model added under a kind (a repeated name kept apart), the turn kept, sizes indexed; FurniMesh and 3D Warehouse pages per kind; placing applies the turn; an unreadable library.json is never overwritten; bad kind or source text, non-.skp, odd turn and an outside file refused',
+              cat.size == 3 && cat.find { |x| x['path'] == a }&.dig('rot') == 90 && cat.all? { |x| [x['w'], x['d'], x['h']] == [2000, 900, 800] } &&
+              File.basename(c) == 'library_test_download 2.skp' && File.basename(b) == 'Test sofa.skp' && refused == 5 && urls == want &&
+              turned && turned.y.abs > 0.99 && kept,
+              "#{cat.map { |x| [File.basename(x['path']), x['w'], x['d'], x['h'], x['rot']] }}, refused #{refused}, urls #{urls}, placed turned #{turned&.to_a&.map { |v| v.round(2) }}, broken library.json kept #{kept}")
+      rescue StandardError => e
+        check('model library picker', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(2).join(' | ')}")
+      ensure
+        ENV['ARCHITECT_AI_MODELS'] = old
+      end
+
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture | library).
       def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
+        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark, 'library' => :library_checks }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res

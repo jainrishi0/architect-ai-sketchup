@@ -105,6 +105,17 @@ The pieces that carry a room, in the style of the references (low, modern, some 
 
 The shared "Pixel Studio - Interior Bundle" drive holds no 3D models: it has 2D CAD blocks (DWG), document templates, moodboards, 1000+ design-idea images, Lumion presets and a course. Its licence allows personal and client use and forbids sharing or uploading the files.
 
+## Picking and adding models: the Library tab
+
+The panel's **Library** tab lists the models of a kind with their indexed sizes.
+- **Place selected model** hands one to SketchUp's place tool, already turned by its library turn.
+- **3D Warehouse** asks SketchUp to open its own 3D Warehouse window, where you are signed in. If the window does not open, use Window > 3D Warehouse. Insert a model, select it, then choose **Add the selected component**.
+- **FurniMesh free library** opens the FurniMesh page for the kind in your browser. Its library is free for commercial use without attribution; `.skp` downloads need a free FurniMesh account. Download the file into `A:\SKETCHUP`, then choose **Add a downloaded .skp...**: the file is copied into the kind's folder and the original stays where it was.
+- **Turn to face the front** stores a quarter turn in `library.json` for a model that faces another way.
+- An unreadable `library.json` is never overwritten.
+
+Nothing is downloaded or scraped by the extension: every model comes from your own account and keeps its own licence. Paid libraries such as Focused 3D Library are not used.
+
 ## Limits
 
 - Wardrobes, kitchens, vanities, sanitaryware, doors and windows stay generated: they are built to the plan's exact sizes.

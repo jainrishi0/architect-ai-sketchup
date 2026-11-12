@@ -23,6 +23,7 @@
       <button data-tab="ai" title="Design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span>Design</span></button>
       <button data-tab="furniture" title="Catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V5h10v5M5 10h14v4H5zM7 14v6M17 14v6"/></svg><span>Catalog</span></button>
       <button data-tab="interiors" title="Furnish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5M4 18h16M6 11V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M6 18v2M18 18v2"/></svg><span>Furnish</span></button>
+      <button data-tab="library" title="Model library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v15H4zM10 5h4v15h-4zM16.5 6l3.5-.9 3 14.5-3.5.9z"/></svg><span>Library</span></button>
       <button data-tab="materials" title="Materials"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-1.2-1-1.5-1-2.5 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span>Materials</span></button>
       <button data-tab="qa" title="Check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg><span>Check</span></button>
       <button data-tab="drawings" title="Drawings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M4 20h6M4 20v-6M14 4h6v6M8 8l2 2M12 12l2 2"/></svg><span>Drawings</span></button>
@@ -90,6 +91,32 @@
         <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out Furniture Studio furniture (real construction, editable with Edit / Update selected) against the walls with walkway clearances, and applies floor and wall finishes. Every piece is real Furniture Studio construction; rugs and curtains are added too. Running it again replaces the previous layout; one Ctrl+Z undoes it.</p>
         <label>Room type<select id="room_type"></select></label>
         <button class="primary" data-action="furnish_room" data-needs-engine>Furnish selected room</button>
+      </section>
+
+      <section id="tab-library" class="tab">
+        <h2>Model library</h2>
+        <p class="hint">Real furniture and decor models (.skp) on this computer, one folder per kind. Every house build uses
+          the model that fits each planned piece first; pick one here to place it yourself.</p>
+        <div class="row"><select id="lib-kind" aria-label="Kind"></select><span id="lib-count" class="hint"></span></div>
+        <select id="lib-items" size="8" aria-label="Models of this kind"></select>
+        <div class="row wrap">
+          <button class="primary" id="lib-place" disabled>Place selected model</button>
+          <button id="lib-folder" class="link">Open the models folder</button>
+        </div>
+        <h2 class="sub">Get more models</h2>
+        <div class="row wrap" id="lib-sources"></div>
+        <p class="hint">3D Warehouse opens in SketchUp: sign in there, insert a model, then add it below with
+          "Add the selected component". FurniMesh opens in your browser: download the .skp (a free FurniMesh account),
+          then "Add a downloaded .skp". Each model keeps its own licence; the library stays on this computer.</p>
+        <h2 class="sub">Add to the library</h2>
+        <div class="row wrap">
+          <label>Turn to face the front<select id="lib-rot"><option value="0">0°</option><option value="90">90°</option>
+            <option value="180">180°</option><option value="270">270°</option></select></label>
+          <button id="lib-add-file">Add a downloaded .skp…</button>
+          <button id="lib-add-selection">Add the selected component</button>
+        </div>
+        <p class="hint">A model must be at real size, stand on its floor and face the front (SketchUp's Front view shows its
+          front); the turn fixes one that faces another way.</p>
       </section>
 
       <section id="tab-furniture" class="tab">

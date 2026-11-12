@@ -693,6 +693,50 @@ DesignStudio.modelsStatus = async function (open) {
 };
 DesignStudio.modelsStatus();
 $("#models-open").addEventListener("click", () => DesignStudio.modelsStatus(true));
+
+// Model library picker: the models of a kind, places one, opens a source, adds a download or the selection.
+const Library = {
+  seq: 0,
+  async load(kind) {
+    const seq = ++this.seq; // a slow reply for an earlier kind must not overwrite the list
+    $("#lib-count").textContent = "Reading the library…";
+    const res = await App.call("models_library", { kind: kind || "" });
+    if (seq !== this.seq) return;
+    if (!res.ok) return log(false, res.text);
+    const d = res.data;
+    const sel = $("#lib-kind");
+    if (!sel.options.length) {
+      sel.innerHTML = d.kinds.map((k) => `<option value="${esc(k)}">${esc(k.replace(/_/g, " "))}</option>`).join("");
+      $("#lib-sources").innerHTML = d.sources.map((s) =>
+        `<button data-source="${esc(s.id)}" title="${esc(s.note)}">${esc(s.name)}</button>`).join("");
+      $$("#lib-sources button").forEach((b) => b.addEventListener("click", () => Library.source(b.dataset.source)));
+    }
+    if (d.kind) sel.value = d.kind;
+    $("#lib-items").innerHTML = d.items.map((m) =>
+      `<option value="${esc(m.path)}" data-rot="${Number(m.rot) || 0}">${esc(m.name)} — ${m.w} x ${m.d} x ${m.h} mm${m.rot ? `, turned ${m.rot}°` : ""}</option>`).join("");
+    $("#lib-count").textContent = res.text;
+    $("#lib-place").disabled = true;
+  },
+  kind() { return $("#lib-kind").value; },
+  async source(id) { const res = await App.call("models_source", { source: id, kind: this.kind() }); log(res.ok, res.text); },
+  async add(from) {
+    const res = await App.call("models_add", { from, kind: this.kind(), rot: Number($("#lib-rot").value) });
+    log(res.ok, res.text);
+    if (res.ok) this.load(this.kind());
+  },
+};
+$("#lib-kind").addEventListener("change", () => Library.load(Library.kind()));
+["change", "click"].forEach((ev) => $("#lib-items").addEventListener(ev, () => { $("#lib-place").disabled = !$("#lib-items").value; }));
+$("#lib-place").addEventListener("click", async () => {
+  const opt = $("#lib-items").selectedOptions[0];
+  if (!opt) return;
+  const res = await App.call("models_place", { path: opt.value, rot: Number(opt.dataset.rot || 0) });
+  log(res.ok, res.text);
+});
+$("#lib-folder").addEventListener("click", () => DesignStudio.modelsStatus(true));
+$("#lib-add-file").addEventListener("click", () => Library.add("file"));
+$("#lib-add-selection").addEventListener("click", () => Library.add("selection"));
+$$('nav button[data-tab="library"]').forEach((b) => b.addEventListener("click", () => Library.load(Library.kind() || "sofa")));
 $("#instruct-text").addEventListener("keydown", (e) => { if (e.key === "Enter") DesignStudio.instruct($("#instruct-apply")); });
 $("#reference-pick").addEventListener("click", (e) => DesignStudio.reference(e.currentTarget));
 $("#concept").addEventListener("change", () => DesignStudio.describe());

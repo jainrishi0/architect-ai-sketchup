@@ -2,6 +2,7 @@
 
 require 'json'
 require 'fileutils'
+require 'uri'
 
 module ArchitectAI
   # The owner's model library: real furniture and decor models (.skp) placed in a house instead of generated
@@ -101,6 +102,115 @@ module ArchitectAI
       data.is_a?(Hash) ? data : {}
     rescue StandardError
       {}
+    end
+
+    # Where to get more models of a kind. The owner browses and downloads under their own account and each model's own
+    # licence; nothing is fetched or scraped here. 3D Warehouse opens SketchUp's own window (signed in there: a model
+    # it inserts is then added with add_selection); FurniMesh's library is free with commercial use and no attribution
+    # (its .skp downloads need a free FurniMesh account) - checked 2026-11-13 on furnimesh.com/llms.txt.
+    SOURCES = {
+      '3dwarehouse' => { 'name' => '3D Warehouse', 'note' => "SketchUp's own window; each model has its own terms",
+                         'url' => 'https://3dwarehouse.sketchup.com/search/models?q=%s' },
+      'furnimesh' => { 'name' => 'FurniMesh free library', 'note' => 'free, commercial use, no attribution; .skp needs a free account',
+                       'url' => 'https://furnimesh.com/library/%s/' }
+    }.freeze
+    # FurniMesh pages per kind: its SketchUp format pages where it has one, else the category.
+    FURNIMESH = { 'sofa' => 'format/skp/sofa', 'armchair' => 'format/skp/armchair', 'bed' => 'format/skp/bed', 'bed_single' => 'format/skp/bed',
+                  'dining_table' => 'format/skp/dining-table', 'dining_chair' => 'format/skp/chair', 'office_chair' => 'format/skp/chair',
+                  'coffee_table' => 'format/skp/table', 'side_table' => 'format/skp/table', 'bedside' => 'format/skp/table', 'console' => 'format/skp/table',
+                  'desk' => 'format/skp/table', 'bench' => 'seating/bench', 'tv_unit' => 'storage', 'floor_lamp' => 'lighting', 'table_lamp' => 'lighting',
+                  'pendant' => 'lighting' }.freeze
+
+    # Where downloads are looked for first (the owner's rule: browser downloads go to A:\SKETCHUP, never C:).
+    DOWNLOADS = ['A:/SKETCHUP/Downloads', 'A:/SKETCHUP', File.join(Dir.home, 'Downloads')].freeze
+
+    def self.source_url(source, kind)
+      raise ArgumentError, "unknown kind #{kind}" unless KINDS.include?(kind)
+
+      s = SOURCES.fetch(source) { raise ArgumentError, "unknown source #{source}" }
+      arg = source == 'furnimesh' ? FURNIMESH.fetch(kind, 'decor') : URI.encode_www_form_component(kind.tr('_', ' '))
+      format(s['url'], arg)
+    end
+
+    # Open a source for a kind. 3D Warehouse: SketchUp's own window where this SketchUp takes the action (the owner is
+    # signed in there), else its search page in the browser. Returns what was opened.
+    def self.open_source(source, kind)
+      url = source_url(source, kind)
+      return "SketchUp's 3D Warehouse window (if it did not open: Window > 3D Warehouse)" if source == '3dwarehouse' && (Sketchup.send_action('getModels:') rescue false)
+
+      UI.openURL(url)
+      url
+    end
+
+    # A model file the owner chose (a download) copied into the library under `kind`, turned by `rot` degrees to face
+    # -Y. The original stays where it was. Returns the library path.
+    def self.add_file(path, kind, rot: 0)
+      path = File.expand_path(path.to_s)
+      raise ArgumentError, "unknown kind #{kind}" unless KINDS.include?(kind)
+      raise ArgumentError, 'choose a .skp file' unless File.file?(path) && File.extname(path).casecmp('.skp').zero?
+      raise ArgumentError, 'file over 500 MB' if File.size(path) > 500 * 1024 * 1024
+
+      dest = free_name(kind, File.basename(path, '.*'))
+      FileUtils.cp(path, dest)
+      set_rot(kind, dest, rot)
+      dest
+    end
+
+    # A component in the model (one inserted from 3D Warehouse, say) saved into the library under `kind`.
+    def self.add_definition(defn, kind, rot: 0)
+      raise ArgumentError, "unknown kind #{kind}" unless KINDS.include?(kind)
+
+      dest = free_name(kind, defn.name)
+      defn.save_as(dest) or raise IOError, "could not save #{dest}"
+      set_rot(kind, dest, rot)
+      dest
+    end
+
+    # A file name in the kind's folder made from `name`, not yet taken.
+    def self.free_name(kind, name)
+      setup
+      base = name.to_s.gsub(/[^\w .()-]/, '_').strip[0, 80]
+      base = kind if base.empty?
+      n = 1
+      n += 1 while File.exist?(dest = File.join(root, kind, n == 1 ? "#{base}.skp" : "#{base} #{n}.skp"))
+      dest
+    end
+
+    # The turn that makes a library file face -Y, kept in library.json (0 clears it). An unreadable library.json is
+    # left alone (it may hold the owner's own entries): the turn is then refused.
+    def self.set_rot(kind, dest, rot)
+      rot = rot.to_i % 360
+      raise ArgumentError, 'turn by 0, 90, 180 or 270' unless (rot % 90).zero?
+
+      file = File.join(root, 'library.json')
+      data = File.file?(file) ? JSON.parse(File.read(file)) : {}
+      raise IOError, "#{file} is not a JSON object: fix it first" unless data.is_a?(Hash)
+
+      key = "#{kind}/#{File.basename(dest)}"
+      return if rot.zero? && !data.key?(key)
+
+      rot.zero? ? data[key]&.delete('rot') : (data[key] ||= {})['rot'] = rot
+      data.delete(key) if data[key] && data[key].empty?
+      File.write(file, JSON.pretty_generate(data))
+    rescue JSON::ParserError
+      raise IOError, "#{file} is not valid JSON: fix it first"
+    end
+
+    # Hand a library model to SketchUp's place-component tool (the owner clicks where it goes), turned by its library
+    # turn so it faces the front as it does in a build. Only library files. Returns the definition placed.
+    def self.pick(model, path, rot = 0)
+      path = File.expand_path(path.to_s)
+      raise ArgumentError, 'not a library model' unless path.start_with?(root + File::SEPARATOR) && File.file?(path) && File.extname(path).casecmp('.skp').zero?
+      raise ArgumentError, 'turn by 0, 90, 180 or 270' unless (rot.to_i % 90).zero?
+
+      defn = model.definitions.load(path)
+      if (rot.to_i % 360).positive?
+        turned = model.definitions.add("#{defn.name} (turned #{rot.to_i % 360})")
+        turned.entities.add_instance(defn, Geom::Transformation.rotation(ORIGIN, Z_AXIS, rot.to_i.degrees))
+        defn = turned
+      end
+      model.place_component(defn)
+      defn
     end
 
     # The instance of a library model for a furniture op, inside `entities`; nil if the file cannot be used (the

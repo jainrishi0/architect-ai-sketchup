@@ -700,6 +700,51 @@ module ArchitectAI
       end
     end
 
+    # The model library picker: the models of a kind (sizes as indexed), the sources, the kinds.
+    def self.models_library(args, &done)
+      guard(done) do
+        kind = args['kind'].to_s
+        items = Models.catalog(model).select { |m| kind.empty? || m['kind'] == kind }
+                      .map { |m| m.slice('kind', 'path', 'w', 'd', 'h', 'faces', 'rot').merge('name' => File.basename(m['path'], '.skp')) }
+        done.call(true, "#{items.size} #{kind.empty? ? '' : "#{kind.tr('_', ' ')} "}models in the library", { 'kind' => kind, 'kinds' => Models::KINDS, 'items' => items,
+                                                                                                           'sources' => Models::SOURCES.map { |id, s| { 'id' => id, 'name' => s['name'], 'note' => s['note'] } } })
+      end
+    end
+
+    def self.models_source(args, &done)
+      guard(done) { done.call(true, "Opened #{Models.open_source(args['source'].to_s, args['kind'].to_s)}") }
+    end
+
+    # Add to the library: a downloaded .skp the owner chooses, or the selected component (from 3D Warehouse, say).
+    def self.models_add(args, &done)
+      guard(done) do
+        kind, rot = args['kind'].to_s, args['rot'].to_i
+        scaled = false
+        dest = if args['from'] == 'selection'
+                 inst = model.selection.grep(Sketchup::ComponentInstance).first
+                 next done.call(false, 'Select one component in the model first (a 3D Warehouse model is one)') unless inst
+
+                 t = inst.transformation # a scaled instance: the library keeps the definition's own size
+                 scaled = [t.xaxis, t.yaxis, t.zaxis].any? { |v| (v.length.to_f - 1).abs > 1e-3 }
+                 Models.add_definition(inst.definition, kind, rot: rot)
+               else
+                 path = UI.openpanel('Add a downloaded model to the library', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, 'SketchUp models|*.skp||')
+                 next done.call(false, 'No file chosen') unless path
+
+                 Models.add_file(path, kind, rot: rot)
+               end
+        note = scaled ? ' (it was scaled in the model; the library keeps its own size)' : ''
+        done.call(true, "Added #{File.basename(dest)} to #{kind.tr('_', ' ')}#{note}", { 'path' => dest })
+      end
+    end
+
+    def self.models_place(args, &done)
+      guard(done) do
+        Models.pick(model, args['path'], args['rot'].to_i)
+        done.call(true, 'Click in the model to place it')
+      end
+    end
+
     def self.ai_reference(args, &done)
       guard(done) { House.reference_ai(args, &done) }
     end
@@ -806,7 +851,7 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status ai_reference plan_edit plan_use plan_versions
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
                 ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
