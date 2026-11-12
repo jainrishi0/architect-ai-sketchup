@@ -1,5 +1,17 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 9: P4 kernel completions
+
+**49 of 49 checks pass, 82.9 s.**
+
+| Check | Measured |
+|---|---|
+| Solidify | flat 1000 x 500 plate at 18 mm: 0.009 m3, closed; a panel bent 90 degrees then solidified: closed, 0.00887 m3 against the analytic shell 0.008873 m3 |
+| Box UV mapping | rounded box with a textured material, 198 faces: every vertex of every face reads u, v = coordinate / 300 mm through SketchUp's own UVHelper (max error 0.0) |
+| Trimmed herringbone | 2.0 x 1.4 m floor: 24 whole and 50 cut planks, coverage 100.0 %, nothing outside the room. The benchmark floor now runs wall to wall |
+
+**Fault fixed:** `Dir[]` reads the backslashes in `C:\ProgramData` as glob escapes, so the test found no texture until the path used forward slashes.
+
 ## 2026-11-12: Procedural engine, milestone 8: services layouts
 
 **47 of 47 checks pass, 62.6 s.** The set is now 10 sheets. Two are new:

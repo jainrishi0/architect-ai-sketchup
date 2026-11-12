@@ -154,6 +154,58 @@ module ArchitectAI
       end
 
       # ---- booleans on solid groups (SketchUp solid tools; both must be manifold) --------------------------------
+      # Solidify (Blender's modifier): an open surface mesh becomes a closed shell of thickness t. Points move t
+      # along the averaged vertex normal, against the face winding; the offset copy is wound the other way and every
+      # boundary edge (used by one face) gets a side quad, so the result is manifold.
+      def solidify(mesh, t)
+        pts, faces = mesh.points, mesh.faces
+        newell = lambda do |f| # polygon normal of any planar or slightly warped face
+          n = [0.0, 0.0, 0.0]
+          f.each_with_index do |i, k|
+            p, q = pts[i], pts[f[(k + 1) % f.size]]
+            n[0] += (p[1] - q[1]) * (p[2] + q[2])
+            n[1] += (p[2] - q[2]) * (p[0] + q[0])
+            n[2] += (p[0] - q[0]) * (p[1] + q[1])
+          end
+          Shapes.unit(n)
+        end
+        vn = Array.new(pts.size) { [0.0, 0.0, 0.0] }
+        faces.each { |f| n = newell.call(f); f.each { |i| vn[i] = Shapes.vadd(vn[i], n) } }
+        inner = pts.each_with_index.map { |p, i| Shapes.vsub(p, Shapes.vmul(Shapes.unit(vn[i]), t)) }
+        n0 = pts.size
+        edge_use = Hash.new(0)
+        faces.each { |f| f.each_with_index { |a, k| edge_use[[a, f[(k + 1) % f.size]].sort] += 1 } }
+        out = faces.map(&:dup) + faces.map { |f| f.reverse.map { |i| i + n0 } }
+        faces.each do |f|
+          f.each_with_index do |a, k|
+            b = f[(k + 1) % f.size]
+            out << [b, a, a + n0, b + n0] if edge_use[[a, b].sort] == 1
+          end
+        end
+        Mesh.new(pts + inner, out)
+      end
+
+      # Box (triplanar) texture mapping, Blender's "Box" projection: every face takes the texture at world scale
+      # (tile mm per repeat) projected along its dominant normal axis, placed with Face#position_material.
+      # Returns the number of faces mapped.
+      def box_map!(group, material, tile)
+        ents = group.respond_to?(:definition) ? group.definition.entities : group.entities
+        l = Procedural.mm(tile)
+        uv = ->(p, a, b) { Geom::Point3d.new(p.to_a[a] / l, p.to_a[b] / l, 0) }
+        ents.grep(Sketchup::Face).count do |f|
+          n = f.normal
+          k = [n.x.abs, n.y.abs, n.z.abs].each_with_index.max[1]
+          a, b = [[1, 2], [0, 2], [0, 1]][k]
+          axis = ->(i) { v = Geom::Vector3d.new(*[0, 1, 2].map { |j| j == i ? 1.0 : 0.0 }); v - Geom::Vector3d.new(n.x * v.dot(n), n.y * v.dot(n), n.z * v.dot(n)) }
+          o = f.vertices.first.position
+          p1 = o.offset(axis.call(a), l)
+          p2 = o.offset(axis.call(b), l)
+          f.position_material(material, [o, uv.call(o, a, b), p1, uv.call(p1, a, b), p2, uv.call(p2, a, b)], true)
+          f.position_material(material, [o, uv.call(o, a, b), p1, uv.call(p1, a, b), p2, uv.call(p2, a, b)], false)
+          true
+        end
+      end
+
       def boolean(op, a, b)
         Validate.solid!(a, 'boolean operand A')
         Validate.solid!(b, 'boolean operand B')

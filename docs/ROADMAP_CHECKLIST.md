@@ -121,7 +121,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P2 capability translation matrix (40 rows with status)
 - [x] P3 engine architecture (first version) - `docs/SKETCHUP_PROCEDURAL_ENGINE.md`, `docs/ARCHITECT_AI_ENGINE_ARCHITECTURE.md`
 - [x] P4 procedural geometry kernel 0.1.0 - 24/24 checks in SketchUp (`docs/TEST_REPORT.md`)
-- [ ] P4 UVs, solidify, trimmed herringbone (partial)
+- [x] P4 UVs (box projection, world scale), solidify, trimmed herringbone (49/49); swept profiles with holes open
 - [x] P5 parametric casework with construction, cut list, clickable doors and drawers, exploded copy (29/29)
 - [ ] P5 architecture generators and other furniture families on the kernel (partial)
 - [x] P6 drawing engine first slice: section-cut scenes, dimension chains, markers, LayOut sheets at true scale, title block, PDF (33/33)

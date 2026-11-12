@@ -73,7 +73,8 @@ module ArchitectAI
 
       # Write into `entities` as a group: triangulated through PolygonMesh, smoothed (soft + smooth edges between
       # faces whose normals differ by less than the model's soften angle). Returns the group.
-      def to_group(entities, material: nil, name: nil, smooth: true)
+      # uv_tile: mm per texture repeat; with a textured material the faces are box-mapped at world scale.
+      def to_group(entities, material: nil, name: nil, smooth: true, uv_tile: nil)
         g = entities.add_group
         g.name = name if name
         pm = Geom::PolygonMesh.new(@points.size, @faces.size * 2)
@@ -90,6 +91,7 @@ module ArchitectAI
         flags = smooth ? (Geom::PolygonMesh::AUTO_SOFTEN | Geom::PolygonMesh::SMOOTH_SOFT_EDGES) : Geom::PolygonMesh::NO_SMOOTH_OR_HIDE
         g.entities.add_faces_from_mesh(pm, flags, material)
         g.material = material if material
+        Modify.box_map!(g, material, uv_tile) if uv_tile && material&.texture
         g
       end
     end

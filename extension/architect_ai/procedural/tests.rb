@@ -301,9 +301,13 @@ module ArchitectAI
           ct.transform!(Geom::Transformation.translation(Procedural.pt([x, 2000, 0])))
           check('channel tufting: 9 soft channels across 1800', ct.entities.grep(Sketchup::Group).size == 9, "#{ct.entities.grep(Sketchup::Group).size} channels, size #{size(ct)}")
           hb = Patterns.herringbone(e, x, 2600, x + 2000, 4000, materials: [m[:oak], m[:walnut]])
-          planks = hb.entities.grep(Sketchup::Group).size
-          inside = hb.bounds.min.x.to_mm > x - 600 && hb.bounds.max.x.to_mm < x + 2600
-          check('herringbone: 600 x 100 planks fill a 2.0 x 1.4 m floor (about 47)', planks.between?(40, 56) && inside, "#{planks} planks")
+          pcs = hb.entities.grep(Sketchup::Group)
+          cut = pcs.count { |p| p.name == 'Plank (cut)' }
+          cover = pcs.sum { |p| p.entities.grep(Sketchup::Face).select { |f| f.normal.z > 0.99 }.sum(&:area) } * 645.16 / (2000 * 1400.0)
+          b = hb.bounds
+          inside = b.min.x.to_mm > x - 0.5 && b.max.x.to_mm < x + 2000.5 && b.min.y.to_mm > 2599.5 && b.max.y.to_mm < 4000.5
+          check('herringbone: 600 x 100 planks trimmed to a 2.0 x 1.4 m floor - covered wall to wall, nothing outside',
+                (cover - 1).abs < 0.005 && inside && cut.positive?, "#{pcs.size - cut} whole + #{cut} cut planks, coverage #{(cover * 100).round(2)} %")
           sc = Patterns.slat_screen(e, 1200, 2400, material: m[:walnut])
           sc.transform!(Geom::Transformation.translation(Procedural.pt([x + 2100, 0, 0])))
           check('slat screen: 40 mm slats at 70 mm pitch across 1200', sc.entities.grep(Sketchup::ComponentInstance).size + 1 >= 17, "#{sc.entities.grep(Sketchup::ComponentInstance).size + 1} slats")
@@ -312,6 +316,48 @@ module ArchitectAI
           check('coffered ceiling: 5 + 4 beams', cf.entities.grep(Sketchup::Group).size == 9, "#{cf.entities.grep(Sketchup::Group).size} beams")
         end
         casework_checks(e, m)
+        kernel_p4_checks(e, m)
+      end
+
+      # P4 kernel completions: solidify (flat and bent), box UV mapping at world scale
+      def kernel_p4_checks(e, m)
+        timed('solidify') do
+          x = slot(1100)
+          flat = Modify.solidify(Mesh.grid(10, 5) { |u, v| [u * 1000, v * 500, 0] }, 18).translate(x, 0, 400).to_group(e, material: m[:oak], name: 'Solidified plate', smooth: false)
+          bent_src = Mesh.grid(20, 4) { |u, v| [u * 1000, 0, v * 500] }
+          r = 1000 / (Math::PI / 2)
+          bent = Modify.solidify(Modify.bend(bent_src, 90, 1000), 18).translate(x, 700, 0).to_group(e, material: m[:walnut], name: 'Solidified bent panel')
+          want = [r**2 - (r - 18)**2, (r + 18)**2 - r**2].map { |d| Math::PI / 4 * d * 500 / 1e9 }
+          vb = bent.manifold? ? vol_m3(bent) : 0
+          check('solidify: flat 1000 x 500 plate at 18 mm = 0.009 m3; bent 90 deg panel closed with the shell volume (+/- 0.5 %)',
+                flat.manifold? && near(vol_m3(flat), 0.009, 0.002) && want.any? { |w| near(vb, w, 0.005) },
+                "flat #{flat.manifold? ? vol_m3(flat).round(6) : 'open'} m3; bent #{vb.round(6)} m3 vs #{want.map { |w| w.round(6) }}")
+        end
+        timed('box UV mapping') do
+          x = slot(900)
+          img = Dir[File.join(Drawings::PATTERNS.tr('\\', '/'), '*.png')].first # glob reads backslashes as escapes
+          tex = e.model.materials['PE uv test'] || e.model.materials.add('PE uv test')
+          tex.texture = img if img
+          g = Shapes.rounded_box(700, 500, 400, r_plan: 40, r_top: 30).translate(x + 350, 250, 0).to_group(e, material: tex, name: 'UV mapped box', uv_tile: 300)
+          tw = Sketchup.create_texture_writer
+          err = 0.0
+          faces = g.entities.grep(Sketchup::Face)
+          faces.each do |f|
+            n = f.normal
+            k = [n.x.abs, n.y.abs, n.z.abs].each_with_index.max[1]
+            a, b = [[1, 2], [0, 2], [0, 1]][k]
+            h = f.get_UVHelper(true, false, tw)
+            f.vertices.each do |vx|
+              p = vx.position
+              q = h.get_front_UVQ(p)
+              du = q.x / q.z - p.to_a[a].to_mm / 300.0
+              dv = q.y / q.z - p.to_a[b].to_mm / 300.0
+              err = [err, du.abs, dv.abs].max
+            end
+          end
+          check('UV mapping: box projection at world scale - every vertex of every face reads u, v = coordinate / 300 mm (max error < 0.001)',
+                img && faces.all? { |f| f.material == tex } && err < 1e-3, "#{faces.size} faces, max UV error #{err.round(6)}, texture #{img && File.basename(img)}")
+        end
       end
 
       # Casework: a three-bay wardrobe and a base unit built like joinery, read back as a cut list, every door and

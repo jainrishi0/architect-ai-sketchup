@@ -50,11 +50,12 @@ module ArchitectAI
       end
 
       # Herringbone floor inside an x0..x1, y0..y1 rectangle: planks len x wid mm at 45 degrees, each a thin slab
-      # (thickness t), clipped to the room by keeping whole planks whose centre is inside; two tones alternate.
+      # (thickness t), two tones alternating. trim: planks crossing the room edge are cut to it (pieces under
+      # 100 mm2 dropped) so the floor is covered wall to wall; trim: false keeps whole planks whose centre is inside.
       # Tiling (in a frame turned 45 degrees, planks axis-aligned): along a chain, plank H_k spans u in
       # [k w, k w + L], v in [k w, (k + 1) w] and V_k spans u in [k w, (k + 1) w], v in [(k + 1) w, (k + 1) w + L];
       # chains repeat by (L, -L). Each pair covers 2 L w, so the lattice (w, w), (L, -L) tiles the floor exactly.
-      def herringbone(entities, x0, y0, x1, y1, len: 600, wid: 100, t: 12, materials: [nil, nil])
+      def herringbone(entities, x0, y0, x1, y1, len: 600, wid: 100, t: 12, materials: [nil, nil], trim: true)
         g = entities.add_group
         g.name = 'Herringbone floor'
         s2 = Math.sqrt(2)
@@ -68,10 +69,17 @@ module ArchitectAI
             ou, ov = s * len, -s * len
             [[[k * wid, k * wid], [k * wid + len, (k + 1) * wid]], [[k * wid, (k + 1) * wid], [(k + 1) * wid, (k + 1) * wid + len]]].each_with_index do |((u0, v0), (u1, v1)), side|
               corners = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map { |u, v| to_xy.call(u + ou, v + ov) }
-              mx = corners.sum { |p| p[0] } / 4
-              my = corners.sum { |p| p[1] } / 4
-              next unless mx.between?(x0, x1) && my.between?(y0, y1)
-              Shapes.extrude(corners, t).to_group(g.entities, material: materials[side], name: 'Plank', smooth: false)
+              whole = corners.all? { |px, py| px.between?(x0, x1) && py.between?(y0, y1) }
+              if trim
+                piece = whole ? corners : Drawings.clip(corners, [x0, y0, x1 - x0, y1 - y0])
+                next if piece.size < 3 || Shapes.area2(piece).abs < 100
+              else
+                mx = corners.sum { |p| p[0] } / 4
+                my = corners.sum { |p| p[1] } / 4
+                next unless mx.between?(x0, x1) && my.between?(y0, y1)
+                piece = corners
+              end
+              Shapes.extrude(piece, t).to_group(g.entities, material: materials[side], name: whole ? 'Plank' : 'Plank (cut)', smooth: false)
             end
           end
         end
