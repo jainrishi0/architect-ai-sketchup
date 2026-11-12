@@ -1,5 +1,59 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 17: benchmark D, a biophilic restaurant (P11)
+
+**105 of 105 checks pass, 621.2 s** (the restaurant alone 168 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
+- `restaurant_view.png`;
+- `blender_link\restaurant_render.png`: Cycles, 1280 x 720, 48 samples;
+- `restaurant_set.pdf`, `.layout`, and a PNG per sheet;
+- `restaurant_benchmark.skp`.
+
+A 12 x 8.4 m dining room with 3.6 m ceilings, built only with the engine. New `procedural/biophilic.rb` and `benchmark_restaurant.rb`.
+- **Living green wall:** a black-steel frame and 33 felt modules of 600 mm, planted with 924 leaves as instances of two leaf components, placed by a seeded generator (the same arguments give the same plants).
+- **Indoor tree:** trunk and branches grown recursively to 36 tips, with 648 leaves, in a turned concrete planter. It is scaled to stay 300 below the baffles (grown 3598, set to 2900).
+- **Ceiling:** 64 oak baffles, 40 x 200 at 150 pitch, each hung on two rods to the slab.
+- **Seating and lighting:**
+  - a velvet banquette with a channel-tufted back and 8 two-tops;
+  - 6 four-tops;
+  - woven pendants whose cords drop through the baffle gaps.
+- **Exits:** a 1200 main entrance and a 1000 second exit.
+
+| Check | Measured |
+|---|---|
+| Construction | every part a closed solid, including the leaf components and the hanger rods. 14 tables, 32 chairs, 40 seats |
+| Occupant load (IBC Table 1004.5, 15 sq ft net) | 68 allowed, 40 seats (28 to spare) |
+| Exit access doorways (IBC 1006.2.1) | 2 provided, 2 required above 49 |
+| Exit separation (IBC 1007.1.1, unsprinklered) | nearest jambs 1.11 x half the diagonal |
+| Door width (IBC 1005.3.2, 5.08 mm per occupant) | 3.18 x required |
+| Aisles between seating groups | at least 921 (planning practice 900); the banquette joins its two-tops into one group |
+| Entrance route to the tree | 1200 clear (planning practice; the A117.1 minimum is 915) |
+| Pendants | shades 750 over the tables (700-860); cords clear of every baffle |
+| Tree / green wall | top 300 under the baffles; planted share 0.79 of the frame |
+| Seeded fault | a four-top pushed 500 north closes the aisle to 421, and the check fails |
+| Drawings | 4 sheets: R-001 (index, seating, planting and ceiling, 10 egress and planning checks), R-101 seating plan, R-102 RCP, R-201 green-wall elevation, at 1:75. Labels clear; line-weighted and hatched. 32 dimensions measure the model. LayOut reopens; PDF |
+| Render | 6 pendants as points, 2 windows as area lights; mean luminance 0.34 |
+
+**Faults found and fixed on the way:**
+- The pendant shade profile was not a closed loop, so it was not a solid. It is now closed off the axis.
+- The seating groups were merged in a way that depended on order. The merge now repeats until no two groups touch.
+- The tree first grew through the ceiling (3648) and is now scaled to its height.
+- At 1:50 the room left no room for labels, so the sheets are at 1:75.
+- The green wall was too sparse in the first render: 28 larger leaves per module now, against 14.
+- **Second-agent review** (8 findings, all fixed):
+  - the leaf frame now comes from the wall normal;
+  - the lowest leaves cleared into the banquette back, so the green wall now starts at 1200;
+  - a reused leaf definition now takes this run's material;
+  - the pendant cords now pass through the baffle gaps, and the baffles got hanger rods;
+  - the entrance route fails if the lane is blocked or a side is missing;
+  - exit separation is measured between the nearest jambs;
+  - the IBC labels are corrected;
+  - the benchmarks refuse to clear a model outside the test instance.
+
+**Not claimed:**
+- IBC figures are used as planning checks, not a compliance statement. Sprinklers, travel distance and the fire strategy are for the consultant.
+- Plants are geometry, not species.
+- Rendered light levels are not photometric.
+
 ## 2026-11-12: Procedural engine, milestone 16: benchmark C, a neo-classical living room (P11)
 
 **98 of 98 checks pass, 440.3 s** (the living room alone 154 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:

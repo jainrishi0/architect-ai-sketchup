@@ -28,6 +28,7 @@ module ArchitectAI
           blender_link_checks(model, out_dir)
           kitchen_benchmark(model, out_dir)
           living_benchmark(model, out_dir)
+          restaurant_benchmark(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -587,8 +588,7 @@ module ArchitectAI
 
       def drawing_benchmark(model, out_dir)
         t0 = Time.now
-        model.pages.to_a.each { |p| model.pages.erase(p) }
-        model.entities.clear!
+        fresh_model!(model)
         facts = Benchmark.build(model)
         sheets = Benchmark.drawings(model, facts)
         skp = File.join(out_dir, 'drawing_benchmark.skp')
@@ -671,8 +671,7 @@ module ArchitectAI
       # seeded bad layout), opened front by front, documented (7 sheets) and rendered (SketchUp; Cycles via Blender).
       def kitchen_benchmark(model, out_dir)
         t0 = Time.now
-        model.pages.to_a.each { |p| model.pages.erase(p) }
-        model.entities.clear!
+        fresh_model!(model)
         model.layers.purge_unused rescue nil
         f = BenchmarkKitchen.build(model)
         u = f[:units]
@@ -824,8 +823,7 @@ module ArchitectAI
       # rule (measured back), planning measured (and a seeded fault caught), documented (6 sheets) and rendered.
       def living_benchmark(model, out_dir)
         t0 = Time.now
-        model.pages.to_a.each { |p| model.pages.erase(p) }
-        model.entities.clear!
+        fresh_model!(model)
         model.layers.purge_unused rescue nil
         f = BenchmarkLiving.build(model)
         trims = [f[:cornice], f[:tray_cornice], *f[:skirting], *f[:dado], *f[:architraves]]
@@ -930,14 +928,98 @@ module ArchitectAI
         check('living room render', false, "#{e.class}: #{e.message}")
       end
 
-      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living), for iteration.
+      # P11 benchmark D: the biophilic restaurant - green wall, tree, baffles, seating - with seating and egress measured
+      # against IBC figures and planning practice (and a seeded fault caught), 4 sheets, a render.
+      def restaurant_benchmark(model, out_dir)
+        t0 = Time.now
+        fresh_model!(model)
+        model.layers.purge_unused rescue nil
+        f = BenchmarkRestaurant.build(model)
+        gw, tf = f[:green], f[:tree_facts]
+        leafs = lambda do |g| # the solid pieces: groups holding faces, inside any wrapper groups
+          g.entities.grep(Sketchup::Group).flat_map { |x| x.entities.grep(Sketchup::Face).any? ? [x] : leafs.call(x) }
+        end
+        solids = [f[:green_wall], f[:tree], f[:banquette], f[:baffles], *f[:tables], *f[:chairs], *f[:pendants]].flat_map { |g| leafs.call(g) }
+        leaf_defs = model.definitions.select { |d| d.name.start_with?('AI leaf') }
+        open = solids.reject(&:manifold?) + leaf_defs.flat_map { |d| d.entities.grep(Sketchup::Group) }.reject(&:manifold?)
+        check('restaurant: built from the engine - green wall (33 felt modules, 924 plants as leaf instances), tree grown to 36 tips in a planter, oak baffle ceiling, banquette, 14 tables, 32 chairs, 6 pendants; every part closed',
+              gw['modules'] == 33 && gw['leaves'] == 33 * 28 && tf['tips'] == 36 && tf['height_mm'] <= 2900 && f[:tables].size == 14 && f[:chairs].size == 32 && f[:seats] == 40 && open.empty?,
+              "green #{gw.inspect}, tree #{tf.inspect}, baffles #{f[:baffle_count]}, seats #{f[:seats]}, open #{open.first(3).map(&:name)}")
+        pl = BenchmarkRestaurant.planning(f)
+        check('restaurant planning and egress (measured): seats within the IBC occupant load, 2 exit access doorways above 49, exits apart by half the diagonal, door width, 900 aisles, 1200 entrance route, pendants 700-860 over tables with cords through the baffle gaps, tree clear of the baffles',
+              pl.all? { |r| r[4] == 'PASS' }, pl.map { |r| "#{r[0]} #{r[1]} (#{r[2]}) #{r[4]}" }.join('; '))
+        moved = [f[:tables][0]] + f[:chairs][0, 4]
+        mv = Geom::Transformation.translation(Procedural.pt([0, 500, 0]))
+        moved.each { |g| g.transform!(mv) }
+        bad = BenchmarkRestaurant.planning(f).find { |r| r[0] == 'Aisle between seating groups' }
+        moved.each { |g| g.transform!(mv.inverse) }
+        check('restaurant planning: a seeded fault is caught (a four-top pushed 500 toward the next row closes the aisle), and the layout passes again once restored',
+              bad[4] == 'FAIL' && BenchmarkRestaurant.planning(f).all? { |r| r[4] == 'PASS' }, bad.inspect)
+        sheets = BenchmarkRestaurant.drawings(model, f)
+        skp = File.join(out_dir, 'restaurant_benchmark.skp')
+        model.save(skp)
+        base = File.join(out_dir, 'restaurant_set')
+        out = Drawings.sheets(skp, sheets, base, project: 'Benchmark D - biophilic restaurant (kernel-built)', client: 'Architect AI test')
+        lab = out.select { |x| x['labels'] }
+        check('restaurant drawings: 4 sheets - R-001 schedules and checks, seating plan, RCP, green-wall elevation at 1:75 (scales read back); labels clear; line-weighted, hatched',
+              out.map { |x| x['scale'] } == [nil, 75.0, 75.0, 75.0] && out[0]['tables'] == [4, 3, 3, 10] && lab.size == 3 && lab.all? { |x| x['labels']['clear'] } &&
+              out[1, 3].all? { |v| v['weights'] == [0.15, 0.35, 0.15] && v['hatch'] && v['hatch']['regions'].positive? },
+              out.map { |x| [x['sheet'], x['scale'], x['tables'], x['labels'], x['hatch'] && x['hatch']['regions']] }.inspect)
+        dims = model.entities.grep(Sketchup::DimensionLinear)
+        lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
+        overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
+        missing = [1200, 1000, 2400, 150, 2100, 7200, 380, 12_600].reject { |v| lens.any? { |l| (l - v).abs < 0.5 } }
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        check('restaurant drawings: dimensions measure the model (openings, groups, aisle, baffle pitch, green wall; no overrides); LayOut reopens with 4 pages; PDF',
+              missing.empty? && overrides.zero? && pdf_ok && reopened == 4, "#{dims.size} dims, missing #{missing}, overrides #{overrides}, pages #{reopened}, pdf #{pdf_ok}")
+        ro = model.rendering_options
+        { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 1, 'ForegroundColor' => Sketchup::Color.new(60, 56, 52) }.each { |k, v| ro[k] = v rescue nil }
+        model.shadow_info['DisplayShadows'] = false rescue nil
+        cam = Sketchup::Camera.new(Procedural.pt([10_800, 600, 1700]), Procedural.pt([4500, 7000, 1500]), Z_AXIS)
+        cam.fov = 66
+        model.active_view.camera = cam
+        model.active_view.write_image(filename: File.join(out_dir, 'restaurant_view.png'), width: 2400, height: 1350, antialias: true)
+        restaurant_render(model, out_dir, cam) if Exchange.blender
+        check('restaurant: benchmark D built, checked and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('restaurant: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      def restaurant_render(model, out_dir, cam)
+        st = BlenderLink.start(File.join(out_dir, 'blender_link'), window: ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1')
+        sent = BlenderLink.send_model(model)
+        BlenderLink.sync_camera(cam)
+        rig = BlenderLink.light_rig(model)
+        lm = BlenderLink.light_and_materials(model)
+        rr = BlenderLink.render('restaurant_render.png', samples: 48, width: 1280, height: 720, exposure: 0.0)
+        BlenderLink.stop
+        lum = rr.dig('result', 'mean_luminance').to_f
+        kinds = rig.map { |l| l['kind'] }.tally
+        check('restaurant render (Cycles via the Blender link): 6 pendants as points, 2 windows as area lights; leaf, oak, steel presets; exposed',
+              st['ok'] && sent['ok'] && lm['ok'] && rr['ok'] && kinds['POINT'] == 6 && kinds['AREA'] == 2 && lum.between?(0.12, 0.7),
+              "lights #{kinds}, materials #{lm['materials'].is_a?(Hash) ? lm['materials']['matched'] : lm['materials']}, luminance #{lum}, #{rr.dig('result', 'seconds')} s")
+      rescue StandardError => e
+        BlenderLink.stop rescue nil
+        check('restaurant render', false, "#{e.class}: #{e.message}")
+      end
+
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant), for iteration.
       def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        which == 'living' ? living_benchmark(model, out_dir) : kitchen_benchmark(model, out_dir)
+        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res
+      end
+
+      # The benchmarks start from an empty model: only in a test instance started by the test hook, never on a
+      # model someone is working on.
+      def fresh_model!(model)
+        raise 'benchmarks clear the model: run them only from the test hook (ARCHITECT_AI_PROCEDURAL_TEST)' unless ENV['ARCHITECT_AI_PROCEDURAL_TEST']
+        model.pages.to_a.each { |p| model.pages.erase(p) }
+        model.entities.clear!
       end
 
       # A failing operation must leave the model exactly as it was (undo-safe transactions).
