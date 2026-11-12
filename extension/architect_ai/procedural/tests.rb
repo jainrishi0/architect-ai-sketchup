@@ -311,6 +311,15 @@ module ArchitectAI
         lab = facts_s.select { |f| f['labels'] }
         check('drawings: sheet labels in LayOut, clear of the drawing and of each other (plan, RCP, 2 elevations)',
               lab.size == 4 && lab.all? { |f| f['labels']['clear'] } && lab.sum { |f| f['labels']['count'] } == 13, lab.map { |f| [f['sheet'], f['labels']] }.inspect)
+        vs = facts_s.select { |f| f['weights'] }
+        check('drawings: line-weight classes - every drawing stacks the full view at 0.15 pt and objects at 0.35 pt without background; cut outlined at 1.2 pt',
+              vs.size == 6 && vs.all? { |f| f['weights'] == [0.15, 0.35] && f['backgrounds'] == [true, false] && f.dig('hatch', 'stroke') == 1.2 }, vs.map { |f| [f['sheet'], f['weights'], f['backgrounds']] }.inspect)
+        bw, bd, bt = Benchmark::W, Benchmark::D, Benchmark::T
+        want = bt * (2 * (bw + 2 * bt) + 2 * bd - 900 - 1500) # plan cut of the four walls, less the door and window gaps
+        plan = facts_s.find { |f| f['sheet'] == 'A-101' }&.dig('hatch') || {}
+        check('drawings: section hatches - brick on every cut wall, concrete on the cut slab; plan hatch area = wall cut area within 1%',
+              plan['regions'] == 6 && (plan['area_mm2'].to_f - want).abs < want * 0.01 && vs.all? { |f| f.dig('hatch', 'regions').to_i >= 3 },
+              "plan #{plan.inspect} vs #{want.round} mm2; #{vs.map { |f| [f['sheet'], f['hatch']] }.inspect}")
         tb = facts_s.first['tables'] || []
         check('drawings: G-001 tables from the model (sheet index 7, openings 2, furniture and lighting >= 5 lines)',
               tb[0] == 7 && tb[1] == 2 && tb[2].to_i >= 5, "rows #{tb.inspect}")

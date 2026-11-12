@@ -1,24 +1,22 @@
 # Test report
 
-## 2026-11-12: Procedural engine, milestone 4: drawing engine slice 2
+## 2026-11-12: Procedural engine, milestone 5: hatches and line weights
 
-**35 of 35 checks pass, 23.3 s.** The benchmark set is now 7 LayOut sheets (PDF 1.5 MB, `.layout` reopens with 7 pages). Outputs are at `A:\SKETCHUP\ProceduralEngine\drawing_set*`, outside the repository.
+**37 of 37 checks pass, 61.5 s** (the stacked viewports make the LayOut render slower).
 
 | Check | Measured |
 |---|---|
-| 7 sheets at true scale | G-001 schedules (no viewport); A-101 plan, A-102 RCP, A-201, A-202, A-301 at 1:25; J-101 at 1:20 (scales read back) |
-| G-001 tables read from the model | sheet index 7 rows; door and window schedule 2 rows (window size measured from the glazing); furniture, joinery and lighting 5 lines with quantities and sizes from group bounds |
-| Sheet labels | 13 labels in LayOut on 4 sheets; every text box inside the drawing area, clear of the drawing's extent and of the other labels |
-| Boolean keeps identity | the subtract result keeps operand A's name and tag |
-| Dimensions | 53 dimensions; every displayed value equals its measured distance |
+| Line-weight classes | all 6 drawing sheets stack the full view at 0.15 pt and an objects-only viewport (furniture, joinery, ceiling fittings) at 0.35 pt with no background; the cut is outlined at 1.2 pt (read back from the viewports and paths) |
+| Section hatches | each wall and the slab is sliced by the sheet's own cut plane; walls get LayOut's Brick Common Face symbol, the slab Cast-in-place Concrete. Plan: 6 regions, hatched area 3,247,600 mm2, equal to the four walls' cut area less the door and window gaps. RCP 4, elevations 4 and 3, section 3, joinery 3 regions |
+
+How it works: walls, ceiling items, floor finish and furniture sit on class tags (`STRUCTURE`, `CEILING`, `FLOOR FINISH`, `FLOOR AND FF&E`). Each drawing gets a second scene with only the object classes. The slicer intersects every mesh triangle with the cut plane and chains the segments into loops, which are mapped to the sheet through the scene camera.
 
 **Faults found and fixed on the way:**
-- **Labels in the model** were either hidden by LayOut (their text lay behind the section poché, so only leaders printed) or collided with dimensions. Labels are now LayOut text in the viewport corners, mapped from model points through the scene camera, with leaders to the point.
-- **Boolean results lost their names,** so the cut S and E walls were filed with the furniture and vanished from the RCP. The boolean now keeps operand A's name and tag; a check covers it.
-- **RCP showed the floor and furniture.** Floor, furniture and joinery sit on a `FLOOR AND FF&E` tag, hidden only in the RCP scene.
-- **Schedule sizes** read the rotated wardrobe as 659 wide; sizes now list the longer plan side first.
+- **A cut-only viewport** stacked on top painted the far wall over the furniture in elevations. The cut is now drawn as the hatch outline, not as a viewport.
+- **Hatches looked patchy** (hatched, then dotted, then blank along one wall). The pattern tiles were too fine and aliased at preview resolution; the pattern scale is now 1.0.
+- **API name:** the LayOut setter is `pattern_fill_scale=`, not `pattern_scale=`.
 
-**Open (visual):** LayOut-native hatches and lineweight classes; markers drawn in LayOut; 1:5/1:10 details; services layouts.
+**Open:** holes inside a cut region (none in the benchmark) would draw as overlapping fills; marked in the code as a shortcut. Also open: 1:5/1:10 details, services layouts, markers in LayOut.
 
 ## 2026-11-12: Procedural engine, milestone 4: drawing engine slice 2
 

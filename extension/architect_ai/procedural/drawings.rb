@@ -82,19 +82,107 @@ module ArchitectAI
       end
 
       VP = [0.6, 0.6, 11.6, 9.6].freeze # model viewport on the sheet: x, y, width, height (in)
+      # Line-weight classes (pt per pixel of SketchUp line width): the full view thin, objects medium. The cut is the
+      # heaviest class, drawn as the outline of the section hatches (CUT_STROKE, pt): a viewport of the cut structure
+      # alone would paint the walls beyond over everything in front of them.
+      LINE_WEIGHTS = { base: 0.15, 'obj' => 0.35 }.freeze
+      CUT_STROKE = 1.2
+      PATTERNS = File.join(ENV['ProgramData'] || 'C:/ProgramData', "SketchUp/SketchUp 20#{Sketchup.version.to_i}/LayOut/PatternFills/Material Symbols")
+
+      # Model point (mm array or Point3d) -> sheet point (in). LayOut keeps the scene's camera target at the viewport
+      # centre at true scale, so the mapping is the camera axes over the scale.
+      def paper_map(cam, scale)
+        right = (cam.direction * cam.up).normalize
+        up = cam.up.normalize
+        cx, cy = VP[0] + VP[2] / 2, VP[1] + VP[3] / 2
+        lambda do |p|
+          v = (p.is_a?(Array) ? Procedural.pt(p) : p) - cam.target
+          [cx + v.dot(right) / scale, cy - v.dot(up) / scale]
+        end
+      end
+
+      # The section of a solid group by a plane: closed loops of world points. Every mesh triangle crossing the plane
+      # gives a segment; segments are chained end to end. The cut planes never pass through a vertex of the benchmark.
+      def slice(group, tr, origin, normal)
+        segs = []
+        group.definition.entities.grep(Sketchup::Face).each do |f|
+          m = f.mesh
+          m.polygons.each do |poly|
+            ps = poly.map { |i| tr * m.point_at(i.abs) }
+            ds = ps.map { |p| (p - origin).dot(normal) }
+            cut = (0...ps.size).filter_map do |a|
+              b = (a + 1) % ps.size
+              next if (ds[a] > 0) == (ds[b] > 0)
+              t = ds[a] / (ds[a] - ds[b])
+              Geom.linear_combination(1 - t, ps[a], t, ps[b])
+            end
+            segs << cut if cut.size == 2 && cut[0].distance(cut[1]) > 0.001
+          end
+        end
+        key = ->(p) { p.to_a.map { |v| (v * 1000).round } }
+        at = Hash.new { |h, k| h[k] = [] }
+        segs.each_with_index { |(a, b), i| at[key[a]] << i; at[key[b]] << i }
+        used = {}
+        segs.each_index.filter_map do |i|
+          next if used[i]
+          used[i] = true
+          lp = [segs[i][0]]
+          cur = segs[i][1]
+          while (j = at[key[cur]].find { |k| !used[k] })
+            used[j] = true
+            lp << cur
+            cur = key[segs[j][0]] == key[cur] ? segs[j][1] : segs[j][0]
+          end
+          lp if lp.size >= 3
+        end
+      end
+
+      # Section hatches on top of the viewports: each [group, world transformation, LayOut material symbol] in
+      # s[:hatch] is sliced by the sheet's cut plane and every loop is pattern-filled. Returns {'regions', 'area_mm2'}.
+      # shortcut: a slice with a hole would be drawn as overlapping fills (none in the benchmark); bridge holes when one appears.
+      def hatch!(doc, layer, page, s)
+        origin = Procedural.pt(s[:cut][0, 3])
+        normal = Geom::Vector3d.new(*s[:cut][3, 3]).normalize
+        to_paper = paper_map(s[:camera], s[:scale])
+        regions, area = 0, 0.0
+        s[:hatch].each do |g, tr, pattern|
+          file = File.join(PATTERNS, "#{pattern}.png")
+          raise ArgumentError, "hatch pattern missing: #{file}" unless File.exist?(file)
+          slice(g, tr, origin, normal).each do |lp|
+            pts = lp.map { |p| Geom::Point2d.new(*to_paper.call(p)) }
+            path = Layout::Path.new(pts[0], pts[1])
+            pts[2..].each { |p| path.append_point(p) }
+            path.close
+            st = path.style
+            st.stroked = true
+            st.stroke_width = CUT_STROKE
+            st.solid_filled = false
+            st.pattern_filled = true
+            st.pattern_fill_path = file
+            st.pattern_fill_scale = 1.0 # finer tiles alias to grey at print/preview resolution
+            path.style = st
+            doc.add_entity(path, layer, page)
+            regions += 1
+            area += (pts + [pts[0]]).each_cons(2).sum { |a, b| a.x * b.y - b.x * a.y }.abs / 2
+          end
+        end
+        { 'regions' => regions, 'area_mm2' => (area * (25.4 * s[:scale])**2).round, 'stroke' => CUT_STROKE }
+      end
+
+      # A drawing as stacked scenes, one per line-weight class: the full view, then "<name> | <class>" showing only that
+      # class's tags (classes: {'obj' => tags}). Returns the full view's page.
+      def scene_stack(model, name, eye, target, up, height_mm, cut_pt, cut_normal, show_tags, all_tags, classes)
+        pg = scene(model, name, eye, target, up, height_mm, cut_pt, cut_normal, show_tags, all_tags)
+        classes.each { |k, ts| scene(model, "#{name} | #{k}", eye, target, up, height_mm, cut_pt, cut_normal, show_tags & ts, all_tags) }
+        pg
+      end
 
       # Sheet labels, drawn in LayOut (never hidden by the model, never on a dimension): each text sits in the viewport
       # corner nearest its point, clear of the drawing's extent, with a leader to the point. LayOut keeps the scene's
       # camera target at the viewport centre, so a model point maps to paper through the camera axes and the scale.
       # labels: [[text, [x, y, z] mm]]; extent: [[min], [max]] mm. Returns {'count', 'clear'}.
       def labels!(doc, layer, page, cam, scale, labels, extent)
-        right = (cam.direction * cam.up).normalize
-        up = cam.up.normalize
-        cx, cy = VP[0] + VP[2] / 2, VP[1] + VP[3] / 2
-        to_paper = lambda do |p|
-          v = Procedural.pt(p) - cam.target
-          [cx + v.dot(right) / scale, cy - v.dot(up) / scale]
-        end
+        to_paper = paper_map(cam, scale)
         corners = extent[0].zip(extent[1]).then { |(x0, x1), (y0, y1), (z0, z1)| [x0, x1].product([y0, y1], [z0, z1]) }.map(&to_paper)
         ex0, ex1 = corners.map(&:first).minmax
         ey0, ey1 = corners.map(&:last).minmax
@@ -150,8 +238,8 @@ module ArchitectAI
       def style!(model)
         ro = model.rendering_options
         { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 2, 'DrawHidden' => false, 'ExtendLines' => false,
-          'ForegroundColor' => Sketchup::Color.new(40, 38, 36), 'DisplaySketchAxes' => false, 'SectionCutWidth' => 4,
-          'SectionCutFilled' => true, 'SectionDefaultFillColor' => Sketchup::Color.new(150, 146, 140),
+          'ForegroundColor' => Sketchup::Color.new(40, 38, 36), 'DisplaySketchAxes' => false, 'SectionCutWidth' => 3,
+          'SectionCutFilled' => true, 'SectionDefaultFillColor' => Sketchup::Color.new(214, 210, 204),
           'SectionDefaultCutColor' => Sketchup::Color.new(20, 20, 20), 'DisplaySectionPlanes' => false,
           'BackgroundColor' => Sketchup::Color.new(255, 255, 255), 'DrawGround' => false, 'DrawHorizon' => false, 'DisplayWatermarks' => false }.each do |k, v|
           begin
@@ -182,6 +270,7 @@ module ArchitectAI
         pg = model.pages[name] || model.pages.add(name)
         pg.use_section_planes = true rescue nil
         pg.use_hidden_layers = true rescue nil
+        pg.set_attribute('architect_ai', 'cut', cut_pt + cut_normal) # the hatching reads the cut plane back
         pg.update
         pg
       end
@@ -206,19 +295,28 @@ module ArchitectAI
             facts << { 'sheet' => s[:number], 'tables' => s[:tables].map { |t| t[:rows].size } }
             next
           end
-          vp = Layout::SketchUpModel.new(skp_path, Geom::Bounds2d.new(*VP))
+          # line-weight classes: stacked viewports of the same view, upper ones heavier with no background
+          stack = [[s[:scene], LINE_WEIGHTS[:base]]] + (s[:stack] ? %w[obj].map { |k| ["#{s[:scene]} | #{k}", LINE_WEIGHTS[k]] } : [])
+          vps = stack.each_with_index.map do |(scene_name, weight), k|
+            v = Layout::SketchUpModel.new(skp_path, Geom::Bounds2d.new(*VP))
+            v.current_scene = scene_index(v, scene_name)
+            v.perspective = false rescue nil
+            v.render_mode = Layout::SketchUpModel::HYBRID_RENDER rescue nil
+            v.preserve_scale_on_resize = true rescue nil
+            v.scale = 1.0 / s[:scale] if s[:scale]
+            v.line_weight = weight
+            v.display_background = false if k.positive?
+            doc.add_entity(v, layer, page)
+            v.render if v.render_needed?
+            v
+          end
+          vp = vps.first
           idx = scene_index(vp, s[:scene])
-          vp.current_scene = idx
-          vp.perspective = false rescue nil
-          vp.render_mode = Layout::SketchUpModel::HYBRID_RENDER rescue nil
-          vp.preserve_scale_on_resize = true rescue nil
-          vp.scale = 1.0 / s[:scale] if s[:scale]
-          vp.line_weight = 0.5 rescue nil
-          doc.add_entity(vp, layer, page)
-          vp.render if vp.render_needed?
+          hat = hatch!(doc, layer, page, s) if s[:hatch]
           lab = labels!(doc, layer, page, s[:camera], s[:scale], s[:labels], s[:extent]) if s[:labels]
           caption!(doc, layer, page, s)
-          facts << { 'sheet' => s[:number], 'scene_index' => idx, 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab }.compact
+          facts << { 'sheet' => s[:number], 'scene_index' => idx, 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab, 'hatch' => hat,
+                    'weights' => vps.map { |v| v.line_weight.round(2) }, 'backgrounds' => vps.map(&:display_background?) }.compact
         end
         doc.save("#{out_base}.layout")
         doc.export("#{out_base}.pdf")

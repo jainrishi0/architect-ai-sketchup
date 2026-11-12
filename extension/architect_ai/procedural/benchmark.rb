@@ -81,8 +81,12 @@ module ArchitectAI
           facts[:wardrobe] = wd
           facts[:bed] = { cx: bed_cx, x0: bx0, x1: bx0 + bw, y0: by1 - bl, y1: by1 }
           facts[:room] = room
-          ffe = Drawings.tag(model, 'FLOOR AND FF&E')
-          e.to_a.each { |x| x.layer = ffe if x.respond_to?(:name) && x.respond_to?(:layer=) && x.name !~ /\A(Wall |Ceiling slab|Recessed downlight|Cornice|Window glass)/ }
+          # tag classes: the drawings show, hide and weight them (structure heavy, objects medium, finishes thin)
+          classes = [[/\A(Wall |Window glass)/, 'STRUCTURE'], [/\A(Cornice|Recessed downlight)/, 'CEILING'], [/\AHerringbone/, 'FLOOR FINISH']]
+          e.to_a.each do |x|
+            next unless x.respond_to?(:name) && x.respond_to?(:layer=) && x.name != 'Ceiling slab'
+            x.layer = Drawings.tag(model, classes.find { |re, _| x.name =~ re }&.last || 'FLOOR AND FF&E')
+          end
         end
         facts
       end
@@ -96,6 +100,8 @@ module ArchitectAI
         t_rcp = Drawings.tag(model, 'DIM A-102 rcp')
         t_slab = Drawings.tag(model, 'CEILING SLAB')
         t_ffe = Drawings.tag(model, 'FLOOR AND FF&E')
+        t_str, t_ceil, t_floor = ['STRUCTURE', 'CEILING', 'FLOOR FINISH'].map { |n| Drawings.tag(model, n) }
+        cls = { 'obj' => [t_ffe, t_ceil] }
         dl = facts[:downlights]
         Drawings.dim_chain(e, [[0, -T, H - 50], [dl[0][0], -T, H - 50], [dl[1][0], -T, H - 50], [W, -T, H - 50]], [0, -500, 0], t_rcp)
         Drawings.dim_chain(e, [[W + T, 0, H - 50], [W + T, dl[0][1], H - 50], [W + T, dl[2][1], H - 50], [W + T, D, H - 50]], [500, 0, 0], t_rcp)
@@ -120,33 +126,39 @@ module ArchitectAI
         # joinery sheet: front dims of the wardrobe
         Drawings.dim_chain(e, [[690, 400, 0], [690, 1600, 0], [690, 2800, 0]], [0, 0, -300], t_j)
         Drawings.dim_chain(e, [[690, 2800, 0], [690, 2800, 100], [690, 2800, 2400]], [0, 300, 0], t_j)
-        all = tags + [t_rcp, t_slab, t_ffe]
+        all = tags + [t_rcp, t_slab, t_ffe, t_str, t_ceil, t_floor]
         pages = []
-        pages << Drawings.scene(model, 'A-101 Furnished plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, 1195], [0, 0, -1], [t_plan, t_slab, t_ffe], all)
-        pages << Drawings.scene(model, 'A-102 Reflected ceiling plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, H - 1], [0, 0, -1], [t_rcp], all)
-        pages << Drawings.scene(model, 'A-201 Elevation A', [W / 2, -20000, H / 2], [W / 2, D, H / 2], [0, 0, 1], H + 1400, [0, 1300, 0], [0, 1, 0], [t_ea, t_slab, t_ffe], all)
-        pages << Drawings.scene(model, 'A-202 Elevation B', [20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [1500, 0, 0], [-1, 0, 0], [t_eb, t_slab, t_ffe], all)
-        pages << Drawings.scene(model, 'A-301 Section A-A', [W + 20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [W - 1000, 0, 0], [-1, 0, 0], [t_sec, t_slab, t_ffe], all)
-        pages << Drawings.scene(model, 'J-101 Wardrobe W1', [20000, 1600, 1300], [0, 1600, 1300], [0, 0, 1], 3100, [700, 0, 0], [-1, 0, 0], [t_j, t_slab, t_ffe], all)
+        pages << Drawings.scene_stack(model, 'A-101 Furnished plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, 1195], [0, 0, -1], [t_plan, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
+        pages << Drawings.scene_stack(model, 'A-102 Reflected ceiling plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, H - 1], [0, 0, -1], [t_rcp, t_str, t_ceil], all, cls)
+        pages << Drawings.scene_stack(model, 'A-201 Elevation A', [W / 2, -20000, H / 2], [W / 2, D, H / 2], [0, 0, 1], H + 1400, [0, 1300, 0], [0, 1, 0], [t_ea, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
+        pages << Drawings.scene_stack(model, 'A-202 Elevation B', [20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [1500, 0, 0], [-1, 0, 0], [t_eb, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
+        pages << Drawings.scene_stack(model, 'A-301 Section A-A', [W + 20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [W - 1000, 0, 0], [-1, 0, 0], [t_sec, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
+        pages << Drawings.scene_stack(model, 'J-101 Wardrobe W1', [20000, 1600, 1300], [0, 1600, 1300], [0, 0, 1], 3100, [700, 0, 0], [-1, 0, 0], [t_j, t_slab, t_ffe, t_str, t_ceil, t_floor], all, cls)
         all.each { |t| t.visible = false }
-        t_slab.visible = t_ffe.visible = true
+        [t_slab, t_ffe, t_str, t_ceil, t_floor].each { |t| t.visible = true }
+        rt = facts[:room].transformation
+        patterns = [[/\AWall /, 'Brick Common Face'], [/\ACeiling slab/, 'Cast-in-place Concrete']]
+        hatch = facts[:room].definition.entities.grep(Sketchup::Group).filter_map do |g|
+          pat = patterns.find { |re, _| g.name =~ re }&.last
+          [g, rt * g.transformation, pat] if pat
+        end
         ext = [[-T, -T, 0], [W + T, D + T, H + 100]]
         model.entities.active_section_plane = nil
         cut = Casework.cut_list(facts[:wardrobe])
         sheets = [
-          { number: 'A-101', title: 'Furnished floor plan', scene: pages[0].name, scale: 25, camera: pages[0].camera, extent: ext,
+          { number: 'A-101', title: 'Furnished floor plan', scene: pages[0].name, scale: 25, camera: pages[0].camera, cut: pages[0].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true, extent: ext,
             labels: [['WARDROBE W1, SEE J-101', [300, 1600, 1195]], ['KING BED 1830 x 1980', [b[:x0] + 300, b[:y0] + 1500, 1195]],
                      ['OAK HERRINGBONE 600 x 100', [W - 600, 900, 0]], ['TRAVERTINE NIGHTSTAND', [b[:x1] + 330, D - 320, 0]]] },
-          { number: 'A-102', title: 'Reflected ceiling plan', scene: pages[1].name, scale: 25, camera: pages[1].camera, extent: ext,
+          { number: 'A-102', title: 'Reflected ceiling plan', scene: pages[1].name, scale: 25, camera: pages[1].camera, cut: pages[1].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true, extent: ext,
             labels: [['RECESSED DOWNLIGHT, 3000K, 7 W (TYP.)', [dl[3][0], dl[3][1], H]], ['GYPSUM CEILING, MATT WHITE, CH 2750', [W / 2, D / 2, H]],
                      ['COVE CORNICE 58 x 96', [W / 2, 40, H]]] },
-          { number: 'A-201', title: 'Elevation A - bed wall', scene: pages[2].name, scale: 25, camera: pages[2].camera, extent: ext,
+          { number: 'A-201', title: 'Elevation A - bed wall', scene: pages[2].name, scale: 25, camera: pages[2].camera, cut: pages[2].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true, extent: ext,
             labels: [['FLUTED WALNUT PANEL, 30 MM REEDS', [b[:cx] + 900, D, 2100]], ['CHANNEL-TUFTED HEADBOARD, LINEN', [b[:cx] - 300, D, 1150]],
                      ['COVE CORNICE 58 x 96', [200, D, H - 40]], ['TRAVERTINE DRUM NIGHTSTAND', [b[:x1] + 330, D, 300]]] },
-          { number: 'A-202', title: 'Elevation B - wardrobe wall', scene: pages[3].name, scale: 25, camera: pages[3].camera, extent: ext,
+          { number: 'A-202', title: 'Elevation B - wardrobe wall', scene: pages[3].name, scale: 25, camera: pages[3].camera, cut: pages[3].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true, extent: ext,
             labels: [['WALNUT SHUTTERS, BRASS BAR PULLS', [600, 1000, 1500]], ['FLUTED GLASS SHUTTERS, ALUMINIUM FRAMES', [600, 2200, 1700]]] },
-          { number: 'A-301', title: 'Section A-A', scene: pages[4].name, scale: 25 },
-          { number: 'J-101', title: 'Wardrobe W1 - joinery', scene: pages[5].name, scale: 20,
+          { number: 'A-301', title: 'Section A-A', scene: pages[4].name, scale: 25, camera: pages[4].camera, cut: pages[4].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true },
+          { number: 'J-101', title: 'Wardrobe W1 - joinery', scene: pages[5].name, scale: 20, camera: pages[5].camera, cut: pages[5].get_attribute('architect_ai', 'cut'), hatch: hatch, stack: true,
             notes: ['CUT LIST (from the model)'] + cut.group_by { |r| [r['board'], r['t']] }.map { |(bd, t), rs| "#{rs.size} x #{bd} #{t} mm, #{(rs.sum { |r| r['len'] * r['wid'] } / 1e6).round(2)} m2" } }
         ]
         [schedule_sheet(model, facts, sheets)] + sheets
