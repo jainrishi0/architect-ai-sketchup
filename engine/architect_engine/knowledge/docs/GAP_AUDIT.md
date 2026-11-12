@@ -189,3 +189,9 @@ the stairs joined by a link, and an open-to-sky court between the pairs; windows
 Bedroom-count rules (dining table size, attached baths) count per flat. Not yet: six flats, 1BHK / 3BHK flats, a stilt
 or entrance ground floor, stacked floors.
 
+Apartment towers, owner review (2026-11-12): four- and six-flat floors share one lift lobby (four lifts at the core's
+middle, a fire stair each side of the lobby spine, ducts only: meters stay on the ground floor). The flats' wet rooms
+line the open-to-sky courts, which serve as their duct: living, dining and kitchen (utility beside it) across the
+front; bedroom 2 beside a wash area and the common bath; the master suite deepest at the outer corner, entered as
+bedroom, then the walk-in through one door, then the bath off the far end of the walk-in.
+
