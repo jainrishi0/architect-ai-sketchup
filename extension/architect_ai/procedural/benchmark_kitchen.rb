@@ -31,8 +31,7 @@ module ArchitectAI
               hob: mat(model, 'KB hob black ceramic', [22, 22, 24]), iron: mat(model, 'KB cast iron', [40, 40, 42]),
               alu: mat(model, 'KB aluminium', [176, 178, 180]), led: mat(model, 'KB LED diffuser', [255, 248, 228]),
               glass: mat(model, 'KB glass', [200, 220, 225], 0.3) }
-        cw = { carcass: m[:carcass], front: m[:front], hardware: m[:brass], plinth: m[:front] }
-        facts = { units: {} }
+        facts = {}
         Procedural.operation('Benchmark kitchen', model) do |ents|
           room = ents.add_group
           room.name = 'Benchmark kitchen'
@@ -54,73 +53,16 @@ module ArchitectAI
             Shapes.revolve([[0, 0], [45, 0], [45, 8], [38, 8], [38, 3], [0, 3]], segments: 32).translate(x, y, H - 10)
                   .to_group(e, material: m[:ceiling], name: 'Recessed downlight')
           end
-          # base units: north run (corner unit, hob unit, drawers, fridge space), west run (450, sink 900, drawers 600)
-          north = Kitchen.run(e, [0, D], 0, [
-                                { code: 'N1', name: 'N1 Blind corner unit 1050', w: 1050, bays: [{ w: 650, shelves: 1 }, { w: 400, shelves: 1, doors: 1, hinge: :right }] },
-                                { code: 'N2', name: 'N2 Hob unit 900', w: 900, bays: [{ drawers: [342, 342] }] },
-                                { code: 'N3', name: 'N3 Drawer unit 600', w: 600, bays: [{ drawers: [171, 171, 342] }] }
-                              ], h: TOP - WT, d: BASE_D, materials: cw)
-          west = Kitchen.run(e, [0, 597], 90, [
-                               { code: 'W3', name: 'W3 Base unit 450', w: 450, bays: [{ doors: 1, shelves: 1 }] },
-                               { code: 'W1', name: 'W1 Sink unit 900', w: 900, bays: [{ doors: 2 }] },
-                               { code: 'W2', name: 'W2 Drawer unit 600', w: 600, bays: [{ drawers: [228, 228, 228] }] }
-                             ], h: TOP - WT, d: BASE_D, materials: cw)
-          tall = Kitchen.run(e, [3300, D], 0, [{ code: 'T1', name: 'T1 Tall pantry unit 600', w: 600, bays: [{ shelves: 5, doors: 2 }] }],
-                             h: WALL_Z + 720, d: BASE_D, materials: cw)
-          up = { carcass: m[:carcass], front: m[:upper], hardware: m[:brass] }
-          wall_units = Kitchen.run(e, [0, D], 0, [
-                                     { code: 'WN1', name: 'WN1 Wall unit 1050', w: 1050, bays: [{ doors: 2, shelves: 1 }] }, { w: 900 },
-                                     { code: 'WN2', name: 'WN2 Wall unit 600, glass', w: 600, bays: [{ doors: 2, shelves: 1, style: :glass }] }
-                                   ], h: 720, d: 350, z: WALL_Z, plinth: 0, materials: up)
-          bridge = Kitchen.run(e, [2550, D], 0, [{ code: 'WN3', name: 'WN3 Bridge unit 750', w: 750, bays: [{ doors: 2 }] }],
-                               h: 310, d: 350, z: WALL_Z + 720 - 310, plinth: 0, materials: up)
-          (north + west + tall + wall_units + bridge).each { |c, s0, s1, code| facts[:units][code] = { inst: c, s0: s0, s1: s1 } }
-          # corner: a blind panel over the blind bay, a 75 filler on the west run, the plinth returned round the corner
-          n1 = facts[:units]['N1'][:inst]
-          door_x = Casework.parts(n1, n1.transformation).select { |g, _| g.get_attribute(Casework::PART, 'part') =~ /shutter 1$/ }
-                           .map { |g, tr| (tr * g.definition.bounds.min).x.to_mm }.min.round(1) # tr already holds the part's own placement
-          [%w[W3 Side\ L], %w[N3 Side\ R], %w[T1 Side\ L]].each { |c, s| Kitchen.finish_end!(facts[:units][c][:inst], s, m[:front]) }
-          [%w[WN1 Side\ R], %w[WN2 Side\ L]].each { |c, s| Kitchen.finish_end!(facts[:units][c][:inst], s, m[:upper]) }
-          corner = e.add_group
-          corner.name = 'Corner blind panel and filler'
-          Casework.part(corner.entities, 'Blind panel', [0, D - BASE_D - 18, 101, door_x - 2, D - BASE_D, TOP - WT - 1], board: 'MR plywood + laminate', t: 18,
-                                                                                                                  len: TOP - WT - 102, wid: door_x - 2, band: 'L1 L2 W1 W2', material: m[:front])
-          y_w2 = 597 + 450 + 900 + 600
-          Casework.part(corner.entities, 'Corner filler 75', [BASE_D, y_w2, 101, BASE_D + 18, D - BASE_D - 18, TOP - WT - 1], board: 'MR plywood + laminate', t: 18,
-                                                                                                                   len: TOP - WT - 102, wid: D - BASE_D - 18 - y_w2, band: 'L1 L2', material: m[:front])
-          Casework.part(corner.entities, 'Plinth return', [BASE_D - 68, y_w2 - 18, 0, BASE_D - 50, D - BASE_D + 50, 100], board: 'MR plywood', t: 18,
-                                                                                                               len: D - BASE_D + 50 - y_w2 + 18, wid: 100, band: 'L1', material: m[:front])
-          facts[:door_x] = door_x
-          # worktop with the sink and hob cut-outs; the same cut-outs out of the unit tops below
-          sink_cut = Kitchen.rrect(*SINK, 420, 740, 20)
-          hob_cut = Kitchen.rrect(*HOB, 740, 450, 5)
-          outline = [[0, 597], [600, 597], [600, D - 600], [2550, D - 600], [2550, D], [0, D]]
-          facts[:cutouts] = [['Sink cut-out 420 x 740', sink_cut], ['Hob cut-out 740 x 450', hob_cut]]
-          facts[:worktop] = Kitchen.worktop(e, outline, TOP, WT, facts[:cutouts], material: m[:quartz])
-          facts[:outline] = outline
-          facts[:top_cuts] = [Kitchen.cut_part!(facts[:units]['W1'][:inst], 'Top', Kitchen.rrect(*SINK, 470, 790, 30), TOP - WT - 30, TOP - WT + 10),
-                              Kitchen.cut_part!(facts[:units]['N2'][:inst], 'Top', hob_cut, TOP - WT - 30, TOP - WT + 10)]
-          facts[:sink] = Kitchen.sink_bowl(e, *SINK, TOP - WT, 440, 760, material: m[:steel])
-          facts[:tap] = Kitchen.tap(e, 50, SINK[1], TOP, [1, 0], material: m[:steel])
-          facts[:hob] = Kitchen.hob(e, *HOB, TOP, materials: { top: m[:hob], steel: m[:steel], brass: m[:brass], iron: m[:iron] })
-          facts[:hood] = Kitchen.hood(e, HOB[0], D, 1580, H, material: m[:steel], filter: m[:alu])
-          facts[:leds] = [Kitchen.led_strip(e, [30, D - 310], [1020, D - 310], WALL_Z, material: m[:led]),
-                          Kitchen.led_strip(e, [1980, D - 310], [2520, D - 310], WALL_Z, material: m[:led])]
-          Kitchen.splashback(e, :x, D, 8, 2550, TOP, WALL_Z, material: m[:tile])
-          Kitchen.splashback(e, :y, 0, 597, D - 8, TOP, WALL_Z, material: m[:tile])
-          # refrigerator (appliance by others): cabinet body, freezer and fridge doors, bar handles
-          fr = e.add_group
-          fr.name = 'Refrigerator (appliance by others)'
-          Shapes.rounded_box(700, 630, 1800, r_plan: 15, r_top: 15).translate(2925, D - 20 - 315, 0).to_group(fr.entities, material: m[:steel], name: 'Fridge cabinet')
-          [[10, 1196], [1200, 1798]].each do |z0, z1|
-            Kitchen.blk(2577, D - 698, z0, 3273, D - 650, z1).to_group(fr.entities, material: m[:steel], name: 'Fridge door', smooth: false)
-            Casework.handle(fr.entities, 2640, D - 698, z0 + (z1 - z0) / 2.0, [z1 - z0 - 200, 600].min, vertical: true, material: m[:steel])
-          end
-          facts[:fridge] = fr
-          # floating oak shelves on the west wall
-          [1560, 1900].each_with_index do |z, k|
-            Casework.part(e, "Floating shelf #{k + 1}", [0, 1047, z, 250, 2247, z + 30], board: 'Solid oak', t: 30, len: 1200, wid: 250, band: '-', material: m[:upper])
-          end
+          # the kitchen from the engine's planner and builder: an L on the north and west walls (sink on the west run),
+          # unit codes N (north), W (west), WN (wall units), T (tall)
+          pl = Kitchen.plan(layout: 'l_shape', run_a: W, run_b: D - 597, sink_run: 'b', codes: { a: 'N', b: 'W', wall: 'WN', tall: 'T' })
+          facts.merge!(Kitchen.build(e, pl, m, corner: [0, D], top: TOP, wt: WT, depth: BASE_D, wall_z: WALL_Z, ceiling: H))
+          facts[:plan] = pl
+          # the hood duct leaves through the north wall: core-drill it (radius 80 for the 150 duct)
+          dx, dz = facts[:duct_axis]
+          ring = ->(y) { Shapes.circle(80, 24).reverse.map { |a, b| [dx + a, y, dz + b] } }
+          walls[:n] = Modify.boolean(:subtract, walls[:n], Shapes.skin([ring.call(D - 10), ring.call(D + T + 10)]).to_group(e, name: 'cut', smooth: false))
+          facts[:wall_n] = walls[:n]
           facts[:room] = room
           classes = [[/\A(Wall |Window glass)/, 'STRUCTURE'], [/\ARecessed downlight/, 'CEILING'], [/\AFloor tiles/, 'FLOOR FINISH']]
           e.to_a.each do |x|
@@ -131,29 +73,11 @@ module ArchitectAI
         facts
       end
 
-      # Measured planning facts: work triangle at the centre fronts, landings along each run, hood and wall-unit
-      # clearances, aisles from the run fronts to the opposite walls. Every number comes from the model's bounds.
+      # The engine's planning measures plus the room's aisles: each run's worktop front and the fridge to the wall
+      # opposite.
       def planning(facts)
-        rt = facts[:room].transformation
-        wb = ->(g) { b = Geom::BoundingBox.new; g.bounds.then { |x| b.add(rt * x.min, rt * x.max) }; b }
-        mm = ->(l) { l.to_mm }
-        ctr = [W / 2, D / 2]
-        sink, hob, fridge = wb.call(facts[:sink]), wb.call(facts[:hob]), wb.call(facts[:fridge])
-        tri = [sink, hob, fridge].map do |b|
-          c = b.center
-          dx, dy = ctr[0] - mm.call(c.x), ctr[1] - mm.call(c.y)
-          dx.abs > dy.abs ? [mm.call(dx.positive? ? b.max.x : b.min.x), mm.call(c.y)] : [mm.call(c.x), mm.call(dy.positive? ? b.max.y : b.min.y)]
-        end
-        w3, n3 = wb.call(facts[:units]['W3'][:inst]), wb.call(facts[:units]['N3'][:inst])
-        hood = wb.call(facts[:hood])
-        wn1 = wb.call(facts[:units]['WN1'][:inst])
-        top = wb.call(facts[:worktop])
-        # the hob is measured to its pan supports (its highest point), the strictest reading of the makers' range
-        { worktop_z: mm.call(top.max.z), triangle: tri,
-          sink_landing: [mm.call(sink.min.y) - mm.call(w3.min.y), (D - 600) - mm.call(sink.max.y)],
-          hob_landing: [mm.call(hob.min.x) - 600, mm.call(n3.max.x) - mm.call(hob.max.x)],
-          hood_gap: mm.call(hood.min.z) - mm.call(hob.max.z), wall_gap: mm.call(wn1.min.z) - mm.call(top.max.z),
-          aisles: [facts[:outline][2][1], W - facts[:outline][1][0], mm.call(fridge.min.y)] } # run fronts and the fridge to the opposite walls
+        o = facts[:outline]
+        Kitchen.planning(facts, aisles: [o[2][1], W - o[1][0], facts[:fridge].bounds.min.y.to_mm])
       end
 
       # Annotate, make the scenes; returns the sheet list for Drawings.sheets.
@@ -199,7 +123,7 @@ module ArchitectAI
         Drawings.dim_chain(e, runs_y.map { |y| [650, y, 0] }, [0, 0, -350], t_eb)
         Drawings.dim_chain(e, [0, 100, TOP - WT, TOP, 1560, 1900, H].map { |z| [650, 0, z] }, [0, -400, 0], t_eb)
         # section A-A through the hob unit and hood
-        Drawings.dim_chain(e, [0, 100, TOP - WT, TOP, 1580, H].map { |z| [1450, D - 600, z] }, [0, -500, 0], t_sec)
+        Drawings.dim_chain(e, [0, 100, TOP - WT, TOP, 1580, 1880, WALL_Z + 720, H].map { |z| [1450, D - 600, z] }, [0, -500, 0], t_sec)
         Drawings.dim_chain(e, [D - 600, D - 578, D - 560, D].map { |y| [1450, y, 1000] }, [0, 0, 250], t_sec)
         # K-501 details: worktop edge, plinth, sink edge, wall-unit underside (dims just behind each cut, on its kept side)
         Drawings.dim_chain(e, [[2200, D - 600, TOP], [2200, D - 578, TOP]], [0, 0, 40], t_det) # tiny 1:5 dims apart, never chained
@@ -250,9 +174,9 @@ module ArchitectAI
           sv.call(pages[1], 'K-201', 'Elevation A - north run', 25,
                   [['OAK WALL UNITS 720, LED UNDER', [500, D, 1850]], ['FLUTED GLASS, ALU FRAMES', [2250, D, 1850]],
                    ['CERAMIC SPLASHBACK 300 x 75', [800, D, 1150]], ['OLIVE LAMINATE, BRASS PULLS', [2250, D, 400]],
-                   ['CHIMNEY HOOD 900, STAINLESS', [1500, D, 2100]]]),
+                   ['CHIMNEY HOOD 900, STAINLESS', [1500, D, 1700]], ['CHIMNEY UNIT, SHUTTERS HIDE THE DUCT', [1300, D, 2030]]]),
           sv.call(pages[2], 'K-202', 'Elevation B - west run', 25,
-                  [['OAK FLOATING SHELVES 1200 x 250 x 30', [0, 1650, 1930]], ['SINK UNIT W1, 2 DOORS', [BASE_D, 1497, 400]],
+                  [['OAK FLOATING SHELVES 1200 x 250 x 30', [0, 1650, 1930]], ['SINK UNIT W2, 2 DOORS', [BASE_D, 1497, 400]],
                    ['CORNER FILLER 75', [BASE_D, 2585, 500]], ['QUARTZ WORKTOP 40', [300, 800, TOP]]]),
           sv.call(pages[3], 'K-301', 'Section A-A through the hob', 25),
           { number: 'K-501', title: 'Kitchen details', scale: 5,
@@ -288,11 +212,11 @@ module ArchitectAI
           when /tile|Porcelain/i then 'Ceramic Tile'
           end
         end
-        parts = ents.to_a.select { |x| x.is_a?(Sketchup::ComponentInstance) || (x.is_a?(Sketchup::Group) && x.name =~ /\A(Corner|Splashback|Floor tiles)/) }
+        parts = ents.to_a.select { |x| x.is_a?(Sketchup::ComponentInstance) || (x.is_a?(Sketchup::Group) && x.name =~ /\A(Corner|Scribe|Splashback|Floor tiles)/) }
                     .flat_map { |x| Casework.parts(x, rt * x.transformation) }
                     .filter_map { |g, tr| (p = board.call(g)) && [g, tr, p] }
         steel = [facts[:sink], facts[:hood]].flat_map { |x| x.entities.grep(Sketchup::Group).map { |g| [g, rt * x.transformation * g.transformation, 'Sheet Metal'] } }
-        led = facts[:leds].map { |g| [g, rt * g.transformation, 'Aluminum'] }
+        led = facts[:leds].map { |g| [g, rt * g.transformation, 'Aluminum'] } + [[facts[:duct], rt * facts[:duct].transformation, 'Sheet Metal']]
         [walls + top, walls + top + parts + steel + led]
       end
 
@@ -318,6 +242,7 @@ module ArchitectAI
                     ['A1', 'Gas hob, 4 burners, ceramic glass top', sz.call(facts[:hob]), 'Cut-out 740 x 450'],
                     ['A2', 'Chimney hood, stainless, grease filter', sz.call(facts[:hood]), "Underside #{(rt * facts[:hood].bounds.min).z.to_mm.round} AFFL"],
                     ['A3', 'Refrigerator (appliance by others)', sz.call(facts[:fridge]), '50 ventilation above'],
+                    ['A4', 'Exhaust duct 150, 0.8 mm steel, in the chimney unit', sz.call(facts[:duct]), 'Core hole 160 in the wall'],
                     ['L1', 'LED strip in aluminium profile, under wall units', "#{(facts[:leds].sum { |g| g.bounds.width.to_mm } / 1000).round(2)} m", '2 runs']]
         checks = Kitchen.check(pl)
         all_parts = facts[:units].values.flat_map { |u| Casework.cut_list(u[:inst]) }

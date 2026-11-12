@@ -73,13 +73,14 @@ module ArchitectAI
       # profile never twists on a bend (Blender: curve bevel object / Sweep). up: the profile's Y on the first point.
       # miter: at each corner the section is stretched across the bisector by 1 / cos(half the turn), so a
       # cornice or skirting meets itself in a true mitre instead of pinching.
-      def sweep(profile, path, up: [0, 0, 1], cap: true, miter: true)
+      # closed: the path is a loop (last point not repeated): every point is mitred and the skin joins end to start,
+      # so a picture-frame moulding has four true mitres and no end caps.
+      def sweep(profile, path, up: [0, 0, 1], cap: true, miter: true, closed: false)
         prof = ccw(profile)
-        tangents = path.each_index.map do |i|
-          a = path[[i - 1, 0].max]
-          b = path[[i + 1, path.size - 1].min]
-          unit(vsub(b, a))
-        end
+        nb = path.size
+        prev = ->(i) { closed ? path[(i - 1) % nb] : path[[i - 1, 0].max] }
+        nxt = ->(i) { closed ? path[(i + 1) % nb] : path[[i + 1, nb - 1].min] }
+        tangents = path.each_index.map { |i| unit(vsub(nxt.call(i), prev.call(i))) }
         n = unit(vsub(up, vmul(tangents[0], dot(up, tangents[0]))))
         n = unit(cross(tangents[0], [1, 0, 0])) if norm(n) < 1e-9
         sections = []
@@ -96,9 +97,9 @@ module ArchitectAI
           end
           b = cross(tangents[i], n)
           mdir, mfac = nil, 1.0
-          if miter && i.positive? && i < path.size - 1
-            d0 = unit(vsub(p, path[i - 1]))
-            d1 = unit(vsub(path[i + 1], p))
+          if miter && (closed || (i.positive? && i < nb - 1))
+            d0 = unit(vsub(p, prev.call(i)))
+            d1 = unit(vsub(nxt.call(i), p))
             turn = Math.acos([[dot(d0, d1), -1.0].max, 1.0].min)
             if turn > 1e-6 && turn < Math::PI - 1e-3
               mdir = unit(vsub(d1, d0))
@@ -111,7 +112,7 @@ module ArchitectAI
             vadd(p, o)
           end
         end
-        skin(sections, cap: cap)
+        skin(sections, cap: cap && !closed, closed_path: closed)
       end
 
       def rotate(v, axis, ang) # Rodrigues

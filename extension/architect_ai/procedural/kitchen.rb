@@ -39,20 +39,273 @@ module ArchitectAI
         end
       end
 
-      # A run of units, left to right as seen from the room: [{code:, name:, w:, bays: [...]}] or {w:} for a space
-      # (an appliance, a filler). h: unit height incl. plinth; z: underside. Returns [[instance, s0, s1, code]].
-      def run(ents, at, rot, units, h:, d:, z: 0, plinth: 100, materials: {})
-        s = 0.0
-        units.filter_map do |u|
-          s0 = s
-          s += u[:w]
-          next unless u[:bays]
+      STANDARD = [900, 800, 600, 500, 450, 400, 300].freeze # carcass widths, mm
+      CORNER_W = 1050.0    # blind corner unit
+      CORNER_ZONE = 578.0  # the side run passes in front of the corner unit: base depth + shutter
+      CORNER_FILLER = 75.0 # keeps the side run's pulls clear of the corner door
+      NAMES = { corner: 'Blind corner unit', hob: 'Hob unit', drawers: 'Drawer unit', sink: 'Sink unit', door: 'Base unit',
+                tall: 'Tall pantry unit', wall: 'Wall unit', wall_glass: 'Wall unit, glass', chimney: 'Chimney unit', bridge: 'Bridge unit' }.freeze
+      STYLES = {
+        'olive_oak' => { front: ['olive laminate', [118, 128, 98]], upper: ['oak veneer', [196, 158, 114]], tile: ['ceramic tile celadon', [206, 218, 210]],
+                         quartz: ['quartz', [232, 228, 220]] },
+        'white_walnut' => { front: ['laminate white', [236, 234, 228]], upper: ['walnut veneer', [116, 84, 60]], tile: ['ceramic tile white', [238, 238, 234]],
+                            quartz: ['quartz calacatta', [238, 236, 232]] },
+        'graphite_brass' => { front: ['graphite laminate', [64, 66, 68]], upper: ['smoked oak veneer', [118, 94, 70]], tile: ['ceramic tile sage', [176, 190, 170]],
+                              quartz: ['quartz grey', [210, 206, 200]] }
+      }.freeze
 
-          c = Casework.cabinet(ents, 0, 0, u[:w], h, d, bays: u[:bays], plinth: plinth, materials: materials, name: u[:name])
-          c.transform!(place(rot, at, s0, d, z))
-          c.set_attribute('architect_ai', 'kitchen_unit', u[:code])
-          [c, s0, s, u[:code]]
+      # The materials of a finish set, named so the Blender link's PBR presets find them.
+      def materials(model, style)
+        mk = ->(n, rgb) { (model.materials["KT #{n}"] || model.materials.add("KT #{n}")).tap { |x| x.color = Sketchup::Color.new(*rgb) } }
+        s = STYLES.fetch(style)
+        { front: mk.call(*s[:front]), upper: mk.call(*s[:upper]), tile: mk.call(*s[:tile]), quartz: mk.call(*s[:quartz]),
+          carcass: mk.call('carcass laminate', [238, 236, 230]), brass: mk.call('brass', [184, 150, 96]), steel: mk.call('stainless steel', [196, 198, 200]),
+          hob: mk.call('hob black ceramic', [22, 22, 24]), iron: mk.call('cast iron', [40, 40, 42]), alu: mk.call('aluminium', [176, 178, 180]),
+          led: mk.call('LED diffuser', [255, 248, 228]) }
+      end
+
+      # Standard widths filling `len` with the fewest units (50 mm steps): [widths, leftover mm].
+      def fill(len)
+        n = [(len / 50.0).floor, 0].max
+        best = [[]] + Array.new(n)
+        (1..n).each do |k|
+          STANDARD.each do |w|
+            j = k - w / 50
+            next if j.negative? || best[j].nil?
+
+            best[k] = best[j] + [w] if best[k].nil? || best[j].size + 1 < best[k].size
+          end
         end
+        k = n
+        k -= 1 while best[k].nil?
+        [best[k].sort.reverse, len - k * 50]
+      end
+
+      # A layout from a brief, before any geometry: each run's units left to right as seen from the room. Run a lies on
+      # the back wall from the corner of an L (or from a straight kitchen's left end), run b on the side wall of an L,
+      # from its far end to the corner. Fixed units come first: L - corner, hob, fridge space, tall unit (sink on b);
+      # straight - tall, fridge, 400, sink, 600 drawers, hob, which keeps a one-wall triangle inside the NKBA legs.
+      # Standard widths fill the rest with the fewest units; a leftover under 50 mm becomes a scribe filler (on an L's
+      # side run it joins the corner filler). Wall units follow run a: a chimney unit over the hob, a bridge over the
+      # fridge. Raises ArgumentError when the brief does not fit.
+      def plan(layout: 'l_shape', run_a: 3900, run_b: 2600, sink_run: 'b', tall: true, fridge: true, wall_units: true, glass: true,
+               codes: { a: 'A', b: 'B', wall: 'WA', tall: 'T' })
+        l = layout == 'l_shape'
+        sink_run = 'a' unless l
+        tail = (fridge ? [[:fridge, 750.0]] : []) + (tall ? [[:tall, 600.0]] : [])
+        if l
+          head = [[:corner, CORNER_W], [:hob, 900.0]] + (sink_run == 'a' ? [[:drawers, 600.0], [:sink, 900.0]] : [])
+          parts = head + tail
+        else
+          head = tail.reverse + [[:door, 400.0], [:sink, 900.0], [:drawers, 600.0], [:hob, 900.0]]
+          parts = head + [[:door, 300.0]] # at least one unit beyond the hob for its landing
+        end
+        need = parts.sum(&:last)
+        raise ArgumentError, "run_a #{run_a.round} mm is too short: #{parts.map { |k, w| "#{k} #{w.round}" }.join(' + ')} = #{need.round} mm" if run_a < need
+
+        ws, left = fill(run_a - (l ? need : head.sum(&:last)))
+        mid = ws.each_with_index.map { |w, i| [l && i.zero? && sink_run == 'b' ? :drawers : :door, w.to_f] }
+        mid << [:filler, left] if left.positive?
+        a = l ? head + mid + tail : head + mid
+        b = []
+        if l
+          fixed = [[:filler, CORNER_FILLER]] + (sink_run == 'b' ? [[:drawers, 600.0], [:sink, 900.0]] : [])
+          need_b = CORNER_ZONE + fixed.sum(&:last)
+          raise ArgumentError, "run_b #{run_b.round} mm is too short: corner #{CORNER_ZONE.round} + #{fixed.map { |k, w| "#{k} #{w.round}" }.join(' + ')} = #{need_b.round} mm" if run_b < need_b
+
+          ws_b, left_b = fill(run_b - need_b)
+          fixed[0] = [:filler, CORNER_FILLER + left_b]
+          b = (fixed + ws_b.each_with_index.map { |w, i| [i.zero? && sink_run == 'a' ? :drawers : :door, w.to_f] }).reverse
+        end
+        n = Hash.new(0)
+        code = ->(pre) { "#{pre}#{n[pre] += 1}" }
+        a = a.map { |k, w| { kind: k, w: w, code: (code.call(k == :tall ? codes[:tall] : codes[:a]) unless %i[fridge filler].include?(k)) } }
+        b = b.reverse.map { |k, w| { kind: k, w: w, code: (code.call(codes[:b]) unless k == :filler) } }.reverse
+        wall = []
+        if wall_units
+          glass_left = glass
+          after = false
+          wall = a.map do |u|
+            k = case u[:kind]
+                when :hob then after = true
+                               :chimney
+                when :fridge then :bridge
+                when :tall then :none
+                when :filler then :filler
+                else
+                  if after && glass_left
+                    glass_left = false
+                    :wall_glass
+                  else
+                    :wall
+                  end
+                end
+            { kind: k, w: u[:w], code: (code.call(codes[:wall]) unless %i[none filler].include?(k)) }
+          end
+        end
+        { layout: layout, sink_run: sink_run, a: a, b: b, wall: wall }
+      end
+
+      # Build a planned kitchen into ents. corner: [x, y] where run a's back wall starts (an L's inside corner); run a
+      # runs +x with its back on y and fronts facing -y, run b has its back on x and runs -y away from the corner.
+      # m: materials (see `materials`). Returns the facts: units by code, worktop, cut-outs, fittings, spans, corner.
+      def build(ents, pl, m, corner: [0, 0], top: 860.0, wt: 40.0, depth: 560.0, wall_z: 1460.0, wall_h: 720.0, wall_d: 350.0, ceiling: 2700.0)
+        cx, cy = corner
+        l = pl[:layout] == 'l_shape'
+        h = top - wt
+        ih = h - 100 - 36
+        wall_top = wall_z + wall_h
+        f = { units: {}, corner: corner, layout: pl[:layout], sink_run: pl[:sink_run], leds: [] }
+        cw = { carcass: m[:carcass], front: m[:front], hardware: m[:brass], plinth: m[:front] }
+        up = { carcass: m[:carcass], front: m[:upper], hardware: m[:brass] }
+        cab = lambda do |u, rot, at, s, uh, d, z, plinth, mats|
+          n = u[:w] > 500 ? 2 : 1
+          bays = case u[:kind]
+                 when :corner then [{ w: 650, shelves: 1 }, { w: u[:w] - 650, shelves: 1, doors: 1, hinge: :right }] # door hung away from the corner
+                 when :hob then [{ drawers: [ih / 2.0] * 2 }]
+                 when :drawers then [{ drawers: [ih / 4.0, ih / 4.0, ih / 2.0] }]
+                 when :sink, :chimney, :bridge then [{ doors: n }]
+                 when :tall then [{ shelves: 5, doors: n }]
+                 when :wall_glass then [{ doors: n, shelves: 1, style: :glass }]
+                 else [{ doors: n, shelves: 1 }]
+                 end
+          c = Casework.cabinet(ents, 0, 0, u[:w], uh, d, bays: bays, plinth: plinth, materials: mats, name: "#{u[:code]} #{NAMES[u[:kind]]} #{u[:w].round}")
+          c.transform!(place(rot, at, s, d, z))
+          c.set_attribute('architect_ai', 'kitchen_unit', u[:code])
+          f[:units][u[:code]] = { inst: c, kind: u[:kind], run: rot.zero? ? 'a' : 'b' }
+          c
+        end
+        lay = ->(list) { s = 0.0; list.map { |u| s0 = s; s += u[:w]; [u, s0, s] } }
+        pos_a, pos_b, pos_w = lay.call(pl[:a]), lay.call(pl[:b]), lay.call(pl[:wall])
+        yb0 = cy - CORNER_ZONE - pl[:b].sum { |u| u[:w] } # far end of run b
+        pos_a.each { |u, s0, _| cab.call(u, 0, [cx, cy], s0, u[:kind] == :tall ? wall_top : h, depth, 0, 100, cw) unless %i[fridge filler].include?(u[:kind]) }
+        pos_b.each { |u, s0, _| cab.call(u, 90, [cx, yb0], s0, h, depth, 0, 100, cw) unless u[:kind] == :filler }
+        counter = pos_a.reject { |u, _, _| %i[fridge tall].include?(u[:kind]) }
+        f[:a_span] = [l ? cx + 600 : cx + counter.first[1], cx + counter.last[2]] # an L's back counter starts at the inside corner
+        f[:b_span] = [yb0, cy - 600]
+        wa0, wa1 = f[:a_span]
+        f[:outline] = if l
+                        [[cx, yb0], [cx + 600, yb0], [cx + 600, cy - 600], [wa1, cy - 600], [wa1, cy], [cx, cy]]
+                      else
+                        [[wa0, cy - 600], [wa1, cy - 600], [wa1, cy], [wa0, cy]]
+                      end
+        find = ->(list, kind) { list.find { |u, _, _| u[:kind] == kind } }
+        hu, hs0, hs1 = find.call(pos_a, :hob)
+        hob_c = [cx + (hs0 + hs1) / 2.0, cy - 290]
+        sink_a = pl[:sink_run] == 'a'
+        su, ss0, ss1 = find.call(sink_a ? pos_a : pos_b, :sink)
+        sink_c = sink_a ? [cx + (ss0 + ss1) / 2.0, cy - 310] : [cx + 310, yb0 + (ss0 + ss1) / 2.0]
+        sw = sink_a ? [740, 420] : [420, 740] # cut-out, x by y
+        f[:cutouts] = [["Sink cut-out #{sw[0]} x #{sw[1]}", rrect(*sink_c, *sw, 20)], ['Hob cut-out 740 x 450', rrect(*hob_c, 740, 450, 5)]]
+        f[:worktop] = worktop(ents, f[:outline], top, wt, f[:cutouts], material: m[:quartz])
+        f[:top_cuts] = [cut_part!(f[:units][su[:code]][:inst], 'Top', rrect(*sink_c, sw[0] + 50, sw[1] + 50, 30), h - 30, h + 10),
+                        cut_part!(f[:units][hu[:code]][:inst], 'Top', f[:cutouts][1][1], h - 30, h + 10)]
+        f[:sink] = sink_bowl(ents, *sink_c, h, *(sink_a ? [760, 440] : [440, 760]), material: m[:steel])
+        f[:tap] = sink_a ? tap(ents, sink_c[0], cy - 50, top, [0, -1], material: m[:steel]) : tap(ents, cx + 50, sink_c[1], top, [1, 0], material: m[:steel])
+        f[:hob] = hob(ents, *hob_c, top, materials: { top: m[:hob], steel: m[:steel], brass: m[:brass], iron: m[:iron] })
+        hood_z = top + 720 # canopy underside: 720 over the worktop, about 684 over the pan supports
+        chimney = pl[:wall].any? { |u| u[:kind] == :chimney }
+        f[:hood] = hood(ents, hob_c[0], cy, hood_z, chimney ? wall_top - 19 : ceiling, material: m[:steel], filter: m[:alu])
+        pos_w.each do |u, s0, s1|
+          case u[:kind]
+          when :none then next
+          when :filler
+            g = ents.add_group
+            g.name = 'Scribe filler (wall)'
+            Casework.part(g.entities, "Scribe filler #{u[:w].round}", [cx + s0, cy - wall_d - 18, wall_z + 1, cx + s1, cy - wall_d, wall_top - 1], board: 'MR plywood + laminate',
+                                                                                                                                          t: 18, len: wall_h - 2, wid: u[:w], material: m[:upper])
+          when :chimney # its shutters run the wall-unit line across the hood; the flue and duct stay inside
+            zc = hood_z + 300
+            c = cab.call(u, 0, [cx, cy], s0, wall_top - zc, wall_d, zc, 0, up)
+            flue = [[hob_c[0] - 162, cy - 262], [hob_c[0] + 162, cy - 262], [hob_c[0] + 162, cy + 1], [hob_c[0] - 162, cy + 1]]
+            f[:chimney_cuts] = %w[Bottom Back].map { |p| cut_part!(c, p, flue, zc - 10, wall_top - 19) }
+            f[:chimney] = c
+            f[:duct_axis] = [hob_c[0], wall_top - 18 - 95]
+            f[:duct] = duct(ents, hob_c[0], cy, f[:duct_axis][1], material: m[:steel])
+          when :bridge
+            cab.call(u, 0, [cx, cy], s0, 310, wall_d, wall_top - 310, 0, up)
+          else
+            cab.call(u, 0, [cx, cy], s0, wall_h, wall_d, wall_z, 0, up)
+            f[:leds] << led_strip(ents, [cx + s0 + 30, cy - wall_d + 40], [cx + s1 - 30, cy - wall_d + 40], wall_z, material: m[:led])
+          end
+        end
+        pos_a.each do |u, s0, s1|
+          next unless u[:kind] == :filler
+
+          g = ents.add_group
+          g.name = 'Scribe filler'
+          Casework.part(g.entities, "Scribe filler #{u[:w].round}", [cx + s0, cy - depth - 18, 101, cx + s1, cy - depth, h - 1], board: 'MR plywood + laminate',
+                                                                                                                         t: 18, len: h - 102, wid: u[:w], material: m[:front])
+        end
+        fu = find.call(pos_a, :fridge)
+        f[:fridge] = fridge(ents, cx + (fu[1] + fu[2]) / 2.0, cy, material: m[:steel]) if fu
+        if l # corner: a blind panel over the blind bay, the filler on run b, the plinth returned round the corner
+          n1 = f[:units][pl[:a][0][:code]][:inst]
+          door_x = Casework.parts(n1, n1.transformation).select { |g, _| g.get_attribute(Casework::PART, 'part') =~ /shutter 1$/ }
+                           .map { |g, tr| (tr * g.definition.bounds.min).x.to_mm }.min.round(1) # tr already holds the part's own placement
+          fb, fs0, = find.call(pos_b, :filler)
+          y_f = yb0 + fs0
+          g = ents.add_group
+          g.name = 'Corner blind panel and filler'
+          Casework.part(g.entities, 'Blind panel', [cx, cy - depth - 18, 101, door_x - 2, cy - depth, h - 1], board: 'MR plywood + laminate', t: 18,
+                                                                                                         len: h - 102, wid: door_x - 2 - cx, band: 'L1 L2 W1 W2', material: m[:front])
+          Casework.part(g.entities, "Corner filler #{fb[:w].round}", [cx + depth, y_f, 101, cx + depth + 18, cy - depth - 18, h - 1], board: 'MR plywood + laminate', t: 18,
+                                                                                                                                 len: h - 102, wid: cy - depth - 18 - y_f, band: 'L1 L2', material: m[:front])
+          Casework.part(g.entities, 'Plinth return', [cx + depth - 68, y_f - 18, 0, cx + depth - 50, cy - depth + 50, 100], board: 'MR plywood', t: 18,
+                                                                                                                    len: cy - depth + 50 - y_f + 18, wid: 100, band: 'L1', material: m[:front])
+          f[:door_x] = door_x
+        end
+        # exposed carcass sides (run ends, beside the fridge space, beside the lower canopy and the bridge) are finished
+        ends = lambda do |list, wall, side_run|
+          list.each_with_index do |(u, _, _), i|
+            rec = u[:code] && f[:units][u[:code]] or next
+            next if %i[chimney bridge].include?(u[:kind])
+
+            open = wall ? %i[chimney bridge none] : %i[fridge]
+            prev = i.positive? ? list[i - 1][0][:kind] : nil
+            nxt = list[i + 1] && list[i + 1][0][:kind]
+            mat = wall ? m[:upper] : m[:front]
+            finish_end!(rec[:inst], 'Side L', mat) if i.zero? ? (side_run || !l) : open.include?(prev)
+            finish_end!(rec[:inst], 'Side R', mat) if !side_run && (nxt.nil? || open.include?(nxt))
+          end
+        end
+        ends.call(pos_a, false, false)
+        ends.call(pos_b, false, true)
+        ends.call(pos_w, true, false)
+        splashback(ents, :x, cy, l ? cx + 8 : wa0, wa1, top, wall_z, material: m[:tile])
+        if l
+          splashback(ents, :y, cx, yb0, cy - 8, top, wall_z, material: m[:tile])
+          if pl[:wall].any? # floating oak shelves over the side run, centred on its units
+            span = [yb0, cy - CORNER_ZONE - find.call(pos_b, :filler)[0][:w]]
+            len = [1200.0, span[1] - span[0]].min
+            y0 = (span[0] + span[1] - len) / 2.0
+            f[:shelves] = [1560, 1900].each_with_index.map do |z, k|
+              Casework.part(ents, "Floating shelf #{k + 1}", [cx, y0, z, cx + 250, y0 + len, z + 30], board: 'Solid oak', t: 30, len: len, wid: 250, band: '-', material: m[:upper])
+            end
+          end
+        end
+        f
+      end
+
+      # Round exhaust duct (a 0.8 mm steel shell, diameter 2r) from inside the flue box straight back through the wall
+      # behind it (wall_t), axis at height z; the wall needs a core hole of r + 5.
+      def duct(ents, x, y_wall, z, r: 75, wall_t: 230, material: nil)
+        ring = ->(y) { Shapes.circle(r, 24).reverse.map { |a, b| [x + a, y, z + b] } } # reversed: faces point outward
+        Modify.solidify(Shapes.skin([ring.call(y_wall - 130), ring.call(y_wall + wall_t + 30)], cap: false), 0.8)
+              .to_group(ents, material: material, name: 'Exhaust duct 150', smooth: true)
+      end
+
+      # Refrigerator (appliance by others) in a fridge space centred on x, back 20 off the wall at y_wall: cabinet, freezer
+      # and fridge doors, bar handles.
+      def fridge(ents, x, y_wall, material: nil)
+        fr = ents.add_group
+        fr.name = 'Refrigerator (appliance by others)'
+        Shapes.rounded_box(700, 630, 1800, r_plan: 15, r_top: 15).translate(x, y_wall - 20 - 315, 0).to_group(fr.entities, material: material, name: 'Fridge cabinet')
+        [[10, 1196], [1200, 1798]].each do |z0, z1|
+          blk(x - 348, y_wall - 698, z0, x + 348, y_wall - 650, z1).to_group(fr.entities, material: material, name: 'Fridge door', smooth: false)
+          Casework.handle(fr.entities, x - 285, y_wall - 698, z0 + (z1 - z0) / 2.0, [z1 - z0 - 200, 600].min, vertical: true, material: material)
+        end
+        fr
       end
 
       # Cut a world-space prism (plan polygon, z0..z1) out of a named part inside a unit, in the unit's own definition so
@@ -220,33 +473,49 @@ module ArchitectAI
         g
       end
 
-      # The NKBA "centre front" of a fitting: its plan centre moved to the bounding-box face that looks into the room.
-      def centre_front(ent, room_centre)
-        b = ent.bounds
-        c = b.center
-        dx, dy = room_centre[0] - c.x.to_mm, room_centre[1] - c.y.to_mm
-        if dx.abs > dy.abs
-          [(dx.positive? ? b.max.x : b.min.x).to_mm, c.y.to_mm]
-        else
-          [c.x.to_mm, (dy.positive? ? b.max.y : b.min.y).to_mm]
+      # Planning measures of a built kitchen, in its own coordinates: the work triangle at the NKBA centre fronts (run a
+      # faces -y, run b faces +x), landings to the next fixture or the end of the counter, the hood over the pan supports
+      # (the hob's highest point), the worktop to the first wall unit. Aisles depend on the room: pass them, or N/A.
+      def planning(f, aisles: [])
+        mm = ->(v) { v.to_mm }
+        sink, hob = f[:sink].bounds, f[:hob].bounds
+        sink_a = f[:sink_run] == 'a'
+        front_a = ->(b) { [mm.call(b.center.x), mm.call(b.min.y)] }
+        tri = f[:fridge] && [sink_a ? front_a.call(sink) : [mm.call(sink.max.x), mm.call(sink.center.y)], front_a.call(hob), front_a.call(f[:fridge].bounds)]
+        land = lambda do |lo, hi, span, others| # others: [[start, end]] of the other fixtures on the same counter
+          [lo - ([span[0]] + others.map(&:last).select { |e| e <= lo + 0.5 }).max, ([span[1]] + others.map(&:first).select { |s| s >= hi - 0.5 }).min - hi]
         end
+        hx = [mm.call(hob.min.x), mm.call(hob.max.x)]
+        if sink_a
+          sx = [mm.call(sink.min.x), mm.call(sink.max.x)]
+          sink_l, hob_l = land.call(*sx, f[:a_span], [hx]), land.call(*hx, f[:a_span], [sx])
+        else
+          sink_l, hob_l = land.call(mm.call(sink.min.y), mm.call(sink.max.y), f[:b_span], []), land.call(*hx, f[:a_span], [])
+        end
+        top = mm.call(f[:worktop].bounds.max.z)
+        wall = f[:units].values.find { |u| %i[wall wall_glass].include?(u[:kind]) }
+        { worktop_z: top, triangle: tri, sink_landing: sink_l, hob_landing: hob_l, hood_gap: mm.call(f[:hood].bounds.min.z) - mm.call(hob.max.z),
+          wall_gap: wall && mm.call(wall[:inst].bounds.min.z) - top, aisles: aisles }
       end
 
-      # Measure a kitchen against RULES. m: {worktop_z:, triangle: [sink, hob, fridge] plan points, sink_landing: [a, b],
-      # hob_landing: [a, b], hood_gap:, wall_gap:, aisles: [mm, ...]}. Returns rows [rule, measured, limit, source, ok].
+      # Measure a kitchen against RULES. m: {worktop_z:, triangle: [sink, hob, fridge] plan points or nil, sink_landing:
+      # [a, b], hob_landing: [a, b], hood_gap:, wall_gap: or nil, aisles: [mm, ...] or []}. Returns rows [rule, measured,
+      # limit, source, PASS | FAIL | N/A]; N/A: not measurable here (no fridge, no wall units, no room).
       def check(m)
-        legs = m[:triangle].each_with_index.map { |p, i| q = m[:triangle][(i + 1) % 3]; Math.hypot(q[0] - p[0], q[1] - p[1]) }
-        values = { 'Worktop height' => [m[:worktop_z]], 'Work triangle, each leg' => legs, 'Work triangle, total' => [legs.sum],
+        legs = m[:triangle]&.each_with_index&.map { |p, i| q = m[:triangle][(i + 1) % 3]; Math.hypot(q[0] - p[0], q[1] - p[1]) }
+        values = { 'Worktop height' => [m[:worktop_z]], 'Work triangle, each leg' => legs, 'Work triangle, total' => legs && [legs.sum],
                    'Sink landing, larger side' => [m[:sink_landing].max], 'Sink landing, smaller side' => [m[:sink_landing].min],
                    'Hob landing, larger side' => [m[:hob_landing].max], 'Hob landing, smaller side' => [m[:hob_landing].min],
-                   'Hood above the hob' => [m[:hood_gap]], 'Worktop to wall unit' => [m[:wall_gap]], 'Work aisle' => m[:aisles] }
+                   'Hood above the hob' => [m[:hood_gap]], 'Worktop to wall unit' => m[:wall_gap] && [m[:wall_gap]], 'Work aisle' => m[:aisles] }
         RULES.map do |rule, lo, hi, src|
           v = values[rule]
-          ok = v.all? { |x| x >= lo - 0.5 && (hi.nil? || x <= hi + 0.5) }
           limit = if hi.nil? then ">= #{lo}"
                   elsif lo.zero? then "<= #{hi}"
                   else "#{lo}-#{hi}"
                   end
+          next [rule, '-', limit, src, 'N/A'] if v.nil? || v.empty?
+
+          ok = v.all? { |x| x >= lo - 0.5 && (hi.nil? || x <= hi + 0.5) }
           [rule, v.map(&:round).join(' / '), limit, src, ok ? 'PASS' : 'FAIL']
         end
       end

@@ -135,6 +135,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P7 LED strips as area lights in the Blender light rig; render exposure (85/85)
 - [ ] P7 IES, procedural textures, coves, photometric levels; V-Ray scripted renders blocked (open)
 - [x] P8 engine functions as allow-listed Claude tools: 6 proc_* tools with closed schemas (46/46)
+- [x] P8 proc_kitchen: a kitchen from a brief (planner + builder, chimney unit with shutters over every hood); 10 tools (87/87)
 - [x] P9 Blender as a separate application: own window or headless, allow-listed socket, model/camera/render/save, crash isolation (72/72, both modes); non-blocking renders open
 - [x] P10 cross-engine exchange: IFC classes, 8 export formats validated, IFC/DAE/GLB round trips incl. Blender (64/64); binary FBX, USD, IFC property sets open
 - [x] P11 benchmark B: modular kitchen built, checked against the planning guidelines, documented (7 sheets) and rendered (85/85)

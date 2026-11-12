@@ -10,6 +10,7 @@ module ArchitectAI
       def num(min, max, default, desc) = { 'type' => 'number', 'minimum' => min, 'maximum' => max, 'default' => default, 'description' => desc }
       def int(min, max, default, desc) = { 'type' => 'integer', 'minimum' => min, 'maximum' => max, 'default' => default, 'description' => desc }
       def enum(values, default, desc) = { 'type' => 'string', 'enum' => values, 'default' => default, 'description' => desc }
+      def bool(default, desc) = { 'type' => 'boolean', 'default' => default, 'description' => desc }
 
       RGB = { 'type' => 'array', 'minItems' => 3, 'maxItems' => 3, 'items' => { 'type' => 'integer', 'minimum' => 0, 'maximum' => 255 },
               'description' => 'colour as [r, g, b]' }.freeze
@@ -64,6 +65,20 @@ module ArchitectAI
                              { 'kind' => enum(%w[dining_table dining_chair sofa], 'dining_table', 'piece'), 'length' => num(900, 3600, 1800, 'table length, mm'),
                                'width' => num(600, 1400, 900, 'table width, mm'), 'height' => num(700, 780, 750, 'table height, mm'),
                                'seats' => int(1, 5, 3, 'sofa seats') }.merge(PLACE)],
+        'proc_kitchen' => ['Procedural engine: a modular kitchen from a brief - straight or L-shaped runs of construction-grade units ' \
+                           '(blind corner, hob, sink, drawer, base and tall pantry units; wall units, a chimney unit whose shutters hide ' \
+                           'the hood flue and duct, a bridge over the fridge), quartz worktop with sink and hob cut-outs, undermount ' \
+                           'sink, tap, gas hob, chimney hood, splashback, LED strips. Standard widths fill the runs. Reports the units and ' \
+                           'the planning checks (work triangle, landings, hood and wall-unit clearances). The corner (or left end) is at ' \
+                           'x, y: run a goes +x along a back wall with fronts facing -y, run b goes -y along the side wall', true,
+                           { 'layout' => enum(%w[l_shape straight], 'l_shape', 'run arrangement'),
+                             'run_a' => num(2400, 7000, 3900, 'back-wall run from the corner (L) or the left end, mm'),
+                             'run_b' => num(1500, 5000, 2600, 'L only: side-wall run from the corner, mm'),
+                             'sink_run' => enum(%w[b a], 'b', 'L only: the run carrying the sink (a straight kitchen has it on a)'),
+                             'tall_unit' => bool(true, 'tall pantry unit at the end of run a'), 'fridge' => bool(true, '750 space for a refrigerator'),
+                             'wall_units' => bool(true, 'wall units, chimney unit and bridge over run a; floating shelves over run b'),
+                             'worktop_height' => num(850, 900, 860, 'mm'), 'style' => enum(Kitchen::STYLES.keys, 'olive_oak', 'finish set'),
+                             'name' => NAME }.merge(PLACE)],
         'proc_cut_list' => ['Procedural engine: cut list of the selected cabinet - every part with board, thickness, size and edge banding, and board totals', false, {}],
         'proc_check' => ['Procedural engine: solid check of the selection - closed (manifold), volume and size of each selected group', false, {}]
       }.freeze
@@ -238,6 +253,25 @@ module ArchitectAI
           place!(g, a)
         end
         [true, "#{a['kind'].tr('_', ' ')}#{facts['ok'] ? '' : ' - outside the ergonomic ranges'}", facts]
+      end
+
+      def t_kitchen(a, model)
+        pl = Kitchen.plan(layout: a['layout'], run_a: a['run_a'], run_b: a['run_b'], sink_run: a['sink_run'], tall: a['tall_unit'],
+                          fridge: a['fridge'], wall_units: a['wall_units']) # raises (refused) when the brief does not fit
+        f = nil
+        Procedural.operation('Kitchen (tool)', model) do |ents|
+          k = ents.add_group
+          k.name = a['name'] || "Kitchen, #{a['layout'].tr('_', ' ')}"
+          f = Kitchen.build(k.entities, pl, Kitchen.materials(model, a['style']), top: a['worktop_height'])
+          place!(k, a)
+        end
+        rows = Kitchen.check(Kitchen.planning(f)).map { |r| %w[rule measured limit source result].zip(r).to_h }
+        units = (pl[:a] + pl[:b] + pl[:wall]).select { |u| u[:code] }.map { |u| { 'code' => u[:code], 'kind' => u[:kind].to_s, 'width' => u[:w].round } }
+        fillers = (pl[:a] + pl[:b] + pl[:wall]).select { |u| u[:kind] == :filler }.map { |u| u[:w].round }
+        parts = f[:units].values.sum { |u| Casework.cut_list(u[:inst]).size }
+        tally = rows.map { |r| r['result'] }.tally
+        [true, "#{a['layout'].tr('_', ' ')} kitchen: #{units.size} units, #{parts} parts; planning #{tally['PASS'].to_i} pass, #{tally['FAIL'].to_i} fail, " \
+               "#{tally['N/A'].to_i} not measured", { 'units' => units, 'fillers' => fillers, 'parts' => parts, 'planning' => rows }]
       end
 
       def t_cut_list(_a, model)

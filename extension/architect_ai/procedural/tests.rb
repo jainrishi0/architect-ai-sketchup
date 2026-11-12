@@ -41,8 +41,8 @@ module ArchitectAI
       def tool_checks(model)
         timed('tools') do
           list = Tools.list
-          check('tools: 9 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
-                list.size == 9 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
+          check('tools: 10 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
+                list.size == 10 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
           made = []
           call = lambda do |n, a|
             before = model.entities.to_a
@@ -71,14 +71,22 @@ module ArchitectAI
                 call.call('proc_furniture', { 'kind' => 'sofa', 'x' => 44_000, 'y' => 19_000 })]
           check('tools: proc_stair (straight + railing, spiral), proc_opening (door, window), proc_furniture (table, chair, sofa) build',
                 p5.all?(&:first) && p5[0][2]['railing'] && p5.last(3).all? { |r| r[2]['ok'] }, p5.map { |r| r[1] }.join('; '))
+          kl = call.call('proc_kitchen', { 'x' => 60_000, 'y' => 6000 })
+          kst = call.call('proc_kitchen', { 'layout' => 'straight', 'run_a' => 4800, 'style' => 'white_walnut', 'x' => 66_000, 'y' => 6000 })
+          plan_ok = Kitchen.fill(2603 - 2153) == [[450], 0] && Kitchen.fill(350) == [[300], 50] && Kitchen.fill(250) == [[], 250]
+          check('tools: proc_kitchen - default L (11 units) and a 4800 straight kitchen from the planner, a chimney unit over each hood, planning all pass (aisles N/A without a room); fill picks standard widths',
+                plan_ok && [kl, kst].all? { |o, _, d| o && d['units'].count { |x| x['kind'] == 'chimney' } == 1 && d['planning'].none? { |r| r['result'] == 'FAIL' } } &&
+                kl[2]['units'].size == 11 && kst[2]['fillers'] == [50, 50],
+                [kl, kst].map { |o, t, d| "#{t} #{d && d['units'].map { |x| "#{x['code']} #{x['kind']} #{x['width']}" }.join(', ')} fillers #{d && d['fillers']}" }.join(' | '))
           n0 = model.entities.size
           bad = { ['proc_shape', { 'colour' => 1 }] => 'unknown argument', ['proc_shape', { 'width' => 99_999 }] => '10..10000',
                   ['proc_shape', { 'width' => 'wide' }] => 'must be a number', ['proc_shape', { 'width' => Float::NAN }] => 'must be a number',
                   ['proc_shape', { 'rotate' => 45 }] => 'one of', ['proc_cabinet', { 'style' => 'gothic' }] => 'one of',
                   ['proc_cabinet', { 'width' => 1000, 'bays' => 6 }] => 'too narrow', ['proc_cabinet', { 'height' => 700, 'drawers' => 4 }] => 'do not fit',
-                  ['proc_moulding', {}] => 'points is required', ['proc_moulding', { 'points' => [[0, 0, 0], [0, 0, 0]] }] => 'same' }
+                  ['proc_moulding', {}] => 'points is required', ['proc_moulding', { 'points' => [[0, 0, 0], [0, 0, 0]] }] => 'same',
+                  ['proc_kitchen', { 'run_a' => 2400 }] => 'too short' }
           got = bad.map { |(n, a), want| r = Tools.call(n, a, model); [n, a.keys.first, !r[0] && r[1].start_with?('refused') && r[1].include?(want), r[1]] }
-          check('tools: 10 bad calls refused with a reason (unknown, out of range, wrong type, NaN, enum, infeasible), model unchanged',
+          check('tools: 11 bad calls refused with a reason (unknown, out of range, wrong type, NaN, enum, infeasible), model unchanged',
                 got.all? { |g| g[2] } && model.entities.size == n0, got.reject { |g| g[2] }.map { |g| g[3] }.inspect)
           model.selection.clear
           model.selection.add(cab)
@@ -115,8 +123,8 @@ module ArchitectAI
         evil = ask.call('tools/call', 'name' => 'eval_ruby', 'arguments' => { 'code' => 'Sketchup.quit' })
         notok = nil
         mcp.handle({ 'method' => 'tools/list', 'params' => { 'token' => 'x' * 64 } }) { |_r, e| notok = e }
-        check('tools over the MCP bridge handler: 9 proc_* listed with schemas, a call builds, bad args refused, eval and wrong token refused',
-              procs.size == 9 && procs.all? { |t| t['schema'] } && made && made['ok'] && refused && !refused['ok'] &&
+        check('tools over the MCP bridge handler: 10 proc_* listed with schemas, a call builds, bad args refused, eval and wrong token refused',
+              procs.size == 10 && procs.all? { |t| t['schema'] } && made && made['ok'] && refused && !refused['ok'] &&
               evil[1] && evil[1][0] == -32601 && notok && notok[0] == -32001,
               "listed #{listed.size} (#{procs.size} proc_*), call #{made && made['text']}, refused #{refused && refused['text']}, eval #{evil[1].inspect}")
       ensure
@@ -670,8 +678,8 @@ module ArchitectAI
         rows = u.values.flat_map { |x| Casework.cut_list(x[:inst]) }
         leaves = u.values.flat_map { |x| Casework.parts(x[:inst], x[:inst].transformation) }
         open = leaves.reject { |g, _| g.manifold? }
-        check('kitchen: L-shaped kitchen from the casework engine - 6 base, 2 wall, 1 bridge, 1 tall unit; every board, front and runner a closed solid with its cut-list record',
-              u.size == 10 && open.empty? && rows.size == leaves.size && rows.all? { |r| r['board'] && r['len'].to_f.positive? },
+        check('kitchen: L-shaped kitchen from the engine\'s planner and builder - 6 base, 2 wall, chimney unit, bridge, tall unit; every board, front and runner a closed solid with its cut-list record',
+              u.size == 11 && open.empty? && rows.size == leaves.size && rows.all? { |r| r['board'] && r['len'].to_f.positive? },
               "#{u.size} units, #{rows.size} parts, open #{open.first(3).map { |g, _| g.name }}")
         area = ->(pl) { pl.each_with_index.sum { |(x, y), i| x2, y2 = pl[(i + 1) % pl.size]; x * y2 - x2 * y }.abs / 2.0 }
         wt = f[:worktop]
@@ -691,10 +699,22 @@ module ArchitectAI
               bad.count { |r| r[4] == 'FAIL' } >= 5, bad.select { |r| r[4] == 'FAIL' }.map { |r| "#{r[0]} #{r[1]}" }.join('; '))
         moved = u.values.map { |x| interactive_moves(x[:inst]) }
         corner = kitchen_corner(f)
-        check('kitchen: all 20 doors and drawers open (Dynamic Components); corner - west-run drawers fully out clear the north run by >= 25, the corner door hangs away from the corner clear of the west-run pulls',
-              moved.sum { |x| x[:total] } == 20 && moved.sum { |x| x[:moved] } == 20 && !corner[:drawer_gaps].empty? && corner[:drawer_gaps].all? { |g| g >= 25 } &&
+        check('kitchen: all 22 doors and drawers open (Dynamic Components); corner - west-run drawers fully out clear the north run by >= 25, the corner door hangs away from the corner clear of the west-run pulls',
+              moved.sum { |x| x[:total] } == 22 && moved.sum { |x| x[:moved] } == 22 && !corner[:drawer_gaps].empty? && corner[:drawer_gaps].all? { |g| g >= 25 } &&
               corner[:hinge_right] && corner[:door_clear] >= 20,
               "#{moved.sum { |x| x[:moved] }} of #{moved.sum { |x| x[:total] }} moved; #{corner.inspect}")
+        ch, wn1 = f[:chimney], u['WN1'][:inst]
+        ch_rows = Casework.cut_list(ch)
+        wall_box = ->(g) { g.bounds }
+        flue_top = f[:hood].bounds.max.z.to_mm
+        full_n = (3900 + 2 * 230) * 230 * 2700 / 1e9
+        n_vol = f[:wall_n].volume.to_f * (0.0254**3)
+        check('kitchen: chimney unit over the hood - 2 shutters flush with the wall units (front and top), flue and duct inside (bottom and back cut, flue top under its top board), 150 duct out through a 160 core hole in the wall',
+              ch && ch_rows.count { |r| r['part'] =~ /shutter \d$/ } == 2 && (wall_box.call(ch).min.y.to_mm - wall_box.call(wn1).min.y.to_mm).abs < 0.5 &&
+              (wall_box.call(ch).max.z.to_mm - wall_box.call(wn1).max.z.to_mm).abs < 0.5 && f[:chimney_cuts].all? { |g| g&.manifold? } &&
+              flue_top < wall_box.call(ch).max.z.to_mm - 17.5 && f[:duct].manifold? && f[:wall_n].manifold? && (full_n - n_vol).between?(0.0044, 0.0047),
+              "front #{wall_box.call(ch).min.y.to_mm.round(1)} vs #{wall_box.call(wn1).min.y.to_mm.round(1)}, top #{wall_box.call(ch).max.z.to_mm.round(1)}, flue top #{flue_top.round(1)}, " \
+              "cuts #{f[:chimney_cuts].map { |g| g&.manifold? }}, wall core #{((full_n - n_vol) * 1e3).round(2)} l")
         thick = lambda do |g| # sheet thickness from a closed shell: volume / half its face area
           a = g.entities.grep(Sketchup::Face).sum(&:area)
           (g.volume.to_f / (a / 2.0)).to_mm.round(2)
@@ -726,8 +746,8 @@ module ArchitectAI
         model.save(skp)
         base = File.join(out_dir, 'kitchen_set')
         fs = Drawings.sheets(skp, sheets, base, project: 'Benchmark B - modular kitchen (kernel-built)', client: 'Architect AI test')
-        check('kitchen drawings: 7 sheets - K-001 and K-002 schedules, plan, 2 elevations, section at 1:25, 4 details at 1:5 (scales read back); tables 7/10/6 and 10/7 rows',
-              fs.map { |x| x['scale'] } == [nil, nil, 25.0, 25.0, 25.0, 25.0, 5.0] && fs[0]['tables'] == [7, 10, 6] && fs[1]['tables'] == [10, 7] && fs[6]['views'].size == 4,
+        check('kitchen drawings: 7 sheets - K-001 and K-002 schedules, plan, 2 elevations, section at 1:25, 4 details at 1:5 (scales read back); tables 7/11/7 and 10/7 rows',
+              fs.map { |x| x['scale'] } == [nil, nil, 25.0, 25.0, 25.0, 25.0, 5.0] && fs[0]['tables'] == [7, 11, 7] && fs[1]['tables'] == [10, 7] && fs[6]['views'].size == 4,
               fs.map { |x| [x['sheet'], x['scale'], x['tables']] }.inspect)
         lab = fs.select { |x| x['labels'] }
         views = fs[2, 4] + fs[6]['views']
@@ -739,7 +759,7 @@ module ArchitectAI
         lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
         overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
         legs = pl[:triangle].each_with_index.map { |p, i| q = pl[:triangle][(i + 1) % 3]; Math.hypot(q[0] - p[0], q[1] - p[1]) }
-        want_d = [1050, 900, 600, 750, 450, 75, 100, 720, 40, 600, 520, 22, 18, 50, 10, 200, 7, pl[:hood_gap]] + legs
+        want_d = [1050, 900, 600, 750, 450, 75, 100, 720, 40, 600, 520, 300, 22, 18, 50, 10, 200, 7, pl[:hood_gap]] + legs
         missing = want_d.reject { |v| lens.any? { |l| (l - v).abs < 0.5 } }
         pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
         reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
@@ -760,7 +780,7 @@ module ArchitectAI
       # corner unit (pulls included); read the corner door's hinge side and its free edge against the west-run pulls.
       def kitchen_corner(f)
         dcc = $dc_observers.respond_to?(:get_latest_class) ? $dc_observers.get_latest_class : nil
-        w2, n1 = f[:units]['W2'][:inst], f[:units]['N1'][:inst]
+        w2, n1 = f[:units]['W1'][:inst], f[:units]['N1'][:inst] # W1: the drawer unit next to the corner
         n1_front = n1.bounds.min.y.to_mm
         gaps = w2.definition.entities.grep(Sketchup::ComponentInstance).filter_map do |i|
           oc = i.definition.get_attribute('dynamic_attributes', 'onclick').to_s

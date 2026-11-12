@@ -1,5 +1,41 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 15: the kitchen as a Claude tool; a chimney unit over every hood
+
+**87 of 87 checks pass, 285.9 s.**
+
+**The owner asked for:**
+- a kitchen tool;
+- in every kitchen, shutters over the chimney so the line of wall units is seamless.
+
+**What was built:**
+- **`Kitchen.plan`** turns a brief into units with no geometry: layout, run lengths, sink run, tall unit, fridge, wall units.
+  - Fixed units come first. An L gets a corner unit, hob, fridge space and tall unit, with the sink on the side run. A one-wall kitchen runs tall, fridge, 400, sink, 600 drawers, hob, which keeps its triangle inside the NKBA legs.
+  - Standard widths (300-900) fill the rest with the fewest units.
+  - A leftover under 50 mm becomes a scribe filler; on an L's side run it joins the corner filler.
+- **`Kitchen.build`** builds any plan:
+  - units, worktop and cut-outs, sink, tap and hob;
+  - the hood, with a **chimney unit** above it. Its two shutters run the wall-unit line across the hood. The flue and a 150 mm exhaust duct stay inside it, and the duct leaves through the wall behind.
+  - a bridge unit over the fridge; the corner blind panel, filler and plinth return; finished ends, splashback, LED strips, shelves and fridge.
+- **`proc_kitchen`**, the tenth Claude tool, has a closed schema covering layout, runs, sink run, tall unit, fridge, wall units, worktop height, style (olive_oak, white_walnut, graphite_brass) and placement. It returns the units, fillers, part count and planning rows. A brief that does not fit is refused with the sum it needs.
+- **Benchmark B** is now built by the same planner and builder, with 11 units including the chimney unit. The north wall is core-drilled for the duct.
+
+| Check | Measured |
+|---|---|
+| Tool: default L | 11 units: A1 corner 1050, A2 hob 900, A3 drawers 600, T1 tall 600, B3 door 400, B2 sink 900, B1 drawers 600, WA1 wall 1050, WA2 chimney 900, WA3 glass 600, WA4 bridge 750. The 47 mm left over went into a 122 mm corner filler. 159 parts. Planning: 9 pass, aisles not measured (no room) |
+| Tool: straight, 4800 | 12 units with 50 mm scribe fillers (base and wall); 143 parts; planning: 9 pass |
+| Fill | 450 -> [450]; 350 -> [300] + 50 filler; 250 -> filler only |
+| Refusal | run_a 2400 for an L: "too short: corner 1050 + hob 900 + fridge 750 + tall 600 = 3300 mm" |
+| Chimney unit (benchmark B) | 2 shutters; front and top flush with the wall units (2791.0 / 2180.0). The flue top at 2161 sits under its 18 mm top board. Bottom and back cut for the flue, both closed solids. A 4.57 litre core removed from the north wall (160 mm hole through 230 mm) |
+| Benchmark B | 22 doors and drawers open. Hob landings 620 / 470, measured to the inside corner. The rest unchanged |
+
+**Also in this milestone:**
+- `Shapes.sweep` takes `closed:`: a loop mitred at every point, with no end caps. Picture-frame panel mouldings and room cornices need it.
+
+**Not claimed:**
+- U-shaped and island layouts are not offered.
+- An L with the sink on the back run is allowed, but its triangle can fail. The tool reports it rather than refusing.
+
 ## 2026-11-12: Procedural engine, milestone 14: benchmark B, a modular kitchen (P11)
 
 **85 of 85 checks pass, 262.5 s** (the kitchen alone 112.6 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
