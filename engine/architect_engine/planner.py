@@ -607,14 +607,24 @@ SIDE_LEN = {"S": lambda b: b[2] - b[0], "N": lambda b: b[2] - b[0], "W": lambda 
 def _walls_by_use(p, room):
     """The room's walls, the best for a long piece first: no opening, not the window wall, longest."""
     b = p.inner_box(room)
-    ws = window_side(p, room)
+    glazed = _glazed_sides(p, room)
     zs = _zones(p, room)
     out = []
     for s in "SNWE":
         line = {"S": (b[0], b[1], b[2], b[1] + 1), "N": (b[0], b[3] - 1, b[2], b[3]), "W": (b[0], b[1], b[0] + 1, b[3]), "E": (b[2] - 1, b[1], b[2], b[3])}[s]
         opened = any(_hit(line, z) for z in zs)
-        out.append((opened, ws is not None and ws[0] == s, -SIDE_LEN[s](b), s))
+        out.append((opened, s in glazed, -SIDE_LEN[s](b), s))
     return [s for *_, s in sorted(out)]
+
+
+def _glazed_sides(p, room):
+    """Every wall of the room with a window in it (not only the largest)."""
+    x0, y0, x1, y1 = p.rect(room)
+    out = set()
+    for w in p.windows:
+        if w[0] == room:
+            out.add("S" if w[2] == y0 == 0 else "N" if w[2] == y1 == p.D else "W" if w[1] == x0 == 0 else "E" if w[1] == x1 == p.W else "?")
+    return out
 
 
 OPP = {"S": "N", "N": "S", "W": "E", "E": "W"}
@@ -628,7 +638,7 @@ def _furnish_living(p, room):
     tvw, tvd = SIZES["tv unit"]
     b = p.inner_box(room)
     for tv in _walls_by_use(p, room):
-        if SIDE_LEN[tv](b) < tvw + 300:
+        if SIDE_LEN[tv](b) < tvw + 300 or tv in _glazed_sides(p, room):
             continue
         n = len(p.furniture)
         mid = ((b[0] + b[2]) / 2) if tv in "SN" else ((b[1] + b[3]) / 2)
@@ -679,13 +689,32 @@ def _furnish_bed(p, room):
         opened = any(_hit(line, z) for z in zs)
         if along < w + 1200 and blk != "bed single":
             continue
-        cands.append((opened, ws is not None and ws[0] == side, across - d < 900, -(across - d), side))
+        cands.append((opened, side in _glazed_sides(p, room), across - d < 900, -(across - d), side))
     for *_, side in sorted(cands):
         mid = ((b[0] + b[2]) / 2) if side in "SN" else ((b[1] + b[3]) / 2)
         for o in (0, 150, -150, 300, -300, 450, -450, 600, -600):
-            if _place(p, room, group, side, along=mid + o) or _place(p, room, group[:1], side, along=mid + o):
+            if _place(p, room, group[:1], side, along=mid + o):
+                _bedsides(p, room, side, blk)
                 return True
-    return _place_any(p, room, group) or _place_any(p, room, group[:1])
+    return _place_any(p, room, group[:1])
+
+
+def _bedsides(p, room, side, blk):
+    """Bedside tables either side of the bed head, against the same wall, where they fit clear of every opening
+    (placed directly: plan_edit's group rotation turns offsets the wrong way for side walls)."""
+    if blk == "bed single":
+        return
+    _, x0, y0, x1, y1, rot = p.furniture[-1]
+    if side in "SN":
+        yb = y0 if side == "S" else y1 - 450
+        cands = [(x0 - 550, yb, x0 - 50, yb + 450), (x1 + 50, yb, x1 + 550, yb + 450)]
+    else:
+        xb = x0 if side == "W" else x1 - 450
+        cands = [(xb, y0 - 550, xb + 450, y0 - 50), (xb, y1 + 50, xb + 450, y1 + 550)]
+    for c in cands:
+        piece = [("bedside", *c, rot)]
+        if _clear(p, piece, room) and _inside(p, room, piece):
+            p.furniture += piece
 
 
 def _furnish_dining(p, room):

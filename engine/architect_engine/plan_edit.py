@@ -1271,6 +1271,9 @@ def save(bundle, folder):
             json.dump(data, f, indent=1 if key in ("bundle", "checks") else None)
     with open(paths["svg"], "w", encoding="utf-8") as f:
         f.write(svg(plans, [fl["name"] for fl in bundle["floors"]]))
+    paths["rcp_svg"] = os.path.join(folder, "plan.rcp.svg")  # the reflected ceiling and lighting plan beside it
+    with open(paths["rcp_svg"], "w", encoding="utf-8") as f:
+        f.write(svg(plans, [fl["name"] for fl in bundle["floors"]], mode="rcp"))
     return paths | {"rooms": rooms, "checks_list": checks}
 
 
@@ -1451,10 +1454,67 @@ def _dims(p, sx, sy, s):
     return "".join(out)
 
 
-def svg(plans, names=None, highlight=(), scale=0.05):
+CEIL = {  # room kind -> (ceiling legend name, design)
+    "living": ("Gypsum raft with LED cove, 2750 / 2600", "raft"), "dining": ("Gypsum raft with LED cove, 2750 / 2600", "raft"),
+    "bedroom": ("Gypsum perimeter cove, 2750 / 2600", "perimeter"), "study": ("Gypsum perimeter cove, 2750 / 2600", "perimeter"),
+    "theatre": ("Acoustic gypsum with cove, 2600", "perimeter"), "bathroom": ("Moisture-resistant board, 2400", "flat"),
+    "kitchen": ("Moisture-resistant board, 2600", "flat"), "utility": ("Moisture-resistant board, 2400", "flat")}
+CEIL_DEFAULT = ("Painted gypsum, 2600", "flat")
+
+
+def _ceiling_svg(p, r, sx, sy, s):
+    """A room's reflected ceiling: the dropped band (hatched) and the cove line (dashed), downlights on a grid about
+    1.2-1.5 m apart and 600 mm off the walls, a fan point in bedrooms and living rooms, a pendant over the dining table."""
+    kind = p.kind(r)
+    bx0, by0, bx1, by1 = p.inner_box(r)
+    design = CEIL.get(kind, CEIL_DEFAULT)[1]
+    out = []
+    band = 600 if design in ("raft", "perimeter") and min(bx1 - bx0, by1 - by0) >= 2600 else 0
+    if band:
+        ix0, iy0, ix1, iy1 = bx0 + band, by0 + band, bx1 - band, by1 - band
+        out.append(f'<path d="M{sx(bx0):.1f},{sy(by0):.1f} H{sx(bx1):.1f} V{sy(by1):.1f} H{sx(bx0):.1f} Z M{sx(ix0):.1f},{sy(iy0):.1f} V{sy(iy1):.1f} '
+                   f'H{sx(ix1):.1f} V{sy(iy0):.1f} Z" fill="#eeeae3" fill-rule="evenodd"/>')
+        out.append(f'<rect x="{sx(ix0):.1f}" y="{sy(iy1):.1f}" width="{(ix1 - ix0) * s:.1f}" height="{(iy1 - iy0) * s:.1f}" fill="none" stroke="{INK}" stroke-width="0.6"/>')
+        out.append(f'<rect x="{sx(ix0 - 120):.1f}" y="{sy(iy1 + 120):.1f}" width="{(ix1 - ix0 + 240) * s:.1f}" height="{(iy1 - iy0 + 240) * s:.1f}" '
+                   f'fill="none" stroke="#c9a15b" stroke-width="0.8" stroke-dasharray="3 1.5"/>')  # LED cove
+    # downlights: in the band of a cove ceiling, or a grid over a flat one
+    pts = []
+    if band:
+        for x in _spread(bx0 + 300, bx1 - 300, 1400):
+            pts += [(x, by0 + 300), (x, by1 - 300)]
+        for y in _spread(by0 + 300, by1 - 300, 1400)[1:-1]:
+            pts += [(bx0 + 300, y), (bx1 - 300, y)]
+    else:
+        for x in _spread(bx0 + 600, bx1 - 600, 1500):
+            for y in _spread(by0 + 600, by1 - 600, 1500):
+                pts.append((x, y))
+    for x, y in pts:
+        out.append(f'<circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="2.2" fill="#ffffff" stroke="{INK}" stroke-width="0.6"/>'
+                   f'<circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="0.8" fill="{INK}"/>')
+    cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    if kind in ("bedroom", "living"):  # ceiling fan point
+        out.append(f'<circle cx="{sx(cx):.1f}" cy="{sy(cy):.1f}" r="4.5" fill="none" stroke="{INK}" stroke-width="0.6"/>'
+                   + "".join(f'<line x1="{sx(cx):.1f}" y1="{sy(cy):.1f}" x2="{sx(cx) + 9 * dx:.1f}" y2="{sy(cy) + 9 * dy:.1f}" stroke="{INK}" stroke-width="0.6"/>'
+                             for dx, dy in ((1, 0), (-0.5, 0.87), (-0.5, -0.87))))
+    if kind == "dining":  # pendant over the table
+        out.append(f'<circle cx="{sx(cx):.1f}" cy="{sy(cy):.1f}" r="5" fill="none" stroke="#c9a15b" stroke-width="1"/>'
+                   f'<circle cx="{sx(cx):.1f}" cy="{sy(cy):.1f}" r="1.5" fill="#c9a15b"/>')
+    return "".join(out)
+
+
+def _spread(a, b, step):
+    if b <= a:
+        return [(a + b) / 2]
+    n = max(1, round((b - a) / step))
+    return [a + i * (b - a) / n for i in range(n + 1)]
+
+
+def svg(plans, names=None, highlight=(), scale=0.05, mode="plan"):
     """A plan drawing as an architect's drawing: solid wall poche, door leaves with their swings, glazing in the window
     openings, furniture and sanitary symbols, tile grids in wet rooms, room names with clear sizes, dimension chains,
-    scale bar and north point. One floor beside the next. `highlight`: room ids outlined (what an edit changed)."""
+    scale bar and north point. One floor beside the next. `highlight`: room ids outlined (what an edit changed).
+    mode="rcp": the reflected ceiling and lighting plan instead (ceiling designs, coves, downlights, fans, pendants)."""
+    rcp = mode == "rcp"
     parts, x_off = [], 70
     H = max(p.D + max([b[4] for b in p.balconies] + [0]) for p in plans) * scale + 150
     s = scale
@@ -1467,7 +1527,10 @@ def svg(plans, names=None, highlight=(), scale=0.05):
             poly, rail = p.balcony_outline(bal)
             g.append('<polygon points="' + " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in poly) + f'" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>')
             g.append('<polyline points="' + " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in rail) + f'" fill="none" stroke="{LINE}" stroke-width="0.5"/>')
-        for r, (name, kind, zone, x0, y0, x1, y1) in p.rooms.items():  # floor finishes
+        for r, (name, kind, zone, x0, y0, x1, y1) in p.rooms.items():  # floor finishes (plan) or ceilings (rcp)
+            if rcp:
+                g.append(_ceiling_svg(p, r, sx, sy, s))
+                continue
             bx0, by0, bx1, by1 = p.inner_box(r)
             fin = FINISH.get(kind, FINISH["hall"])
             g.append(f'<rect x="{sx(bx0):.1f}" y="{sy(by1):.1f}" width="{(bx1 - bx0) * s:.1f}" height="{(by1 - by0) * s:.1f}" fill="{fin[1]}"/>')
@@ -1482,10 +1545,10 @@ def svg(plans, names=None, highlight=(), scale=0.05):
                     else:
                         g.append(f'<line x1="{sx(bx0):.1f}" y1="{sy(v):.1f}" x2="{sx(bx1):.1f}" y2="{sy(v):.1f}" stroke="{fin[4]}" stroke-width="0.3"/>')
                     v += step
-        for r in p.rooms:
+        for r in p.rooms if not rcp else ():
             if p.kind(r) == "kitchen":
                 g.append(_kitchen_svg(p, r, sx, sy, s))
-        for blk, x0, y0, x1, y1, rot in p.furniture:
+        for blk, x0, y0, x1, y1, rot in p.furniture if not rcp else ():
             g.append(_furn_svg(blk, x0, y0, x1, y1, rot, sx, sy, s))
         for x0, y0, x1, y1, t in p.walls():  # solid poche
             g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{INK}" '
@@ -1526,6 +1589,8 @@ def svg(plans, names=None, highlight=(), scale=0.05):
                 lx, ly = hx + dirn * ws, hy
                 ex, ey = pa[0], pa[1]
                 sweep = 1 if dirn > 0 else 0
+            if rcp:
+                continue  # a ceiling plan shows the opening, not the leaf
             g.append(f'<line x1="{hx:.1f}" y1="{hy:.1f}" x2="{lx:.1f}" y2="{ly:.1f}" stroke="{INK}" stroke-width="0.9"/>')
             g.append(f'<path d="M{lx:.1f},{ly:.1f} A{ws:.1f},{ws:.1f} 0 0 {sweep} {ex:.1f},{ey:.1f}" fill="none" stroke="{LINE}" stroke-width="0.45" stroke-dasharray="2 1.5"/>')
         for a, b, x0, y0, x1, y1 in p.passages:
@@ -1538,6 +1603,8 @@ def svg(plans, names=None, highlight=(), scale=0.05):
                 g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{LINE}" stroke-width="0.5" stroke-dasharray="3 2"/>')
         for r, (name, kind, zone, x0, y0, x1, y1) in p.rooms.items():
             cx, cy = sx((x0 + x1) / 2), sy((y0 + y1) / 2)
+            if rcp and y1 - y0 > 2200:  # ceiling plan: the label near the top, clear of the fan and pendant at the centre
+                cy = sy(y1 - 700)
             iw, idp = p.interior(r)
             small = min(x1 - x0, y1 - y0) < 1700
             fs = 6.0 if small else 7.5
@@ -1545,14 +1612,15 @@ def svg(plans, names=None, highlight=(), scale=0.05):
             g.append(f'<text x="{cx:.1f}" y="{cy - 1:.1f}" font-size="{fs}" text-anchor="middle" fill="{INK}" font-family="Arial, sans-serif" '
                      f'font-weight="bold" letter-spacing="0.3" paint-order="stroke" stroke="#ffffff" stroke-width="2.2">{label}</text>')
             g.append(f'<text x="{cx:.1f}" y="{cy + fs + 0.5:.1f}" font-size="{fs - 1}" text-anchor="middle" fill="{INK}" font-family="Arial, sans-serif" '
-                     f'paint-order="stroke" stroke="#ffffff" stroke-width="2">{iw / 1000:.2f} x {idp / 1000:.2f}</text>')
+                     f'paint-order="stroke" stroke="#ffffff" stroke-width="2">'
+                     f'{html.escape(CEIL.get(kind, CEIL_DEFAULT)[0].split(", ")[-1]) + " FCL" if rcp else f"{iw / 1000:.2f} x {idp / 1000:.2f}"}</text>')
             if r in highlight:
                 g.append(f'<rect x="{sx(x0):.1f}" y="{sy(y1):.1f}" width="{(x1 - x0) * s:.1f}" height="{(y1 - y0) * s:.1f}" fill="none" stroke="#c0562d" stroke-width="2"/>')
         g.append(_dims(p, sx, sy, s))
         title = names[k] if names else ""
         base = sy(0) + 52
         g.append(f'<text x="{sx(0):.1f}" y="{base:.1f}" font-size="11" font-family="Arial, sans-serif" font-weight="bold" fill="{INK}" letter-spacing="1">'
-                 f'{html.escape(title.upper())} PLAN</text>')
+                 f'{html.escape(title.upper())} {"REFLECTED CEILING PLAN" if rcp else "PLAN"}</text>')
         g.append(f'<line x1="{sx(0):.1f}" y1="{base + 3:.1f}" x2="{sx(0) + 150:.1f}" y2="{base + 3:.1f}" stroke="{INK}" stroke-width="0.8"/>')
         bx = sx(p.W) - 5 * 1000 * s  # scale bar 0-5 m
         for i in range(5):
@@ -1564,28 +1632,54 @@ def svg(plans, names=None, highlight=(), scale=0.05):
     used = []
     for p in plans:
         for r in p.rooms:
-            nm = FINISH.get(p.kind(r), FINISH["hall"])
+            nm = ((CEIL.get(p.kind(r), CEIL_DEFAULT)[0], "#eeeae3" if CEIL.get(p.kind(r), CEIL_DEFAULT)[1] != "flat" else "#ffffff", 0, False, "#b9b6ae")
+                  if rcp else FINISH.get(p.kind(r), FINISH["hall"]))
             if nm[0] not in [u[0] for u in used]:
                 used.append(nm)
     tb = x_off - 20  # title block
-    rows = [("PROJECT", (names[0] if names else "Residence").upper()), ("DRAWING", "FURNITURE & FINISH PLAN"),
+    rows = [("PROJECT", (names[0] if names else "Residence").upper()), ("DRAWING", "REFLECTED CEILING & LIGHTING PLAN" if rcp else "FURNITURE & FINISH PLAN"),
             ("SCALE", "AS SHOWN - SEE SCALE BAR"), ("UNITS", "METRES, CLEAR INTERNAL")]
-    tbg = [f'<rect x="{tb}" y="20" width="170" height="{H - 40:.0f}" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>']
+    tbg = [f'<rect x="{tb}" y="20" width="200" height="{H - 40:.0f}" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>']
     y = 44
     for k_, v_ in rows:
         tbg.append(f'<text x="{tb + 10}" y="{y}" font-size="6" fill="#8a857c" font-family="Arial, sans-serif" letter-spacing="1">{k_}</text>'
-                   f'<text x="{tb + 10}" y="{y + 11}" font-size="8" fill="{INK}" font-family="Arial, sans-serif">{html.escape(v_)}</text>'
-                   f'<line x1="{tb}" y1="{y + 18}" x2="{tb + 170}" y2="{y + 18}" stroke="{INK}" stroke-width="0.4"/>')
+                   f'<text x="{tb + 10}" y="{y + 11}" font-size="7" fill="{INK}" font-family="Arial, sans-serif">{html.escape(v_)}</text>'
+                   f'<line x1="{tb}" y1="{y + 18}" x2="{tb + 200}" y2="{y + 18}" stroke="{INK}" stroke-width="0.4"/>')
         y += 30
-    tbg.append(f'<text x="{tb + 10}" y="{y + 6}" font-size="7" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">FINISH LEGEND</text>')
+    tbg.append(f'<text x="{tb + 10}" y="{y + 6}" font-size="7" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">{"CEILING LEGEND" if rcp else "FINISH LEGEND"}</text>')
     y += 16
     for nm, fill, step, grid, jc in used:
         tbg.append(f'<rect x="{tb + 10}" y="{y}" width="22" height="14" fill="{fill}" stroke="{jc}" stroke-width="0.6"/>'
                    f'<text x="{tb + 38}" y="{y + 10}" font-size="6.5" fill="{INK}" font-family="Arial, sans-serif">{html.escape(nm)}</text>')
         y += 20
+    if rcp:  # lighting symbols, one row each
+        syms = (('<circle cx="{x}" cy="{y}" r="2.2" fill="#ffffff" stroke="' + INK + '" stroke-width="0.6"/>', "Recessed downlight, 3000 K"),
+                ('<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="#c9a15b" stroke-width="1.6" stroke-dasharray="3 1.5"/>', "LED cove strip, 3000 K"),
+                ('<circle cx="{x}" cy="{y}" r="4.5" fill="none" stroke="' + INK + '" stroke-width="0.6"/>', "Ceiling fan point"),
+                ('<circle cx="{x}" cy="{y}" r="5" fill="none" stroke="#c9a15b" stroke-width="1"/>', "Pendant over dining table"))
+        for sym, label in syms:
+            tbg.append(sym.format(x=tb + 21, y=y + 7, x0=tb + 10, x1=tb + 32) +
+                       f'<text x="{tb + 38}" y="{y + 10}" font-size="6.5" fill="{INK}" font-family="Arial, sans-serif">{label}</text>')
+            y += 18
+    # key plan and revision table (every sheet of a set carries them)
+    y += 8
+    kp = [pl for pl in plans]
+    kw = 150 / max(pl.W for pl in kp)
+    tbg.append(f'<text x="{tb + 10}" y="{y + 6}" font-size="7" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">KEY PLAN</text>')
+    y += 12
+    for pl in kp[:1]:
+        for r in pl.rooms:
+            x0, y0, x1, y1 = pl.rect(r)
+            tbg.append(f'<rect x="{tb + 10 + x0 * kw:.1f}" y="{y + (pl.D - y1) * kw:.1f}" width="{(x1 - x0) * kw:.1f}" height="{(y1 - y0) * kw:.1f}" '
+                       f'fill="#f4f1ec" stroke="{INK}" stroke-width="0.4"/>')
+        y += pl.D * kw + 10
+    tbg.append(f'<text x="{tb + 10}" y="{y + 6}" font-size="7" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">REVISIONS</text>')
+    for i, (rv, note) in enumerate((("NO.", "NOTE"), ("01", "Issued for client review"))):
+        tbg.append(f'<text x="{tb + 10}" y="{y + 18 + i * 11}" font-size="6" fill="{INK}" font-family="Arial, sans-serif">{rv}</text>'
+                   f'<text x="{tb + 34}" y="{y + 18 + i * 11}" font-size="6" fill="{INK}" font-family="Arial, sans-serif">{note}</text>')
     tbg.append(f'<text x="{tb + 10}" y="{H - 34:.0f}" font-size="5.5" fill="#8a857c" font-family="Arial, sans-serif">Drafted by ARCHITECT AI. Verify all dimensions on site.</text>')
     parts.append("".join(tbg))
-    x_off += 170
+    x_off += 200
     W = x_off
     nx, ny = W - 30, H - 60  # north point (plan north is up), inside the title block
     north = (f'<circle cx="{nx}" cy="{ny}" r="11" fill="none" stroke="{INK}" stroke-width="0.8"/>'
