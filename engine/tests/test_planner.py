@@ -21,7 +21,7 @@ def best(brief):
 
 class ReferenceTypology(unittest.TestCase):
     def test_flats_pass_every_gate_and_check(self):
-        for b in ("1bhk", "2bhk", "3bhk"):
+        for b in ("1bhk", "2bhk", "3bhk", "3bhk study", "3bhk premium"):
             with self.subTest(brief=b):
                 rep, p = best(b)[0]
                 self.assertTrue(rep["gates_passed"], rep["gates"])

@@ -118,7 +118,7 @@ def _rules(spec, split):
         req.append([("LIV", "LOB2", 1150), ("DIN", "LOB2", 1150)])
     for s in spec["suites"]:
         b, d, ba = s["bed"], s["dress"], s["bath"]
-        req.append([(lobby[b], b, 1350)] + ([(lobby[b], d, 1250)] if d and spec["leaves"][d].get("alcove") else []))
+        req.append([(lobby[b], b, 1350)] + ([(lobby[b], d, 1250)] if d else []))  # a suite may be entered through its walk-in
         if d:
             req.append([(b, d, 1100)])
         if ba:
@@ -187,7 +187,7 @@ def _variants(spec, kind):
     # owner, 2026-11-12: the entrance opens into a foyer that leads FIRST into the living room, never into the dining
     # room or kitchen: the band runs foyer -> living -> dining -> kitchen (guest to service)
     svc = ["KIT"] + [x for x in ("UTL", "PAN", "STF", "SWC") if x in spec["leaves"]]
-    orders = [(fo, so, st) for fo in (0, 1) for so in (0, 1) for st in (False, True)]  # st: dining over kitchen (compact)
+    orders = [(fo, so, st) for fo in (0, 1) for so in ((0, 1, 2, 3, 4, 5) if len(svc) > 2 else (0, 1)) for st in (False, True)]  # st: dining over kitchen (compact)
     splits = sorted({(n + 1) // 2, n // 2, n - 1, 1} - {0}) if n > 1 else [1]
     for order, k, flip, under, mirror, bo, endf, bflip in itertools.product(orders, splits, (False, True), (None, "bath", "extra"),
                                                                                (False, True), (False, True), (False, True), (False, True)):
@@ -198,8 +198,13 @@ def _variants(spec, kind):
         fcol = ["FOY"] + list(spec["extras"]) + liv_x
         fcol = fcol if fo == 0 else fcol[::-1]
         foy = fcol[0] if len(fcol) == 1 else ("V", fcol)
-        scol = svc if so == 0 else svc[::-1]
-        kit = scol[0] if len(scol) == 1 else ("V", scol)
+        if so >= 2:  # a big service block: the kitchen over (or under) its service rooms side by side, either order
+            rest = svc[1:] if so < 4 else sorted(svc[1:], key=lambda k: k != "STF")  # the staff room needs an outer wall: at the row's end
+            row = rest[0] if len(rest) == 1 else ("H", rest)
+            kit = ("V", ["KIT", row] if so % 2 == 0 else [row, "KIT"])
+        else:
+            scol = svc if so == 0 else svc[::-1]
+            kit = scol[0] if len(scol) == 1 else ("V", scol)
         extras, mid_under = list(lob_x), []
         if under == "extra":
             if not extras:
@@ -252,7 +257,7 @@ def search(spec, kind, aspects=None):
         if key in seen:
             continue
         seen.add(key)
-        for asp in aspects or [x / 20 for x in range(10, 41)]:
+        for asp in aspects or [x / 40 for x in range(20, 81, 3)]:  # 0.5-2.0; the refinement tunes it further
             W, D, rects = _geometry(spec, v["tree"], asp)
             h, sc, notes = _cost(spec, rects, W, D, rules)
             out.append((h * 1000 + sc, h, sc, v, v["tree"], (W, D, rects), notes))
@@ -632,8 +637,12 @@ OPP = {"S": "N", "N": "S", "W": "E", "E": "W"}
 
 def _furnish_living(p, room):
     """The TV on a solid wall (no opening, no window); the sofa facing it across the room, with its coffee table
-    between: the reference living rooms. The sofa backs onto the opposite wall, or floats 300 mm off a window."""
-    sw, sd = SIZES["sofa 3s"]
+    between: the reference living rooms. A tight room takes a 1.8 m two-seater."""
+    return _furnish_living_with(p, room, SIZES["sofa 3s"][0]) or _furnish_living_with(p, room, 1800)
+
+
+def _furnish_living_with(p, room, sw):
+    sd = SIZES["sofa 3s"][1]
     tw, td = SIZES["coffee table"]
     tvw, tvd = SIZES["tv unit"]
     b = p.inner_box(room)

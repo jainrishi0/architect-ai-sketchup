@@ -69,3 +69,27 @@ Visual review: `tmp/ci001_plans/index.html` (old and new side by side; not in Gi
   - 3BHK study, premium 3BHK and 4BHK still fall back to the old solver (labelled);
   - only the "bands" arrangement passes;
   - no SketchUp model has been built.
+
+## Milestone 3 (83c8c29, 501fa75, ed6a7c4): owner corrections and drawings
+
+- **Plan rules (owner's in-session reviews):**
+  - the foyer leads first into the living room: foyer, living, dining, kitchen;
+  - bedroom, open walk-in, then one door into the toilet;
+  - bed heads on solid walls, turned for foot space;
+  - the TV on a solid, unglazed wall, with the sofa facing it;
+  - bedside tables;
+  - a 1BHK common bath off the passage.
+- **Sheets:**
+  - plan as a presentation sheet: poche, symbols, finish legend, title block, key plan, revisions;
+  - reflected ceiling and lighting plan (`plan.rcp.svg`);
+  - interior elevation boards (`sheets.elevation_sheet`).
+
+## Milestone 4 (2026-11-12): larger programmes (checklist item 2d)
+
+- **3BHK with study and premium 3BHK now draw on the new planner and pass every gate.** They had fallen back to the old solver. The changes:
+  - a suite may be entered through its walk-in (lobby, dressing, bedroom), so a stacked bedroom keeps its outer wall;
+  - big service blocks may set the kitchen over a row of utility, staff room and staff WC, with the staff room at the row's end so it keeps a window;
+  - a tight living room takes a 1.8 m two-seater.
+- **4BHK still falls back to the old solver (labelled).** Its best single-floor tree fails three rules at once: the living room does not reach the lobby, the powder room does not reach the lobby, and a staff room has no window. The plan-type study says a 4BHK is usually G+1, so it moves to item 2e (G+1 typology).
+- **The "wing" arrangement** draws but fails the furniture gate and one corridor-width check: item 2d stays partial.
+- **Speed:** a premium 3BHK takes about 2 minutes to plan (bands arrangement), against seconds for 1-2BHK. The pipeline benchmark should be re-run (`tools/pipeline_benchmark.py`).
