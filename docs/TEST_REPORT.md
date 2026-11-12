@@ -1,5 +1,60 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 19: benchmark F, furniture manufacturing (P11)
+
+**122 of 122 checks pass, 724.1 s** (the furniture alone 10 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
+- `furniture_set.pdf`, `.layout`, and a PNG per sheet;
+- `dxf\`: 61 panel DXFs;
+- `furniture_view.png`;
+- `furniture_benchmark.skp`.
+
+A 3-door wardrobe (two drawers, eight shelves) and a 4-drawer chest built by the casework engine, then taken to shop data by the new `procedural/manufacturing.rb` (benchmark `benchmark_furniture.rb`):
+- **Panels:** every board part becomes a panel. Its length, width and thickness axes come from its measured box; on a tie, the long side is vertical.
+- **Machining**, worked out from the assembly as built:
+  - 35 mm hinge cup bores where the model's hinges are, with their two dowel holes;
+  - mounting-plate holes on the side beside each door, tied to their cup;
+  - System 32 shelf pins: 37 from the carcass front, the rear row on the 32 grid;
+  - minifix cams with edge bolts and dowels at every carcass joint (one centred cam on a narrow panel);
+  - 8 x 8 back grooves;
+  - through holes at the handle stand-offs;
+  - runner screws.
+
+  Every operation records its face: A / B, THRU or EDGE.
+- **Nesting:** guillotine shelves on 2440 x 1220 boards (2440 x 1830 for 6 mm HDHMR), 4 mm kerf, 10 mm trim, grain kept. A part with no grain turns only if it must.
+- **Edge banding** by board, and **hardware** counted from the model.
+- **One DXF R12 per panel:** a layer table, a CUT outline, bores on layers named by diameter, depth and face, grooves and edge bores. Each file is read back.
+
+| Check | Measured |
+|---|---|
+| Construction | 73 parts, 61 board panels (wardrobe 31, chest 30), every part closed |
+| Cut list = model | every panel's measured length, width and thickness equal its record within 0.5 mm |
+| Hinges | 8 cup bores for the model's 8 hinges: 3 on each door over 1600, 2 on the shorter middle door above the drawers. Each 22.0 from the door edge (20.5-23.5), each with its own 2 plate holes 16 above and below on the side beside it |
+| Joints | 8 shelves, 32 pins; 12 carcass joints, 24 cams, 12 dowels; 8 back grooves |
+| Edge clearance | all 178 face bores at least 3 mm clear of the panel edges |
+| Nesting | 61 parts on 10 sheets (MR ply 18: 5, HDHMR 6: 2, laminated 18: 2, birch 15: 1), yields 62-76 %. No overlap within the 4 mm kerf, all inside the 10 mm trim, grain kept |
+| Edge banding | MR ply 21.90 m, laminated 26.57 m, birch 14.50 m. The measured edges agree with the records |
+| CNC | 61 DXFs read back: outline = panel; circles, lines and points = bores, grooves and edge bores. Door layers DRILL_D35_Z13_B, DRILL_D8_Z10_B, DRILL_D5_Z18_THRU. Faces: B 98, A 70, EDGE 36, THRU 18 |
+| Drawings | 6 sheets: F-001 (index, hardware, banding, nesting yield), F-002 cut list, F-101 general arrangement 1:25, F-201 exploded axonometric, F-301 four CNC panels at 1:20 with their operation tables (tool, depth, face, L, W, purpose), F-401 every nesting sheet at 1:40. LayOut reopens; PDF |
+
+**Faults found and fixed on the way:**
+- **Hinge pairing:** doors with hinges at the same heights confused it, so each plate hole now carries its cup's id. The expected hinge count now comes from the engine's own rule, not a fixed 9.
+- A LayOut dash-pattern constant that does not exist is no longer used.
+- The CNC sheet first showed only operation counts, and now lists coordinates and faces.
+- **Second-agent review** (8 findings, all fixed):
+  - square panels could swap length and width;
+  - shelf pins were not on System 32;
+  - no op said which face to drill (a mirrored side would be drilled wrong);
+  - child transformations were missing for the cups and stand-offs;
+  - a turnable part that did not fit aborted the nesting;
+  - narrow joints got crossed cams;
+  - the DXF was not strict R12;
+  - a drawing branch was dead.
+
+**Not claimed:**
+- Positions follow System 32 and the hinge and minifix makers' common figures. Check them against the actual hardware data sheets before cutting.
+- Nesting is a guillotine shelf heuristic, not an optimiser.
+- No prices: quantities only.
+
 ## 2026-11-12: Procedural engine, milestone 18: benchmark E, complex architecture (P11)
 
 **112 of 112 checks pass, 607.6 s** (the building alone 63 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:

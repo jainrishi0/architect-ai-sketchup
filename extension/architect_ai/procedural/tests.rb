@@ -30,6 +30,7 @@ module ArchitectAI
           living_benchmark(model, out_dir)
           restaurant_benchmark(model, out_dir)
           architecture_benchmark(model, out_dir)
+          furniture_benchmark(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -1088,11 +1089,108 @@ module ArchitectAI
         check('architecture render', false, "#{e.class}: #{e.message}")
       end
 
-      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture), for iteration.
+      # P11 benchmark F: furniture manufacturing - two cabinets taken to shop data, the data checked against the model
+      # (sizes, hinge positions, joints, holes clear of edges, nesting, banding), one DXF per panel read back, 6 sheets.
+      def furniture_benchmark(model, out_dir)
+        t0 = Time.now
+        fresh_model!(model)
+        model.layers.purge_unused rescue nil
+        f = BenchmarkFurniture.build(model)
+        ps = f[:panels]
+        cabs = [f[:wardrobe], f[:chest]]
+        parts = cabs.flat_map { |c| Casework.parts(c, c.transformation) }
+        open = parts.reject { |g, _| g.manifold? }
+        check('furniture: a 3-door wardrobe (2 drawers, 8 shelves) and a 4-drawer chest from the casework engine, exploded copies; every part closed, every board part a panel with its record',
+              cabs.all?(&:valid?) && f[:exploded].size == 2 && open.empty? && ps.size.positive? && ps.all? { |p| p[:rec]['board'] && p[:rec]['len'].to_f.positive? },
+              "#{parts.size} parts, #{ps.size} board panels (W1 #{f[:mach]['W1'][:panels].size}, C1 #{f[:mach]['C1'][:panels].size}), open #{open.first(3).map { |g, _| g.name }}")
+        off = ps.map { |p| [p, [p[:size][0] - p[:rec]['len'].to_f, p[:size][1] - p[:rec]['wid'].to_f, p[:size][2] - p[:rec]['t'].to_f].map(&:abs).max] }.select { |_, d| d > 0.5 }
+        check('furniture cut list = the model: every panel\'s measured length, width and thickness equal its record within 0.5 mm',
+              off.empty?, off.empty? ? "#{ps.size} panels match" : off.first(4).map { |p, d| "#{p[:name]} off #{d.round(2)}" }.join('; '))
+        ops = ps.flat_map { |p| p[:ops].map { |o| [p, o] } }
+        cups = ops.select { |_, o| o[:why] == 'hinge cup' }
+        n_hinges = BenchmarkFurniture.hardware(f)['Cup hinges 35, soft close']
+        doors = ps.select { |p| p[:name] =~ /shutter \d\z/ }
+        want = doors.sum { |p| p[:size][0] > 1600 ? 3 : 2 } # the engine's rule: 3 hinges on a door over 1600
+        edge_ok = cups.all? { |p, o| [o[:at][1], p[:size][1] - o[:at][1]].min.between?(20.5, 23.5) }
+        plates = ops.select { |_, o| o[:why] == 'hinge plate' }
+        paired = cups.all? do |cp, co|
+          mine = plates.select { |_, o| o[:pair] == co[:id] }
+          z = cp[:min][2] + co[:at][0]
+          mine.size == 2 && mine.all? { |sp, o| ((sp[:min][2] + o[:at][0] - z).abs - 16).abs < 0.6 }
+        end
+        check('furniture machining: a 35 cup bore at every hinge in the model (3 on doors over 1600, else 2), 20.5-23.5 from the door edge, and its 2 mounting-plate holes 16 above and below on the side beside the door',
+              cups.size == n_hinges && n_hinges == want && edge_ok && plates.size == 2 * cups.size && paired,
+              "#{cups.size} cups for #{n_hinges} hinges (#{want} by rule), edge distances #{cups.map { |p, o| [o[:at][1], p[:size][1] - o[:at][1]].min.round(1) }.uniq}, #{plates.size} plate holes, paired #{paired}")
+        pins = ops.count { |_, o| o[:why] == 'shelf pin' }
+        shelves = ps.count { |p| p[:name] =~ /shelf \d+\z/ }
+        cams = ops.count { |_, o| o[:why] == 'cam' }
+        dowels = ops.count { |_, o| o[:why] == 'dowel' }
+        joints = f[:mach].values.sum { |mc| mc[:joints] }
+        grooves = ops.count { |_, o| o[:kind] == :groove }
+        check('furniture joints: 4 shelf pins under every shelf; 2 minifix cams and a dowel at every carcass joint (12: top and bottom to sides, partitions to top and bottom); back grooves in the sides, tops and bottoms (8)',
+              pins == 4 * shelves && joints == 12 && cams == 2 * joints && dowels == joints && grooves == 8,
+              "#{shelves} shelves, #{pins} pins; #{joints} joints, #{cams} cams, #{dowels} dowels; #{grooves} grooves")
+        clear = ops.reject { |p, o| o[:kind] != :drill || o[:at].each_with_index.all? { |v, i| v >= o[:d] / 2.0 + 3 - 0.01 && v <= p[:size][i] - o[:d] / 2.0 - 3 + 0.01 } }
+        check('furniture machining: every face bore lies on its panel at least 3 mm clear of the edges (no break-out)',
+              clear.empty?, clear.empty? ? "#{ops.count { |_, o| o[:kind] == :drill }} bores clear" : clear.first(4).map { |p, o| "#{p[:name]} #{o[:why]} #{o[:at]}" }.join('; '))
+        placed = f[:nest]
+        dup = placed.map { |o| o[:panel] }.uniq.size == placed.size && placed.size == ps.size
+        overlaps = placed.group_by { |o| [o[:board], o[:t], o[:sheet]] }.values.sum do |os|
+          os.combination(2).count { |a, b| a[:x] < b[:x] + b[:l] + 3.99 && b[:x] < a[:x] + a[:l] + 3.99 && a[:y] < b[:y] + b[:w] + 3.99 && b[:y] < a[:y] + a[:w] + 3.99 }
+        end
+        outside = placed.count { |o| o[:x] < 9.99 || o[:y] < 9.99 || o[:x] + o[:l] > o[:size][0] - 9.99 || o[:y] + o[:w] > o[:size][1] - 9.99 }
+        grain = placed.count { |o| o[:turned] && o[:panel][:rec]['grain'] == 'L' }
+        yields = placed.group_by { |o| [o[:board], o[:t]] }.to_h { |k, os| [k.join(' '), (os.sum { |o| o[:l] * o[:w] } / (f[:sheets][k] * os.first[:size][0] * os.first[:size][1])).round(3)] }
+        check('furniture nesting: every panel placed once on 2440 x 1220 boards (2440 x 1830 for HDHMR), no two closer than the 4 mm kerf, all inside the 10 mm trim, grain kept',
+              dup && overlaps.zero? && outside.zero? && grain.zero?, "#{placed.size} placed on #{f[:sheets].values.sum} sheets #{f[:sheets].transform_keys { |k| k.join(' ') }}, yield #{yields}, overlaps #{overlaps}, outside #{outside}, grain turned #{grain}")
+        band = Manufacturing.banding(ps)
+        from_rec = ps.each_with_object(Hash.new(0.0)) do |p, h|
+          b = p[:rec]['band'].to_s.split
+          next if b.empty? || b == ['-']
+
+          h[p[:rec]['board']] += (b.count { |x| x.start_with?('L') } * p[:rec]['len'].to_f + b.count { |x| x.start_with?('W') } * p[:rec]['wid'].to_f) / 1000.0
+        end
+        check('furniture edge banding: metres by board from the measured edges agree with the cut-list records (0.1 %)',
+              band.keys.sort == from_rec.keys.sort && band.all? { |k, v| (v - from_rec[k]).abs <= 0.001 * v }, band.transform_values { |v| v.round(2) }.inspect)
+        dir = File.join(out_dir, 'dxf')
+        Dir.mkdir(dir) unless Dir.exist?(dir)
+        Dir[File.join(dir, '*.dxf')].each { |x| File.delete(x) }
+        bad = ps.reject do |p|
+          r = Manufacturing.read_dxf(Manufacturing.dxf(p, File.join(dir, "#{p[:code]}.dxf")))
+          r[:vertices] == 4 && (r[:outline][0] - p[:size][0]).abs < 0.02 && (r[:outline][1] - p[:size][1]).abs < 0.02 && r[:layers].include?('CUT') &&
+            r[:circles] == p[:ops].count { |o| o[:kind] == :drill } && r[:lines] == p[:ops].count { |o| o[:kind] == :groove } && r[:points] == p[:ops].count { |o| o[:kind] == :edge }
+        end
+        door = ps.find { |p| p[:name] =~ /shutter 1\z/ }
+        layers = Manufacturing.read_dxf(File.join(dir, "#{door[:code]}.dxf"))[:layers]
+        faces = ops.map { |_, o| o[:face] }.tally
+        check('furniture CNC: one DXF per panel (R12 with a layer table), read back - outline equals the panel, every bore a circle on a layer named by diameter, depth and face, grooves and edge bores present; every op has its face',
+
+              faces.keys.all? { |k| %w[A B THRU EDGE].include?(k) } && bad.empty? && layers.include?('DRILL_D35_Z13_B') && layers.include?('DRILL_D8_Z10_B') && layers.any? { |n| n.end_with?('_THRU') }, "#{ps.size} files, wrong #{bad.map { |p| p[:code] }.first(5)}, door layers #{layers}, faces #{faces}")
+        model.entities.active_section_plane = nil
+        sheets = BenchmarkFurniture.drawings(model, f)
+        skp = File.join(out_dir, 'furniture_benchmark.skp')
+        model.save(skp)
+        base = File.join(out_dir, 'furniture_set')
+        out = Drawings.sheets(skp, sheets, base, project: 'Benchmark F - furniture manufacturing (kernel-built)', client: 'Architect AI test')
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        ga = out.find { |x| x['sheet'] == 'F-101' }
+        check('furniture drawings: 6 sheets - schedules, cut list, general arrangement 1:25 (labels clear), exploded axonometric, CNC panels 1:20, nesting 1:40 (every sheet drawn); LayOut reopens; PDF',
+              out.size == 6 && ga['scale'] == 25.0 && ga['labels']['clear'] && out[4]['drawn']['panels'] == 4 && out[5]['drawn']['sheets'] == f[:sheets].values.sum && pdf_ok && reopened == 6,
+              out.map { |x| [x['sheet'], x['scale'], x['tables'], x['labels'], x['drawn']] }.inspect)
+        model.active_view.camera = Sketchup::Camera.new(Procedural.pt([-4500, -6500, 4200]), Procedural.pt([1800, 2200, 900]), Z_AXIS)
+        (model.layers['EXPLODED'].visible = true) rescue nil
+        model.active_view.write_image(filename: File.join(out_dir, 'furniture_view.png'), width: 2400, height: 1350, antialias: true)
+        check('furniture: benchmark F built, checked and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('furniture: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture | furniture).
       def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
+        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark, 'furniture' => :furniture_benchmark }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res

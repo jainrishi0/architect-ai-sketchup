@@ -325,9 +325,15 @@ module ArchitectAI
           title_block!(doc, layer, page, s, project, client, date, revision, i + 1, sheets.size)
           if s[:tables] # a schedule sheet: ruled tables read from the model, no viewport
             ty = 1.0
-            s[:tables].each { |t| ty = table!(doc, layer, page, 0.8, ty, t[:title], t[:header], t[:rows], t[:widths]) + 0.45 }
+            s[:tables].each { |t| ty = table!(doc, layer, page, 0.8, ty, t[:title], t[:header], t[:rows], t[:widths], row_h: t[:row_h] || 0.28) + 0.45 }
             caption!(doc, layer, page, s)
             facts << { 'sheet' => s[:number], 'tables' => s[:tables].map { |t| t[:rows].size } }
+            next
+          end
+          if s[:draw] # drawn directly in LayOut (CNC panels, nesting): the lambda returns its facts
+            df = s[:draw].call(doc, layer, page)
+            caption!(doc, layer, page, s)
+            facts << { 'sheet' => s[:number], 'scale' => s[:scale]&.to_f, 'drawn' => df }
             next
           end
           if s[:views] # a detail sheet: several cropped viewports, each with its own caption
