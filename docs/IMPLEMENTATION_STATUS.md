@@ -1,0 +1,36 @@
+# Implementation status: master command "Blender-to-SketchUp reverse engineering and procedural design engine"
+
+The command is in `docs/MASTER_COMMAND_PROCEDURAL_ENGINE.md`. Status words:
+- **done:** implemented, tested in SketchUp, evidence recorded;
+- **partial:** works, with a stated limit;
+- **open:** not built;
+- **blocked:** needs the owner (licence, account, approval).
+
+Updated 2026-11-12.
+
+| Phase | Item | Status | Evidence / limit |
+|---|---|---|---|
+| P0 | Audit: Blender plugin, Skills, Replica, three GitHub MCPs, Blender, Coohom, ARCHITECT AI, rendering | done | `BLENDER_TO_SKETCHUP_REVERSE_ENGINEERING.md` section 1. Coohom is a panel section, not a window. |
+| P1 | Reverse-engineer the Blender plugin (source read: server, add-on, safe mode, transport, dispatch, errors) | done | section 2 |
+| P2 | Translation matrix (feature -> source -> algorithm -> SketchUp equivalent -> test) | done | section 4: 40 rows with status |
+| P3 | Engine architecture | done (first version) | `SKETCHUP_PROCEDURAL_ENGINE.md`, `ARCHITECT_AI_ENGINE_ARCHITECTURE.md` |
+| P4 | Procedural geometry: extrude, revolve, sweep (mitred), loft, superellipsoid, rounded box, torus, Catmull-Clark, bend/twist/taper, displace, arrays, booleans, weld, transactions, validation | done | 24/24 SketchUp checks (`TEST_REPORT.md`) |
+| P4 | UV mapping of procedural meshes; solidify; trimmed herringbone; swept profiles with holes | open | engine roadmap 1-2 |
+| P5 | Architectural patterns: mouldings (4 profiles), fluted panels, channel tufting, slat screens, coffered ceilings, herringbone | done / partial | herringbone keeps whole planks only |
+| P5 | Architecture generators (layered walls, doors and windows with frames, stairs, railings, roofs, facades, pergolas) as engine functions | partial (existing) | the Python engine already builds walls, openings, ceilings, partitions and stairs (AI7); not yet re-based on the procedural kernel |
+| P5 | Furniture intelligence with real construction (carcasses, hardware, joinery, exploded views, manufacturing data) | partial (existing) | `furniture/` generators and joinery (AI8); interactive shutters, drawers and bed lift proved on the bedroom benchmark; parametric construction-grade assemblies on the new kernel are open |
+| P6 | Construction drawing engine (plans, elevations, sections, RCP, services, schedules, details, title blocks, scales) | partial | DXF plans and schedules (AI9); bedroom elevations: section planes, parallel views, dimension chains, labels. LayOut sheets, hatches, lineweights, markers and title blocks are open. |
+| P7 | Materials, lighting, rendering | partial | PBR materials (AI10); V-Ray lights placed by script (37 on the bedroom); script-driven V-Ray renders blocked (a modal dialog hung SketchUp); Cycles adapter exists |
+| P8 | Claude design director connected to the engine (allow-listed MCP tools for each generator) | open | `mcp.rb` has the pattern; the engine functions are not exposed as tools yet |
+| P9 | Blender as a separate application window | open | the Coohom "window" does not exist to copy; needs design (process, status, MCP link) |
+| P10 | Cross-engine exchange (SKP, IFC, GLB, FBX, OBJ, DXF) | partial | glTF -> OBJ -> DAE -> SketchUp import works with textures (bedroom asset pipeline); others open |
+| P11 | Benchmarks A-G | partial | A (luxury bedroom) in progress in its own session; B-G open |
+| P12 | Docs and GitHub milestones | in progress | this file, `TEST_REPORT.md`; commits listed below |
+
+## Commits
+
+- *(this milestone)* procedural engine 0.1.0 plus the reverse-engineering, engine and status docs. The hash is recorded in `docs/PRO_PROGRESS.md` after the push.
+
+## Honest scope note
+
+The master command spans twelve phases and seven benchmark projects. It was received on 2026-11-12 with a request to finish it the same day, which is not possible to the standard it sets ("no placeholders; every feature tested in SketchUp with evidence"). Work proceeds milestone by milestone in the stated order. Nothing above is marked done without a SketchUp run and recorded numbers.

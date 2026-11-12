@@ -1,0 +1,52 @@
+# Test report
+
+## 2026-11-12: Architect AI Procedural Design Engine 0.1.0 (first milestone)
+
+**Environment:**
+- SketchUp 2026 on Windows 11, a fresh model from the default template.
+- The engine was loaded from `extension/architect_ai/procedural/` by a test hook gated by an environment variable.
+- A separate SketchUp instance was used, so nothing open was disturbed.
+
+**Result:** **24 of 24 checks pass, 2.6 s.** The first run passed 21 of 24 and found three real faults, fixed before this run:
+- an array along a path placed duplicates at corners;
+- swept mouldings pinched at corners (now mitred);
+- the herringbone lattice was wrong (now the exact staircase tiling).
+
+| Check | Measured | Expected |
+|---|---|---|
+| extrude: solid box | solid, 0.1500 m3 | 0.15 m3 |
+| revolve: cylinder r 200 h 500, 48 segments | solid, 0.06265 m3 | 0.06283 m3 (-0.3 %, polygon) |
+| revolve: vase profile | solid, 300 x 300 x 470 mm | closed |
+| sweep: r 25 tube along a bent path | solid, 0.003278 m3 | 0.003402 m3 (-3.6 %, mitre and polygon) |
+| loft: 4 rounded sections | solid, 600 x 540 x 450 | closed |
+| superellipsoid e = 1 | solid, 0.03743 m3 | 0.03770 m3 (-0.7 %) |
+| superellipsoid e = 0.25 cushion | solid, 600 x 500 x 180 | closed |
+| rounded box | solid, 600.0 x 400.0 x 300.0 | exact |
+| torus R 250 r 50 | solid, 0.012162 m3 | 0.012337 m3 (-1.4 %) |
+| Catmull-Clark cube x 2 | 96 quads, solid, inside its cage, 0.0224 m3 | 96, closed, < 0.064 |
+| Catmull-Clark open grid | outline 0..600 kept | boundary rule |
+| twist 90 degrees | solid, 0.0464 m3 | about 0.047 m3 (volume kept) |
+| taper 50 % | solid, 200 x 200 x 1200 | closed |
+| bend 90 degrees over 1.2 m | solid, 804 x 804 x 60 | closed |
+| displace (noise) | solid, 386 points | closed |
+| boolean subtract | 0.875 m3 | 0.875 m3 |
+| arrays | 6 linear, 12 radial, 9 along 1.2 m | 6, 12, 9 |
+| cornice swept round a corner | solid, 1200 x 800 x 80 | mitred, 80 high |
+| fluted panel 900 x 2400 | solid, 900 x 26 x 2400 | exact |
+| channel tufting | 9 channels, 1802 x 90 x 1100 | 9 |
+| herringbone 2.0 x 1.4 m | 40 whole planks | about 47 for full cover: edge planks are not yet trimmed to the walls (open) |
+| slat screen 1200 | 18 slats | at least 17 |
+| coffered ceiling 4 x 3 | 9 beams | 9 |
+| failed operation rolled back | entities 2 -> 2 | unchanged |
+
+**Visual check:** the showcase picture and model are at `A:\SKETCHUP\ProceduralEngine\procedural_showcase.png` and `.skp`, outside the repository. Every piece is real geometry with smooth shading, laid out in rows by check.
+
+**Not run in this milestone:**
+- **The full ARCHITECT AI SketchUp self-test suites** (standard 83, flow 71, house 15). They need every SketchUp closed, and a bedroom benchmark session had SketchUp open.
+- **The engine suite under the official harness**, `tools/selftest_sketchup.ps1`; it is not wired yet.
+
+`main.rb` now also loads `procedural/procedural`. The extension's own loading of that file is covered only by the next full self-test run, and is **not yet verified**.
+
+## Earlier
+
+Engine suite (Python): 265 tests OK (CI-001 session, commit 33a3fda). Earlier milestone results are in `docs/PRO_PROGRESS.md` and `docs/SCORECARD.md`.

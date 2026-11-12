@@ -113,3 +113,19 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Interoperability: DXF/DWG, IFC, PDF, CSV/XLSX, Blender, LayOut, tested with real files | Partial |
 | Searchable knowledge library with provenance | Partial: the knowledge rules |
 | Security: no AI-generated code run; validated operations only | Done (by design, tested in AI4 and AI5) |
+
+## Master command 2026-11-12: procedural design engine (status in `docs/IMPLEMENTATION_STATUS.md`)
+
+- [x] P0 audit (Blender plugin, Skills, Replica, the three GitHub MCPs, Blender, Coohom, ARCHITECT AI)
+- [x] P1 reverse-engineer blender-mcp (source) - `docs/BLENDER_TO_SKETCHUP_REVERSE_ENGINEERING.md`
+- [x] P2 capability translation matrix (40 rows with status)
+- [x] P3 engine architecture (first version) - `docs/SKETCHUP_PROCEDURAL_ENGINE.md`, `docs/ARCHITECT_AI_ENGINE_ARCHITECTURE.md`
+- [x] P4 procedural geometry kernel 0.1.0 - 24/24 checks in SketchUp (`docs/TEST_REPORT.md`)
+- [ ] P4 UVs, solidify, trimmed herringbone (partial)
+- [ ] P5 architecture and construction-grade furniture on the kernel (partial: patterns, existing generators, interactive DC pattern)
+- [ ] P6 drawing engine: LayOut sheets, hatches, lineweights, markers, title blocks (partial: section-plane elevations with dimension chains)
+- [ ] P7 materials, lighting, rendering (partial: PBR, V-Ray lights; scripted renders blocked)
+- [ ] P8 engine functions as allow-listed Claude tools (open)
+- [ ] P9 Blender as a separate application window (open)
+- [ ] P10 cross-engine exchange (partial: glTF -> OBJ -> DAE import)
+- [ ] P11 benchmarks A-G (A in progress)

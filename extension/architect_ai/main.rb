@@ -1,7 +1,7 @@
 require 'json'
 # A file that fails to load is written to load_error.log (SketchUp's own error dialog cannot be read by the test
 # runner), then the error is raised as before.
-%w[bridge engine jobs units builder models style house ai_design actions panel mcp render_export motion package].each do |f|
+%w[bridge engine jobs units builder models style house ai_design actions panel mcp render_export motion package procedural/procedural].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e

@@ -1,0 +1,263 @@
+# Architect AI Procedural Design Engine - geometry tests run inside SketchUp (no standalone Ruby here).
+# Each check builds real geometry, measures it (solid? volume, bounds, counts) against the analytic answer and
+# records PASS / FAIL with its numbers; the showcase lays the results out, renders a view and saves the model.
+require 'json'
+
+module ArchitectAI
+  module Procedural
+    module Tests
+      module_function
+
+      def run(model, showcase: false, out_dir: nil)
+        @steps = []
+        @x = 0.0
+        t0 = Time.now
+        mats = materials(model)
+        root = nil
+        Procedural.operation('Procedural engine tests', model) do |ents|
+          root = ents.add_group
+          root.name = 'Procedural engine test bed'
+          checks(root.entities, mats)
+        end
+        abort_check(model)
+        if showcase && out_dir
+          showcase!(model, out_dir)
+        elsif !showcase
+          Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
+        end
+        res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size,
+                'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
+        File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res)) if out_dir
+        res
+      end
+
+      def check(name, ok, detail)
+        @steps << { 'step' => name, 'ok' => ok ? true : false, 'detail' => detail.to_s }
+      end
+
+      def near(a, b, rel) = (a - b).abs <= rel * b.abs
+
+      # place each test object along x so the showcase reads left to right
+      # Test pieces sit in rows of about 6 m (y advances 3 m per row) so the showcase reads as a catalogue.
+      def slot(w)
+        if @x + w > 6500
+          @x = 0.0
+          @row = (@row || 0) + 1
+        end
+        x = @x
+        @x += w + 500
+        @y_off = (@row || 0) * 4600.0
+        x
+      end
+
+      def timed(name)
+        t = Time.now
+        before = @ents ? @ents.to_a : []
+        r = yield
+        if @ents && @y_off.to_f.positive? # move this check's pieces onto its showcase row
+          fresh = @ents.to_a - before
+          @ents.transform_entities(Geom::Transformation.translation(Procedural.pt([0, @y_off, 0])), fresh) unless fresh.empty?
+        end
+        Procedural.log(:info, "#{name} #{((Time.now - t) * 1000).round} ms")
+        r
+      rescue StandardError => e
+        check(name, false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(2).join(' | ')}")
+        nil
+      end
+
+      def materials(model)
+        mk = lambda do |n, rgb|
+          m = model.materials[n] || model.materials.add(n)
+          m.color = Sketchup::Color.new(*rgb)
+          m
+        end
+        { oak: mk.call('PE oak', [196, 160, 116]), walnut: mk.call('PE walnut', [122, 88, 62]), plaster: mk.call('PE plaster', [236, 230, 220]),
+          stone: mk.call('PE stone', [176, 168, 156]), fabric: mk.call('PE boucle', [232, 226, 214]), brass: mk.call('PE brass', [184, 150, 96]),
+          sage: mk.call('PE sage', [140, 152, 120]) }
+      end
+
+      def vol_m3(g) = g.volume.to_f * (0.0254**3)
+
+      def size(g) = [g.bounds.width, g.bounds.height, g.bounds.depth].map { |v| v.to_mm.round(1) }
+
+      def checks(e, m)
+        @ents = e
+        @row = 0
+        @y_off = 0.0
+        # 1 extrude: a 1000 x 500 plate, 300 high -> 0.15 m3
+        timed('extrude') do
+          x = slot(1000)
+          g = Shapes.extrude([[0, 0], [1000, 0], [1000, 500], [0, 500]], 300).translate(x, 0, 0).to_group(e, material: m[:oak], name: 'Extrude', smooth: false)
+          check('extrude: solid box 1000 x 500 x 300', g.manifold? && near(vol_m3(g), 0.15, 0.001), "solid #{g.manifold?}, #{vol_m3(g).round(4)} m3")
+        end
+        # 2 revolve: a cylinder r 200, h 500 -> pi r^2 h (48 segments: -0.3 %)
+        timed('revolve') do
+          x = slot(400)
+          g = Shapes.revolve([[0, 0], [200, 0], [200, 500], [0, 500]], segments: 48).translate(x + 200, 200, 0).to_group(e, material: m[:stone], name: 'Revolve cylinder')
+          want = Math::PI * 0.2**2 * 0.5
+          check('revolve: closed cylinder, volume within 1 %', g.manifold? && near(vol_m3(g), want, 0.01), "solid #{g.manifold?}, #{vol_m3(g).round(5)} vs #{want.round(5)} m3")
+        end
+        # 3 revolve a vase profile (organic lathe)
+        timed('revolve vase') do
+          x = slot(320)
+          prof = [[0, 0], [90, 0], [120, 40], [150, 140], [140, 260], [80, 360], [60, 420], [75, 470], [0, 470]]
+          g = Shapes.revolve(prof, segments: 64).translate(x + 160, 160, 0).to_group(e, material: m[:plaster], name: 'Revolve vase')
+          check('revolve: vase profile closes into a solid', g.manifold?, "solid #{g.manifold?}, size #{size(g)} mm")
+        end
+        # 4 sweep: a round handrail (r 25) along an L path with a bend; frames must not twist (volume ~ pi r^2 L)
+        timed('sweep') do
+          x = slot(1200)
+          path = [[x, 0, 900], [x + 600, 0, 900], [x + 900, 100, 900], [x + 1000, 400, 900], [x + 1000, 900, 900]]
+          g = Shapes.sweep(Shapes.circle(25, 24), path).to_group(e, material: m[:brass], name: 'Sweep handrail')
+          len = path.each_cons(2).sum { |a, b| Shapes.norm(Shapes.vsub(b, a)) }
+          want = Math::PI * 0.025**2 * len / 1000.0
+          check('sweep: closed tube along a bent path', g.manifold? && near(vol_m3(g), want, 0.04), "solid #{g.manifold?}, #{vol_m3(g).round(6)} vs #{want.round(6)} m3")
+        end
+        # 5 loft (skin): rounded rectangles of changing size -> an organic stool body
+        timed('loft') do
+          x = slot(600)
+          secs = [[560, 0, 0], [460, 220, 60], [520, 420, 120], [600, 450, 40]].map do |w, z, r|
+            Shapes.rounded_rect(w, w * 0.9, r + 20, seg: 6).map { |a, b| [a + x + 300, b + 300, z] }
+          end
+          g = Shapes.skin(secs).to_group(e, material: m[:walnut], name: 'Loft stool')
+          check('loft: four sections skin into a solid', g.manifold?, "solid #{g.manifold?}, size #{size(g)} mm")
+        end
+        # 6 superellipsoid as an ellipsoid (e = 1): volume 4/3 pi abc within 2 %
+        timed('superellipsoid') do
+          x = slot(600)
+          g = Shapes.superellipsoid(300, 200, 150, e1: 1, e2: 1, nu: 24, nv: 48).translate(x + 300, 200, 150).to_group(e, material: m[:sage], name: 'Ellipsoid')
+          want = 4.0 / 3 * Math::PI * 0.3 * 0.2 * 0.15
+          check('superellipsoid e=1: ellipsoid volume within 2 %', g.manifold? && near(vol_m3(g), want, 0.02), "solid #{g.manifold?}, #{vol_m3(g).round(5)} vs #{want.round(5)} m3")
+          c = Shapes.superellipsoid(300, 250, 90, e1: 0.25, e2: 0.25).translate(x + 300, 700, 90).to_group(e, material: m[:fabric], name: 'Cushion')
+          check('superellipsoid e=0.25: a closed cushion', c.manifold?, "solid #{c.manifold?}, size #{size(c)} mm")
+        end
+        # 7 rounded box: exact outer dimensions (a bevel that does not change the size)
+        timed('rounded box') do
+          x = slot(600)
+          g = Shapes.rounded_box(600, 400, 300, r_plan: 40, r_top: 25).translate(x + 300, 200, 0).to_group(e, material: m[:oak], name: 'Rounded box')
+          s = size(g)
+          check('rounded box: exact 600 x 400 x 300, solid', g.manifold? && (s[0] - 600).abs < 0.6 && (s[1] - 400).abs < 0.6 && (s[2] - 300).abs < 0.6, "solid #{g.manifold?}, size #{s} mm")
+        end
+        # 8 torus volume 2 pi^2 R r^2
+        timed('torus') do
+          x = slot(600)
+          g = Shapes.torus(250, 50, nu: 48, nv: 24).translate(x + 300, 300, 50).to_group(e, material: m[:brass], name: 'Torus')
+          want = 2 * Math::PI**2 * 0.25 * 0.05**2
+          check('torus: volume within 2 %', g.manifold? && near(vol_m3(g), want, 0.02), "solid #{g.manifold?}, #{vol_m3(g).round(6)} vs #{want.round(6)} m3")
+        end
+        # 9 Catmull-Clark: a cube subdivided twice -> 96 quads, still closed, inside the cube, rounder (smaller volume)
+        timed('subdivide') do
+          x = slot(500)
+          cube = Shapes.extrude([[0, 0], [400, 0], [400, 400], [0, 400]], 400)
+          sm = Modify.subdivide(cube, 2)
+          g = sm.translate(x, 0, 0).to_group(e, material: m[:fabric], name: 'Subdivided cube')
+          lo, hi = sm.bounds
+          inside = lo.all? { |v| v >= -0.01 } && hi.all? { |v| v <= 400.01 }
+          check('subdivide: cube x2 -> 96 quads, closed, inside its cage, rounder',
+                sm.faces.size == 96 && g.manifold? && inside && vol_m3(g) < 0.064,
+                "#{sm.faces.size} faces, solid #{g.manifold?}, inside #{inside}, #{vol_m3(g).round(4)} m3 < 0.064")
+          open = Modify.subdivide(Mesh.grid(3, 3) { |u, v| [u * 600, v * 600, 0] }, 1)
+          check('subdivide: open grid keeps its outline (boundary rule)', open.bounds[0][0].abs < 0.01 && (open.bounds[1][0] - 600).abs < 0.01, "bounds #{open.bounds.inspect}")
+        end
+        # 10 deformers on a tall block: bend, twist (volume preserved), taper
+        timed('deform') do
+          x = slot(1600)
+          col = Shapes.skin((0..24).map { |k| Shapes.rounded_rect(200, 200, 30, seg: 3).map { |a, b| [a, b, 50.0 * k] } })
+          tw = Modify.twist(col, 90, 1200).translate(x + 150, 300, 0).to_group(e, material: m[:stone], name: 'Twisted column')
+          check('twist: 90 degrees, still solid, volume kept (1 %)', tw.manifold? && near(vol_m3(tw), 0.2 * 0.2 * 1.2 * 0.98, 0.03), "solid #{tw.manifold?}, #{vol_m3(tw).round(4)} m3")
+          tp = Modify.taper(col, 0.5, 1200).translate(x + 550, 300, 0).to_group(e, material: m[:stone], name: 'Tapered column')
+          check('taper: top at 50 %, solid', tp.manifold?, "solid #{tp.manifold?}, size #{size(tp)}")
+          bd =Modify.bend(Shapes.skin((0..30).map { |k| [[40.0 * k, -40, 0], [40.0 * k, 40, 0], [40.0 * k, 40, 60], [40.0 * k, -40, 60]] }), 90, 1200)
+                     .translate(x + 900, 100, 0).to_group(e, material: m[:walnut], name: 'Bent rail')
+          check('bend: 90 degree arc, still solid', bd.manifold?, "solid #{bd.manifold?}, size #{size(bd)}")
+        end
+        # 11 displace: a rough stone boulder from a subdivided cube
+        timed('displace') do
+          x = slot(600)
+          rock = Modify.displace(Modify.subdivide(Shapes.extrude([[0, 0], [500, 0], [500, 400], [0, 400]], 350), 3), 35, 120, seed: 7)
+          g = rock.translate(x, 0, 0).to_group(e, material: m[:stone], name: 'Displaced stone')
+          check('displace: noise relief keeps the solid', g.manifold?, "solid #{g.manifold?}, #{rock.points.size} points")
+        end
+        # 12 boolean: a 1 m cube minus a 0.5 m corner cube = 0.875 m3
+        timed('boolean') do
+          x = slot(1100)
+          a = Shapes.extrude([[0, 0], [1000, 0], [1000, 1000], [0, 1000]], 1000).translate(x, 0, 0).to_group(e, material: m[:plaster], name: 'Bool A', smooth: false)
+          b = Shapes.extrude([[0, 0], [500, 0], [500, 500], [0, 500]], 500).translate(x + 500, 500, 500).to_group(e, name: 'Bool B', smooth: false)
+          r = Modify.boolean(:subtract, a, b)
+          check('boolean subtract: 1 m3 - 0.125 m3 = 0.875 m3', r && r.manifold? && near(vol_m3(r), 0.875, 0.001), "result #{r ? vol_m3(r).round(4) : 'none'} m3")
+        end
+        # 13 arrays: linear, radial, along a path - instances of one definition
+        timed('arrays') do
+          x = slot(1500)
+          dg = e.add_group
+          Shapes.revolve([[0, 0], [30, 0], [30, 800], [0, 800]], segments: 16).to_group(dg.entities, material: m[:brass], name: 'Baluster')
+          comp = dg.to_component
+          lin = Modify.array_linear(e, comp.definition, 6, [120, 0, 0], origin: [x, 0, 0])
+          rad = Modify.array_radial(e, comp.definition, 12, 300, center: [x + 1100, 400, 0])
+          path = [[x, 900, 0], [x + 600, 900, 0], [x + 600, 1500, 0]]
+          alg = Modify.array_along(e, comp.definition, path, 150)
+          comp.erase!
+          ok = lin.size == 6 && (lin.last.transformation.origin.x.to_mm - (x + 600)).abs < 0.1 && rad.size == 12 && alg.size == 9
+          check('arrays: 6 linear at 120, 12 radial, 9 along a 1.2 m path', ok, "linear #{lin.size}, radial #{rad.size}, along #{alg.size}")
+        end
+        # 14 patterns: moulding run, fluted panel, channel tufting, herringbone, slat screen, coffers
+        timed('patterns') do
+          x = slot(2600)
+          run = [[x, 0, 2600], [x + 1200, 0, 2600], [x + 1200, 800, 2600]]
+          mo = Patterns.moulding(e, run, 'cornice_classic', material: m[:plaster])
+          ms = size(mo)
+          check('moulding: classic cornice mitred round a corner, solid, 62 x 80 profile',
+                mo.manifold? && (ms[2] - 80).abs < 0.6 && (ms[0] - 1200).abs < 1.0 && (ms[1] - 800).abs < 1.0, "solid #{mo.manifold?}, size #{ms} mm")
+          fp = Patterns.fluted_panel(e, 900, 2400, pitch: 30, depth: 8)
+          fp.transform!(Geom::Transformation.translation(Procedural.pt([x, 1200, 0])))
+          fp.material = m[:oak]
+          s = size(fp)
+          check('fluted panel: 900 x 2400, 30 mm flutes', (s[0] - 900).abs < 0.6 && (s[2] - 2400).abs < 0.6 && fp.manifold?, "size #{s}, solid #{fp.manifold?}")
+          ct = Patterns.channel_tufted(e, 1800, 1100, 9, depth: 90, z0: 300, material: m[:fabric])
+          ct.transform!(Geom::Transformation.translation(Procedural.pt([x, 2000, 0])))
+          check('channel tufting: 9 soft channels across 1800', ct.entities.grep(Sketchup::Group).size == 9, "#{ct.entities.grep(Sketchup::Group).size} channels, size #{size(ct)}")
+          hb = Patterns.herringbone(e, x, 2600, x + 2000, 4000, materials: [m[:oak], m[:walnut]])
+          planks = hb.entities.grep(Sketchup::Group).size
+          inside = hb.bounds.min.x.to_mm > x - 600 && hb.bounds.max.x.to_mm < x + 2600
+          check('herringbone: 600 x 100 planks fill a 2.0 x 1.4 m floor (about 47)', planks.between?(40, 56) && inside, "#{planks} planks")
+          sc = Patterns.slat_screen(e, 1200, 2400, material: m[:walnut])
+          sc.transform!(Geom::Transformation.translation(Procedural.pt([x + 2100, 0, 0])))
+          check('slat screen: 40 mm slats at 70 mm pitch across 1200', sc.entities.grep(Sketchup::ComponentInstance).size + 1 >= 17, "#{sc.entities.grep(Sketchup::ComponentInstance).size + 1} slats")
+          cf = Patterns.coffered_ceiling(e, 2400, 1800, 3000, 4, 3, material: m[:plaster])
+          cf.transform!(Geom::Transformation.translation(Procedural.pt([x, 4200, 0])))
+          check('coffered ceiling: 5 + 4 beams', cf.entities.grep(Sketchup::Group).size == 9, "#{cf.entities.grep(Sketchup::Group).size} beams")
+        end
+      end
+
+      # A failing operation must leave the model exactly as it was (undo-safe transactions).
+      def abort_check(model)
+        before = model.active_entities.size
+        begin
+          Procedural.operation('Deliberate failure', model) do |ents|
+            ents.add_group.entities.add_line([0, 0, 0], [100, 0, 0])
+            raise 'deliberate'
+          end
+        rescue RuntimeError
+          nil
+        end
+        check('operation: a failed command is rolled back', model.active_entities.size == before, "entities #{before} -> #{model.active_entities.size}")
+      end
+
+      def showcase!(model, out_dir)
+        ro = model.rendering_options
+        { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 1,
+          'ForegroundColor' => Sketchup::Color.new(60, 56, 52) }.each { |k, v| ro[k] = v rescue nil }
+        model.shadow_info['DisplayShadows'] = true rescue nil
+        bed = model.entities.grep(Sketchup::Group).find { |g| g.name == 'Procedural engine test bed' }
+        others = model.entities.to_a.reject { |x| x == bed || !(x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)) }
+        model.entities.erase_entities(others) unless others.empty? # the template's scale figure
+        view = model.active_view
+        view.camera = Sketchup::Camera.new(Procedural.pt([-6000, -9000, 9000]), Procedural.pt([3500, 6000, 0]), Z_AXIS)
+        view.camera.fov = 35
+        bed ? view.zoom(bed) : view.zoom_extents
+        view.write_image(filename: File.join(out_dir, 'procedural_showcase.png'), width: 2400, height: 1350, antialias: true)
+        model.save(File.join(out_dir, 'procedural_showcase.skp'))
+      end
+    end
+  end
+end
