@@ -20,6 +20,7 @@ module ArchitectAI
           checks(root.entities, mats)
         end
         abort_check(model)
+        tool_checks(model)
         if showcase && out_dir
           showcase!(model, out_dir)
           drawing_benchmark(model, out_dir)
@@ -30,6 +31,87 @@ module ArchitectAI
                 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res)) if out_dir
         res
+      end
+
+      # P8: the engine as Claude's tools. Builds through Tools.call exactly as the MCP bridge does, proves the refusals
+      # leave the model untouched, then drives the bridge's own request handler in-process (token, list, call).
+      def tool_checks(model)
+        timed('tools') do
+          list = Tools.list
+          check('tools: 6 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
+                list.size == 6 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
+          made = []
+          call = lambda do |n, a|
+            before = model.entities.to_a
+            r = Tools.call(n, a, model)
+            made.concat(model.entities.to_a - before)
+            r
+          end
+          ok, text, data = call.call('proc_cabinet', { 'x' => 40_000, 'bays' => 2, 'drawers' => 1, 'style' => 'fluted' })
+          cab = made.last
+          sz = data && data['size_mm']
+          check('tools: proc_cabinet builds a 1200 x 2100 cabinet with its parts (defaults + 1 drawer, fluted)',
+                ok && data['parts'] > 30 && (sz[0] - 1200).abs < 1 && (sz[2] - 2100).abs < 1, "#{text} #{sz.inspect}")
+          shapes = %w[rounded_box superellipsoid torus cylinder].map.with_index do |k, i|
+            call.call('proc_shape', { 'kind' => k, 'x' => 42_000 + i * 900, 'width' => 700, 'radius' => 60, 'color' => [200, 180, 150] })
+          end
+          check('tools: proc_shape - rounded box, superellipsoid, torus, cylinder are closed solids', shapes.all? { |o, _, d| o && d['solid'] },
+                shapes.map { |o, t, d| "#{t} solid=#{d && d['solid']}" }.join('; '))
+          pats = %w[herringbone fluted_panel slat_screen coffered_ceiling].map.with_index do |k, i|
+            call.call('proc_pattern', { 'kind' => k, 'x' => 40_000 + i * 3000, 'y' => 4000, 'width' => 1800, 'length' => 1200 })
+          end
+          mo = call.call('proc_moulding', { 'profile' => 'cornice_cove', 'points' => [[40_000, 8000, 0], [42_000, 8000, 0], [42_000, 9500, 0], [40_000, 9500, 0]], 'closed' => true })
+          check('tools: proc_pattern (4 kinds) and proc_moulding (closed run) build', pats.all?(&:first) && mo[0], (pats + [mo]).map { |r| r[1] }.join('; '))
+          n0 = model.entities.size
+          bad = { ['proc_shape', { 'colour' => 1 }] => 'unknown argument', ['proc_shape', { 'width' => 99_999 }] => '10..10000',
+                  ['proc_shape', { 'width' => 'wide' }] => 'must be a number', ['proc_shape', { 'width' => Float::NAN }] => 'must be a number',
+                  ['proc_shape', { 'rotate' => 45 }] => 'one of', ['proc_cabinet', { 'style' => 'gothic' }] => 'one of',
+                  ['proc_cabinet', { 'width' => 1000, 'bays' => 6 }] => 'too narrow', ['proc_cabinet', { 'height' => 700, 'drawers' => 4 }] => 'do not fit',
+                  ['proc_moulding', {}] => 'points is required', ['proc_moulding', { 'points' => [[0, 0, 0], [0, 0, 0]] }] => 'same' }
+          got = bad.map { |(n, a), want| r = Tools.call(n, a, model); [n, a.keys.first, !r[0] && r[1].start_with?('refused') && r[1].include?(want), r[1]] }
+          check('tools: 10 bad calls refused with a reason (unknown, out of range, wrong type, NaN, enum, infeasible), model unchanged',
+                got.all? { |g| g[2] } && model.entities.size == n0, got.reject { |g| g[2] }.map { |g| g[3] }.inspect)
+          model.selection.clear
+          model.selection.add(cab)
+          cl = Tools.call('proc_cut_list', {}, model)
+          model.selection.clear
+          model.selection.add(made.compact.select { |x| x.valid? && x.name =~ /rounded_box|torus/ })
+          ck = Tools.call('proc_check', {}, model)
+          check('tools: proc_cut_list reads the selected cabinet; proc_check reports the selected solids',
+                cl[0] && cl[2]['parts'].size == data['parts'] && ck[0] && ck[2]['items'].size == 2 && ck[2]['items'].all? { |i| i['solid'] }, "#{cl[1]}; #{ck[1]}")
+          model.selection.clear
+          mcp_check(model)
+          Procedural.operation('Remove tool test pieces', model) { model.entities.erase_entities(made.compact.select(&:valid?)) }
+        end
+      end
+
+      # the bridge's request handler, in-process: the repository's mcp.rb is loaded over the installed one in this
+      # test instance; a token is set only when the bridge is not running (no socket is opened)
+      def mcp_check(model)
+        load File.join(__dir__, '..', 'mcp.rb')
+        mcp = ArchitectAI::MCP
+        own = mcp.instance_variable_get(:@token).nil?
+        tok = own ? SecureRandom.hex(32) : mcp.instance_variable_get(:@token)
+        mcp.instance_variable_set(:@token, tok) if own
+        ask = lambda do |method, params = {}|
+          out = nil
+          mcp.handle({ 'method' => method, 'params' => params.merge('token' => tok) }) { |r, e| out = [r, e] }
+          out
+        end
+        listed = (ask.call('tools/list')[0] || {})['tools'] || []
+        procs = listed.select { |t| t['name'].start_with?('proc_') }
+        made, = ask.call('tools/call', 'name' => 'proc_shape', 'arguments' => { 'kind' => 'torus', 'x' => 48_000, 'width' => 500, 'radius' => 40 })
+        model.entities.to_a.last.erase! if made && made['ok']
+        refused, = ask.call('tools/call', 'name' => 'proc_shape', 'arguments' => { 'width' => -5 })
+        evil = ask.call('tools/call', 'name' => 'eval_ruby', 'arguments' => { 'code' => 'Sketchup.quit' })
+        notok = nil
+        mcp.handle({ 'method' => 'tools/list', 'params' => { 'token' => 'x' * 64 } }) { |_r, e| notok = e }
+        check('tools over the MCP bridge handler: 6 proc_* listed with schemas, a call builds, bad args refused, eval and wrong token refused',
+              procs.size == 6 && procs.all? { |t| t['schema'] } && made && made['ok'] && refused && !refused['ok'] &&
+              evil[1] && evil[1][0] == -32601 && notok && notok[0] == -32001,
+              "listed #{listed.size} (#{procs.size} proc_*), call #{made && made['text']}, refused #{refused && refused['text']}, eval #{evil[1].inspect}")
+      ensure
+        mcp&.instance_variable_set(:@token, nil) if own
       end
 
       def check(name, ok, detail)

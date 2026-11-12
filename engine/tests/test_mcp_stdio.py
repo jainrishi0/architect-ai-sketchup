@@ -13,6 +13,7 @@ from architect_engine import mcp_stdio
 
 TOKEN = "t" * 64
 ALLOWED = {"status": ("Engine and model status", False), "house_undo": ("Undo the last house change", True)}
+SCHEMA = {"type": "object", "properties": {"width": {"type": "number", "minimum": 10}}, "additionalProperties": False}
 
 
 def fake_bridge():
@@ -34,7 +35,8 @@ def fake_bridge():
                 if p.get("token") != TOKEN:
                     out = {"error": {"code": -32001, "message": "invalid token"}}
                 elif req["method"] == "tools/list":
-                    out = {"result": {"tools": [{"name": k, "description": d, "changes_model": w} for k, (d, w) in ALLOWED.items()]}}
+                    out = {"result": {"tools": [{"name": k, "description": d, "changes_model": w} for k, (d, w) in ALLOWED.items()]
+                                      + [{"name": "proc_shape", "description": "a primitive", "changes_model": True, "schema": SCHEMA}]}}
                 elif p["name"] not in ALLOWED:
                     out = {"error": {"code": -32601, "message": f"tool not allowed: {p['name']}"}}
                 else:
@@ -72,7 +74,9 @@ class McpStdioTest(unittest.TestCase):
         self.assertEqual([m["id"] for m in r], [1, 2, 3, 4, 5, None, None])  # notification unanswered; bad lines get errors
         self.assertEqual(r[0]["result"]["serverInfo"]["name"], "architect-ai")
         tools = {t["name"]: t for t in r[1]["result"]["tools"]}
-        self.assertEqual(set(tools), set(ALLOWED))
+        self.assertEqual(set(tools), set(ALLOWED) | {"proc_shape"})
+        self.assertEqual(tools["proc_shape"]["inputSchema"], SCHEMA)  # the engine's typed schema reaches the client
+        self.assertTrue(tools["status"]["inputSchema"]["additionalProperties"])
         self.assertIn("Ctrl+Z", tools["house_undo"]["description"])
         self.assertFalse(r[2]["result"]["isError"])
         self.assertIn('"a": 1', r[2]["result"]["content"][0]["text"])

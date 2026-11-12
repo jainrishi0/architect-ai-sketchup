@@ -1,5 +1,19 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 7: the engine as Claude's tools (P8)
+
+**46 of 46 checks pass, 61.6 s.** Six allow-listed tools: `proc_cabinet`, `proc_shape`, `proc_pattern`, `proc_moulding`, `proc_cut_list` and `proc_check`. Claude sends arguments only, never code. Each tool has a closed JSON schema, which MCP clients receive. The arguments are checked again in Ruby; that check is the trust boundary.
+
+| Check | Measured |
+|---|---|
+| Schemas | 6 tools, each `additionalProperties: false` |
+| Builds | cabinet 1200 x 659 x 2100 mm, 33 parts; rounded box, superellipsoid, torus, cylinder all closed solids; herringbone, fluted panel, slat screen, coffered ceiling; closed cornice run |
+| Refusals | 10 bad calls refused with a reason, model entity count unchanged: unknown argument, out of range, text for a number, NaN, rotate 45, unknown style, bays too narrow, drawers that do not fit, missing points, repeated point |
+| Read-only tools | cut list of the selected cabinet (33 parts, 6 boards); solid check of 2 selected shapes |
+| Bridge handler (in-process) | 51 tools listed, 6 proc_* with schemas; a proc_shape call builds; a bad argument is refused; `eval_ruby` gets -32601; a wrong token gets -32001 |
+
+Also checked: `engine/tests/test_mcp_stdio.py` passes; the stdio server forwards the engine's schemas as `inputSchema`. **Not yet run:** the socket round trip through the official self-test with these tools (it needs SketchUp closed).
+
 ## 2026-11-12: Procedural engine, milestone 6: joinery details at 1:5
 
 **39 of 39 checks pass, 93.7 s.** The set is now 8 sheets. New is J-501, wardrobe details at 1:5, with four cropped detail viewports:

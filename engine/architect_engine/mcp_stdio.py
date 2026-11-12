@@ -70,7 +70,7 @@ def handle(msg, info=INFO):
             tools = call("tools/list", info=info)["tools"]
             result = {"tools": [{"name": t["name"],
                                  "description": t["description"] + (" (changes the model; Ctrl+Z undoes it)" if t["changes_model"] else ""),
-                                 "inputSchema": {"type": "object", "additionalProperties": True}} for t in tools]}
+                                 "inputSchema": t.get("schema") or {"type": "object", "additionalProperties": True}} for t in tools]}
         elif method == "tools/call":
             try:
                 r = call("tools/call", {"name": params.get("name"), "arguments": params.get("arguments") or {}}, info=info)

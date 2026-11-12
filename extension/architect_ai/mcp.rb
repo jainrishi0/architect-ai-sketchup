@@ -65,6 +65,13 @@ module ArchitectAI
       'boq' => ['Bill of quantities of the model', false]
     }.freeze
 
+    # name => [description, changes the model?, JSON schema or nil]: the actions above plus the procedural engine's
+    # proc_* tools, whose arguments are typed and range-checked in Procedural::Tools (no code ever crosses the bridge).
+    def self.tools
+      extra = defined?(Procedural::Tools) ? Procedural::Tools.list : {}
+      TOOLS.transform_values { |d, w| [d, w, nil] }.merge(extra)
+    end
+
     def self.enabled? = Sketchup.read_default('ArchitectAI', ENABLED, false)
 
     def self.running? = !@server.nil?
@@ -159,15 +166,20 @@ module ArchitectAI
 
       case req['method']
       when 'tools/list'
-        yield({ 'tools' => TOOLS.map { |n, (d, w)| { 'name' => n, 'description' => d, 'changes_model' => w } } }, nil)
+        yield({ 'tools' => tools.map { |n, (d, w, s)| { 'name' => n, 'description' => d, 'changes_model' => w, 'schema' => s }.compact } }, nil)
       when 'tools/call'
         name = p['name']
         args = p['arguments'].is_a?(Hash) ? p['arguments'] : {}
-        return yield(nil, [-32601, "tool not allowed: #{name}"]) unless TOOLS.key?(name)
+        return yield(nil, [-32601, "tool not allowed: #{name}"]) unless tools.key?(name)
 
         files = args.keys.grep(/path|file|dir/i)
         return yield(nil, [-32602, "file arguments are not accepted over MCP: #{files.join(', ')}"]) if files.any?
         return yield({ 'ok' => true, 'text' => 'model summary', 'data' => model_info }, nil) if name == 'model_info'
+
+        if name.start_with?('proc_')
+          ok, text, data = Procedural::Tools.call(name, args)
+          return yield({ 'ok' => ok, 'text' => text, 'data' => data }, nil)
+        end
 
         Actions::PUBLIC.fetch(name).call(args) do |ok, text, data = nil|
           yield({ 'ok' => ok, 'text' => text.to_s, 'data' => data }, nil)

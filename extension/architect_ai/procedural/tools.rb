@@ -1,0 +1,190 @@
+# Architect AI Procedural Design Engine - the engine as allow-listed tools for Claude (P8 of the master command).
+# Claude never sends code. Each tool is one fixed engine function with a JSON schema; every argument is typed and
+# range-checked here (the trust boundary) and unknown arguments are refused. Every model change is one undo step.
+# The MCP bridge (../mcp.rb) lists these beside the ARCHITECT AI actions and dispatches proc_* calls to `call`.
+module ArchitectAI
+  module Procedural
+    module Tools
+      module_function
+
+      def num(min, max, default, desc) = { 'type' => 'number', 'minimum' => min, 'maximum' => max, 'default' => default, 'description' => desc }
+      def int(min, max, default, desc) = { 'type' => 'integer', 'minimum' => min, 'maximum' => max, 'default' => default, 'description' => desc }
+      def enum(values, default, desc) = { 'type' => 'string', 'enum' => values, 'default' => default, 'description' => desc }
+
+      RGB = { 'type' => 'array', 'minItems' => 3, 'maxItems' => 3, 'items' => { 'type' => 'integer', 'minimum' => 0, 'maximum' => 255 },
+              'description' => 'colour as [r, g, b]' }.freeze
+      POINT = { 'type' => 'array', 'minItems' => 3, 'maxItems' => 3, 'items' => { 'type' => 'number', 'minimum' => -100_000, 'maximum' => 100_000 } }.freeze
+      PLACE = { 'x' => num(-100_000, 100_000, 0, 'position, mm'), 'y' => num(-100_000, 100_000, 0, 'position, mm'),
+                'z' => num(-100_000, 100_000, 0, 'position (base), mm'),
+                'rotate' => { 'type' => 'integer', 'enum' => [0, 90, 180, 270], 'default' => 0, 'description' => 'turn about the vertical axis, degrees' } }.freeze
+      NAME = { 'type' => 'string', 'maxLength' => 60, 'description' => 'name of the new group' }.freeze
+
+      # name => [description, changes the model?, argument schema]
+      SPEC = {
+        'proc_cabinet' => ['Procedural engine: a construction-grade cabinet (18 mm carcass, 6 mm back in a groove, recessed plinth, shelves, ' \
+                           'drawers on runners, shutters on cup hinges, bar handles, cut list). Doors and drawers open on click.', true,
+                           { 'width' => num(300, 4000, 1200, 'overall width, mm'), 'height' => num(300, 2800, 2100, 'overall height, mm'),
+                             'depth' => num(250, 800, 600, 'carcass depth, mm'), 'plinth' => num(0, 200, 100, 'plinth height, mm'),
+                             'bays' => int(1, 6, 2, 'equal bays side by side'), 'doors' => int(0, 2, 2, 'shutters per bay'),
+                             'shelves' => int(0, 8, 3, 'adjustable shelves per bay'), 'drawers' => int(0, 4, 0, '200 mm drawers per bay, at the bottom'),
+                             'style' => enum(%w[flat fluted glass], 'flat', 'shutter style'), 'name' => NAME }.merge(PLACE)],
+        'proc_shape' => ['Procedural engine: a solid primitive - rounded box, superellipsoid (cushion, pebble, pouf), torus or cylinder; ' \
+                         'positioned by its base centre', true,
+                         { 'kind' => enum(%w[rounded_box superellipsoid torus cylinder], 'rounded_box', 'primitive'),
+                           'width' => num(10, 10_000, 600, 'mm'), 'depth' => num(10, 10_000, 600, 'mm'), 'height' => num(10, 10_000, 400, 'mm'),
+                           'radius' => num(1, 2000, 30, 'corner radius (rounded box) or tube radius (torus), mm'),
+                           'roundness' => num(0.05, 1.0, 0.3, 'superellipsoid exponent: 0.05 boxy .. 1 round'),
+                           'color' => RGB, 'name' => NAME }.merge(PLACE)],
+        'proc_pattern' => ['Procedural engine: a pattern - herringbone floor (whole planks), fluted panel, slat screen or coffered ceiling', true,
+                           { 'kind' => enum(%w[herringbone fluted_panel slat_screen coffered_ceiling], 'herringbone', 'pattern'),
+                             'width' => num(100, 20_000, 2400, 'mm (x)'), 'length' => num(100, 20_000, 2400, 'mm: floor/ceiling depth (y) or panel height'),
+                             'plank_len' => num(200, 1500, 600, 'herringbone plank length, mm'), 'plank_wid' => num(40, 250, 100, 'herringbone plank width, mm'),
+                             'pitch' => num(15, 100, 30, 'flute pitch, mm'), 'slat' => num(15, 150, 40, 'slat width, mm'), 'gap' => num(5, 200, 30, 'slat gap, mm'),
+                             'cells_x' => int(1, 12, 3, 'coffers across'), 'cells_y' => int(1, 12, 3, 'coffers along'),
+                             'color' => RGB, 'name' => NAME }.merge(PLACE)],
+        'proc_moulding' => ['Procedural engine: a moulding (cornice, skirting, dado) swept along points with mitred corners', true,
+                            { 'profile' => enum(Patterns::PROFILES.keys, 'skirting_ogee', 'profile'),
+                              'points' => { 'type' => 'array', 'minItems' => 2, 'maxItems' => 64, 'items' => POINT, 'description' => 'the run, [[x, y, z], ...] mm' },
+                              'closed' => { 'type' => 'boolean', 'default' => false, 'description' => 'join the last point to the first' },
+                              'color' => RGB, 'name' => NAME }],
+        'proc_cut_list' => ['Procedural engine: cut list of the selected cabinet - every part with board, thickness, size and edge banding, and board totals', false, {}],
+        'proc_check' => ['Procedural engine: solid check of the selection - closed (manifold), volume and size of each selected group', false, {}]
+      }.freeze
+
+      def list = SPEC.transform_values { |d, w, s| [d, w, { 'type' => 'object', 'properties' => s, 'additionalProperties' => false }] }
+
+      # [ok, text, data]; never raises: a refused or failed call is a tool error, the model is left as it was
+      def call(name, args, model = Sketchup.active_model)
+        spec = SPEC[name] or return [false, "unknown tool #{name}", nil]
+        a = validate(spec[2], args.is_a?(Hash) ? args : {})
+        send("t_#{name.delete_prefix('proc_')}", a, model)
+      rescue ArgumentError => e
+        [false, "refused: #{e.message}", nil]
+      rescue StandardError => e
+        [false, "failed (nothing changed): #{e.class}: #{e.message}", nil]
+      end
+
+      def validate(props, args)
+        extra = args.keys.map(&:to_s) - props.keys
+        raise ArgumentError, "unknown argument(s): #{extra.join(', ')}" if extra.any?
+        props.to_h do |k, s|
+          v = args.key?(k) ? args[k] : args.fetch(k.to_sym, s['default'])
+          [k, v.nil? ? nil : coerce(k, v, s)]
+        end
+      end
+
+      def coerce(k, v, s)
+        case s['type']
+        when 'number', 'integer'
+          raise ArgumentError, "#{k} must be a number" unless v.is_a?(Numeric) && v.to_f.finite?
+          raise ArgumentError, "#{k} must be a whole number" if s['type'] == 'integer' && v != v.to_i
+          raise ArgumentError, "#{k} must be one of #{s['enum'].join(', ')}" if s['enum'] && !s['enum'].include?(v)
+          raise ArgumentError, "#{k} must be #{s['minimum']}..#{s['maximum']}" if s['minimum'] && !v.between?(s['minimum'], s['maximum'])
+          s['type'] == 'integer' ? v.to_i : v.to_f
+        when 'string'
+          raise ArgumentError, "#{k} must be text" unless v.is_a?(String)
+          raise ArgumentError, "#{k} must be one of #{s['enum'].join(', ')}" if s['enum'] && !s['enum'].include?(v)
+          raise ArgumentError, "#{k} is longer than #{s['maxLength']}" if s['maxLength'] && v.size > s['maxLength']
+          v
+        when 'boolean'
+          raise ArgumentError, "#{k} must be true or false" unless [true, false].include?(v)
+          v
+        when 'array'
+          raise ArgumentError, "#{k} must be a list of #{s['minItems']}..#{s['maxItems']} items" unless v.is_a?(Array) && v.size.between?(s['minItems'], s['maxItems'])
+          v.each_with_index.map { |x, i| coerce("#{k}[#{i}]", x, s['items']) }
+        else raise ArgumentError, "#{k}: unsupported schema"
+        end
+      end
+
+      def mat(model, rgb, fallback)
+        rgb ||= fallback
+        n = format('AI %02x%02x%02x', *rgb)
+        model.materials[n] || model.materials.add(n).tap { |m| m.color = Sketchup::Color.new(*rgb) }
+      end
+
+      # turn about Z at (x, y), then lift/move: the placement every building tool shares
+      def place!(ent, a, at_origin: true)
+        tr = Geom::Transformation.rotation(ORIGIN, Z_AXIS, a['rotate'].degrees)
+        tr = Geom::Transformation.translation(Procedural.pt([a['x'], a['y'], a['z']])) * tr if at_origin
+        ent.transform!(tr)
+        ent
+      end
+
+      def summary(ent) = Validate.report(ent)
+
+      def t_cabinet(a, model)
+        inner = a['width'] - 36 - 18 * (a['bays'] - 1)
+        raise ArgumentError, "bays of #{(inner / a['bays']).round} mm are too narrow (150 minimum)" if inner / a['bays'] < 150
+        room = a['height'] - a['plinth'] - 36
+        raise ArgumentError, "#{a['drawers']} drawers of 200 mm do not fit in #{room.round} mm" if a['drawers'] * 200 > room - (a['doors'].positive? ? 300 : 0)
+
+        bays = Array.new(a['bays']) { { w: 1, shelves: a['shelves'], doors: a['doors'], style: a['style'].to_sym, drawers: Array.new(a['drawers'], 200) } }
+        mats = { carcass: mat(model, nil, [196, 160, 116]), front: mat(model, nil, [122, 88, 62]), hardware: mat(model, nil, [184, 150, 96]) }
+        inst = Procedural.operation('Cabinet (tool)', model) do |ents|
+          place!(Casework.cabinet(ents, 0, 0, a['width'], a['height'], a['depth'], bays: bays, plinth: a['plinth'], materials: mats, name: a['name'] || 'Cabinet'), a)
+        end
+        rows = Casework.cut_list(inst)
+        [true, "cabinet #{a['width'].round} x #{a['depth'].round} x #{a['height'].round} mm, #{rows.size} parts", { 'parts' => rows.size, 'size_mm' => summary(inst)['size_mm'] }]
+      end
+
+      def t_shape(a, model)
+        w, d, h, r = a['width'], a['depth'], a['height'], a['radius']
+        mesh = case a['kind']
+               when 'rounded_box' then Shapes.rounded_box(w, d, h, r_plan: [r, w / 2.1, d / 2.1].min, r_top: [r, h / 2.1].min)
+               when 'superellipsoid' then Shapes.superellipsoid(w / 2, d / 2, h / 2, e1: a['roundness'], e2: a['roundness']).translate(0, 0, h / 2)
+               when 'torus'
+                 raise ArgumentError, 'torus radius must be under half the width' unless r < w / 2
+                 Shapes.torus(w / 2 - r, r).translate(0, 0, r)
+               else Shapes.extrude(Shapes.circle(w / 2, 48), h)
+               end
+        g = Procedural.operation("#{a['kind']} (tool)", model) do |ents|
+          place!(mesh.to_group(ents, material: mat(model, a['color'], [232, 226, 214]), name: a['name'] || a['kind']), a)
+        end
+        rep = summary(g)
+        [true, "#{a['kind']} #{rep['size_mm'].map(&:round).join(' x ')} mm", rep]
+      end
+
+      def t_pattern(a, model)
+        m = mat(model, a['color'], [196, 160, 116])
+        g = Procedural.operation("#{a['kind']} (tool)", model) do |ents|
+          x = case a['kind']
+              when 'herringbone' then Patterns.herringbone(ents, 0, 0, a['width'], a['length'], len: a['plank_len'], wid: a['plank_wid'], t: 15, materials: [m, mat(model, nil, [122, 88, 62])])
+              when 'fluted_panel' then Patterns.fluted_panel(ents, a['width'], a['length'], pitch: a['pitch'], material: m)
+              when 'slat_screen' then Patterns.slat_screen(ents, a['width'], a['length'], sw: a['slat'], gap: a['gap'], material: m)
+              else Patterns.coffered_ceiling(ents, a['width'], a['length'], 0, a['cells_x'], a['cells_y'], material: m)
+              end
+          x.name = a['name'] if a['name']
+          place!(x, a)
+        end
+        [true, "#{a['kind']} #{a['width'].round} x #{a['length'].round} mm", summary(g)]
+      end
+
+      def t_moulding(a, model)
+        pts = a['points'] or raise ArgumentError, 'points is required'
+        pts += [pts.first] if a['closed']
+        raise ArgumentError, 'two consecutive points are the same' if pts.each_cons(2).any? { |p, q| p == q }
+        g = Procedural.operation('Moulding (tool)', model) do |ents|
+          Patterns.moulding(ents, pts, a['profile'], material: mat(model, a['color'], [246, 244, 240]), name: a['name'] || a['profile'])
+        end
+        [true, "#{a['profile']} along #{pts.size - 1} runs", summary(g)]
+      end
+
+      def t_cut_list(_a, model)
+        root = model.selection.find { |e| (e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)) && Casework.cut_list(e).any? }
+        return [false, 'select a cabinet built by the engine (proc_cabinet) first', nil] unless root
+
+        rows = Casework.cut_list(root)
+        boards = rows.group_by { |r| [r['board'], r['t']] }.map { |(b, t), rs| { 'board' => b, 't' => t, 'parts' => rs.size, 'area_m2' => (rs.sum { |r| r['len'] * r['wid'] } / 1e6).round(3) } }
+        [true, "#{root.name}: #{rows.size} parts on #{boards.size} boards", { 'boards' => boards, 'parts' => rows }]
+      end
+
+      def t_check(_a, model)
+        sel = model.selection.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }.first(50)
+        return [false, 'select one or more groups first', nil] if sel.empty?
+
+        reps = sel.map { |e| { 'name' => e.name }.merge(summary(e)) }
+        [true, "#{reps.count { |r| r['solid'] }} of #{reps.size} selected are closed solids", { 'items' => reps }]
+      end
+    end
+  end
+end

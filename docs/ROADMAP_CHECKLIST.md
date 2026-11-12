@@ -130,7 +130,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 - [x] P6 drawing engine slice 4: joinery details at 1:5 (39/39)
 - [ ] P6 services layouts (open)
 - [ ] P7 materials, lighting, rendering (partial: PBR, V-Ray lights; scripted renders blocked)
-- [ ] P8 engine functions as allow-listed Claude tools (open)
+- [x] P8 engine functions as allow-listed Claude tools: 6 proc_* tools with closed schemas (46/46)
 - [ ] P9 Blender as a separate application window (open)
 - [ ] P10 cross-engine exchange (partial: glTF -> OBJ -> DAE import)
 - [ ] P11 benchmarks A-G (A in progress)
