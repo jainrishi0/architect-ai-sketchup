@@ -1,0 +1,56 @@
+# CI-001 Phase 2: the rebuilt planner (2026-11-12, in progress)
+
+`engine/architect_engine/planner.py`, beside the baseline `layout_solver.py` (unchanged; reached through `layout_solver.from_brief(..., options_fn=planner.options)` or `planner.from_brief`).
+
+## What changed and why
+
+1. **The first approach was rejected.** It was a random search over guillotine trees with hard rules and soft costs. Tested on the benchmark briefs and reviewed by the owner and by an independent critic agent, it passed the rule checks but produced plans that did not read as designed:
+   - foyers as 7 to 17 m2 walk-through bands;
+   - full-depth corridors coming back;
+   - baths as 1.1 x 6 m tunnels;
+   - the front door facing the bedroom lobby;
+   - 3BHK briefs with no plan, falling back silently to the old solver.
+
+   Owner: "only 1 or 2 plans are better", "no direct views for bedroom entry", "waste space in foyer".
+2. **The reference typology replaces it.** It is learnt from the owner's reference plans (2026-11-12: Mumbai 1BHK and 2BHK builder flats, a wing of 2BHK and 3BHK flats, a 60 x 40 ft two-flat floor, a G+1 house) and from `PLAN_TYPE_STUDY.md`:
+   - the front door opens into a small entrance zone, then into one living-dining room on the facade;
+   - the kitchen sits beside the entrance and the dining end, with the utility beside it;
+   - a short passage off the living-dining room, out of the front door's line of sight, serves the bedrooms, the common toilet and the powder room;
+   - toilets and wardrobes sit between the bedrooms and the passage; bedrooms take the outer walls;
+   - a lone suite puts its bath and wardrobe across the rear wall.
+
+   The zoning is fixed by the tree. Only the mirror and stacking choices, the footprint proportion and the room areas are solved. Each room's area can flex within a band, the living room absorbing slack as in the reference flats. A coordinate-descent refinement sets the sizes.
+3. **Every candidate is drawn in full** (doors, open ways no wider than an arch, windows, fixtures, furniture tried at every position along every wall, shafts, columns), checked and measured. Gates:
+   - all rule checks pass;
+   - circulation at or under 15 %;
+   - carpet within 10 % of the brief;
+   - every room furnished clear of its openings;
+   - no span over 6.5 m.
+
+   A plan that fails a gate is returned last, with the failing gates named. A programme the planner cannot draw falls back to the old solver, and the fallback is labelled as such, never silently.
+
+## Rule changes in `rect_plan.Plan.checks` (deliberate, owner-directed)
+
+- **Privacy depth counts doors passed, not rooms.** An open living-dining is one space. The room count had forced the foyer to touch every public room and grow into a hall.
+- **"Bedrooms reached without crossing living, dining or kitchen"** became **"bedrooms reached without crossing the kitchen; none opens directly off living, dining or kitchen"**. The owner's references reach the bedroom passage from the living-dining room.
+- **New: "front door: no direct view of a bedroom door or the bedroom lobby"** (`Plan.entry_view`). Owner: "there should be no direct views for bedroom entry".
+
+## Results (benchmark briefs, seed-independent: the same plans under PYTHONHASHSEED 1 and 2)
+
+| Brief | Old solver | New planner |
+|---|---|---|
+| 1BHK 650 sq ft | carpet +96 %, bedroom 3.4 x 9.1 m, 9.3 m corridor | all gates pass; 26/26 checks; carpet 0.98; circulation 11 % |
+| 2BHK 1,100 | carpet +35 %, 9.6 m corridor | all gates pass; 28/28; carpet 1.05-1.08; circulation 8 % |
+| 2BHK walk-in | carpet +17 % | all gates pass; carpet 0.96; circulation 9 % |
+| 3BHK 1,800 | 12.6 m corridor, dining 3.3 x 7.0 m | all gates pass; 31/31; carpet 1.00; circulation 6 % |
+| 3BHK study, 3BHK premium, 4BHK | as before | **not drawn yet**: one bedroom without an outer wall and a study below NBC width; labelled fallback to the old solver |
+
+Visual review: `tmp/ci001_plans/index.html` (old and new side by side; not in Git).
+
+## Known limits (not hidden)
+
+- **Room sizes.** Living and dining absorb the slack: 3BHK living 36 m2 and dining 22 m2 against the programme's 29.5 and 16.5. Only 4-5 of 12-16 rooms fall within the market-median band. Next: a balcony or a smaller footprint takes the slack.
+- **Arrangements.** Only one arrangement ("bands") passes the gates so far. The "wing" arrangement never meets the hard rules, so there are not yet genuinely different alternatives for one brief.
+- **Utility ventilation.** A utility beside the kitchen can have no window and no shaft (critic finding 6).
+- **Larger programmes.** 3BHK with a study, the premium 3BHK, 4BHK, villas, duplexes and irregular plots are not drawn by the new planner.
+- **Models and approval.** No SketchUp model of the new plans has been built or reviewed. CI-001 stays open until the owner accepts the plans.

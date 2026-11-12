@@ -1,0 +1,72 @@
+"""CI-001 Phase 2: the rebuilt planner (planner.py) against the benchmark briefs and the owner's reference patterns."""
+
+import hashlib
+import json
+import unittest
+
+from architect_engine import planner as N
+from architect_engine import programme as P
+from architect_engine.rect_plan import Plan
+
+from tests.test_layout_solver import BRIEFS
+
+_cache = {}
+
+
+def best(brief):
+    if brief not in _cache:
+        _cache[brief] = N.alternatives(P.from_brief(BRIEFS[brief]))
+    return _cache[brief]
+
+
+class ReferenceTypology(unittest.TestCase):
+    def test_flats_pass_every_gate_and_check(self):
+        for b in ("1bhk", "2bhk", "3bhk"):
+            with self.subTest(brief=b):
+                rep, p = best(b)[0]
+                self.assertTrue(rep["gates_passed"], rep["gates"])
+                self.assertEqual([n for n, ok, _ in p.checks("FOY") if not ok], [])
+                self.assertLessEqual(rep["circulation_pct"], 15)
+                self.assertLessEqual(abs(rep["quality"]["carpet_ratio"] - 1), 0.10)
+
+    def test_entrance_zoning_follows_the_references(self):
+        for b in ("1bhk", "2bhk", "3bhk"):
+            with self.subTest(brief=b):
+                _, p = best(b)[0]
+                self.assertEqual(p.entry_view("FOY"), [])  # no bedroom door or lobby in the front door's view
+                self.assertFalse([d for d in p.doors if "FOY" in d[1:3] and d[1] != "OUT"])  # nothing opens off the foyer
+                g = p.graph()
+                beds = [r for r in p.rooms if p.kind(r) == "bedroom"]
+                self.assertFalse([b_ for b_ in beds if g[b_] & {"LIV", "DIN", "KIT"}])  # bedrooms off the passage only
+                self.assertIn("LOB", g["LIV"] | g["DIN"])  # the passage opens off the living-dining space
+
+    def test_no_room_is_stretched_like_the_old_solver(self):
+        rep, _ = best("1bhk")[0]
+        bed = next(r for r in rep["quality"]["rooms"] if r["type"] == "bedroom")
+        self.assertLess(bed["ratio"], 1.6)  # the old solver: 3.4 x 9.1 m (1:2.66)
+        self.assertLess(rep["quality"]["carpet_ratio"], 1.1)  # the old solver: +96 %
+
+    def test_the_same_brief_gives_the_same_plan(self):
+        a = N.alternatives(P.from_brief(BRIEFS["2bhk"]))[0][1]
+        b = best("2bhk")[0][1]
+        h = lambda p: hashlib.md5(json.dumps(p.to_dict(), sort_keys=True).encode()).hexdigest()  # noqa: E731
+        self.assertEqual(h(a), h(b))
+
+    def test_a_programme_it_cannot_draw_falls_back_visibly(self):
+        opts = N.options(P.from_brief(BRIEFS["4bhk"]), "S")
+        self.assertTrue(opts)
+        self.assertTrue(all(o["title"].startswith("Fallback (old solver)") and "fallback" in o["assess"] for o in opts))
+
+
+class EntryView(unittest.TestCase):
+    def test_a_lobby_opening_straight_ahead_of_the_front_door_is_seen(self):
+        rooms = {"FOY": ("Foyer", "hall", "public", 0, 3000, 2000, 5000), "LIV": ("Living room", "living", "public", 0, 0, 4000, 3000),
+                 "LOB": ("Bedroom lobby", "hall", "semi-private", 2000, 3000, 4000, 5000)}
+        p = Plan("t", 4000, 5000, rooms, [("D-ENT", "OUT", "FOY", 0, 4000, 1000)], [("FOY", "LOB", 2000, 3200, 2000, 4800)], [])
+        self.assertEqual(p.entry_view("FOY"), ["FOY-LOB"])
+        p.passages = [("FOY", "LIV", 200, 3000, 1800, 3000)]  # opening to the side only: not in the door's view
+        self.assertEqual(p.entry_view("FOY"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

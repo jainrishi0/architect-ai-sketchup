@@ -12,7 +12,17 @@ Every known weakness is listed here with its evidence and what would fix it. An 
 - **Severity:** critical
 - **Evidence:** The owner's review (2026-11-11). Every draft uses one fixed arrangement; areas overshoot the brief (152.7 m² against 130.1 m²); room proportions are odd (a 3.4 x 9.1 m bedroom in a 1BHK).
 - **Proposed fix:** Rework the solver against the Scribd knowledge base and real Indian plan typologies, after AI5, as the owner asked.
-- **Status:** open
+- **Progress (2026-11-12):**
+  - **Phase 1:** root causes in `docs/CI001_ROOT_CAUSES.md`.
+  - **Phase 2 (in progress, `docs/CI001_PHASE2.md`):** `planner.py` encodes the owner's reference plans (`knowledge/docs/OWNER_REFERENCE_PLANS.md`). 1BHK, 2BHK and 3BHK pass every rule check and gate, with carpet within 10 % of the brief and circulation of 6-11 %. A first random-search attempt was rejected by the owner and by a critic agent.
+  - **Still open:**
+    - 3BHK study, premium 3BHK, 4BHK and houses fall back (labelled) to the old solver;
+    - living and dining absorb slack, with no balcony yet;
+    - only one arrangement passes;
+    - the utility can lack ventilation;
+    - no SketchUp model has been built or reviewed;
+    - the owner has not accepted the plans.
+- **Status:** open (partial)
 
 **CI-002: Carpet area overshoots the brief**
 

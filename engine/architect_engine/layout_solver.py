@@ -636,7 +636,7 @@ def options(prog, facing="S"):
     return out
 
 
-def from_brief(brief, out_dir):
+def from_brief(brief, out_dir, options_fn=None):
     """A brief -> programme -> plan, written to `out_dir` as the engine's build input (plan.sketchup_import.json and
     plan.profile.json, furniture included) with checks.json and report.json. Returns what the caller needs to build
     it: {dump_path, profile_path, design, programme, report, checks}. The design is the brief's concept, if any."""
@@ -646,7 +646,7 @@ def from_brief(brief, out_dir):
     from . import concepts, plan_edit, programme
     prog = programme.from_brief(brief)
     facing = brief.get("facing") if brief.get("facing") in FACING_TURN else "S"
-    opts = options(prog, facing)
+    opts = (options_fn or options)(prog, facing)  # options_fn: planner.options (CI-001 rebuild)
     listing = []
     for o in opts:  # every option is saved as an editable plan; the best one is also the draft itself
         bundle = {"floors": [{"name": f["name"], "entry": f["entry"], "plan": f["plan"].to_dict(), "origin": list(f["origin"])} for f in o["floors"]],

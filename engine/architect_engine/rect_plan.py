@@ -385,6 +385,66 @@ class Plan:
                     q.append(v)
         return depth
 
+    def entry_view(self, entry):
+        """The private openings straight ahead of the front door: the strip the door's width looks along, through the
+        open ways it meets, until a solid wall. Returns the doors into private rooms and the open ways into a lobby or
+        corridor (a hall that is not the entry) that lie in that strip."""
+        d = next((d for d in self.doors if d[1] == "OUT" and d[2] == entry), None)
+        if not d:
+            return []
+        _, _, room, x, y, w = d
+        hz = self.door_horiz(x, y)
+        c = x if hz else y
+        lo, hi = c - w / 2 - 300, c + w / 2 + 300  # the door's width and a little either side
+        sgn = (-1 if y == self.D else 1) if hz else (-1 if x == self.W else 1)
+        hits, seen = [], set()
+        while room and room not in seen:
+            seen.add(room)
+            x0, y0, x1, y1 = self.rect(room)
+            far = (y0 if sgn < 0 else y1) if hz else (x0 if sgn < 0 else x1)
+            nxt = None
+            for did, a, b, dx, dy, dw in self.doors:  # doors on the far wall, in the strip
+                if a == "OUT" or room not in (a, b) or self.door_horiz(dx, dy) != hz:
+                    continue
+                c, at = (dx, dy) if hz else (dy, dx)
+                o = b if a == room else a
+                if at == far and c + dw / 2 > lo and c - dw / 2 < hi and (self.rooms[o][2] == "private" or self.kind(o) == "bedroom"):
+                    hits.append(did)
+            for a, b, px0, py0, px1, py1 in self.passages:  # open ways on the far wall continue the view
+                if room not in (a, b) or (py0 == py1) != hz:
+                    continue
+                s0, s1, at = (px0, px1, py0) if hz else (py0, py1, px0)
+                o = b if a == room else a
+                if at == far and s1 > lo and s0 < hi:
+                    if self.kind(o) in ("hall", "landing") and o != entry and self.rooms[o][2] != "public":  # a public hall continues the view
+                        hits.append(f"{room}-{o}")
+                    else:
+                        nxt = o
+            room = nxt
+        return hits
+
+    def door_depths(self, entry):
+        """{room: fewest doors passed from the entry}: open ways cost nothing, doors one (0-1 breadth-first)."""
+        step = {}
+        for did, a, b, *_ in self.doors:
+            if a != "OUT":
+                step[(a, b)] = step[(b, a)] = 1
+        for a, b, *_ in self.passages:
+            sc = self.screen(a, b)
+            if sc and not sc.get("door"):
+                continue
+            w = 1 if sc else 0  # a partition with a door is a door
+            step[(a, b)] = step[(b, a)] = min(w, step.get((a, b), 1))
+        g, depth, q = self.graph(), {entry: 0}, deque([entry])
+        while q:
+            u = q.popleft()
+            for v in g[u]:
+                d = depth[u] + step.get((u, v), 1)
+                if d < depth.get(v, 1 << 30):
+                    depth[v] = d
+                    q.appendleft(v) if step.get((u, v), 1) == 0 else q.append(v)
+        return depth
+
     def reach(self, start, goal, forbidden):
         g, seen, q = self.graph(), {start}, deque([start])
         while q:
@@ -488,11 +548,20 @@ class Plan:
         beds = [r for r in R if self.kind(r) == "bedroom" and self.rooms[r][2] == "private"]
         pub = [r for r in R if self.rooms[r][2] == "public"]
         if beds and pub and len(depth) == len(R):
-            check("bedrooms deeper than every public room", min(depth[b] for b in beds) > max(depth[p] for p in pub),
-                  f"bedrooms {sorted(depth[b] for b in beds)}, public max {max(depth[p] for p in pub)}")
+            # privacy depth counts the doors passed, not the rooms: an open living-dining is one space (CI-001: the
+            # room count forced the foyer to touch every public room and grow into a hall)
+            dd = self.door_depths(entry)
+            check("bedrooms deeper than every public room", min(dd[b] for b in beds) > max(dd[p] for p in pub),
+                  f"doors to bedrooms {sorted(dd[b] for b in beds)}, to public rooms max {max(dd[p] for p in pub)}")
         heavy = [r for r in R if self.kind(r) in PUBLIC_HEAVY]
-        check("bedrooms reached without crossing living, dining or kitchen", all(self.reach(entry, b, heavy) for b in beds))
         g = self.graph()
+        # owner, 2026-11-12: enter into a foyer in front of the living room; the bedroom lobby opens off the living-dining
+        # space, never the bedrooms themselves, and never through the kitchen
+        kitchens = [r for r in R if self.kind(r) == "kitchen"]
+        check("bedrooms reached without crossing the kitchen; none opens directly off living, dining or kitchen",
+              all(self.reach(entry, b, kitchens) for b in beds) and not any(self.kind(v) == "bedroom" for r in heavy for v in g[r]))
+        seen = self.entry_view(entry)
+        check("front door: no direct view of a bedroom door or the bedroom lobby", not seen, f"{seen}")
         check("no bathroom opens to living, dining or kitchen", not any(self.kind(v) == "bathroom" for r in heavy for v in g[r]))
         opened = {r: set() for r in R}
         for a, b, *_ in self.passages:
