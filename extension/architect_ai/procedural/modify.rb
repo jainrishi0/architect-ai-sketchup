@@ -157,12 +157,16 @@ module ArchitectAI
       def boolean(op, a, b)
         Validate.solid!(a, 'boolean operand A')
         Validate.solid!(b, 'boolean operand B')
-        case op
-        when :union then a.union(b)
-        when :subtract then b.subtract(a) # SketchUp: other.subtract(self) keeps `other` minus self
-        when :intersect then a.intersect(b)
-        else raise ArgumentError, "unknown boolean #{op}"
-        end
+        name, layer = a.name, a.layer
+        r = case op
+            when :union then a.union(b)
+            when :subtract then b.subtract(a) # SketchUp: other.subtract(self) keeps `other` minus self
+            when :intersect then a.intersect(b)
+            else raise ArgumentError, "unknown boolean #{op}"
+            end
+        r.name = name # SketchUp's result is a fresh group: keep A's identity
+        r.layer = layer
+        r
       end
     end
   end

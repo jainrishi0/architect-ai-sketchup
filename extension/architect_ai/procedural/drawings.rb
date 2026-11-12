@@ -81,9 +81,70 @@ module ArchitectAI
         g
       end
 
-      # Leader label with an arrow from `at` (mm) out by `vec` (mm).
-      def label(ents, text, at, vec, layer)
-        on(layer, ents.add_text(text, Procedural.pt(at), Geom::Vector3d.new(*vec.map { |v| Procedural.mm(v) })))
+      VP = [0.6, 0.6, 11.6, 9.6].freeze # model viewport on the sheet: x, y, width, height (in)
+
+      # Sheet labels, drawn in LayOut (never hidden by the model, never on a dimension): each text sits in the viewport
+      # corner nearest its point, clear of the drawing's extent, with a leader to the point. LayOut keeps the scene's
+      # camera target at the viewport centre, so a model point maps to paper through the camera axes and the scale.
+      # labels: [[text, [x, y, z] mm]]; extent: [[min], [max]] mm. Returns {'count', 'clear'}.
+      def labels!(doc, layer, page, cam, scale, labels, extent)
+        right = (cam.direction * cam.up).normalize
+        up = cam.up.normalize
+        cx, cy = VP[0] + VP[2] / 2, VP[1] + VP[3] / 2
+        to_paper = lambda do |p|
+          v = Procedural.pt(p) - cam.target
+          [cx + v.dot(right) / scale, cy - v.dot(up) / scale]
+        end
+        corners = extent[0].zip(extent[1]).then { |(x0, x1), (y0, y1), (z0, z1)| [x0, x1].product([y0, y1], [z0, z1]) }.map(&to_paper)
+        ex0, ex1 = corners.map(&:first).minmax
+        ey0, ey1 = corners.map(&:last).minmax
+        slots = Hash.new(0)
+        boxes = labels.map { |str, at| [str, to_paper.call(at)] }
+                      .sort_by { |_, (_, py)| py < (ey0 + ey1) / 2 ? -py : py } # nearest the drawing takes the first slot
+                      .map do |str, (px, py)|
+          left, top = px < (ex0 + ex1) / 2, py < (ey0 + ey1) / 2
+          k = (slots[[left, top]] += 1) - 1
+          tx = left ? ex0 - 0.2 : ex1 + 0.2
+          ty = top ? ey0 - 0.25 - k * 0.32 : ey1 + 0.25 + k * 0.32
+          anchor = left ? Layout::FormattedText::ANCHOR_TYPE_CENTER_RIGHT : Layout::FormattedText::ANCHOR_TYPE_CENTER_LEFT
+          t = Layout::FormattedText.new(str, Geom::Point2d.new(tx, ty), anchor)
+          st = t.style
+          st.font_size = 7 rescue nil
+          st.font_family = 'Arial' rescue nil
+          t.style = st
+          doc.add_entity(t, layer, page)
+          leader = Layout::Path.new(Geom::Point2d.new(px, py), Geom::Point2d.new(tx + (left ? 0.12 : -0.12), ty))
+          leader.append_point(Geom::Point2d.new(tx + (left ? 0.04 : -0.04), ty))
+          ls = leader.style
+          ls.stroke_width = 0.35 rescue nil
+          ls.start_arrow_type = Layout::Style::ARROW_FILLED_CIRCLE rescue nil
+          ls.start_arrow_size = 0.75 rescue nil
+          leader.style = ls
+          doc.add_entity(leader, layer, page)
+          b = t.bounds
+          [b.upper_left.x, b.upper_left.y, b.lower_right.x, b.lower_right.y]
+        end
+        hit = ->(a, b) { a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] }
+        clear = boxes.all? do |bx|
+          bx[0] >= 0.45 && bx[2] <= A3[0] - 4.05 && bx[1] >= 0.45 && bx[3] <= A3[1] - 1.2 && !hit.call(bx, [ex0, ey0, ex1, ey1]) # inside the border, left of the title block, above the caption
+        end && boxes.combination(2).none? { |a, b| hit.call(a, b) }
+        { 'count' => boxes.size, 'clear' => clear }
+      end
+
+      # A ruled table on a LayOut page at (x, y) top-left; widths in inches. Returns the y below it.
+      def table!(doc, layer, page, x, y, title, header, rows, widths, row_h: 0.28)
+        text(doc, layer, page, title.upcase, x, y, size: 10, bold: true)
+        y += 0.32
+        ([header] + rows).each_with_index do |row, r|
+          cx = x
+          row.each_with_index do |cell, c|
+            rect(doc, layer, page, cx, y, widths[c], row_h, stroke: r.zero? ? 0.8 : 0.35)
+            text(doc, layer, page, cell.to_s, cx + 0.06, y + 0.07, size: 7, bold: r.zero?)
+            cx += widths[c]
+          end
+          y += row_h
+        end
+        y
       end
 
       def style!(model)
@@ -138,7 +199,14 @@ module ArchitectAI
           page.name = "#{s[:number]} #{s[:title]}" rescue nil
           border!(doc, layer, page)
           title_block!(doc, layer, page, s, project, client, date, revision, i + 1, sheets.size)
-          vp = Layout::SketchUpModel.new(skp_path, Geom::Bounds2d.new(0.6, 0.6, 11.6, 9.6))
+          if s[:tables] # a schedule sheet: ruled tables read from the model, no viewport
+            ty = 1.0
+            s[:tables].each { |t| ty = table!(doc, layer, page, 0.8, ty, t[:title], t[:header], t[:rows], t[:widths]) + 0.45 }
+            caption!(doc, layer, page, s)
+            facts << { 'sheet' => s[:number], 'tables' => s[:tables].map { |t| t[:rows].size } }
+            next
+          end
+          vp = Layout::SketchUpModel.new(skp_path, Geom::Bounds2d.new(*VP))
           idx = scene_index(vp, s[:scene])
           vp.current_scene = idx
           vp.perspective = false rescue nil
@@ -148,8 +216,9 @@ module ArchitectAI
           vp.line_weight = 0.5 rescue nil
           doc.add_entity(vp, layer, page)
           vp.render if vp.render_needed?
+          lab = labels!(doc, layer, page, s[:camera], s[:scale], s[:labels], s[:extent]) if s[:labels]
           caption!(doc, layer, page, s)
-          facts << { 'sheet' => s[:number], 'scene_index' => idx, 'scale' => (1.0 / vp.scale).round(1) }
+          facts << { 'sheet' => s[:number], 'scene_index' => idx, 'scale' => (1.0 / vp.scale).round(1), 'labels' => lab }.compact
         end
         doc.save("#{out_base}.layout")
         doc.export("#{out_base}.pdf")

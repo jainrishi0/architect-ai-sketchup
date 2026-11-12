@@ -185,7 +185,8 @@ module ArchitectAI
           a = Shapes.extrude([[0, 0], [1000, 0], [1000, 1000], [0, 1000]], 1000).translate(x, 0, 0).to_group(e, material: m[:plaster], name: 'Bool A', smooth: false)
           b = Shapes.extrude([[0, 0], [500, 0], [500, 500], [0, 500]], 500).translate(x + 500, 500, 500).to_group(e, name: 'Bool B', smooth: false)
           r = Modify.boolean(:subtract, a, b)
-          check('boolean subtract: 1 m3 - 0.125 m3 = 0.875 m3', r && r.manifold? && near(vol_m3(r), 0.875, 0.001), "result #{r ? vol_m3(r).round(4) : 'none'} m3")
+          check('boolean subtract: 1 m3 - 0.125 m3 = 0.875 m3, result keeps operand A\'s name', r && r.manifold? && near(vol_m3(r), 0.875, 0.001) && r.name == 'Bool A',
+                "result #{r ? vol_m3(r).round(4) : 'none'} m3, name #{r&.name.inspect}")
         end
         # 13 arrays: linear, radial, along a path - instances of one definition
         timed('arrays') do
@@ -297,6 +298,7 @@ module ArchitectAI
         skp = File.join(out_dir, 'drawing_benchmark.skp')
         model.save(skp)
         sheets.each do |s|
+          next unless s[:scene]
           pg = model.pages[s[:scene]]
           model.pages.selected_page = pg
           model.active_view.write_image(filename: File.join(out_dir, "scene_#{s[:number]}.png"), width: 1800, height: 1270, antialias: true)
@@ -304,12 +306,18 @@ module ArchitectAI
         model.save(skp)
         base = File.join(out_dir, 'drawing_set')
         facts_s = Drawings.sheets(skp, sheets, base, project: 'Benchmark bedroom (kernel-built)', client: 'Architect AI test')
-        check('drawings: 5 sheets with model viewports at true scale (1:25 x 4, 1:20 joinery)',
-              facts_s.size == 5 && facts_s.map { |f| f['scale'] } == [25.0, 25.0, 25.0, 25.0, 20.0], facts_s.inspect)
+        check('drawings: 7 sheets - schedules, plan, RCP, 2 elevations, section at 1:25, joinery at 1:20 (scales read back)',
+              facts_s.size == 7 && facts_s.map { |f| f['scale'] } == [nil, 25.0, 25.0, 25.0, 25.0, 25.0, 20.0], facts_s.inspect)
+        lab = facts_s.select { |f| f['labels'] }
+        check('drawings: sheet labels in LayOut, clear of the drawing and of each other (plan, RCP, 2 elevations)',
+              lab.size == 4 && lab.all? { |f| f['labels']['clear'] } && lab.sum { |f| f['labels']['count'] } == 13, lab.map { |f| [f['sheet'], f['labels']] }.inspect)
+        tb = facts_s.first['tables'] || []
+        check('drawings: G-001 tables from the model (sheet index 7, openings 2, furniture and lighting >= 5 lines)',
+              tb[0] == 7 && tb[1] == 2 && tb[2].to_i >= 5, "rows #{tb.inspect}")
         pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
         lay_ok = File.exist?("#{base}.layout")
         reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
-        check('drawings: LayOut file saved and reopens with 5 pages; PDF exported', pdf_ok && lay_ok && reopened == 5,
+        check('drawings: LayOut file saved and reopens with 7 pages; PDF exported', pdf_ok && lay_ok && reopened == 7,
               "pdf #{File.exist?("#{base}.pdf") ? File.size("#{base}.pdf") : 0} bytes, layout reopened pages #{reopened}")
         dims = []
         model.entities.each { |x| dims << x if x.is_a?(Sketchup::DimensionLinear) }

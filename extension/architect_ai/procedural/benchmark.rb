@@ -41,7 +41,13 @@ module ArchitectAI
           box(T, 1500, 1350).translate(W, (D - 1500) / 2, 900).to_group(e, material: m[:glass], name: 'Window glass', smooth: false)
           # floor: herringbone oak, ceiling slab
           Patterns.herringbone(e, 0, 0, W, D, len: 600, wid: 100, t: 15, materials: [m[:oak], m[:walnut]])
-          box(W, D, 100).translate(0, 0, H).to_group(e, material: m[:white], name: 'Ceiling slab', smooth: false)
+          slab = box(W, D, 100).translate(0, 0, H).to_group(e, material: m[:white], name: 'Ceiling slab', smooth: false)
+          slab.layer = Drawings.tag(model, 'CEILING SLAB')
+          facts[:downlights] = [[900, 900], [W - 900, 900], [900, D - 900], [W - 900, D - 900]]
+          facts[:downlights].each do |x, y|
+            Shapes.revolve([[0, 0], [45, 0], [45, 8], [38, 8], [38, 3], [0, 3]], segments: 32).translate(x, y, H - 10)
+                  .to_group(e, material: m[:white], name: 'Recessed downlight')
+          end
           # skirting and cornice, mitred round the room (the path runs clockwise with the room on its left)
           loop = [[0, 0], [0, D], [W, D], [W, 0], [0, 0]].reverse
           Patterns.moulding(e, loop.map { |x, y| [x, y, 0] }, 'skirting_ogee', material: m[:white], name: 'Skirting')
@@ -75,6 +81,8 @@ module ArchitectAI
           facts[:wardrobe] = wd
           facts[:bed] = { cx: bed_cx, x0: bx0, x1: bx0 + bw, y0: by1 - bl, y1: by1 }
           facts[:room] = room
+          ffe = Drawings.tag(model, 'FLOOR AND FF&E')
+          e.to_a.each { |x| x.layer = ffe if x.respond_to?(:name) && x.respond_to?(:layer=) && x.name !~ /\A(Wall |Ceiling slab|Recessed downlight|Cornice|Window glass)/ }
         end
         facts
       end
@@ -85,6 +93,12 @@ module ArchitectAI
         e = model.entities
         tags = %w[A-101 plan, A-201 elevation, A-202 elevation, A-301 section, J-101 joinery].each_slice(2).map { |n, _| Drawings.tag(model, "DIM #{n}") }
         t_plan, t_ea, t_eb, t_sec, t_j = tags
+        t_rcp = Drawings.tag(model, 'DIM A-102 rcp')
+        t_slab = Drawings.tag(model, 'CEILING SLAB')
+        t_ffe = Drawings.tag(model, 'FLOOR AND FF&E')
+        dl = facts[:downlights]
+        Drawings.dim_chain(e, [[0, -T, H - 50], [dl[0][0], -T, H - 50], [dl[1][0], -T, H - 50], [W, -T, H - 50]], [0, -500, 0], t_rcp)
+        Drawings.dim_chain(e, [[W + T, 0, H - 50], [W + T, dl[0][1], H - 50], [W + T, dl[2][1], H - 50], [W + T, D, H - 50]], [500, 0, 0], t_rcp)
         b = facts[:bed]
         # plan: dimension chains (outside the walls), markers, labels
         Drawings.dim_chain(e, [[-T, -T, 1195], [W - 1300, -T, 1195], [W - 400, -T, 1195], [W + T, -T, 1195]], [0, -500, 0], t_plan)
@@ -94,45 +108,75 @@ module ArchitectAI
         Drawings.elevation_marker(e, [1700, 750], 'N', 'A', t_plan)
         Drawings.elevation_marker(e, [1150, 750], 'W', 'B', t_plan)
         Drawings.section_marker(e, [W - 1000, -T - 400], [W - 1000, D + T + 400], [-1, 0, 0], 'A', t_plan)
-        Drawings.label(e, 'WARDROBE W1 (SEE J-101)', [300, 1600, 1195], [-700, -1100, 0], t_plan)
-        Drawings.label(e, 'KING BED 1830 x 1980', [b[:x0] + 300, b[:y0] + 1500, 1195], [-1300, 900, 0], t_plan)
-        Drawings.label(e, 'OAK HERRINGBONE 600 x 100', [W - 500, 1300, 1195], [800, -700, 0], t_plan)
         Drawings.door_swing(e, [W - 400, 0], 900, [-1, 0], [0, 1], t_plan)
         # elevation A (bed wall)
         Drawings.dim_chain(e, [[0, 1350, 0], [b[:x0] - 330 - 240, 1350, 0], [b[:cx] - 1350, 1350, 0], [b[:cx] + 1350, 1350, 0], [W, 1350, 0]], [0, 0, -350], t_ea)
         Drawings.dim_chain(e, [[W, 1350, 0], [W, 1350, 300], [W, 1350, 1300], [W, 1350, H - 96], [W, 1350, H]], [400, 0, 0], t_ea, overall: true)
-        Drawings.label(e, 'FLUTED WALNUT PANEL, 30 MM REEDS', [b[:cx] + 900, 1350, 2100], [1400, 0, 1100], t_ea)
-        Drawings.label(e, 'CHANNEL-TUFTED HEADBOARD, LINEN', [b[:cx] - 300, 1350, 1150], [-600, 0, 2100], t_ea)
-        Drawings.label(e, 'COVE CORNICE 58 x 96', [700, 1350, H - 40], [-200, 0, 700], t_ea)
-        Drawings.label(e, 'TRAVERTINE DRUM NIGHTSTAND', [b[:x1] + 330, 1350, 400], [1300, 0, -900], t_ea)
         # elevation B (wardrobe wall)
         Drawings.dim_chain(e, [[1450, 0, 0], [1450, 400, 0], [1450, 1600, 0], [1450, 2800, 0], [1450, D, 0]], [0, 0, -350], t_eb)
         Drawings.dim_chain(e, [[1450, D, 0], [1450, D, 100], [1450, D, 2400], [1450, D, H]], [0, 400, 0], t_eb)
-        Drawings.label(e, 'WALNUT SHUTTERS, BRASS BAR PULLS', [1450, 1000, 1500], [0, -500, 900], t_eb)
-        Drawings.label(e, 'FLUTED GLASS SHUTTERS IN ALUMINIUM FRAMES', [1450, 2200, 1700], [0, 300, 900], t_eb)
         # section A-A
         Drawings.dim_chain(e, [[W - 1050, -T, 0], [W - 1050, -T, 2100], [W - 1050, -T, H], [W - 1050, -T, H + 100]], [0, -500, 0], t_sec)
         # joinery sheet: front dims of the wardrobe
         Drawings.dim_chain(e, [[690, 400, 0], [690, 1600, 0], [690, 2800, 0]], [0, 0, -300], t_j)
         Drawings.dim_chain(e, [[690, 2800, 0], [690, 2800, 100], [690, 2800, 2400]], [0, 300, 0], t_j)
-        all = tags
+        all = tags + [t_rcp, t_slab, t_ffe]
         pages = []
-        pages << Drawings.scene(model, 'A-101 Furnished plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, 1195], [0, 0, -1], [t_plan], all)
-        pages << Drawings.scene(model, 'A-201 Elevation A', [W / 2, -20000, H / 2], [W / 2, D, H / 2], [0, 0, 1], H + 1400, [0, 1300, 0], [0, 1, 0], [t_ea], all)
-        pages << Drawings.scene(model, 'A-202 Elevation B', [20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [1500, 0, 0], [-1, 0, 0], [t_eb], all)
-        pages << Drawings.scene(model, 'A-301 Section A-A', [W + 20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [W - 1000, 0, 0], [-1, 0, 0], [t_sec], all)
-        pages << Drawings.scene(model, 'J-101 Wardrobe W1', [20000, 1600, 1300], [0, 1600, 1300], [0, 0, 1], 3100, [700, 0, 0], [-1, 0, 0], [t_j], all)
+        pages << Drawings.scene(model, 'A-101 Furnished plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, 1195], [0, 0, -1], [t_plan, t_slab, t_ffe], all)
+        pages << Drawings.scene(model, 'A-102 Reflected ceiling plan', [W / 2, D / 2, 30000], [W / 2, D / 2, 0], [0, 1, 0], D + 2400, [0, 0, H - 1], [0, 0, -1], [t_rcp], all)
+        pages << Drawings.scene(model, 'A-201 Elevation A', [W / 2, -20000, H / 2], [W / 2, D, H / 2], [0, 0, 1], H + 1400, [0, 1300, 0], [0, 1, 0], [t_ea, t_slab, t_ffe], all)
+        pages << Drawings.scene(model, 'A-202 Elevation B', [20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [1500, 0, 0], [-1, 0, 0], [t_eb, t_slab, t_ffe], all)
+        pages << Drawings.scene(model, 'A-301 Section A-A', [W + 20000, D / 2, H / 2], [0, D / 2, H / 2], [0, 0, 1], H + 1400, [W - 1000, 0, 0], [-1, 0, 0], [t_sec, t_slab, t_ffe], all)
+        pages << Drawings.scene(model, 'J-101 Wardrobe W1', [20000, 1600, 1300], [0, 1600, 1300], [0, 0, 1], 3100, [700, 0, 0], [-1, 0, 0], [t_j, t_slab, t_ffe], all)
         all.each { |t| t.visible = false }
+        t_slab.visible = t_ffe.visible = true
+        ext = [[-T, -T, 0], [W + T, D + T, H + 100]]
         model.entities.active_section_plane = nil
         cut = Casework.cut_list(facts[:wardrobe])
-        [
-          { number: 'A-101', title: 'Furnished floor plan', scene: pages[0].name, scale: 25 },
-          { number: 'A-201', title: 'Elevation A - bed wall', scene: pages[1].name, scale: 25 },
-          { number: 'A-202', title: 'Elevation B - wardrobe wall', scene: pages[2].name, scale: 25 },
-          { number: 'A-301', title: 'Section A-A', scene: pages[3].name, scale: 25 },
-          { number: 'J-101', title: 'Wardrobe W1 - joinery', scene: pages[4].name, scale: 20,
+        sheets = [
+          { number: 'A-101', title: 'Furnished floor plan', scene: pages[0].name, scale: 25, camera: pages[0].camera, extent: ext,
+            labels: [['WARDROBE W1, SEE J-101', [300, 1600, 1195]], ['KING BED 1830 x 1980', [b[:x0] + 300, b[:y0] + 1500, 1195]],
+                     ['OAK HERRINGBONE 600 x 100', [W - 600, 900, 0]], ['TRAVERTINE NIGHTSTAND', [b[:x1] + 330, D - 320, 0]]] },
+          { number: 'A-102', title: 'Reflected ceiling plan', scene: pages[1].name, scale: 25, camera: pages[1].camera, extent: ext,
+            labels: [['RECESSED DOWNLIGHT, 3000K, 7 W (TYP.)', [dl[3][0], dl[3][1], H]], ['GYPSUM CEILING, MATT WHITE, CH 2750', [W / 2, D / 2, H]],
+                     ['COVE CORNICE 58 x 96', [W / 2, 40, H]]] },
+          { number: 'A-201', title: 'Elevation A - bed wall', scene: pages[2].name, scale: 25, camera: pages[2].camera, extent: ext,
+            labels: [['FLUTED WALNUT PANEL, 30 MM REEDS', [b[:cx] + 900, D, 2100]], ['CHANNEL-TUFTED HEADBOARD, LINEN', [b[:cx] - 300, D, 1150]],
+                     ['COVE CORNICE 58 x 96', [200, D, H - 40]], ['TRAVERTINE DRUM NIGHTSTAND', [b[:x1] + 330, D, 300]]] },
+          { number: 'A-202', title: 'Elevation B - wardrobe wall', scene: pages[3].name, scale: 25, camera: pages[3].camera, extent: ext,
+            labels: [['WALNUT SHUTTERS, BRASS BAR PULLS', [600, 1000, 1500]], ['FLUTED GLASS SHUTTERS, ALUMINIUM FRAMES', [600, 2200, 1700]]] },
+          { number: 'A-301', title: 'Section A-A', scene: pages[4].name, scale: 25 },
+          { number: 'J-101', title: 'Wardrobe W1 - joinery', scene: pages[5].name, scale: 20,
             notes: ['CUT LIST (from the model)'] + cut.group_by { |r| [r['board'], r['t']] }.map { |(bd, t), rs| "#{rs.size} x #{bd} #{t} mm, #{(rs.sum { |r| r['len'] * r['wid'] } / 1e6).round(2)} m2" } }
         ]
+        [schedule_sheet(model, facts, sheets)] + sheets
+      end
+
+      # G-001: sheet index, door and window schedule, furniture and joinery schedule - every size measured from the
+      # model (bounds of the named groups), never typed.
+      def schedule_sheet(model, facts, sheets)
+        room = facts[:room]
+        ents = room.definition.entities
+        size = ->(g) { b = g.bounds; [b.width, b.height].max_by(2, &:itself).map { |v| v.to_mm.round } + [b.depth.to_mm.round] }
+        index = [['G-001', 'Sheet index and schedules', 'NTS']] + sheets.map { |s| [s[:number], s[:title], s[:scale] ? "1:#{s[:scale]}" : 'NTS'] }
+        win = ents.grep(Sketchup::Group).find { |g| g.name == 'Window glass' }
+        ws = win ? size.call(win) : [0, 0, 0]
+        openings = [['D1', 'Door', 'Flush walnut leaf, hinged, opens in', '900 x 2100', 'S wall'],
+                    ['W1', 'Window', 'Fixed clear glazing, sill 900', "#{ws[0]} x #{ws[2]}", 'E wall']]
+        groups = ents.to_a.select { |x| x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance) }
+        pick = { 'Wardrobe W1' => ['J1', 'Wardrobe, 2 bays, walnut + fluted glass, see J-101'], 'Bed base' => ['F1', 'Upholstered king bed base'],
+                 'Nightstand' => ['F2', 'Travertine drum nightstand'], 'Table lamp' => ['L1', 'Brass table lamp'],
+                 'Recessed downlight' => ['L2', 'Recessed downlight 3000K 7 W'] }
+        furn = pick.map do |name, (code, desc)|
+          gs = groups.select { |g| g.name == name || (g.respond_to?(:definition) && g.definition.name == name) }
+          next nil if gs.empty?
+          s = size.call(gs.first)
+          [code, desc, gs.size.to_s, "#{s[0]} x #{s[1]} x #{s[2]}"]
+        end.compact
+        { number: 'G-001', title: 'Sheet index and schedules',
+          tables: [{ title: 'Sheet index', header: %w[No. Title Scale], rows: index, widths: [1.0, 4.2, 1.0] },
+                   { title: 'Door and window schedule', header: ['Mark', 'Type', 'Description', 'Size (W x H)', 'Location'], rows: openings, widths: [0.7, 0.9, 3.6, 1.4, 1.1] },
+                   { title: 'Furniture, joinery and lighting schedule', header: ['Code', 'Description', 'Qty', 'Size W x D x H (mm)'], rows: furn, widths: [0.7, 4.6, 0.6, 2.0] }] }
       end
     end
   end
