@@ -33,7 +33,8 @@ module ArchitectAI
         bot = ->(x) { top.call(x) - 330 }                  # a 330 mm deep stringer, measured vertically
         xe = x0 + run
         x_floor = x0 + (z0 - bot.call(x0)) / k             # where the stringer's underside meets the floor
-        prof = [[x0, z0], [x_floor, z0], [xe, bot.call(xe)], [xe, top.call(xe)], [x0, top.call(x0)]]
+        x_cap = xe - 50 / k # the top line reaches the upper floor here: the stringer stops flush with it, no trip edge
+        prof = [[x0, z0], [x_floor, z0], [xe, bot.call(xe)], [xe, z0 + rise], [x_cap, z0 + rise], [x0, top.call(x0)]]
         [y0 + 40, y0 + width].each_with_index do |yy, i| # rotate the (x, z) profile up into the XZ plane, 40 mm thick
           Shapes.extrude(prof, 40).transform! { |px, py, pz| [px, yy - pz, py] }.to_group(e, material: ms, name: "Stringer #{i + 1}", smooth: false)
         end

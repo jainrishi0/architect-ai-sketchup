@@ -29,6 +29,7 @@ module ArchitectAI
           kitchen_benchmark(model, out_dir)
           living_benchmark(model, out_dir)
           restaurant_benchmark(model, out_dir)
+          architecture_benchmark(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -1004,11 +1005,94 @@ module ArchitectAI
         check('restaurant render', false, "#{e.class}: #{e.message}")
       end
 
-      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant), for iteration.
+      # P11 benchmark E: complex architecture - RC frame, dog-leg stairs to the roof, guards, curtain wall, parapet,
+      # head room, pergola - checked against rules of thumb and NBC / IBC figures (headroom by ray casting), a seeded
+      # fault, 7 sheets, a daylight render.
+      def architecture_benchmark(model, out_dir)
+        t0 = Time.now
+        fresh_model!(model)
+        model.layers.purge_unused rescue nil
+        f = BenchmarkArchitecture.build(model)
+        ff = f[:frame_facts]
+        leafs = lambda do |g|
+          g.entities.grep(Sketchup::Group).flat_map { |x| x.entities.grep(Sketchup::Face).any? ? [x] : leafs.call(x) }
+        end
+        parts = [f[:frame], f[:facade], f[:parapet], f[:pergola], *f[:stairs].map(&:first), *f[:rails].map { |r| r[:g] }, *f[:guards].map(&:first)].flat_map { |g| leafs.call(g) } +
+                f[:walls] + f[:head] + [f[:head_slab]]
+        open = parts.reject(&:manifold?)
+        fl = f[:stairs].flat_map { |_, s| s[:flights] }
+        check('architecture: built from the engine - RC frame (12 columns, 34 beams, 2 slabs with stair wells), infill walls with 4 windows and a door, 2 dog-leg stairs (4 flights), 8 handrails and 4 landing guards, 5 glass guards, curtain wall, parapet, head room, pergola; every part closed',
+              ff[:columns].size == 12 && ff[:beams].size == 34 && ff[:slabs].size == 2 && fl.size == 4 && f[:rails].size == 12 && f[:guards].size == 5 &&
+              f[:windows].size == 4 && f[:facade_facts]['modules'] == 14 && open.empty?,
+              "#{parts.size} parts, flights #{fl.map { |x| "#{x['risers']}x#{x['riser_mm']}" }}, facade #{f[:facade_facts].reject { |k, _| k == 'zones' }}, open #{open.first(3).map(&:name)}")
+        rows = BenchmarkArchitecture.checks(model, f)
+        check('architecture checks (measured): frame sizes (IS 13920 minimums, span/depth, slab/span), wells cut, stair (NBC riser and going, 2R+G, landings), headroom by rays >= 2.2 m, handrails and guards (IBC), spandrels over the slab edges, glazed ratio',
+              rows.all? { |r| r[4] == 'PASS' }, rows.map { |r| "#{r[0]} #{r[1]} (#{r[2]}) #{r[4]}" }.join('; '))
+        drop = Geom::Transformation.translation(Procedural.pt([0, 0, -900]))
+        begin
+          f[:head_slab].transform!(drop)
+          low = BenchmarkArchitecture.headroom(model, f).min
+        ensure
+          f[:head_slab].transform!(drop.inverse) # always put the slab back
+        end
+        check('architecture: a seeded fault is caught - the head-room slab dropped 900 cuts the headroom over the top flight below 2.2 m, and it measures clear again once restored',
+              low < 2200 && BenchmarkArchitecture.headroom(model, f).min >= 2200, "headroom with the slab dropped #{low.round}, restored #{BenchmarkArchitecture.headroom(model, f).min.round}")
+        sheets = BenchmarkArchitecture.drawings(model, f)
+        skp = File.join(out_dir, 'architecture_benchmark.skp')
+        model.save(skp)
+        base = File.join(out_dir, 'architecture_set')
+        out = Drawings.sheets(skp, sheets, base, project: 'Benchmark E - complex architecture (kernel-built)', client: 'Architect AI test')
+        lab = out.select { |x| x['labels'] }
+        views = out[1, 5] + out[6]['views']
+        check('architecture drawings: 7 sheets - E-001 schedules and checks, 2 plans, south elevation, 2 sections at 1:100, 3 details at 1:10 (scales read back); labels clear; line-weighted with concrete, brick and aluminium hatches',
+              out.map { |x| x['scale'] } == [nil, 100.0, 100.0, 100.0, 100.0, 100.0, 10.0] && out[0]['tables'] == [7, 3, 4, 17] && lab.size == 5 &&
+              lab.all? { |x| x['labels']['clear'] } && out[6]['views'].all? { |v| v['labels']['clear'] } &&
+              views.all? { |v| v['weights'] == [0.15, 0.35, 0.15] } && views.count { |v| v['hatch'] && v['hatch']['regions'].positive? } >= 7,
+              out.map { |x| [x['sheet'], x['scale'], x['tables'], x['labels'], x['hatch'] && x['hatch']['regions']] }.inspect + " details #{out[6]['views'].map { |v| [v['labels'], v['hatch'] && v['hatch']['regions']] }}")
+        dims = model.entities.grep(Sketchup::DimensionLinear)
+        lens = dims.map { |d| d.start[1].distance(d.end[1]).to_mm.round(1) }
+        overrides = dims.count { |d| (d.text.to_s.gsub(/[^\d.]/, '').to_f - d.start[1].distance(d.end[1]).to_mm).abs >= 1.0 }
+        missing = [4500, 4000, 3630, 1100, 100, 1000, 3300, 1650, 2430, 1200, 150, 300, 700, 230, 1050, 50].reject { |v| lens.any? { |l| (l - v).abs < 0.5 } }
+        pdf_ok = File.exist?("#{base}.pdf") && File.size("#{base}.pdf") > 50_000
+        reopened = (Layout::Document.open("#{base}.layout").pages.length rescue -1)
+        check('architecture drawings: dimensions measure the model (grid, well, flights, landing, floor heights, facade, parapet; no overrides); LayOut reopens with 7 pages; PDF',
+              missing.empty? && overrides.zero? && pdf_ok && reopened == 7, "#{dims.size} dims, missing #{missing}, overrides #{overrides}, pages #{reopened}, pdf #{pdf_ok}")
+        ro = model.rendering_options
+        { 'EdgeDisplayMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 1, 'ForegroundColor' => Sketchup::Color.new(60, 56, 52) }.each { |k, v| ro[k] = v rescue nil }
+        model.shadow_info['DisplayShadows'] = true rescue nil
+        (model.layers['SITE'].visible = true) rescue nil # the drawings hide the site; the view and render show it
+        cam = Sketchup::Camera.new(Procedural.pt([-9000, -16_000, 5500]), Procedural.pt([6000, 3000, 3200]), Z_AXIS)
+        cam.fov = 45
+        model.active_view.camera = cam
+        model.active_view.write_image(filename: File.join(out_dir, 'architecture_view.png'), width: 2400, height: 1350, antialias: true)
+        architecture_render(model, out_dir, cam) if Exchange.blender
+        check('architecture: benchmark E built, checked and documented', true, "#{(Time.now - t0).round(1)} s")
+      rescue StandardError => e
+        check('architecture: benchmark', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      # Daylight render: no interior light rig; the link's own sun and sky light the exterior.
+      def architecture_render(model, out_dir, cam)
+        st = BlenderLink.start(File.join(out_dir, 'blender_link'), window: ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1')
+        sent = BlenderLink.send_model(model)
+        BlenderLink.sync_camera(cam)
+        li = BlenderLink.call('lights', { 'lights' => [] })
+        ma = BlenderLink.call('materials', { 'presets' => BlenderLink::PBR })
+        rr = BlenderLink.render('architecture_render.png', samples: 32, width: 1280, height: 720)
+        BlenderLink.stop
+        lum = rr.dig('result', 'mean_luminance').to_f
+        check('architecture render (Cycles via the Blender link): exterior in the link\'s sun and sky, PBR presets, exposed',
+              st['ok'] && sent['ok'] && li['ok'] && ma['ok'] && rr['ok'] && lum.between?(0.12, 0.8), "luminance #{lum}, #{rr.dig('result', 'seconds')} s, materials #{ma['result'].inspect[0, 200]}")
+      rescue StandardError => e
+        BlenderLink.stop rescue nil
+        check('architecture render', false, "#{e.class}: #{e.message}")
+      end
+
+      # One benchmark alone (test hook with ARCHITECT_AI_PROCEDURAL_ONLY=kitchen | living | restaurant | architecture), for iteration.
       def run_only(model, out_dir, which)
         @steps = []
         t0 = Time.now
-        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
+        { 'living' => :living_benchmark, 'restaurant' => :restaurant_benchmark, 'architecture' => :architecture_benchmark }.fetch(which, :kitchen_benchmark).then { |mth| send(mth, model, out_dir) }
         res = { 'version' => VERSION, 'passed' => @steps.count { |s| s['ok'] }, 'total' => @steps.size, 'seconds' => (Time.now - t0).round(1), 'steps' => @steps }
         File.write(File.join(out_dir, 'procedural_test_result.json'), JSON.pretty_generate(res))
         res

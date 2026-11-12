@@ -1,5 +1,57 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 18: benchmark E, complex architecture (P11)
+
+**112 of 112 checks pass, 607.6 s** (the building alone 63 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
+- `architecture_view.png`;
+- `blender_link\architecture_render.png`: Cycles daylight, 1280 x 720;
+- `architecture_set.pdf`, `.layout`, and a PNG per sheet;
+- `architecture_benchmark.skp`.
+
+A two-storey RC frame building, 13.8 x 8.3 m with a roof terrace, built only with the engine. New `procedural/structure.rb` and `benchmark_architecture.rb`.
+- **Frame:** 12 columns, 300 square; 34 beams, 230 x 450; two 150 slabs with the stair wells cut by the boolean kernel.
+- **Walls:** infill walls with 4 windows and an entrance door.
+- **Stair:** two stacked dog-leg stairs to the roof (4 flights of 10 x 165 / 270) with half landings bearing on the east wall.
+- **Guards:**
+  - handrails on both sides of every flight;
+  - guards on the landings' open edges;
+  - glass guards round the wells, including the roof well's open west edge.
+- **South facade:** a curtain wall (14 modules, 13 fins, spandrel bands over the slab edges).
+- **Roof:** a parapet with coping, a stair head room with a door to the terrace, and a timber pergola.
+- **Site:** ground for the render, never on a drawing.
+
+| Check | Measured |
+|---|---|
+| Construction | 580 parts, every one a closed solid |
+| Frame (rules of thumb, IS 13920 minimums) | column 300 (300); beam 230 wide (200); span / depth 10.0 (at most 12); slab 150 = span / 30; wells cut exactly (volume off 0.000 m3) |
+| Stair (NBC 2016 residential) | riser 165 (190 max), going 270 (250 min), 2R + G 600 (550-700), landing 100 deeper than the flight width |
+| Headroom (rays up from every tread, at the nosing and the centre) | lowest 2715 (NBC 2016: 2.2 m). A ray that hits nothing counts as a fail |
+| Guards (measured from the geometry) | 6 open sides guarded per dog-leg; handrails 904 (IBC 34-38 in); baluster gaps 98 / 93 (4 in sphere); landing and well guards 1070, parapet 1100 (IBC 42 in) |
+| Facade | spandrels cover both slab edges and beams; glazed ratio 0.63 |
+| Seeded fault | the head-room slab dropped 900 cuts the headroom to 1815, and the check fails; 2715 once the slab is restored (always restored) |
+| Drawings | 7 sheets: E-001 (index, structure, flights, 17 checks); E-101 / E-102 plans, E-201 south elevation and E-301 / E-302 sections at 1:100; E-501 three details at 1:10 (slab edge with spandrel and fin, parapet and coping, half landing). Labels clear; concrete, brick and aluminium hatches. 52 dimensions, all measuring the model. LayOut reopens; PDF |
+| Render | exterior in the Blender link's sun and sky (no interior rig); mean luminance 0.55 |
+
+**Faults found and fixed on the way:**
+- **Design faults seen in the section drawing:**
+  - The half landings first stopped 455 short of the east wall, unsupported. The stair moved so they bear on the wall, and the head room's east wall replaced that stretch of parapet.
+  - The roof well's west edge had no guard. It has one now.
+- **Second-agent review** (8 findings, all fixed):
+  - the outer sides of every flight and both landing edges had no guard;
+  - guard and handrail heights were read from inputs, and are now measured from the model;
+  - stringer tops stood 50 above the arrival floor (a trip edge), and are now trimmed flush in the straight-flight generator;
+  - flight 2's foot and the upper flight's foot hung over the well. The landing now continues under flight 2, and the first-floor slab stays 200 under the upper flight;
+  - a missed headroom ray crashed the table, and now fails. The rays run before any tag or section plane changes;
+  - the head transom overlapped the spandrel and the coping overlapped the mullions. The spandrel now stops under the transom and the wall sits 30 mm further out;
+  - the coping corners overlapped;
+  - the seeded fault now always puts the slab back;
+  - the unverified parapet figure (NBC 1.0 m) was dropped, and the IBC figure is cited.
+
+**Not claimed:**
+- No structural design: member sizes are checked against rules of thumb and code minimums only.
+- NBC and IBC figures are planning checks, not a compliance statement.
+- The windows are openings with glass, without frames.
+
 ## 2026-11-12: Procedural engine, milestone 17: benchmark D, a biophilic restaurant (P11)
 
 **105 of 105 checks pass, 621.2 s** (the restaurant alone 168 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:
