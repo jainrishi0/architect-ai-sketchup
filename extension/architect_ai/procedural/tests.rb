@@ -38,8 +38,8 @@ module ArchitectAI
       def tool_checks(model)
         timed('tools') do
           list = Tools.list
-          check('tools: 6 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
-                list.size == 6 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
+          check('tools: 9 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
+                list.size == 9 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
           made = []
           call = lambda do |n, a|
             before = model.entities.to_a
@@ -62,6 +62,12 @@ module ArchitectAI
           end
           mo = call.call('proc_moulding', { 'profile' => 'cornice_cove', 'points' => [[40_000, 8000, 0], [42_000, 8000, 0], [42_000, 9500, 0], [40_000, 9500, 0]], 'closed' => true })
           check('tools: proc_pattern (4 kinds) and proc_moulding (closed run) build', pats.all?(&:first) && mo[0], (pats + [mo]).map { |r| r[1] }.join('; '))
+          p5 = [call.call('proc_stair', { 'x' => 40_000, 'y' => 12_000 }), call.call('proc_stair', { 'kind' => 'spiral', 'x' => 47_000, 'y' => 12_000 }),
+                call.call('proc_opening', { 'x' => 40_000, 'y' => 16_000 }), call.call('proc_opening', { 'kind' => 'window', 'x' => 42_000, 'y' => 16_000, 'panes_x' => 3 }),
+                call.call('proc_furniture', { 'x' => 40_000, 'y' => 19_000 }), call.call('proc_furniture', { 'kind' => 'dining_chair', 'x' => 42_500, 'y' => 19_000 }),
+                call.call('proc_furniture', { 'kind' => 'sofa', 'x' => 44_000, 'y' => 19_000 })]
+          check('tools: proc_stair (straight + railing, spiral), proc_opening (door, window), proc_furniture (table, chair, sofa) build',
+                p5.all?(&:first) && p5[0][2]['railing'] && p5.last(3).all? { |r| r[2]['ok'] }, p5.map { |r| r[1] }.join('; '))
           n0 = model.entities.size
           bad = { ['proc_shape', { 'colour' => 1 }] => 'unknown argument', ['proc_shape', { 'width' => 99_999 }] => '10..10000',
                   ['proc_shape', { 'width' => 'wide' }] => 'must be a number', ['proc_shape', { 'width' => Float::NAN }] => 'must be a number',
@@ -106,8 +112,8 @@ module ArchitectAI
         evil = ask.call('tools/call', 'name' => 'eval_ruby', 'arguments' => { 'code' => 'Sketchup.quit' })
         notok = nil
         mcp.handle({ 'method' => 'tools/list', 'params' => { 'token' => 'x' * 64 } }) { |_r, e| notok = e }
-        check('tools over the MCP bridge handler: 6 proc_* listed with schemas, a call builds, bad args refused, eval and wrong token refused',
-              procs.size == 6 && procs.all? { |t| t['schema'] } && made && made['ok'] && refused && !refused['ok'] &&
+        check('tools over the MCP bridge handler: 9 proc_* listed with schemas, a call builds, bad args refused, eval and wrong token refused',
+              procs.size == 9 && procs.all? { |t| t['schema'] } && made && made['ok'] && refused && !refused['ok'] &&
               evil[1] && evil[1][0] == -32601 && notok && notok[0] == -32001,
               "listed #{listed.size} (#{procs.size} proc_*), call #{made && made['text']}, refused #{refused && refused['text']}, eval #{evil[1].inspect}")
       ensure
@@ -317,6 +323,51 @@ module ArchitectAI
         end
         casework_checks(e, m)
         kernel_p4_checks(e, m)
+        p5_checks(e, m)
+      end
+
+      # P5: architecture generators and furniture families, checked against the numbers a designer checks
+      def p5_checks(e, m)
+        @p5 = []
+        closed = ->(g, except = nil) { g.entities.grep(Sketchup::Group).reject { |p| p == except }.all?(&:manifold?) }
+        timed('stairs') do
+          x = slot(5200)
+          st, sf = Architecture.stair_straight(e, x, 0, 0, 1000, 3000, going: 270, max_riser: 175, materials: { tread: m[:oak], stringer: m[:walnut] })
+          rg, rf = Architecture.railing(st.entities, sf['nosing_line'].map { |px, py, pz| [px, py + 980, pz] }, materials: { rail: m[:brass], baluster: m[:walnut] })
+          check('straight stair: 3000 rise -> 18 risers of 166.7, 17 treads at 270, 2R+G 603.3 inside 550-700, every part closed',
+                sf['risers'] == 18 && (sf['riser_mm'] - 166.7).abs < 0.1 && sf['treads'] == 17 && sf['blondel_ok'] && (sf['two_r_plus_g'] - 603.3).abs < 0.1 &&
+                closed.call(st, rg), sf.reject { |k, _| k == 'nosing_line' }.inspect)
+          check('railing: handrail 900 above the nosings, balusters with clear gaps of 100 mm or less', rf['max_clear_gap_mm'] <= 100 && rf['balusters'] > 30, rf.inspect)
+          sp, spf = Architecture.spiral_stair(e, x + 4200, 2600, 0, 3000, radius: 900, rotation: 360, max_riser: 190, materials: { tread: m[:oak], column: m[:walnut] })
+          @p5 << st << sp
+          check('spiral stair: 16 risers of 187.5, walk-line going >= 220, headroom >= 2000, every part closed',
+                spf['risers'] == 16 && spf['walkline_going_mm'] >= 220 && spf['headroom_mm'] >= 2000 && closed.call(sp), spf.inspect)
+        end
+        timed('doors and windows') do
+          x = slot(3200)
+          dg, df = Architecture.door(e, x + 100, 0, materials: { frame: m[:plaster], leaf: m[:walnut], hardware: m[:brass] })
+          leaf = dg.entities.grep(Sketchup::ComponentInstance).first
+          clickable = leaf && leaf.get_attribute('dynamic_attributes', 'onclick').to_s.include?('ANIMATE')
+          check('door: 900 x 2100 clear, lining + architraves both faces, 40 mm leaf on 3 hinges that opens on click, parts closed',
+                df['clear_width_mm'] == 900 && clickable && dg.entities.grep(Sketchup::Group).size == 9 && closed.call(dg), df.inspect)
+          wg, wf = Architecture.window(e, x + 1300, 0, 900, width: 1500, height: 1350, panes_x: 3, panes_y: 2, materials: { frame: m[:plaster], glass: m[:sage] })
+          @p5 << dg << wg
+          check('window: 1500 x 1350, 3 x 2 lights, glazed ratio 0.6-0.9, sill board, parts closed',
+                wf['lights'] == 6 && wf['glazed_ratio'].between?(0.6, 0.9) && closed.call(wg), wf.inspect)
+        end
+        timed('furniture families') do
+          x = slot(5000)
+          tg, tf = Furniture.dining_table(e, x, 0, materials: { top: m[:oak] })
+          cg, cf = Furniture.dining_chair(e, x + 2000, 0, materials: { frame: m[:oak], fabric: m[:fabric] })
+          sg, sf = Furniture.sofa(e, x, 1300, seats: 3, materials: { fabric: m[:fabric], plinth: m[:walnut] })
+          @p5 << tg << cg << sg
+          recs = [tg, cg, sg].all? { |g| g.entities.grep(Sketchup::Group).all? { |p| p.get_attribute(Casework::PART, 'part') } }
+          check('dining table 1800 x 900: top at 750, knee clearance 635, 4 tapered legs, aprons; parts recorded and closed',
+                tf['ok'] && tf['height_mm'] == 750.0 && tf['knee_clearance_mm'] == 635 && closed.call(tg), tf.inspect)
+          check('dining chair: seat 450, depth 420, back 850 raked 8 deg; parts recorded and closed', cf['ok'] && cf['seat_height_mm'] == 450.0 && closed.call(cg), cf.inspect)
+          check('sofa 3 seater: 2100 wide, seat 420 high, 660 deep, 6 cushions; every part carries its construction record',
+                sf['ok'] && sf['width_mm'] == 2100 && sf['seat_height_mm'] == 420.0 && sf['cushions'] == 6 && recs && closed.call(sg), sf.inspect)
+        end
       end
 
       # P4 kernel completions: solidify (flat and bent), box UV mapping at world scale
@@ -526,6 +577,14 @@ module ArchitectAI
         view.camera.fov = 35
         bed ? view.zoom(bed) : view.zoom_extents
         view.write_image(filename: File.join(out_dir, 'procedural_showcase.png'), width: 2400, height: 1350, antialias: true)
+        if bed && @p5&.all?(&:valid?) # a close view of the P5 pieces alone, for visual review
+          rest = bed.entities.to_a - @p5
+          rest.each { |x| x.hidden = true }
+          view.camera = Sketchup::Camera.new(Procedural.pt([-4000, -12_000, 7000]), Procedural.pt([4000, 2000, 800]), Z_AXIS)
+          view.zoom(@p5)
+          view.write_image(filename: File.join(out_dir, 'procedural_showcase_p5.png'), width: 2400, height: 1350, antialias: true)
+          rest.each { |x| x.hidden = false }
+        end
         model.save(File.join(out_dir, 'procedural_showcase.skp'))
       end
     end

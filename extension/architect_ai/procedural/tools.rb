@@ -47,6 +47,23 @@ module ArchitectAI
                               'points' => { 'type' => 'array', 'minItems' => 2, 'maxItems' => 64, 'items' => POINT, 'description' => 'the run, [[x, y, z], ...] mm' },
                               'closed' => { 'type' => 'boolean', 'default' => false, 'description' => 'join the last point to the first' },
                               'color' => RGB, 'name' => NAME }],
+        'proc_stair' => ['Procedural engine: a stair - straight flight (treads with nosing, risers, stringers, optional railing) or spiral ' \
+                         'round a column; risers kept at or under max_riser; reports riser, going, 2R+G, headroom', true,
+                         { 'kind' => enum(%w[straight spiral], 'straight', 'stair type'), 'rise' => num(300, 6000, 3000, 'floor to floor, mm'),
+                           'width' => num(600, 2000, 1000, 'straight flight width, mm'), 'going' => num(220, 350, 270, 'straight flight going, mm'),
+                           'max_riser' => num(150, 200, 175, 'largest allowed riser, mm'), 'radius' => num(600, 1500, 900, 'spiral radius, mm'),
+                           'rotation' => num(180, 720, 360, 'spiral turn, degrees'), 'railing' => { 'type' => 'boolean', 'default' => true, 'description' => 'railing on a straight flight' } }.merge(PLACE)],
+        'proc_opening' => ['Procedural engine: a door (lining, architraves both faces, 40 mm leaf on three hinges, lever; opens on click) or a ' \
+                           'window (aluminium frame, mullions and transoms, 6 mm glass, sill board) for a wall whose room face is at y', true,
+                           { 'kind' => enum(%w[door window], 'door', 'opening type'), 'width' => num(400, 3000, 900, 'clear width, mm'),
+                             'height' => num(300, 3000, 2100, 'clear height, mm'), 'sill' => num(0, 1500, 900, 'window sill height, mm'),
+                             'wall_t' => num(75, 450, 230, 'wall thickness, mm'), 'panes_x' => int(1, 6, 2, 'window lights across'),
+                             'panes_y' => int(1, 4, 1, 'window lights up') }.merge(PLACE)],
+        'proc_furniture' => ['Procedural engine: a furniture piece built from named parts with their construction record - dining table, ' \
+                             'dining chair or sofa; reports the ergonomic numbers (heights, seat depth, knee clearance)', true,
+                             { 'kind' => enum(%w[dining_table dining_chair sofa], 'dining_table', 'piece'), 'length' => num(900, 3600, 1800, 'table length, mm'),
+                               'width' => num(600, 1400, 900, 'table width, mm'), 'height' => num(700, 780, 750, 'table height, mm'),
+                               'seats' => int(1, 5, 3, 'sofa seats') }.merge(PLACE)],
         'proc_cut_list' => ['Procedural engine: cut list of the selected cabinet - every part with board, thickness, size and edge banding, and board totals', false, {}],
         'proc_check' => ['Procedural engine: solid check of the selection - closed (manifold), volume and size of each selected group', false, {}]
       }.freeze
@@ -167,6 +184,60 @@ module ArchitectAI
           Patterns.moulding(ents, pts, a['profile'], material: mat(model, a['color'], [246, 244, 240]), name: a['name'] || a['profile'])
         end
         [true, "#{a['profile']} along #{pts.size - 1} runs", summary(g)]
+      end
+
+      def glass(model)
+        model.materials['AI glass'] || model.materials.add('AI glass').tap { |m| m.color = Sketchup::Color.new(200, 220, 225); m.alpha = 0.3 }
+      end
+
+      def t_stair(a, model)
+        dark = mat(model, nil, [60, 58, 56])
+        ms = { tread: mat(model, nil, [176, 132, 92]), stringer: dark, column: dark, rail: mat(model, nil, [184, 150, 96]), baluster: dark }
+        facts = nil
+        Procedural.operation("#{a['kind']} stair (tool)", model) do |ents|
+          g, facts = if a['kind'] == 'spiral'
+                       Architecture.spiral_stair(ents, 0, 0, 0, a['rise'], radius: a['radius'], rotation: a['rotation'], max_riser: a['max_riser'], materials: ms)
+                     else
+                       Architecture.stair_straight(ents, 0, 0, 0, a['width'], a['rise'], going: a['going'], max_riser: a['max_riser'], materials: ms)
+                     end
+          if a['railing'] && a['kind'] == 'straight'
+            path = facts.delete('nosing_line').map { |x, y, z| [x, y + a['width'] - 20, z] }
+            facts['railing'] = Architecture.railing(g.entities, path, materials: ms)[1]
+          end
+          facts.delete('nosing_line')
+          place!(g, a)
+        end
+        rule = facts['blondel_ok'] == false ? ' - outside the 550-700 mm 2R+G rule' : ''
+        [true, "#{a['kind']} stair: #{facts['risers']} risers of #{facts['riser_mm']} mm#{rule}", facts]
+      end
+
+      def t_opening(a, model)
+        ms = { frame: mat(model, nil, [236, 232, 224]), leaf: mat(model, nil, [122, 88, 62]), hardware: mat(model, nil, [184, 150, 96]), glass: glass(model) }
+        facts = nil
+        Procedural.operation("#{a['kind']} (tool)", model) do |ents|
+          g, facts = if a['kind'] == 'window'
+                       Architecture.window(ents, 0, 0, a['sill'], width: a['width'], height: a['height'], wall_t: a['wall_t'], panes_x: a['panes_x'], panes_y: a['panes_y'], materials: ms)
+                     else
+                       Architecture.door(ents, 0, 0, width: a['width'], height: a['height'], wall_t: a['wall_t'], materials: ms)
+                     end
+          place!(g, a)
+        end
+        [true, "#{a['kind']} #{a['width'].round} x #{a['height'].round} mm", facts]
+      end
+
+      def t_furniture(a, model)
+        ms = { top: mat(model, nil, [176, 132, 92]), frame: mat(model, nil, [122, 88, 62]), fabric: mat(model, nil, [222, 214, 198]),
+               cushion: mat(model, nil, [232, 226, 214]), plinth: mat(model, nil, [122, 88, 62]) }
+        facts = nil
+        Procedural.operation("#{a['kind']} (tool)", model) do |ents|
+          g, facts = case a['kind']
+                     when 'dining_chair' then Furniture.dining_chair(ents, 0, 0, materials: ms)
+                     when 'sofa' then Furniture.sofa(ents, 0, 0, seats: a['seats'], materials: ms)
+                     else Furniture.dining_table(ents, 0, 0, l: a['length'], w: a['width'], h: a['height'], materials: ms)
+                     end
+          place!(g, a)
+        end
+        [true, "#{a['kind'].tr('_', ' ')}#{facts['ok'] ? '' : ' - outside the ergonomic ranges'}", facts]
       end
 
       def t_cut_list(_a, model)

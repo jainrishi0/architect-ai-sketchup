@@ -1,5 +1,23 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 10: P5 architecture and furniture families
+
+**58 of 58 checks pass, 104.6 s.** A close-up review image is written beside the showcase: `procedural_showcase_p5.png`.
+
+| Check | Measured |
+|---|---|
+| Straight stair, 3000 rise | 18 risers of 166.7 mm (the fewest at or under 175), 17 treads at 270 mm with 25 mm nosings, 2R+G = 603.3 (inside the 550-700 rule of thumb), pitch 31.7 degrees, run 4590 mm; every part closed |
+| Railing on the flight | handrail 900 mm above the nosings, 39 balusters, largest clear gap 96.8 mm (rule of thumb: 100 or less) |
+| Spiral stair, 3000 rise, 900 radius | 16 risers of 187.5 mm, 22.5 degrees per tread, walk-line going 243.5 mm, headroom 2960 mm |
+| Door | 900 x 2100 clear; lining, architraves on both faces, 894 x 2087 x 40 leaf on three hinges, lever; opens on click |
+| Window 1500 x 1350, 3 x 2 lights | glass 1.56 m2, glazed ratio 0.77, sill board |
+| Dining table 1800 x 900 | top at 750, knee clearance 635 under the aprons, tapered legs |
+| Dining chair | seat 450, depth 420, back 850 raked 8 degrees |
+| Sofa, 3 seats | 2100 wide, seat 420 high, 660 deep, 6 cushions; every part carries its construction record |
+| Tools | proc_stair, proc_opening and proc_furniture build through the same path as Claude's calls; 9 tools in total, all listed over the bridge handler |
+
+The ranges quoted are common design practice, not a claim of compliance with any code.
+
 ## 2026-11-12: Procedural engine, milestone 9: P4 kernel completions
 
 **49 of 49 checks pass, 82.9 s.**
