@@ -157,3 +157,9 @@ door) into the kitchen, office, linen, the staff room and its WC off goods in an
 Tables are counted to the seats, window rows first, booths along a wide hall's window wall, a service station by the
 pass. Halls of 150+ seats get a second exit, 250+ a fire exit by the washrooms. Known limit: cafes under about 25 seats
 carry a full NBC washroom suite, so their halls run a little over the area-per-seat range.
+
+Follow-up (2026-11-12): offices and shops use the same washroom suite (a toilet lobby off the open office or sales
+floor to men's, women's and accessible); a small office keeps its server room in the front band. Hotel ground floors
+get a staff WC (behind the guest lifts, or beside the banquet kitchen off the corridor where the floor is narrow).
+Multi-storey malls: an up and a down escalator in the entrance and upper lobbies (shop bands 11.4 m deep for the run);
+stairs on floors between the ground and the top are marked UP / DN.
