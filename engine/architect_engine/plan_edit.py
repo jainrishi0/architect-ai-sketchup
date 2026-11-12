@@ -1497,7 +1497,7 @@ def svg(plans, names=None, highlight=(), scale=0.05):
         for r, x, y, w, sill, head in p.windows:
             hz, t, a, b, cut = _opening_cut(p, x, y, w, sx, sy, s)
             g.append(cut)
-            for f_ in (-0.22, 0.22) if sill > 300 else (-0.3, 0, 0.3):  # glazing lines; a French door gets a third
+            for f_ in (-0.3, 0, 0.3):  # three glazing lines in the opening (plan convention)
                 if hz:
                     g.append(f'<line x1="{a[0]:.1f}" y1="{a[1] + f_ * t:.1f}" x2="{b[0]:.1f}" y2="{b[1] + f_ * t:.1f}" stroke="{INK}" stroke-width="0.5"/>')
                 else:
