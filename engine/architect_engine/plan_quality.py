@@ -32,6 +32,10 @@ def _median(kind, bhk):
     return t.get(bhk) or t[min(t, key=lambda k: abs(k - bhk))]
 
 
+def _circulation(name, kind):
+    return kind in ("hall", "landing") and any(w in name.lower() for w in ("lobby", "passage", "corridor", "hall"))
+
+
 def measure(p, brief):
     """p: a rect_plan.Plan (one floor); brief: {bhk, carpet_sqft, ...}."""
     bhk = int(brief.get("bhk") or 2)
@@ -42,9 +46,13 @@ def measure(p, brief):
         short, long_ = sorted((w / 1000, d / 1000))
         area = short * long_
         carpet += area
-        m = _median(kind, bhk)
+        m = None if _circulation(name, kind) else _median(kind, bhk)
         row = {"room": rid, "name": name, "type": kind, "size_m": [round(short, 2), round(long_, 2)], "area_m2": round(area, 1),
                "ratio": round(long_ / short, 2) if short else None}
+        if _circulation(name, kind):  # a lobby or passage is judged as circulation: clear width only, not foyer medians
+            row["circulation"] = True
+            if short < 0.995:
+                findings.append({"room": rid, "issue": "width", "detail": f"{name}: {short:.2f} m clear, under 1.0 m (NBC)"})
         if m:
             ms, ml, ma = m
             row["median"] = {"size_m": [ms, ml], "area_m2": ma, "ratio": round(ml / ms, 2)}

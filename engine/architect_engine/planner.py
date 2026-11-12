@@ -182,6 +182,10 @@ def _end_stack(spec, order):
     """Kitchen, its service rooms, the pooja and the foyer stacked at one end of the living-dining room."""
     items = {"svc": ["KIT"] + [k for k in ("UTL", "PAN", "STF", "SWC") if k in spec["leaves"]],
              "poo": list(spec["extras"]), "foy": ["FOY"]}
+    if order == ("split",):  # two columns: foyer + pooja at the outer end, kitchen + services beside the dining room
+        a, b = items["foy"] + items["poo"], items["svc"]
+        col = lambda x: x[0] if len(x) == 1 else ("V", x)  # noqa: E731
+        return ("H", [col(a), col(b)])
     return ("V", [k for part in order for k in items[part]])
 
 
@@ -191,7 +195,7 @@ def _variants(spec, kind):
     suites, n = spec["suites"], len(spec["suites"])
     lob_x = [k for k in spec["lob"] if k not in ("STU", "THR")]
     liv_x = [k for k in spec["lob"] if k in ("STU", "THR")]
-    orders = [("svc", "poo", "foy"), ("foy", "poo", "svc"), ("poo", "svc", "foy"), ("svc", "foy", "poo")]
+    orders = [("svc", "poo", "foy"), ("foy", "poo", "svc"), ("poo", "svc", "foy"), ("svc", "foy", "poo"), ("split",)]
     splits = sorted({(n + 1) // 2, n // 2, n - 1, 1} - {0}) if n > 1 else [1]
     for order, k, flip, under, mirror, bo, endf in itertools.product(orders, splits, (False, True), (None, "bath", "extra"),
                                                                         (False, True), (False, True), (False, True)):
@@ -258,7 +262,7 @@ def search(spec, kind, aspects=None):
     return out
 
 
-FLEX = {"living": (0.85, 1.6), "dining": (0.85, 1.4), "bedroom": (0.9, 1.3), "kitchen": (0.9, 1.3), "bathroom": (0.85, 1.35),
+FLEX = {"living": (0.85, 1.3), "dining": (0.85, 1.25), "bedroom": (0.9, 1.3), "kitchen": (0.9, 1.3), "bathroom": (0.85, 1.35),
         "wardrobe": (0.6, 1.6), "hall": (0.8, 1.3)}
 
 
@@ -408,12 +412,12 @@ def _cost(spec, rects, W, D, rules):
         if ratio > lim:
             wgt = 3 if kind in ("bedroom", "living", "dining", "kitchen") or k == "FOY" else 2 if kind == "bathroom" else 1
             soft += wgt * (100 * (ratio - lim) + 60 * (ratio - lim) ** 2) + 10
-        if kind == "bedroom" and ratio > 1.6:
+        if (kind == "bedroom" and ratio > 1.6) or (kind in ("dining", "living", "kitchen") and ratio > 2.0):
             soft += 600  # a bedroom longer than 1:1.6 reads as a corridor (reference flats: 1:1.0-1.4)
         drift = (w * d) / L[k]["area"] - 1
         if k == "FOY":
             soft += 1500 * max(0, drift - 0.2)  # a foyer, not a hall: it may grow 20 % to reach its rooms, no more
-        elif kind == "living" and -0.12 <= drift <= 0.5:
+        elif kind == "living" and -0.12 <= drift <= 0.3:
             pass
         elif abs(drift) > 0.12:
             soft += (900 if kind in ("bedroom", "living", "dining", "kitchen") else 400) * (abs(drift) - 0.12)
@@ -696,13 +700,29 @@ def _windows(p):
                 p.windows.append(win)
 
 
+def _balcony(p):
+    """The reference flats' balcony off the living room on the prime facade: 1.5 m deep, up to 3 m long, entered through
+    the living room's glazing, which becomes a French door (sill 0)."""
+    x0, y0, x1, y1 = p.rect("LIV")
+    if y0 != 0 or x1 - x0 < 2100:
+        return
+    L = g(min(3000, x1 - x0 - 600))
+    a = g((x0 + x1) / 2 - L / 2)
+    p.balconies.append(("LIV", "S", a, a + L, 1500))
+    for i, w in enumerate(p.windows):
+        if w[0] == "LIV" and w[2] == 0:
+            p.windows[i] = (w[0], g((a + a + L) / 2), 0, min(w[3], L - 200), 0, 2400)
+            return
+    p.windows.append(("LIV", g(a + L / 2), 0, L - 200, 0, 2400))
+
+
 def _shafts(p):
     """A 400 mm shaft in a free corner of each windowless bath and each wet room that pairs with no other."""
     wet = [r for r in p.rooms if p.kind(r) in ("bathroom", "kitchen", "utility")]
     lit = {w[0] for w in p.windows}
     for r in wet:
         alone = not any(_shared(p.rect(r), p.rect(o)) > 0 for o in wet if o != r)
-        if not ((p.kind(r) == "bathroom" and r not in lit) or alone):
+        if r in lit and not alone:
             continue
         b = p.inner_box(r)
         corners = [(b[0], b[1]), (b[2] - 400, b[1]), (b[0], b[3] - 400), (b[2] - 400, b[3] - 400)]
@@ -731,16 +751,20 @@ def _columns(p):
         if all(math.dist(q, k) >= 2000 for k in keep):
             keep.append(q)
     edges = [e for r in p.rooms for e in _edges(p.rect(r))]
-    for _ in range(40):  # a span over 6 m gets a column at a wall junction between, else at its middle (on a wall)
-        gap = _longest_gap(keep)
+    skip = set()
+    for _ in range(60):  # a span over 6 m gets a column at a wall junction between, else at its middle (on a wall)
+        gap = _longest_gap(keep, skip)
         if not gap or gap[0] <= 6000:
             break
         _, a, b = gap
-        on = [q for q in pts if q not in keep and min(a, b) < q <= max(a, b) and (q[0] == a[0] == b[0] or q[1] == a[1] == b[1])]
+        ax = 1 if a[0] == b[0] else 0  # the coordinate that varies along the line
+        lo, hi = sorted((a[ax], b[ax]))
+        on = [q for q in pts if q not in keep and q[1 - ax] == a[1 - ax] and lo < q[ax] < hi]
         mid = (g((a[0] + b[0]) / 2), g((a[1] + b[1]) / 2))
         q = min(on, key=lambda q: math.dist(q, mid)) if on else mid
         if not any(_on_edge(q, e) for e in edges) or q in keep:
-            break
+            skip.add((a, b))  # no wall to take a column here: the span stays and is reported
+            continue
         keep.append(q)
     return sorted(keep)
 
@@ -754,7 +778,7 @@ def _on_edge(q, e):
     return (e[0] == e[2] == q[0] and e[1] <= q[1] <= e[3]) or (e[1] == e[3] == q[1] and e[0] <= q[0] <= e[2])
 
 
-def _longest_gap(cols):
+def _longest_gap(cols, skip=()):
     best = None
     for axis in (0, 1):
         lines = {}
@@ -764,7 +788,7 @@ def _longest_gap(cols):
             line.sort()
             for a, b in zip(line, line[1:]):
                 d = math.dist(a, b)
-                if not best or d > best[0]:
+                if (a, b) not in skip and (not best or d > best[0]):
                     best = (d, a, b)
     return best
 
@@ -821,6 +845,7 @@ def draw(spec, tree, geom, name="Plan"):
         ux0, _, ux1, _ = rects["UTL"]
         p.doors.append(("D-SVC", "OUT", "UTL", g((ux0 + ux1) / 2), D, 900))
     _windows(p)
+    _balcony(p)
     # fixtures and furniture
     for r in p.rooms:
         kind = p.kind(r)
