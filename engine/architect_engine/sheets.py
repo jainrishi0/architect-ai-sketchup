@@ -46,7 +46,7 @@ def _wall_items(p, room, side):
         if not (bx0 <= cxf <= bx1 and by0 <= cyf <= by1) or not near(f):
             continue
         a, b = ((f[1], f[3]) if horiz else (f[2], f[4]))
-        z = {"bed king": 450, "bed queen": 450, "bed single": 450, "bedside": 500, "wardrobe": 2400, "tv unit": 450,
+        z = {"bed king": 450, "bed queen": 450, "bed double": 450, "bed single": 450, "bedside": 500, "wardrobe": 2400, "tv unit": 450,
              "sofa 3s": 800, "console": 850, "desk": 750, "dining table": 750}.get(f[0], 600)
         out.append((f[0], a - lo, b - lo, 0, z))
     return out, (bx1 - bx0) if horiz else (by1 - by0)

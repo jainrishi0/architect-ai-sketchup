@@ -113,18 +113,20 @@ def _rules(spec, split):
     req = [[("FOY", "LIV", 1100)], [("LIV", "DIN", 1800)], [("DIN", "KIT", 1300)],
            [("LIV", "LOB", 1150), ("DIN", "LOB", 1150)]]
     lobby = {s["bed"]: "LOB" for s in spec["suites"]}
+    for s_ in spec["suites"][:int(split)]:  # split: the first `split` suites off a second lobby (a bedroom wing)
+        lobby[s_["bed"]] = "LOB2"
     if split:
-        lobby[spec["suites"][0]["bed"]] = "LOB2"
         req.append([("LIV", "LOB2", 1150), ("DIN", "LOB2", 1150)])
     for s in spec["suites"]:
         b, d, ba = s["bed"], s["dress"], s["bath"]
-        req.append([(lobby[b], b, 1350)] + ([(lobby[b], d, 1250)] if d else []))  # a suite may be entered through its walk-in
+        req.append([(lobby[b], b, 1350)] + ([(lobby[b], d, 1250)] if d else []))  # through the walk-in: last resort (_cost)
         if d:
             req.append([(b, d, 1100)])
         if ba:
             req.append([(b, ba, 1150)] + ([(d, ba, 1150)] if d else []) + ([("LOB", ba, 1150)] if len(spec["suites"]) == 1 else []))
     for k in spec["lob"]:
-        req.append([("LOB", k, 1150 if k in ("PWD",) or k.startswith("CB") else 1300)] +
+        m = 1150 if k in ("PWD",) or k.startswith("CB") else 1300
+        req.append([(lb, k, m) for lb in ("LOB", "LOB2")[:2 if split else 1]] +
                    ([("LIV", k, 1400), ("DIN", k, 1400)] if k in ("STU", "THR") else []))
     for k in spec["extras"]:  # the pooja: an open niche off the foyer or the living-dining space
         req.append([("FOY", k, 1000), ("LIV", k, 1000), ("DIN", k, 1000)])
@@ -155,6 +157,7 @@ def _rules(spec, split):
 # The zoning is fixed by these trees; only the sizes and a few mirror choices are solved.
 
 ARRANGEMENTS = {"bands": "living-dining on the facade, the bedrooms behind round a short passage, toilets between them",
+                "wings": "living-dining in the middle on the facade, a bedroom wing on either side off its own passage",
                 "wing": "living-dining beside a bedroom block, entered through a short lobby off the dining end"}
 
 
@@ -216,12 +219,16 @@ def _variants(spec, kind):
             def col(ss, outer, more=()):
                 if endf and len(ss) == 1 and not more:  # a lone suite: bath and wardrobe across the rear wall
                     outer = "N"
-                trees = [_suite_tree(dict(s_, bath=None) if under == "bath" and s_ is right[0] else s_, outer, flip, bo) for s_ in ss]
+                # endf with two suites stacked: each strip across its bedroom's front or back, so both bedrooms reach
+                # the passage with their own door AND keep an outer wall (reviewers); the top one's strip on the band edge
+                ors = ["S"] * 2 if endf and len(ss) == 2 else [outer] * len(ss)  # strip on the front of each: the lower bed on the rear wall
+                trees = [_suite_tree(dict(s_, bath=None) if under == "bath" and s_ is right[0] else s_, o_, flip, bo)
+                         for s_, o_ in zip(ss, ors)]
                 trees += list(more)
                 return trees[0] if len(trees) == 1 else ("V", trees[::-1])
             if n == 1 and under == "bath":  # the 1BHK of the references: the bath beyond the passage, between living and bedroom
                 s0 = suites[0]
-                parts = [_suite_tree(dict(s0, bath=None), "W", flip, bo), "LOB", s0["bath"]]
+                parts = [_suite_tree(dict(s0, bath=None), "N" if endf else "W", flip, bo), "LOB", s0["bath"]]  # endf: wardrobe across the back
                 if bflip:
                     parts = parts[::-1]
                 ld = [foy, "LIV", ("V", ["DIN", kit]) if st else "DIN"] + ([] if st else [kit])
@@ -247,6 +254,46 @@ def _variants(spec, kind):
                     row += lob_x
                 yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), "LOB", ("H", row[::-1] if bflip else row)])),
                        "kind": kind, "label": "every bedroom on the rear facade off a passage across the flat"}
+            if n >= 3 and k == splits[0] and not under and not bo:  # reviewers: each bedroom its own passage door
+                # and a window, its walk-in and bath beside it (bath on the rear wall), pairs of baths back to back
+                row = [_suite_tree(s_, "W" if i % 2 == 0 else "E", flip, False) for i, s_ in enumerate(suites)]
+                if lob_x:  # the powder room on the passage, at the head of the first suite's strip
+                    t0 = row[0]
+                    st_ = t0[1][0]
+                    row[0] = ("H", [("V", lob_x + (list(st_[1]) if isinstance(st_, tuple) else [st_])), t0[1][1]])
+                yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), "LOB", ("H", row[::-1] if bflip else row)])),
+                       "kind": kind, "label": "every bedroom beside its walk-in and bath off a passage across the flat"}
+        elif kind == "wings":  # a large flat: living-dining in the middle on the facade, a bedroom wing either side, each
+            # off its own passage along the living-dining wall; the foyer and kitchen behind (the entrance from the core)
+            if n < 4 or under or bflip or (bo and endf) or k != n // 2 or so != 0:
+                continue  # bo: the bedroom on its passage with its own door (reviewers: never entered through the walk-in)
+            def wing(ss, xs):  # suites at the wing's front and rear facades, the strips and other rooms between them
+                ts = [_suite_tree(s_, o, flip, bo) for s_, o in zip(ss, side * 2 if endf else "SN")]
+                xs = [] if not xs else [xs[0] if len(xs) == 1 else ("H", xs if side == "E" else xs[::-1])]
+                return ("V", [ts[0]] + xs + ts[1:])  # endf: each suite's strip beside it, else in front of it
+            side = "W"
+            lw = ("H", [wing(left, ["THR"] if "THR" in liv_x else []), "LOB2"])
+            side = "E"
+            rw = ("H", ["LOB", wing(right, ["STU"] if "STU" in liv_x else [])])
+            ex = [x for x in fcol if x not in liv_x and x != "FOY"]
+            pooja = ex and "STF" in svc  # the pooja over the staff room: off the living room, clear of every toilet
+            fx = ["FOY"] + ([("V", [ex[0], "STF"])] + ex[1:] if pooja else ex)
+            # the service block at the passage end of the back band: the staff WC and the powder room (on the passage) over
+            # the utility, which has the rear wall, its window and the service door; the pantry on the kitchen side
+            # reviewers: the pantry and the powder room (on the passage) over the utility, which sits against the kitchen on
+            # the rear wall (window, service door), and the staff WC beside it on the rear wall (its own window)
+            up = [k_ for k_ in ("PAN",) if k_ in svc] + lob_x
+            low = [k_ for k_ in ("UTL", "SWC") if k_ in svc] + (["STF"] if "STF" in svc and not pooja else [])
+            parts = [x[0] if len(x) == 1 else ("H", x) for x in (up, low) if x]
+            blk = [parts[0] if len(parts) == 1 else ("V", parts)] if parts else []
+            row = fx + ["KIT"] + blk
+            if fo:  # the foyer at the far end: the whole band reflected
+                row = [_mirror(r) for r in row[::-1]]
+            back = ("H", row)
+            centre = ("V", [("H", ["LIV", "DIN"] if not st else ["DIN", "LIV"]), back])
+            tree = ("H", [lw, centre, rw])
+            yield {"tree": _list(_mirror(tree) if mirror else tree), "kind": kind, "split": len(left), "foy": 3.0, "lob_w": 1500,  # foyer: a gallery the back band deep; lobby: 13 m reads as a tunnel at 1.2 m (reviewers)
+                   "label": f"{len(left)} bedrooms in a wing either side of the living-dining room"}
         else:  # wing: the living-dining column beside the bedroom block round a short lobby
             front = [_suite_tree(s_, "S", flip, bo) for s_ in left]
             rear = [_suite_tree(s_, "N", flip, bo) for s_ in right] + extras + mid_under
@@ -260,15 +307,15 @@ def _variants(spec, kind):
 def search(spec, kind, aspects=None):
     """Every variant of one arrangement over a range of footprint proportions; best first:
     [(score, hard, soft, variant, tree, geom, notes)]."""
-    rules = _rules(spec, False)
-    out, seen = [], set()
+    out, seen, rulesets = [], set(), {}
     for v in _variants(spec, kind):
         key = repr(v["tree"])
         if key in seen:
             continue
         seen.add(key)
+        rules = rulesets.setdefault(v.get("split", 0), _rules(spec, v.get("split", 0)))
         for asp in aspects or [x / 40 for x in range(20, 81, 3)]:  # 0.5-2.0; the refinement tunes it further
-            W, D, rects = _geometry(spec, v["tree"], asp)
+            W, D, rects = _geometry(spec, v["tree"], asp, foy=v.get("foy", 1.0), lob_w=v.get("lob_w", LOB_W))
             h, sc, notes = _cost(spec, rects, W, D, rules)
             out.append((h * 1000 + sc, h, sc, v, v["tree"], (W, D, rects), notes))
     out.sort(key=lambda t: t[0])
@@ -281,13 +328,13 @@ def search(spec, kind, aspects=None):
         done.add(repr(tree))  # once its sizes are tuned (the 4BHK passage across the flat) still gets its chance
         labels.add(v["label"])
         for a0 in sorted({round(geom[0] / geom[1], 2), 1.0}):
-            refined.append(_refine(spec, v, rules, a0))
+            refined.append(_refine(spec, v, rulesets[v.get("split", 0)], a0))
     out = sorted(refined + out, key=lambda t: t[0])
     return out
 
 
 FLEX = {"living": (0.85, 1.3), "dining": (0.85, 1.25), "bedroom": (0.9, 1.3), "kitchen": (0.9, 1.3), "bathroom": (0.85, 1.35),
-        "wardrobe": (0.6, 1.6), "hall": (0.8, 1.3)}
+        "wardrobe": (0.6, 1.6), "hall": (0.8, 1.7)}  # the foyer (the only refined hall) may grow to clear 1.2 m
 
 
 def _refine(spec, v, rules, asp):
@@ -296,7 +343,7 @@ def _refine(spec, v, rules, asp):
     mult = {k: 1.0 for k in keys}
 
     def ev(m, a):
-        W, D, rects = _geometry(spec, tree, a, mult=m)
+        W, D, rects = _geometry(spec, tree, a, foy=v.get("foy", 1.0), mult=m, lob_w=v.get("lob_w", LOB_W))
         h, sc, notes = _cost(spec, rects, W, D, rules)
         return h * 1000 + sc, h, sc, (W, D, rects), notes
     best = ev(mult, asp)
@@ -316,6 +363,11 @@ def _refine(spec, v, rules, asp):
         if not improved:
             break
     return (best[0], best[1], best[2], dict(v, label=v["label"] + " (sizes refined)"), tree, best[3], best[4])
+
+
+def _mirror(t):
+    """The same subtree reflected left-right (H lists reversed)."""
+    return t if isinstance(t, str) else (t[0], [_mirror(c) for c in (t[1][::-1] if t[0] == "H" else t[1])])
 
 
 def _list(t):
@@ -353,11 +405,12 @@ def _lay(node, box, A, memo, out):
         a = b
 
 
-def _geometry(spec, tree, aspect, foy=1.0, mult=None):
+def _geometry(spec, tree, aspect, foy=1.0, mult=None, lob_w=LOB_W):
     """Rects for every room: the lobbies sized to 1.2 m wide by their own length (three fixed-point passes); `foy`
     enlarges the foyer; `mult` lets a room's area flex (the refinement; the drift cost reports every change)."""
     A = {k: v["area"] * (mult or {}).get(k, 1.0) for k, v in spec["leaves"].items()}
     A["FOY"] *= foy
+    A.setdefault("LOB2", A["LOB"])
     for _ in range(3):
         tot = sum(A[k] for k in A if k in _leaves(tree))
         W = g(math.sqrt(tot * aspect))
@@ -367,7 +420,7 @@ def _geometry(spec, tree, aspect, foy=1.0, mult=None):
         for lb in ("LOB", "LOB2"):
             if lb in out:
                 x0, y0, x1, y1 = out[lb]
-                A[lb] = LOB_W * max(x1 - x0, y1 - y0, 1200)
+                A[lb] = lob_w * max(x1 - x0, y1 - y0, 1200)
     return W, D, out
 
 
@@ -438,10 +491,16 @@ def _cost(spec, rects, W, D, rules):
             soft += wgt * (100 * (ratio - lim) + 60 * (ratio - lim) ** 2) + 10
         if (kind == "bedroom" and ratio > 1.6) or (kind in ("dining", "living", "kitchen") and ratio > 2.0):
             soft += 600
+        if kind in ("kitchen", "bedroom", "study") and _outer(r, "SNWE", W, D) < w * d / 10 / (1050 if kind == "kitchen" else 1500) + 900:
+            hard += 1  # its one outer wall cannot carry glazing of 1/10 of the floor (NBC), whatever the window
+            notes.append(f"{k} glazing")
+        if (k == "FOY" and short - WALL < 1200) or (kind == "living" and short - WALL < 3300):
+            hard += 1  # a foyer a person and a shoe cabinet pass in; a living room with a sofa facing its TV
+            notes.append(f"{k} too narrow")
         if kind == "dining" and short - WALL < 2700:
             hard += 1  # a table with chairs either side and the openings' clear zones needs 2.7 m
             notes.append(f"{k} too narrow for a table")
-        if kind == "bedroom" and ratio > 1.75:
+        if kind == "bedroom" and (long_ - WALL) / max(short - WALL, 1) > 1.7:  # measured inside the walls, as reported
             hard += 1  # a bedroom strip is never acceptable (owner review: 5.3 x 2.6 m)
             notes.append(f"{k} strip")  # a bedroom longer than 1:1.6 reads as a corridor (reference flats: 1:1.0-1.4)
         drift = (w * d) / L[k]["area"] - 1
@@ -453,6 +512,10 @@ def _cost(spec, rects, W, D, rules):
             soft += (900 if kind in ("bedroom", "living", "dining", "kitchen") else 400) * (abs(drift) - 0.12)
         if short - WALL < L[k]["min"]:
             soft += (300 if kind in ("bedroom", "living", "dining", "kitchen") else 60) + (L[k]["min"] - short + WALL) / 5
+    for s_ in spec["suites"]:  # reviewers (2026-11-12): a bedroom entered through its walk-in is a defect; only when no
+        b_ = s_["bed"]  # plan gives it its own passage door
+        if max(_shared(rects[lb], rects[b_]) for lb in ("LOB", "LOB2") if lb in rects) < 1350:
+            soft += 2500
     circ = sum((r[2] - r[0]) * (r[3] - r[1]) for k, r in rects.items() if k in ("FOY", "LOB", "LOB2"))
     share = circ / (W * D)
     soft += max(0, share - 0.12) * 5000  # the study: 10-15 % is good, over 20 % is waste
@@ -532,13 +595,23 @@ def _open(p, a, b):
 def _lobby_way(p, lb, notes):
     """The bedroom lobby's way in from the living or dining room: an open way clipped clear of the strip the front door
     looks along; a door (outside that strip) when the open part would be under 1 m."""
+    r_ = p.rect(lb)
+    long_ = max(r_[2] - r_[0], r_[3] - r_[1]) > 9000  # reviewers: a passage over 9 m gets a way in from both rooms
+    got = False
     for src in ("LIV", "DIN"):
+        if got and not long_:
+            return
         if src not in p.rooms or _shared(p.rect(src), p.rect(lb)) < 1150:
             continue
         hz, c, lo, hi = _seg(p, src, lb)
+        if hi - lo > 1800:  # reviewers: a lobby open its whole length puts every bedroom door in the sofa's view; a
+            f = p.rect("FOY")  # 1.5 m portal instead, at the end nearer the foyer (the shorter walk from the front door)
+            fc = (f[1] + f[3]) / 2 if not hz else (f[0] + f[2]) / 2
+            lo, hi = (g(hi - 1500), g(hi)) if abs(hi - fc) < abs(lo - fc) else (g(lo), g(lo + 1500))
         p.passages.append((src, lb, lo, c, hi, c) if hz else (src, lb, c, lo, c, hi))
         if not p.entry_view("FOY"):
-            return
+            got = True
+            continue
         p.passages.pop()
         # clip: the longest part of the shared wall outside the view
         ent = next(d for d in p.doors if d[1] == "OUT")
@@ -548,15 +621,19 @@ def _lobby_way(p, lb, notes):
         if b - a >= 1000:
             p.passages.append((src, lb, a, c, b, c) if hz else (src, lb, c, a, c, b))
             if not p.entry_view("FOY"):
-                return
+                got = True
+                continue
             p.passages.pop()
         try:
             _door(p, src, lb, 900)
             if not p.entry_view("FOY"):
-                return
+                got = True
+                continue
             p.doors.pop()
         except Refuse:
             pass
+    if got:
+        return
     notes.append(f"{lb}: no way in from the living-dining space out of the front door's view")
 
 
@@ -666,7 +743,7 @@ def _furnish_living_with(p, room, sw):
         mid = ((t_[1] + t_[3]) / 2) if tv in "SN" else ((t_[2] + t_[4]) / 2)  # the sofa faces the TV's centre
         n2 = len(p.furniture)
         side = OPP[tv]
-        for gap in (100, 400):
+        for gap in (100, 400, 800):  # 800: a floating sofa with a walkway behind it, clear of an open way
             try:
                 p.furniture.append(("sofa 3s", 0, 0, sw, sd, 0))
                 _against(p, [n2], room, side, along=mid, gap=gap)
@@ -692,7 +769,16 @@ def _furnish_living_with(p, room, sw):
 def _furnish_bed(p, room):
     """The bed's head on a solid wall (no door, no window if one can be avoided), bedside tables either side."""
     b = p.inner_box(room)
-    blk = "bed king" if p.rooms[room][0].lower().startswith("master") and min(b[2] - b[0], b[3] - b[1]) >= 3300 else         "bed queen" if min(b[2] - b[0], b[3] - b[1]) >= 2900 else "bed single"
+    short = min(b[2] - b[0], b[3] - b[1])
+    big = "bed king" if p.rooms[room][0].lower().startswith("master") and short >= 3300 else "bed queen"
+    # reviewers: a double bed wherever one fits head-on to the long wall with 700 mm at its foot; a single only if not
+    for blk in ((big, "bed double", "bed single") if short >= 2700 else ("bed single",)):
+        if _furnish_bed_with(p, room, b, blk):
+            return True
+    return _place_any(p, room, [(blk, *SIZES[blk], 0, 0)])
+
+
+def _furnish_bed_with(p, room, b, blk):
     w, d = SIZES[blk]
     group = [(blk, w, d, 0, 0)] + ([("bedside", 500, 450, -550, 0), ("bedside", 500, 450, w + 50, 0)] if blk != "bed single" else [])
     # the head on a solid wall that leaves the most floor at the foot (>= 0.9 m) and 600 mm either side: a 4.5 x 3.3 m
@@ -707,14 +793,30 @@ def _furnish_bed(p, room):
         opened = any(_hit(line, z) for z in zs)
         if along < w + 1200 and blk != "bed single":
             continue
-        cands.append((opened, side in _glazed_sides(p, room), across - d < 900, -(across - d), side))
+        if across - d < 700 and blk != "bed single":
+            continue  # no 700 mm walk at the foot
+        pub = _backs_public(p, room, side)  # reviewers: a bed head never backs the living room's TV wall
+        cands.append((opened, side in _glazed_sides(p, room), pub, across - d < 900, -(across - d), side))
     for *_, side in sorted(cands):
         mid = ((b[0] + b[2]) / 2) if side in "SN" else ((b[1] + b[3]) / 2)
         for o in (0, 150, -150, 300, -300, 450, -450, 600, -600):
             if _place(p, room, group[:1], side, along=mid + o):
                 _bedsides(p, room, side, blk)
                 return True
-    return _place_any(p, room, group[:1])
+    return False
+
+
+def _backs_public(p, room, side):
+    """Does the room's `side` wall back onto the living, dining room or kitchen?"""
+    x0, y0, x1, y1 = p.rect(room)
+    for o in ("LIV", "DIN", "KIT"):
+        if o in p.rooms:
+            a0, b0, a1, b1 = p.rect(o)
+            if (side == "S" and b1 == y0 or side == "N" and b0 == y1) and min(x1, a1) - max(x0, a0) > 600:
+                return True
+            if (side == "W" and a1 == x0 or side == "E" and a0 == x1) and min(y1, b1) - max(y0, b0) > 600:
+                return True
+    return False
 
 
 def _bedsides(p, room, side, blk):
@@ -813,8 +915,20 @@ def _windows(p):
         else:
             continue
         for s, L in use:
-            w = min(L - 900, pref.get(kind, 600 if kind in ("bathroom", "utility", "pantry") else 900))
-            win = S._win(r, (x0 + x1) / 2 if s in "SN" else (0 if s == "W" else p.W),
+            w = pref.get(kind, 600 if kind in ("bathroom", "utility", "pantry") else 900)
+            if kind in pref:  # reviewers: glazing to 1/8 of the floor (NBC's 1/10 is a floor, not a target)
+                w = max(w, (x1 - x0) * (y1 - y0) / 8 / (head - sill) / len(use))
+            w = min(L - 900, g(w))
+            cx = (x0 + x1) / 2
+            outs = [d for d in p.doors if r in d[1:3] and "OUT" in d[1:3] and s in "SN" and d[4] == (0 if s == "S" else p.D)]
+            if outs:  # reviewers: an outside door and a window never share the same span of wall; the window beside it
+                d = outs[0]
+                segs = [(x0 + WALL / 2, d[3] - d[5] / 2 - 100), (d[3] + d[5] / 2 + 100, x1 - WALL / 2)]
+                lo_, hi_ = max(segs, key=lambda t: t[1] - t[0])
+                if hi_ - lo_ < 500:
+                    continue  # no room beside the door: a glazed door lights the room
+                w, cx = min(w, hi_ - lo_ - 100), (lo_ + hi_) / 2
+            win = S._win(r, cx if s in "SN" else (0 if s == "W" else p.W),
                          {"S": 0, "N": p.D}.get(s, (y0 + y1) / 2), w, sill, head, vertical=s in "WE")
             if win:
                 p.windows.append(win)
@@ -917,41 +1031,63 @@ def draw(spec, tree, geom, name="Plan"):
     """The laid-out tree as a full Plan: rooms, doors, open ways, windows, shafts, fixtures, furniture, columns."""
     W, D, rects = geom
     L = spec["leaves"]
-    rooms = {k: (L[k]["name"] if k in L else "Master lobby", L[k]["kind"] if k in L else "hall",
+    rooms = {k: (L[k]["name"] if k in L else "Bedroom lobby", L[k]["kind"] if k in L else "hall",
                  L[k]["zone"] if k in L else "semi-private", *map(int, r)) for k, r in rects.items()}
     p = Plan(name, W, D, rooms, [], [], [], blocks=S.BLOCKS)
     notes = []
     ent = sorted([(s, L_) for s, L_ in ((s, _outer(rects["FOY"], s, W, D)) for s in "NWES") if L_ >= 1500],
                  key=lambda t: ("NWES".index(t[0]) if t[0] in "NS" else 1, -t[1]))
     x0, y0, x1, y1 = rects["FOY"]
-    if ent:
+    if ent:  # the front door at the end of its wall away from the living room, so the way in is round a corner
         s = ent[0][0]
-        p.doors.append(("D-ENT", "OUT", "FOY", g((x0 + x1) / 2), D if s == "N" else 0, 1000) if s in "NS" else
-                       ("D-ENT", "OUT", "FOY", 0 if s == "W" else W, g((y0 + y1) / 2), 1000))
+        lv = rects["LIV"]
+        if s in "NS":
+            turn = x1 - x0 >= 2400
+            far_lo = abs((lv[0] + lv[2]) / 2 - x0) > abs((lv[0] + lv[2]) / 2 - x1)
+            dx = (g(x0 + WALL / 2 + 650) if far_lo else g(x1 - WALL / 2 - 650)) if turn else g((x0 + x1) / 2)
+            p.doors.append(("D-ENT", "OUT", "FOY", dx, D if s == "N" else 0, 1000))
+        else:
+            turn = y1 - y0 >= 2400
+            far_lo = abs((lv[1] + lv[3]) / 2 - y0) >= abs((lv[1] + lv[3]) / 2 - y1)  # level: the door at the front end
+            dy = (g(y0 + WALL / 2 + 650) if far_lo else g(y1 - WALL / 2 - 650)) if turn else g((y0 + y1) / 2)
+            p.doors.append(("D-ENT", "OUT", "FOY", 0 if s == "W" else W, dy, 1000))
     # open ways: the foyer to the living, dining, pooja and lobbies; living to dining
     for a, b in (("FOY", "LIV"), ("LIV", "DIN"), ("FOY", "POO"), ("LIV", "POO"), ("DIN", "POO")):
         if a in rects and b in rects and _shared(rects[a], rects[b]) >= 1000 and not (b == "POO" and any("POO" in q[:2] for q in p.passages)):
             _open(p, a, b)
+    ent_d = next((d for d in p.doors if d[0] == "D-ENT"), None)
+    if ent_d and any(q[:2] == ("FOY", "LIV") for q in p.passages):  # owner/reviewers: no straight view from the front
+        hz, c, lo, hi = _seg(p, "FOY", "LIV")  # door into the living room: the way in at the far end from the door
+        dc = ent_d[3] if hz else ent_d[4]  # the door's centre along the shared wall's direction
+        far = hi if abs(hi - dc) >= abs(lo - dc) else lo
+        w = min(1500, abs(far - dc) - 500 - 250)  # 250 mm of solid wall past the door leaf
+        if w >= 900:
+            a_, b_ = (g(far - w), g(far)) if far == hi else (g(far), g(far + w))
+            i = next(i for i, q in enumerate(p.passages) if q[:2] == ("FOY", "LIV"))
+            p.passages[i] = ("FOY", "LIV", a_, c, b_, c) if hz else ("FOY", "LIV", c, a_, c, b_)
     for lb in ("LOB", "LOB2"):
         if lb in rects:
             _lobby_way(p, lb, notes)
     links = []
     for s in spec["suites"]:
         bd, dr, ba = s["bed"], s["dress"], s["bath"]
-        lob = "LOB"
+        lob = max((x for x in ("LOB", "LOB2") if x in rects),  # a wing's suites open off their own lobby
+                  key=lambda x: max(_shared(rects[x], rects[bd]), _shared(rects[x], rects[dr]) if dr else 0))
         if _shared(rects[lob], rects[bd]) >= 1350 or not dr:
             links.append((lob, bd))
         else:  # entered past the wardrobe alcove
             links.append((lob, dr))
         if dr:
-            if spec["leaves"][dr].get("alcove"):
-                _open(p, bd, dr)
+            if spec["leaves"][dr].get("alcove") or _shared(rects[bd], rects[dr]) >= 1100:
+                _open(p, bd, dr)  # owner: bedroom -> open walk-in -> one door to the toilet
             else:
                 links.append((bd, dr))
         if ba:
             src = next((x for x in (dr, bd, "LOB") if x and _shared(rects[x], rects[ba]) >= 1150), bd)
             links.append((src, ba))
-    links += [("LOB" if _shared(rects["LOB"], rects[k]) >= 1050 else "LIV", k) for k in spec["lob"]]
+    for k in spec["lob"]:
+        lb = max((x for x in ("LOB", "LOB2") if x in rects), key=lambda x: _shared(rects[x], rects[k]))
+        links.append((lb if _shared(rects[lb], rects[k]) >= 1050 else "LIV", k))
     links.append(("DIN", "KIT"))
     for k, srcs in (("UTL", ("KIT",)), ("PAN", ("KIT", "DIN")), ("STF", ("UTL", "KIT", "PAN")), ("SWC", ("STF", "UTL"))):
         if k in rects:

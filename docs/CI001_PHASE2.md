@@ -108,3 +108,73 @@ Visual review: `tmp/ci001_plans/index.html` (old and new side by side; not in Gi
   - a reference luxury 4BHK would put the bedrooms in two wings round the living-dining room. That typology is not built yet.
 - **4BHK large (5,500 sq ft)** draws but fails two gates: the living room cannot be furnished clear of its openings, and one span is over 6.5 m. It is shown with the failing gates named, never as good.
 - The fallback test now uses the two-storey duplex brief: multi-storey programmes still go to the old solver (item 2e).
+
+## Milestone 6 (2026-11-12): 4BHK in two wings, reviewed by two independent AI critics
+
+- **New "wings" arrangement for four suites.** The living-dining room sits in the middle on the facade. Each side has a bedroom wing off its own 1.5 m passage (LOB2 and LOB), and the passages open off the living and dining rooms. The back band runs along the rear wall:
+  - an entrance foyer that leads into the living room;
+  - the pooja over the staff room, clear of every toilet;
+  - the kitchen behind the dining room;
+  - a service block: staff WC and powder room (on the passage) over a utility with the rear window and a service door.
+- **The wings plan is now the first option for 4BHK.** Score 2430 against 4222 for the passage-across-the-flat plan of milestone 5. Every gate passes. Circulation is 12.5 % and the largest span is 5.45 m.
+- **Independent review loop.** Two critic agents on different models read the room table and the rendered sheet.
+  - **First round, 4.5/10 and 5/10.** Their shared findings:
+    - bedrooms were entered through their walk-ins;
+    - there was no service entrance;
+    - three baths and the utility had no window;
+    - the foyer was a 1.6 m tube;
+    - the lobbies were 1.2 x 13 m tunnels.
+  - **Fixes:**
+    - the bedroom stands on its passage with its own door, and the walk-in and bath sit outboard on the facade, so every attached bath has a window;
+    - walk-ins are open to their bedrooms (owner's suite rule), with one door into the toilet;
+    - a service door into the utility;
+    - wider wing passages (1.5 m) and a wider foyer.
+  - **Second round, 6.5/10 and 6/10.**
+  - **Rounds 3-5 fixed:**
+    - lobby openings are now 1.5 m portals at the foyer end of each passage, not open along their full length;
+    - the foyer is 2.5 m wide, with the front door at one end and the opening to the living room at the other (no straight view);
+    - the utility sits against the kitchen on the rear wall, with the service door;
+    - the staff WC is on the rear wall, with a window;
+    - the powder room is on the passage, with a shaft;
+    - a window never shares a stretch of wall with an outside door.
+  - **Final scores: 9/10 (architect reviewer) and 8/10 (second critic).** Both confirm that every owner rule and code check passes.
+- **Still open, from the final review (not fixed):**
+  - the column grid: the living room is 7.75 x 6.9 m with no column, and back-band walls do not line up with front-band walls;
+  - the home theatre is 8.1 x 3.8 m, between two bedrooms, with no sound lock;
+  - the study is 1:2.1;
+  - the utility and staff WC are about 1.5 x 4.45 m;
+  - the foyer is 1:2.6;
+  - the staff room is entered through the kitchen;
+  - dead-end passage stubs; circulation is 14 %;
+  - glazing is at the 1/10 minimum;
+  - the dressing rooms have no window;
+  - the plan is about 8 % over the 4,000 sq ft brief.
+  - These need a column-grid layer and room subdivision (a store, a sound-lock vestibule) that the planner does not have yet.
+- **4BHK large (5,500 sq ft)** still fails gates in both arrangements. Wings fails on dining-kitchen adjacency, because the living room is wide and the kitchen lands under it.
+
+## Milestone 7 (2026-11-12): 1-3BHK through the same two-critic review loop
+
+- **First-round scores:**
+  - 1BHK: 5.5-6/10;
+  - 2BHK: 6-6.5/10;
+  - 3BHK: 5-6/10.
+  - Shared findings: bedrooms entered through their walk-ins, a single bed in the 1BHK master, the front door looking straight into the living room, glazing at the 1/10 minimum, and the 3BHK kitchen unable to carry its glazing.
+- **Fixes, all generator-level:**
+  - **Bedroom doors.** Every bedroom now has its own door on its passage. Entry through the walk-in remains only as a heavily penalised last resort, and no current brief uses it. Tested for 1BHK to 4BHK.
+  - **New 3BHK variant.** Every bedroom sits on the rear facade off one passage, with its walk-in and bath beside it, baths on the rear wall with windows, and baths paired back to back. The powder room is at the head of the first suite's strip.
+  - **Hard rule.** A kitchen, bedroom or study whose outer wall cannot carry glazing of 1/10 of its floor is rejected. Windows are now sized to 1/8 of the floor.
+  - **Front door.** It sits at the end of its wall away from the living room, and the opening into the living room is at the other end, so the way in turns a corner.
+  - **Passage openings.** A passage over 9 m opens from both the living and the dining room. Openings are 1.5 m portals.
+  - **Beds.** A 1.5 m Indian double bed (60 x 78 in) goes where a queen does not fit, never a single in a master bedroom. A bed head avoids a wall backing the living room, dining room or kitchen when another solid wall allows it.
+- **Second-round scores:**
+  - 1BHK: 6.5-7/10;
+  - 2BHK: 6-6.5/10;
+  - 3BHK: 6.5-7.5/10.
+- **Still open, from the reviewers, not fixed:**
+  - 2BHK has no common toilet. Both baths are attached, as the brief's programme gives.
+  - Wardrobe runs are 0.9-1.5 m against a 2.4 m norm.
+  - Passages are 10-14 % of the plan against a builder norm of about 7 %.
+  - 1BHK has no utility, and its bedroom band is 2.95 m deep, so the bed head sits on the window wall.
+  - Spans and a shared column grid.
+  - No AC ledge. A balcony off the living room is drawn (`p.balconies`); the reviewers missed it because the data handed to them left it out.
+  - Plans are 5-8 % off the carpet brief.

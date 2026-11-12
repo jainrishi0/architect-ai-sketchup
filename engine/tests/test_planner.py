@@ -28,6 +28,8 @@ class ReferenceTypology(unittest.TestCase):
                 self.assertEqual([n for n, ok, _ in p.checks("FOY") if not ok], [])
                 self.assertLessEqual(rep["circulation_pct"], 15)
                 self.assertLessEqual(abs(rep["quality"]["carpet_ratio"] - 1), 0.10)
+                for bd in (r for r in p.rooms if p.kind(r) == "bedroom"):  # reviewers: never entered through its walk-in
+                    self.assertTrue(any(bd in d[1:3] and {d[1], d[2]} & {"LOB", "LOB2"} for d in p.doors), bd)
 
     def test_entrance_zoning_follows_the_references(self):
         for b in ("1bhk", "2bhk", "3bhk"):
@@ -51,11 +53,15 @@ class ReferenceTypology(unittest.TestCase):
         self.assertLess(bed["ratio"], 1.75)  # the old solver: 3.4 x 9.1 m (1:2.66); open: the references reach 1:1.2-1.4
         self.assertLess(rep["quality"]["carpet_ratio"], 1.1)  # the old solver: +96 %
 
-    def test_four_bedrooms_open_off_one_passage_behind_the_living_dining(self):
-        _, p = best("4bhk")[0]
+    def test_four_bedrooms_open_off_their_passages_beside_the_living_dining(self):
+        rep, p = best("4bhk")[0]
+        self.assertEqual(rep["arrangement"], "wings")  # reviewers: 6-6.5/10 against 4.5-5 for the first try
         g = p.graph()
-        self.assertIn("LOB", g["LIV"] | g["DIN"])
-        self.assertTrue(all("LOB" in g[b] or g[b] & {"DR" + b[2:]} for b in ("BRM", "BR2", "BR3", "BR4")))
+        lobbies = {"LOB", "LOB2"}
+        self.assertTrue(all(g[lb] & {"LIV", "DIN"} for lb in lobbies))
+        for b in ("BRM", "BR2", "BR3", "BR4"):  # reviewers: every bedroom has its own passage door, not via its walk-in
+            self.assertTrue(any({d[1], d[2]} == {b, lb} for d in p.doors for lb in lobbies), b)
+        self.assertTrue(any("UTL" in d[1:3] and "OUT" in d[1:3] for d in p.doors))  # a service door into the utility
 
     def test_the_same_brief_gives_the_same_plan(self):
         a = N.alternatives(P.from_brief(BRIEFS["2bhk"]))[0][1]

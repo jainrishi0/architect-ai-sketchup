@@ -30,7 +30,7 @@ CW = 1500  # bedroom corridor (centreline)
 HH = 2100  # hall depth (centreline; 1.95 m clear)
 BLOCKS = {"island": "kitchen_island", "sofa 3s": "sofa", "armchair": "armchair", "coffee table": "coffee_table",
           "tv unit": "tv_unit", "side table": "side_table", "dining table": "dining_table", "dining chair": "dining_chair",
-          "console": "side_table", "bed king": "bed", "bed queen": "bed", "bed single": "bed_single", "bedside": "bedside",
+          "console": "side_table", "bed king": "bed", "bed queen": "bed", "bed double": "bed", "bed single": "bed_single", "bedside": "bedside",
           "desk": "desk", "office chair": "office_chair", "wardrobe": "wardrobe", "wc": "wc", "basin": "basin", "shower": "shower"}
 
 

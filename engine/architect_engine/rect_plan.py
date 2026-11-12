@@ -594,7 +594,7 @@ class Plan:
         # beds: 600 mm on both long sides
         tb = []
         for blk, x0, y0, x1, y1, rot in self.furniture:
-            if blk not in ("bed king", "bed queen"):
+            if blk not in ("bed king", "bed queen", "bed double"):
                 continue
             own = next((r for r in R if self.rect(r)[0] <= (x0 + x1) / 2 <= self.rect(r)[2] and self.rect(r)[1] <= (y0 + y1) / 2 <= self.rect(r)[3]), None)
             if own:

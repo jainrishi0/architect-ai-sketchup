@@ -48,8 +48,9 @@ PIECE_WORDS = [("dining table", "dining table"), ("dining chair", "dining chair"
 SIZES = {"sofa 3s": (2300, 950), "armchair": (850, 850), "coffee table": (1200, 700), "side table": (500, 500),
          "tv unit": (2200, 450), "console": (1200, 450), "desk": (1400, 700), "office chair": (600, 600),
          "wardrobe": (2400, 600), "bedside": (500, 500), "bed queen": (1800, 2150), "bed king": (2000, 2200),
-         "dining table": (1800, 1000), "dining chair": (450, 450), "bed single": (1000, 2050)}
-SATELLITES = {"bed king": ("bedside",), "bed queen": ("bedside",), "bed single": ("bedside",), "dining table": ("dining chair",),
+         "dining table": (1800, 1000), "dining chair": (450, 450), "bed single": (1000, 2050),
+         "bed double": (1500, 2050)}  # an Indian queen (60 x 78 in) with its headboard: a tight master bedroom
+SATELLITES = {"bed king": ("bedside",), "bed queen": ("bedside",), "bed double": ("bedside",), "bed single": ("bedside",), "dining table": ("dining chair",),
               "desk": ("office chair",)}
 USES = {"guest bedroom": ("bedroom", "semi-private", "Guest bedroom"), "bedroom": ("bedroom", "private", "Bedroom"),
         "kids room": ("bedroom", "private", "Kids' bedroom"), "study": ("study", "semi-private", "Study"),
@@ -186,7 +187,7 @@ def pieces(p, word, room=None):
     return [i for i, f in enumerate(p.furniture) if _matches(f[0], word) and (room is None or room_of(p, *centre(f)) == room)]
 
 
-NICE = {"sofa 3s": "sofa", "bed king": "king bed", "bed queen": "queen bed", "bed single": "single bed", "tv unit": "TV unit", "wc": "WC"}
+NICE = {"sofa 3s": "sofa", "bed king": "king bed", "bed queen": "queen bed", "bed single": "single bed", "bed double": "double bed", "tv unit": "TV unit", "wc": "WC"}
 
 
 def nice(b):
