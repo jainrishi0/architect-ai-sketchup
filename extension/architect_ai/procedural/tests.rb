@@ -25,6 +25,7 @@ module ArchitectAI
           showcase!(model, out_dir)
           drawing_benchmark(model, out_dir)
           exchange_checks(model, out_dir)
+          blender_link_checks(model, out_dir)
         elsif !showcase
           Procedural.operation('Remove test bed', model) { root.erase! if root.valid? }
         end
@@ -510,6 +511,60 @@ module ArchitectAI
                 "want #{want}; blender #{bl.reject { |k, _| k == 'source' || k == 'glb' }.inspect} source #{bl['source']&.reject { |k, _| k == 'names' }.inspect} " \
                 "glb #{bl['glb']&.reject { |k, _| k == 'names' }.inspect}; back in SketchUp #{rg.inspect}")
         end
+      end
+
+      # P9: Blender as its own application, supervised from SketchUp. ARCHITECT_AI_BLENDER_WINDOW=1 runs the same
+      # checks with Blender's window open (timer-driven server) instead of headless.
+      def blender_link_checks(model, out_dir)
+        @ents = nil
+        timed('blender link') do
+          work = File.join(out_dir, 'blender_link')
+          window = ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1'
+          s = BlenderLink.start(work, window: window)
+          r0 = s['result'] || {}
+          check("blender link: Blender #{window ? 'opens in its own window' : 'starts headless'} as its own process and answers",
+                s['ok'] && BlenderLink.running? && r0['pid'] == BlenderLink.state[:pid] && r0['background'] == !window, "#{s.reject { |k, _| k == 'result' }.inspect} #{r0.inspect}")
+          tok = BlenderLink.state[:token]
+          BlenderLink.state[:token] = 'x' * 64
+          bad_tok = BlenderLink.call('ping')
+          BlenderLink.state[:token] = tok
+          evil = BlenderLink.call('exec', { 'code' => 'import os' })
+          outside = BlenderLink.call('save', { 'path' => 'C:/Windows/architect_ai_test.blend' })
+          check('blender link: a wrong token, an unknown command (no code runs over the link) and a path outside the work folder are refused',
+                !bad_tok['ok'] && bad_tok['error'].to_s.include?('token') && !evil['ok'] && evil['error'].to_s.include?('unknown command') &&
+                !outside['ok'] && outside['error'].to_s.include?('outside'), [bad_tok['error'], evil['error'], outside['error']].inspect)
+          room = model.entities.grep(Sketchup::Group).find { |g| g.name == 'Benchmark bedroom' }
+          want = [room.bounds.width, room.bounds.height, room.bounds.depth].map { |v| v.to_mm.round(1) }
+          sm = BlenderLink.send_model(model)
+          got = sm.dig('result', 'size_mm').to_a
+          check('blender link: the SketchUp model arrives in Blender at its size and orientation (+/- 0.5 %)',
+                sm['ok'] && sm.dig('result', 'meshes').to_i > 100 && got.size == 3 && got.zip(want).all? { |g, w| (g - w).abs <= w * 0.005 }, "want #{want}; #{sm.inspect[0, 400]}")
+          cam = Sketchup::Camera.new(Procedural.pt([3900, 250, 1650]), Procedural.pt([1500, 3200, 1000]), Z_AXIS)
+          cam.fov = 40
+          sc = BlenderLink.sync_camera(cam)
+          loc = sc.dig('result', 'location_mm').to_a
+          check('blender link: SketchUp\'s camera reproduced in Blender (eye within 1 mm, vertical field of view 40 deg)',
+                sc['ok'] && loc.zip([3900, 250, 1650]).all? { |g, w| (g - w).abs < 1 } && (sc.dig('result', 'fov').to_f - 40).abs < 0.01, sc.inspect)
+          rr = BlenderLink.render('render.png', samples: 8, width: 480, height: 270)
+          png = File.join(work, 'render.png')
+          dims = File.exist?(png) ? File.binread(png, 24)[16, 8].unpack('NN') : []
+          check('blender link: Cycles render of the room written by Blender (480 x 270 PNG)', rr['ok'] && dims == [480, 270], "#{rr.inspect[0, 300]} png #{dims}")
+          sv = BlenderLink.save('scene.blend')
+          op = BlenderLink.open_file('scene.blend')
+          check('blender link: the scene saved as .blend and opened again', sv['ok'] && op['ok'] && op.dig('result', 'objects').to_i > 100, "#{sv.inspect[0, 200]} #{op.inspect[0, 200]}")
+          Process.kill('KILL', BlenderLink.state[:pid])
+          sleep 1
+          dead = BlenderLink.call('ping', {}, timeout: 5)
+          st = BlenderLink.status
+          check('blender link: Blender killed mid-session - SketchUp carries on, the next call reports it, status says not running',
+                !dead['ok'] && !st['running'], "#{dead.inspect} #{st.inspect}")
+          again = BlenderLink.start(work, window: window)
+          stopped = BlenderLink.stop
+          check('blender link: starts again after the crash and quits cleanly when asked', again['ok'] && stopped['ok'] && !stopped['forced'] && !BlenderLink.running?,
+                "#{again.reject { |k, _| k == 'result' }.inspect} #{stopped.inspect}")
+        end
+      ensure
+        BlenderLink.stop if defined?(BlenderLink) && BlenderLink.running?
       end
 
       def drawing_benchmark(model, out_dir)

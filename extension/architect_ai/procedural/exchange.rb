@@ -46,21 +46,21 @@ module ArchitectAI
 
       # Exporters write only what is visible, so every tag but the drawing annotation is shown and the active
       # section cut cleared for the export, then both are put back.
-      def export_all(model, dir, base)
+      def export_all(model, dir, base, formats = FORMATS)
         Dir.mkdir(dir) unless Dir.exist?(dir)
         layers = model.layers.to_a
         was = layers.map(&:visible?)
         cut = model.entities.active_section_plane
         layers.each { |l| l.visible = true unless l.name.start_with?('DIM') }
         model.entities.active_section_plane = nil
-        export_each(model, dir, base)
+        export_each(model, dir, base, formats)
       ensure
         layers&.zip(was)&.each { |l, v| l.visible = v if l.valid? }
         model.entities.active_section_plane = cut if cut&.valid?
       end
 
-      def export_each(model, dir, base)
-        FORMATS.to_h do |ext|
+      def export_each(model, dir, base, formats)
+        formats.to_h do |ext|
           path = File.join(dir, "#{base}.#{ext}")
           File.delete(path) if File.exist?(path)
           ok = begin
@@ -157,8 +157,14 @@ module ArchitectAI
                else world_size(root)
                end
         classes = fresh.flat_map { |d| d.attribute_dictionary('AppliedSchemaTypes')&.to_h&.values || [] }.tally
-        { 'ok' => ok && !fresh.empty?, 'definitions' => fresh.size, 'root' => root&.name, 'size' => size,
-          'whole_import' => root ? world_size(root) : [], 'classes' => classes }
+        whole = root ? world_size(root) : []
+        root_name = root&.name
+        # a measurement, not a change: whatever the import placed in the model is removed again
+        placed = fresh.flat_map(&:instances).select { |i| i.valid? && i.parent == model }
+        model.entities.erase_entities(placed) unless placed.empty?
+        model.definitions.purge_unused
+        { 'ok' => ok && !fresh.empty?, 'definitions' => fresh.size, 'root' => root_name, 'size' => size,
+          'whole_import' => whole, 'classes' => classes, 'removed_after' => placed.size }
       end
 
       def blender

@@ -1,5 +1,31 @@
 # Test report
 
+## 2026-11-12: Procedural engine, milestone 12: Blender as a separate application (P9)
+
+**72 of 72 checks pass**, run twice. Headless: 130.7 s. With Blender's own window open: 133.1 s; the window appeared as "(Unsaved) - Blender 5.2.3 LTS".
+
+| Check | Measured |
+|---|---|
+| Launch and connect | Blender started as its own process, answering in 10.3 s with its window (4.1 s headless). The reported pid matches the process SketchUp started, and background is false in window mode |
+| Security | wrong token refused; `exec` refused as an unknown command (allowed: camera, import_obj, open_file, ping, quit, render, save, scene_info; no code runs over the link); a path outside the work folder refused |
+| Send the model | SketchUp model into Blender: 431 meshes, 13 materials, 4660 x 4060 x 2850 mm in the right orientation |
+| Camera | SketchUp's camera reproduced: eye at 3900, 250, 1650 mm (within 1 mm), vertical field of view 40.0 degrees |
+| Render | Cycles render written by Blender, 480 x 270 PNG (`A:\SKETCHUP\ProceduralEngine\blender_link\render.png`). It is an 8-sample link test: dark and grainy, because the closed room is lit only by a sun the slab blocks. Interior lighting is P7 |
+| Save and open | .blend saved and opened again, 433 objects |
+| Fault isolation | Blender killed mid-session: SketchUp carries on, the next call returns "Blender is not running", status reports not running |
+| Restart and quit | starts again after the crash; quits cleanly when asked (4.3 s, not forced) |
+
+**Faults found and fixed on the way:**
+- **Exchange re-imports stayed in the model,** so the model sent to Blender was oversized. `import_back` now removes what it imported.
+- **Ruby 3 keyword arguments:** string-keyed argument hashes are now passed in braces.
+- **Quitting from Blender's window needs a window context, and skips the save prompt** (`EXEC_DEFAULT`).
+- **Slow quits come from the user's own add-ons,** which load in window mode: V-Ray for Blender took about 16 s in one run. The grace period is 45 s, and a forced end is reported and only ever applied to the process the link started.
+
+**Open:**
+- The SketchUp panel (Extensions > Architect AI Procedural Design Engine > Blender window) is built but not exercised by the automated checks.
+- Renders block SketchUp while Blender works; the next step is a polling version.
+- A Blender viewport inside SketchUp is not possible; Blender keeps its own window.
+
 ## 2026-11-12: Procedural engine, milestone 11: cross-engine exchange (P10)
 
 **64 of 64 checks pass, 244.8 s.** Exports are written to `A:\SKETCHUP\ProceduralEngine\exchange`, outside the repository. Every size check is orientation-sensitive (x, y, z), not sorted.
