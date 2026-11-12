@@ -182,3 +182,10 @@ reference sizes (combined living / dining, toilets about 3 m2, a dry utility) fi
 kept. Next: a compact-flat typology in the layout engine (living / dining across the front, a short bedroom lobby,
 wet rooms clustered on one duct) and a multi-flat floor with flats mirrored about a stair and lift core.
 
+Apartment floors (2026-11-12): "apartment floor with 2 / 4 flats per floor" builds 2BHK flats mirrored about a lift,
+electrical room, lift lobby and stair (each flat door opens off the lobby into a foyer; toilets beside the core; kitchen
+and utility on the outer wall; bedrooms at the back). Four flats: a second pair back to back, its own lift and stair,
+the stairs joined by a link, and an open-to-sky court between the pairs; windows (and AC ledges) may open onto a court.
+Bedroom-count rules (dining table size, attached baths) count per flat. Not yet: six flats, 1BHK / 3BHK flats, a stilt
+or entrance ground floor, stacked floors.
+
