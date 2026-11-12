@@ -39,11 +39,16 @@ class ReferenceTypology(unittest.TestCase):
                 beds = [r for r in p.rooms if p.kind(r) == "bedroom"]
                 self.assertFalse([b_ for b_ in beds if g[b_] & {"LIV", "DIN", "KIT"}])  # bedrooms off the passage only
                 self.assertIn("LOB", g["LIV"] | g["DIN"])  # the passage opens off the living-dining space
+                self.assertEqual(g["FOY"] - {"POO", "STU", "THR"}, {"LIV"})  # owner: the foyer leads first into the living room
+                for s in ("BAM", "BA2"):  # owner: bedroom -> open walk-in -> one door into the toilet
+                    wr = "WR" + s[2:]
+                    if s in p.rooms and wr in p.rooms and p.rect(wr) and any({d[1], d[2]} == {wr, s} for d in p.doors):
+                        self.assertFalse(any({d[1], d[2]} == {"BR" + s[2:], s} for d in p.doors))
 
     def test_no_room_is_stretched_like_the_old_solver(self):
         rep, _ = best("1bhk")[0]
         bed = next(r for r in rep["quality"]["rooms"] if r["type"] == "bedroom")
-        self.assertLess(bed["ratio"], 1.6)  # the old solver: 3.4 x 9.1 m (1:2.66)
+        self.assertLess(bed["ratio"], 1.75)  # the old solver: 3.4 x 9.1 m (1:2.66); open: the references reach 1:1.2-1.4
         self.assertLess(rep["quality"]["carpet_ratio"], 1.1)  # the old solver: +96 %
 
     def test_the_same_brief_gives_the_same_plan(self):

@@ -1290,60 +1290,309 @@ def compare(before, after):
     return out
 
 
-COL = {"bedroom": "#e9dfd2", "living": "#efe6d6", "dining": "#efe2cf", "kitchen": "#e2e6dd", "bathroom": "#dce7ec",
-       "wardrobe": "#e6e0ea", "hall": "#f2efe8", "landing": "#f2efe8", "study": "#e7e3d3", "theatre": "#ddd8e4"}
+INK = "#2b2926"  # drawing ink: walls, text (warm charcoal, as presentation sheets use)
+LINE = "#4a4a46"  # fixtures and furniture
+FAINT = "#b9b6ae"  # tile grids, dimension extension lines
+WET = ("bathroom", "utility", "kitchen")
+# floor finishes: (legend name, fill, joint spacing mm, grid?, joint colour)
+FINISH = {"bedroom": ("Engineered oak flooring", "#efe6d9", 180, False, "#ddcfbd"),
+          "living": ("Engineered oak flooring", "#efe6d9", 180, False, "#ddcfbd"),
+          "dining": ("Engineered oak flooring", "#efe6d9", 180, False, "#ddcfbd"),
+          "study": ("Engineered oak flooring", "#efe6d9", 180, False, "#ddcfbd"),
+          "wardrobe": ("Engineered oak flooring", "#efe6d9", 180, False, "#ddcfbd"),
+          "theatre": ("Engineered oak flooring", "#efe6d9", 180, False, "#ddcfbd"),
+          "hall": ("Italian marble 800 x 800", "#f4f1ec", 800, True, "#e2ddd4"),
+          "landing": ("Italian marble 800 x 800", "#f4f1ec", 800, True, "#e2ddd4"),
+          "room": ("Italian marble 800 x 800", "#f4f1ec", 800, True, "#e2ddd4"),
+          "kitchen": ("Matt porcelain tile 600 x 600", "#eceae6", 600, True, "#d6d2cb"),
+          "bathroom": ("Anti-skid porcelain 300 x 300", "#e9ebea", 300, True, "#d3d6d4"),
+          "utility": ("Anti-skid porcelain 300 x 300", "#e9ebea", 300, True, "#d3d6d4"),
+          "pantry": ("Matt porcelain tile 600 x 600", "#eceae6", 600, True, "#d6d2cb")}
+BACK = {0: "S", 180: "N", 90: "W", 270: "E"}
+
+
+def _furn_svg(blk, x0, y0, x1, y1, rot, sx, sy, s):
+    """A furniture or fixture symbol in plan, as an architect draws it: thin lines, the piece's real parts."""
+    X0, X1, Y0, Y1 = sx(x0), sx(x1), sy(y1), sy(y0)  # svg box (y down)
+    w, h = X1 - X0, Y1 - Y0
+    back = BACK.get(int(rot) % 360, "S")
+    out = [f'<rect x="{X0:.1f}" y="{Y0:.1f}" width="{w:.1f}" height="{h:.1f}" fill="#ffffff" stroke="{LINE}" stroke-width="0.7"/>']
+
+    def band(depth, inset=0.0, rx=0):  # a strip along the back (headboard, sofa back, cistern)
+        d = depth * s
+        if back == "S":
+            r = (X0 + inset, Y1 - d, w - 2 * inset, d)
+        elif back == "N":
+            r = (X0 + inset, Y0, w - 2 * inset, d)
+        elif back == "W":
+            r = (X0, Y0 + inset, d, h - 2 * inset)
+        else:
+            r = (X1 - d, Y0 + inset, d, h - 2 * inset)
+        return f'<rect x="{r[0]:.1f}" y="{r[1]:.1f}" width="{r[2]:.1f}" height="{r[3]:.1f}" rx="{rx}" fill="none" stroke="{LINE}" stroke-width="0.6"/>'
+    if blk.startswith("bed"):
+        out.append(band(80))  # headboard
+        n = 1 if blk == "bed single" else 2
+        for i in range(n):  # pillows
+            if back in "SN":
+                pw, ph = (w - 6) / n - 4, 450 * s * 0.55
+                px = X0 + 3 + i * (w - 6) / n + 2
+                py = (Y1 - 80 * s - ph - 3) if back == "S" else (Y0 + 80 * s + 3)
+            else:
+                pw, ph = 450 * s * 0.55, (h - 6) / n - 4
+                py = Y0 + 3 + i * (h - 6) / n + 2
+                px = (X0 + 80 * s + 3) if back == "W" else (X1 - 80 * s - pw - 3)
+            out.append(f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" rx="2" fill="none" stroke="{LINE}" stroke-width="0.5"/>')
+        # the folded duvet line, two thirds down the bed
+        if back in "SN":
+            yy = Y1 - 0.62 * h if back == "S" else Y0 + 0.62 * h
+            out.append(f'<line x1="{X0:.1f}" y1="{yy:.1f}" x2="{X1:.1f}" y2="{yy:.1f}" stroke="{LINE}" stroke-width="0.5"/>')
+        else:
+            xx = X0 + 0.62 * w if back == "W" else X1 - 0.62 * w
+            out.append(f'<line x1="{xx:.1f}" y1="{Y0:.1f}" x2="{xx:.1f}" y2="{Y1:.1f}" stroke="{LINE}" stroke-width="0.5"/>')
+    elif blk in ("sofa 3s", "armchair"):
+        out.append(band(200))  # back
+        arm = 180 * s
+        if back in "SN":
+            out += [f'<rect x="{X0:.1f}" y="{Y0:.1f}" width="{arm:.1f}" height="{h:.1f}" fill="none" stroke="{LINE}" stroke-width="0.6"/>',
+                    f'<rect x="{X1 - arm:.1f}" y="{Y0:.1f}" width="{arm:.1f}" height="{h:.1f}" fill="none" stroke="{LINE}" stroke-width="0.6"/>']
+            for i in (1, 2) if blk == "sofa 3s" else ():
+                xx = X0 + arm + i * (w - 2 * arm) / 3
+                out.append(f'<line x1="{xx:.1f}" y1="{Y0:.1f}" x2="{xx:.1f}" y2="{Y1:.1f}" stroke="{LINE}" stroke-width="0.4"/>')
+        else:
+            out += [f'<rect x="{X0:.1f}" y="{Y0:.1f}" width="{w:.1f}" height="{arm:.1f}" fill="none" stroke="{LINE}" stroke-width="0.6"/>',
+                    f'<rect x="{X0:.1f}" y="{Y1 - arm:.1f}" width="{w:.1f}" height="{arm:.1f}" fill="none" stroke="{LINE}" stroke-width="0.6"/>']
+            for i in (1, 2) if blk == "sofa 3s" else ():
+                yy = Y0 + arm + i * (h - 2 * arm) / 3
+                out.append(f'<line x1="{X0:.1f}" y1="{yy:.1f}" x2="{X1:.1f}" y2="{yy:.1f}" stroke="{LINE}" stroke-width="0.4"/>')
+    elif blk == "wc":
+        out.append(band(180, 0, 1))  # cistern
+        cx, cy = (X0 + X1) / 2, (Y0 + Y1) / 2
+        ox, oy = {"S": (0, -0.12 * h), "N": (0, 0.12 * h), "W": (0.12 * w, 0), "E": (-0.12 * w, 0)}[back]
+        rx, ry = (w * 0.36, h * 0.3) if back in "SN" else (w * 0.3, h * 0.36)
+        out.append(f'<ellipse cx="{cx + ox:.1f}" cy="{cy + oy:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" fill="none" stroke="{LINE}" stroke-width="0.6"/>')
+    elif blk == "basin":
+        cx, cy = (X0 + X1) / 2, (Y0 + Y1) / 2
+        out.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{w * 0.34:.1f}" ry="{h * 0.3:.1f}" fill="none" stroke="{LINE}" stroke-width="0.6"/>')
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="0.8" fill="{LINE}"/>')
+    elif blk in ("shower", "bathtub"):
+        out.append(f'<line x1="{X0:.1f}" y1="{Y0:.1f}" x2="{X1:.1f}" y2="{Y1:.1f}" stroke="{LINE}" stroke-width="0.4"/>'
+                   f'<line x1="{X1:.1f}" y1="{Y0:.1f}" x2="{X0:.1f}" y2="{Y1:.1f}" stroke="{LINE}" stroke-width="0.4"/>'
+                   f'<circle cx="{(X0 + X1) / 2:.1f}" cy="{(Y0 + Y1) / 2:.1f}" r="1.6" fill="none" stroke="{LINE}" stroke-width="0.5"/>')
+    elif blk in ("tv unit", "console", "wardrobe", "desk"):
+        out.append(band(60 if blk != "wardrobe" else 300))
+    elif blk == "dining table" or blk == "coffee table":
+        out[0] = out[0].replace('fill="#ffffff"', 'fill="#ffffff" rx="2"')
+    return "".join(out)
+
+
+def _kitchen_svg(p, r, sx, sy, s):
+    """The kitchen platform (600 mm deep) along its walls without a door, an L where two walls are free: a sink at the
+    window (or the middle of the run) and a four-burner hob along the other run."""
+    b = p.inner_box(r)
+    doors = door_sides(p, r)
+    opens = {("S" if y0 == y1 and y0 == p.rect(r)[1] else "N" if y0 == y1 else "W" if x0 == p.rect(r)[0] else "E")
+             for a, b_, x0, y0, x1, y1 in p.passages if r in (a, b_)}
+    free = sorted((sd for sd in "SNWE" if sd not in doors and sd not in opens),
+                  key=lambda sd: -((b[2] - b[0]) if sd in "SN" else (b[3] - b[1])))[:2]
+    ws = window_side(p, r)
+    out = []
+    for i, sd in enumerate(free):
+        x0, y0, x1, y1 = {"S": (b[0], b[1], b[2], b[1] + 600), "N": (b[0], b[3] - 600, b[2], b[3]),
+                          "W": (b[0], b[1], b[0] + 600, b[3]), "E": (b[2] - 600, b[1], b[2], b[3])}[sd]
+        out.append(f'<rect x="{sx(x0):.1f}" y="{sy(y1):.1f}" width="{(x1 - x0) * s:.1f}" height="{(y1 - y0) * s:.1f}" fill="#f7f4ef" stroke="{LINE}" stroke-width="0.7"/>')
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if i == 0 or (ws and ws[0] == sd):  # the sink
+            w_, h_ = (800, 420) if sd in "SN" else (420, 800)
+            out.append(f'<rect x="{sx(cx - w_ / 2):.1f}" y="{sy(cy + h_ / 2):.1f}" width="{w_ * s:.1f}" height="{h_ * s:.1f}" rx="1.5" fill="none" stroke="{LINE}" stroke-width="0.6"/>')
+        if i == len(free) - 1:  # the hob, along the run away from the sink
+            ox, oy = ((900, 0) if sd in "SN" else (0, 900)) if i == 0 else (0, 0)
+            for dx, dy in ((-160, -130), (160, -130), (-160, 130), (160, 130)):
+                out.append(f'<circle cx="{sx(cx + ox + dx):.1f}" cy="{sy(cy + oy + dy):.1f}" r="{90 * s:.1f}" fill="none" stroke="{LINE}" stroke-width="0.5"/>')
+    return "".join(out)
+
+
+def _opening_cut(p, x, y, w, sx, sy, s):
+    """The opening in its wall: the wall's poche removed over the opening's width."""
+    hz = p.door_horiz(x, y) if hasattr(p, "door_horiz") else y in (0, p.D)
+    t = (EXT if (y in (0, p.D) if hz else x in (0, p.W)) else INT) * s + 1.2
+    a, b = ((sx(x - w / 2), sy(y)), (sx(x + w / 2), sy(y))) if hz else ((sx(x), sy(y - w / 2)), (sx(x), sy(y + w / 2)))
+    return hz, t, a, b, f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="#ffffff" stroke-width="{t:.1f}"/>'
+
+
+def _dims(p, sx, sy, s):
+    """Dimension chains outside the south and west walls (room by room, then overall), in metres."""
+    out = []
+
+    def chain(points, fixed, horiz, off):
+        pts = sorted(set(points))
+        for i, (a, b) in enumerate(zip(pts, pts[1:])):
+            if horiz:
+                ya = sy(fixed) + off
+                out.append(f'<line x1="{sx(a):.1f}" y1="{ya:.1f}" x2="{sx(b):.1f}" y2="{ya:.1f}" stroke="{INK}" stroke-width="0.5"/>')
+                out.append(f'<text x="{(sx(a) + sx(b)) / 2:.1f}" y="{ya - 2.5:.1f}" font-size="7" text-anchor="middle" fill="{INK}" font-family="Arial, sans-serif">{(b - a) / 1000:.2f}</text>')
+            else:
+                xa = sx(fixed) - off
+                out.append(f'<line x1="{xa:.1f}" y1="{sy(a):.1f}" x2="{xa:.1f}" y2="{sy(b):.1f}" stroke="{INK}" stroke-width="0.5"/>')
+                cy = (sy(a) + sy(b)) / 2
+                out.append(f'<text x="{xa - 2.5:.1f}" y="{cy:.1f}" font-size="7" text-anchor="middle" fill="{INK}" font-family="Arial, sans-serif" transform="rotate(-90 {xa - 2.5:.1f} {cy:.1f})">{(b - a) / 1000:.2f}</text>')
+        for v in pts:  # 45-degree ticks
+            if horiz:
+                X, Y = sx(v), sy(fixed) + off
+            else:
+                X, Y = sx(fixed) - off, sy(v)
+            out.append(f'<line x1="{X - 2:.1f}" y1="{Y + 2:.1f}" x2="{X + 2:.1f}" y2="{Y - 2:.1f}" stroke="{INK}" stroke-width="0.8"/>')
+    xs = [0, p.W] + [r[3] for r in p.rooms.values() if r[4] == 0] + [r[5] for r in p.rooms.values() if r[4] == 0]
+    ys = [0, p.D] + [r[4] for r in p.rooms.values() if r[3] == 0] + [r[6] for r in p.rooms.values() if r[3] == 0]
+    off = 18 + max([b[4] for b in p.balconies if b[1] == "S"] + [0]) * s
+    chain(xs, 0, True, off)
+    chain([0, p.W], 0, True, off + 14)
+    chain(ys, 0, False, 18)
+    chain([0, p.D], 0, False, 32)
+    return "".join(out)
 
 
 def svg(plans, names=None, highlight=(), scale=0.05):
-    """A plan drawing (rooms, walls, doors, windows, furniture, bays, balconies) for the preview: one floor beside
-    the next. `highlight`: room ids outlined in the accent colour (what an edit changed)."""
-    parts, x_off = [], 0
-    H = max(p.D for p in plans) * scale + 60
+    """A plan drawing as an architect's drawing: solid wall poche, door leaves with their swings, glazing in the window
+    openings, furniture and sanitary symbols, tile grids in wet rooms, room names with clear sizes, dimension chains,
+    scale bar and north point. One floor beside the next. `highlight`: room ids outlined (what an edit changed)."""
+    parts, x_off = [], 70
+    H = max(p.D + max([b[4] for b in p.balconies] + [0]) for p in plans) * scale + 150
+    s = scale
     for k, p in enumerate(plans):
         g = []
-        sx = lambda x: x_off + 20 + x * scale  # noqa: E731
-        sy = lambda y: H - 40 - y * scale  # noqa: E731
-        for r, (name, kind, zone, x0, y0, x1, y1) in p.rooms.items():
-            hl = r in highlight
-            g.append(f'<rect x="{sx(x0):.1f}" y="{sy(y1):.1f}" width="{(x1 - x0) * scale:.1f}" height="{(y1 - y0) * scale:.1f}" '
-                     f'fill="{COL.get(kind, "#eeeeea")}" stroke="{"#c0562d" if hl else "none"}" stroke-width="{2 if hl else 0}"/>')
+        sx = lambda x, o=x_off: o + x * s  # noqa: E731
+        sy = lambda y: H - 70 - y * s  # noqa: E731
+        g.append(f'<rect x="{sx(0):.1f}" y="{sy(p.D):.1f}" width="{p.W * s:.1f}" height="{p.D * s:.1f}" fill="#ffffff"/>')
         for bal in p.balconies:
             poly, rail = p.balcony_outline(bal)
-            g.append('<polygon points="' + " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in poly) + '" fill="#d9e4d4" stroke="#56634f" stroke-width="1"/>')
-        for x0, y0, x1, y1, t in p.walls():
-            g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="#3b342e" stroke-width="{max(1.5, t * scale):.1f}"/>')
-        for r, x, y, w, s, h in p.windows:
-            hz = y in (0, p.D)
-            a, b = ((sx(x - w / 2), sy(y)), (sx(x + w / 2), sy(y))) if hz else ((sx(x), sy(y - w / 2)), (sx(x), sy(y + w / 2)))
-            g.append(f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="{"#5b8fb0" if s > 300 else "#2f6f96"}" stroke-width="4"/>')
+            g.append('<polygon points="' + " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in poly) + f'" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>')
+            g.append('<polyline points="' + " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in rail) + f'" fill="none" stroke="{LINE}" stroke-width="0.5"/>')
+        for r, (name, kind, zone, x0, y0, x1, y1) in p.rooms.items():  # floor finishes
+            bx0, by0, bx1, by1 = p.inner_box(r)
+            fin = FINISH.get(kind, FINISH["hall"])
+            g.append(f'<rect x="{sx(bx0):.1f}" y="{sy(by1):.1f}" width="{(bx1 - bx0) * s:.1f}" height="{(by1 - by0) * s:.1f}" fill="{fin[1]}"/>')
+            step, grid = fin[2], fin[3]
+            along_x = (bx1 - bx0) >= (by1 - by0)  # planks run along the room
+            for horiz in ((True, False) if grid else ((not along_x),)):
+                lo, hi = (bx0, bx1) if horiz else (by0, by1)
+                v = lo + step
+                while v < hi - 20:
+                    if horiz:
+                        g.append(f'<line x1="{sx(v):.1f}" y1="{sy(by0):.1f}" x2="{sx(v):.1f}" y2="{sy(by1):.1f}" stroke="{fin[4]}" stroke-width="0.3"/>')
+                    else:
+                        g.append(f'<line x1="{sx(bx0):.1f}" y1="{sy(v):.1f}" x2="{sx(bx1):.1f}" y2="{sy(v):.1f}" stroke="{fin[4]}" stroke-width="0.3"/>')
+                    v += step
+        for r in p.rooms:
+            if p.kind(r) == "kitchen":
+                g.append(_kitchen_svg(p, r, sx, sy, s))
+        for blk, x0, y0, x1, y1, rot in p.furniture:
+            g.append(_furn_svg(blk, x0, y0, x1, y1, rot, sx, sy, s))
+        for x0, y0, x1, y1, t in p.walls():  # solid poche
+            g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{INK}" '
+                     f'stroke-width="{max(2.0, t * s):.1f}" stroke-linecap="square"/>')
+        for c in getattr(p, "shafts", ()):
+            r_, a0, b0, a1, b1 = c
+            g.append(f'<rect x="{sx(a0):.1f}" y="{sy(b1):.1f}" width="{(a1 - a0) * s:.1f}" height="{(b1 - b0) * s:.1f}" fill="none" stroke="{INK}" stroke-width="0.6"/>'
+                     f'<line x1="{sx(a0):.1f}" y1="{sy(b0):.1f}" x2="{sx(a1):.1f}" y2="{sy(b1):.1f}" stroke="{INK}" stroke-width="0.4"/>')
+        for r, x, y, w, sill, head in p.windows:
+            hz, t, a, b, cut = _opening_cut(p, x, y, w, sx, sy, s)
+            g.append(cut)
+            for f_ in (-0.22, 0.22) if sill > 300 else (-0.3, 0, 0.3):  # glazing lines; a French door gets a third
+                if hz:
+                    g.append(f'<line x1="{a[0]:.1f}" y1="{a[1] + f_ * t:.1f}" x2="{b[0]:.1f}" y2="{b[1] + f_ * t:.1f}" stroke="{INK}" stroke-width="0.5"/>')
+                else:
+                    g.append(f'<line x1="{a[0] + f_ * t:.1f}" y1="{a[1]:.1f}" x2="{b[0] + f_ * t:.1f}" y2="{b[1]:.1f}" stroke="{INK}" stroke-width="0.5"/>')
+            for e in (a, b):  # jambs
+                g.append(f'<line x1="{e[0] - (0 if hz else t / 2):.1f}" y1="{e[1] - (t / 2 if hz else 0):.1f}" x2="{e[0] + (0 if hz else t / 2):.1f}" '
+                         f'y2="{e[1] + (t / 2 if hz else 0):.1f}" stroke="{INK}" stroke-width="0.8"/>')
         for bay in p.bays:
             for s_, e_ in p.bay_glass(bay):
-                g.append(f'<line x1="{sx(s_[0]):.1f}" y1="{sy(s_[1]):.1f}" x2="{sx(e_[0]):.1f}" y2="{sy(e_[1]):.1f}" stroke="#5b8fb0" stroke-width="4"/>')
+                g.append(f'<line x1="{sx(s_[0]):.1f}" y1="{sy(s_[1]):.1f}" x2="{sx(e_[0]):.1f}" y2="{sy(e_[1]):.1f}" stroke="{INK}" stroke-width="1.2"/>')
         for did, a, b, x, y, w in p.doors:
-            hz = p.door_horiz(x, y)
-            a_, b_ = ((sx(x - w / 2), sy(y)), (sx(x + w / 2), sy(y))) if hz else ((sx(x), sy(y - w / 2)), (sx(x), sy(y + w / 2)))
-            g.append(f'<line x1="{a_[0]:.1f}" y1="{a_[1]:.1f}" x2="{b_[0]:.1f}" y2="{b_[1]:.1f}" stroke="#ffffff" stroke-width="5"/>')
+            hz, t, pa, pb, cut = _opening_cut(p, x, y, w, sx, sy, s)
+            g.append(cut)
+            into = b if a != "OUT" or b in p.rooms else a
+            cxr, cyr = (p.rect(into)[0] + p.rect(into)[2]) / 2, (p.rect(into)[1] + p.rect(into)[3]) / 2
+            ws = w * s
+            if hz:  # hinge at the left jamb, leaf swinging into the room the door serves
+                dirn = -1 if cyr > y else 1  # svg y is flipped
+                hx, hy = pa[0], pa[1]
+                lx, ly = hx, hy + dirn * ws
+                ex, ey = pb[0], pb[1]
+                sweep = 1 if dirn < 0 else 0
+            else:
+                dirn = 1 if cxr > x else -1
+                hx, hy = pb[0], pb[1]
+                lx, ly = hx + dirn * ws, hy
+                ex, ey = pa[0], pa[1]
+                sweep = 1 if dirn > 0 else 0
+            g.append(f'<line x1="{hx:.1f}" y1="{hy:.1f}" x2="{lx:.1f}" y2="{ly:.1f}" stroke="{INK}" stroke-width="0.9"/>')
+            g.append(f'<path d="M{lx:.1f},{ly:.1f} A{ws:.1f},{ws:.1f} 0 0 {sweep} {ex:.1f},{ey:.1f}" fill="none" stroke="{LINE}" stroke-width="0.45" stroke-dasharray="2 1.5"/>')
         for a, b, x0, y0, x1, y1 in p.passages:
-            g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="#ffffff" stroke-width="5" stroke-dasharray="4 3"/>')
             sc = p.screen(a, b)
             if sc:  # AI7-M3: a partition: glass blue, timber brown, slats dashed brown
                 col = "#5b8fb0" if sc.get("type") == "glass" else "#8a5a32"
-                g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{col}" stroke-width="2.5"'
+                g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{col}" stroke-width="1.6"'
                          + (' stroke-dasharray="2 2"' if sc.get("type") == "slats" else "") + "/>")
-        for blk, x0, y0, x1, y1, rot in p.furniture:
-            g.append(f'<rect x="{sx(x0):.1f}" y="{sy(y1):.1f}" width="{(x1 - x0) * scale:.1f}" height="{(y1 - y0) * scale:.1f}" '
-                     f'fill="none" stroke="#8a7a68" stroke-width="0.8"/>')
-        for r, (name, *_rest, x0, y0, x1, y1) in p.rooms.items():
-            g.append(f'<text x="{sx((x0 + x1) / 2):.1f}" y="{sy((y0 + y1) / 2):.1f}" font-size="9" text-anchor="middle" fill="#3b342e" '
-                     f'font-family="sans-serif">{html.escape(name[:22])}</text>')
-            g.append(f'<text x="{sx((x0 + x1) / 2):.1f}" y="{sy((y0 + y1) / 2) + 11:.1f}" font-size="8" text-anchor="middle" fill="#7a6e62" '
-                     f'font-family="sans-serif">{p.area(r):.1f} m2</text>')
-        if names:
-            g.append(f'<text x="{x_off + 20}" y="16" font-size="12" font-family="sans-serif" fill="#3b342e">{html.escape(names[k])}</text>')
+            else:  # an open way: the lintel over it, dashed
+                g.append(f'<line x1="{sx(x0):.1f}" y1="{sy(y0):.1f}" x2="{sx(x1):.1f}" y2="{sy(y1):.1f}" stroke="{LINE}" stroke-width="0.5" stroke-dasharray="3 2"/>')
+        for r, (name, kind, zone, x0, y0, x1, y1) in p.rooms.items():
+            cx, cy = sx((x0 + x1) / 2), sy((y0 + y1) / 2)
+            iw, idp = p.interior(r)
+            small = min(x1 - x0, y1 - y0) < 1700
+            fs = 6.0 if small else 7.5
+            label = html.escape(name.upper()[:24])
+            g.append(f'<text x="{cx:.1f}" y="{cy - 1:.1f}" font-size="{fs}" text-anchor="middle" fill="{INK}" font-family="Arial, sans-serif" '
+                     f'font-weight="bold" letter-spacing="0.3" paint-order="stroke" stroke="#ffffff" stroke-width="2.2">{label}</text>')
+            g.append(f'<text x="{cx:.1f}" y="{cy + fs + 0.5:.1f}" font-size="{fs - 1}" text-anchor="middle" fill="{INK}" font-family="Arial, sans-serif" '
+                     f'paint-order="stroke" stroke="#ffffff" stroke-width="2">{iw / 1000:.2f} x {idp / 1000:.2f}</text>')
+            if r in highlight:
+                g.append(f'<rect x="{sx(x0):.1f}" y="{sy(y1):.1f}" width="{(x1 - x0) * s:.1f}" height="{(y1 - y0) * s:.1f}" fill="none" stroke="#c0562d" stroke-width="2"/>')
+        g.append(_dims(p, sx, sy, s))
+        title = names[k] if names else ""
+        base = sy(0) + 52
+        g.append(f'<text x="{sx(0):.1f}" y="{base:.1f}" font-size="11" font-family="Arial, sans-serif" font-weight="bold" fill="{INK}" letter-spacing="1">'
+                 f'{html.escape(title.upper())} PLAN</text>')
+        g.append(f'<line x1="{sx(0):.1f}" y1="{base + 3:.1f}" x2="{sx(0) + 150:.1f}" y2="{base + 3:.1f}" stroke="{INK}" stroke-width="0.8"/>')
+        bx = sx(p.W) - 5 * 1000 * s  # scale bar 0-5 m
+        for i in range(5):
+            g.append(f'<rect x="{bx + i * 1000 * s:.1f}" y="{base - 6:.1f}" width="{1000 * s:.1f}" height="3" fill="{INK if i % 2 == 0 else "#ffffff"}" stroke="{INK}" stroke-width="0.5"/>')
+        g.append(f'<text x="{bx:.1f}" y="{base + 5:.1f}" font-size="6" font-family="Arial, sans-serif" fill="{INK}">0</text>'
+                 f'<text x="{bx + 5000 * s:.1f}" y="{base + 5:.1f}" font-size="6" text-anchor="end" font-family="Arial, sans-serif" fill="{INK}">5 m</text>')
         parts.append("".join(g))
-        x_off += p.W * scale + 80
+        x_off += p.W * s + 110
+    used = []
+    for p in plans:
+        for r in p.rooms:
+            nm = FINISH.get(p.kind(r), FINISH["hall"])
+            if nm[0] not in [u[0] for u in used]:
+                used.append(nm)
+    tb = x_off - 20  # title block
+    rows = [("PROJECT", (names[0] if names else "Residence").upper()), ("DRAWING", "FURNITURE & FINISH PLAN"),
+            ("SCALE", "AS SHOWN - SEE SCALE BAR"), ("UNITS", "METRES, CLEAR INTERNAL")]
+    tbg = [f'<rect x="{tb}" y="20" width="170" height="{H - 40:.0f}" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>']
+    y = 44
+    for k_, v_ in rows:
+        tbg.append(f'<text x="{tb + 10}" y="{y}" font-size="6" fill="#8a857c" font-family="Arial, sans-serif" letter-spacing="1">{k_}</text>'
+                   f'<text x="{tb + 10}" y="{y + 11}" font-size="8" fill="{INK}" font-family="Arial, sans-serif">{html.escape(v_)}</text>'
+                   f'<line x1="{tb}" y1="{y + 18}" x2="{tb + 170}" y2="{y + 18}" stroke="{INK}" stroke-width="0.4"/>')
+        y += 30
+    tbg.append(f'<text x="{tb + 10}" y="{y + 6}" font-size="7" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">FINISH LEGEND</text>')
+    y += 16
+    for nm, fill, step, grid, jc in used:
+        tbg.append(f'<rect x="{tb + 10}" y="{y}" width="22" height="14" fill="{fill}" stroke="{jc}" stroke-width="0.6"/>'
+                   f'<text x="{tb + 38}" y="{y + 10}" font-size="6.5" fill="{INK}" font-family="Arial, sans-serif">{html.escape(nm)}</text>')
+        y += 20
+    tbg.append(f'<text x="{tb + 10}" y="{H - 34:.0f}" font-size="5.5" fill="#8a857c" font-family="Arial, sans-serif">Drafted by ARCHITECT AI. Verify all dimensions on site.</text>')
+    parts.append("".join(tbg))
+    x_off += 170
     W = x_off
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W:.0f}" height="{H:.0f}" viewBox="0 0 {W:.0f} {H:.0f}"><rect width="100%" height="100%" fill="#faf8f4"/>{"".join(parts)}</svg>'
+    nx, ny = W - 30, H - 60  # north point (plan north is up), inside the title block
+    north = (f'<circle cx="{nx}" cy="{ny}" r="11" fill="none" stroke="{INK}" stroke-width="0.8"/>'
+             f'<path d="M{nx},{ny - 11} L{nx + 4},{ny + 6} L{nx},{ny + 2} L{nx - 4},{ny + 6} Z" fill="{INK}"/>'
+             f'<text x="{nx}" y="{ny - 14}" font-size="8" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" fill="{INK}">N</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W:.0f}" height="{H:.0f}" viewBox="0 0 {W:.0f} {H:.0f}">'
+            f'<rect width="100%" height="100%" fill="#ffffff"/>{"".join(parts)}{north}</svg>')
 
 
 def run(folder, text, ai=False, selected=None, out_dir=None, model=None, floor=0):

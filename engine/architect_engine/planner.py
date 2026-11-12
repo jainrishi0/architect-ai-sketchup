@@ -78,8 +78,8 @@ def _spec(prog):
                     leaf(pre + k, q)
                     s["dress" if pre == "DR" else "bath"] = pre + k
             if not s["dress"]:
-                leaves["WR" + k] = {"name": f"{nm} wardrobe", "kind": "wardrobe", "zone": "private", "net": 2.0e6,
-                                    "area": (math.sqrt(2.0e6) + WALL) ** 2, "min": 900, "alcove": True}
+                leaves["WR" + k] = {"name": f"{nm} wardrobe", "kind": "wardrobe", "zone": "private", "net": 2.6e6,
+                                    "area": (math.sqrt(2.6e6) + WALL) ** 2, "min": 1200, "alcove": True}
                 s["dress"] = "WR" + k
             suites.append(s)
         elif nm in KEYS:
@@ -110,7 +110,7 @@ def _rules(spec, split):
     """[alternatives] where each alternative is (a, b, min shared wall mm): one must hold. And outer-wall needs."""
     # owner, 2026-11-12: the front door opens into a small foyer in front of the living room; living and dining are one
     # space; the bedroom lobby opens off that space, out of the front door's view, never off the foyer
-    req = [[("FOY", "LIV", 1100), ("FOY", "DIN", 1100)], [("LIV", "DIN", 1800)], [("DIN", "KIT", 1300)],
+    req = [[("FOY", "LIV", 1100)], [("LIV", "DIN", 1800)], [("DIN", "KIT", 1300)],
            [("LIV", "LOB", 1150), ("DIN", "LOB", 1150)]]
     lobby = {s["bed"]: "LOB" for s in spec["suites"]}
     if split:
@@ -178,35 +178,34 @@ def _suite_tree(s, outer, flip, bed_out=False):
     return ("V", [st, s["bed"]] if first else [s["bed"], st])
 
 
-def _end_stack(spec, order):
-    """Kitchen, its service rooms, the pooja and the foyer stacked at one end of the living-dining room."""
-    items = {"svc": ["KIT"] + [k for k in ("UTL", "PAN", "STF", "SWC") if k in spec["leaves"]],
-             "poo": list(spec["extras"]), "foy": ["FOY"]}
-    if order == ("split",):  # two columns: foyer + pooja at the outer end, kitchen + services beside the dining room
-        a, b = items["foy"] + items["poo"], items["svc"]
-        col = lambda x: x[0] if len(x) == 1 else ("V", x)  # noqa: E731
-        return ("H", [col(a), col(b)])
-    return ("V", [k for part in order for k in items[part]])
-
-
 def _variants(spec, kind):
     """Every tree of one arrangement: the suites split between the two sides, mirror and stack choices."""
     import itertools
     suites, n = spec["suites"], len(spec["suites"])
     lob_x = [k for k in spec["lob"] if k not in ("STU", "THR")]
     liv_x = [k for k in spec["lob"] if k in ("STU", "THR")]
-    orders = [("svc", "poo", "foy"), ("foy", "poo", "svc"), ("poo", "svc", "foy"), ("svc", "foy", "poo"), ("split",)]
+    # owner, 2026-11-12: the entrance opens into a foyer that leads FIRST into the living room, never into the dining
+    # room or kitchen: the band runs foyer -> living -> dining -> kitchen (guest to service)
+    svc = ["KIT"] + [x for x in ("UTL", "PAN", "STF", "SWC") if x in spec["leaves"]]
+    orders = [(fo, so, st) for fo in (0, 1) for so in (0, 1) for st in (False, True)]  # st: dining over kitchen (compact)
     splits = sorted({(n + 1) // 2, n // 2, n - 1, 1} - {0}) if n > 1 else [1]
-    for order, k, flip, under, mirror, bo, endf in itertools.product(orders, splits, (False, True), (None, "bath", "extra"),
-                                                                        (False, True), (False, True), (False, True)):
+    for order, k, flip, under, mirror, bo, endf, bflip in itertools.product(orders, splits, (False, True), (None, "bath", "extra"),
+                                                                               (False, True), (False, True), (False, True), (False, True)):
         left, right = suites[:k], suites[k:]
-        end = _end_stack(spec, order)
+        if bflip and (right or lob_x):
+            continue  # bflip: a one-sided bedroom band with its passage at the other end
+        fo, so, st = order
+        fcol = ["FOY"] + list(spec["extras"]) + liv_x
+        fcol = fcol if fo == 0 else fcol[::-1]
+        foy = fcol[0] if len(fcol) == 1 else ("V", fcol)
+        scol = svc if so == 0 else svc[::-1]
+        kit = scol[0] if len(scol) == 1 else ("V", scol)
         extras, mid_under = list(lob_x), []
         if under == "extra":
             if not extras:
                 continue
             mid_under, extras = [extras[0]], extras[1:]
-        elif under == "bath" and (kind != "bands" or not right or not right[0]["bath"]):
+        elif under == "bath" and (kind != "bands" or not (right and right[0]["bath"]) and not (n == 1 and suites[0]["bath"])):
             continue
         if kind == "bands":
             def col(ss, outer, more=()):
@@ -215,11 +214,22 @@ def _variants(spec, kind):
                 trees = [_suite_tree(dict(s_, bath=None) if under == "bath" and s_ is right[0] else s_, outer, flip, bo) for s_ in ss]
                 trees += list(more)
                 return trees[0] if len(trees) == 1 else ("V", trees[::-1])
+            if n == 1 and under == "bath":  # the 1BHK of the references: the bath beyond the passage, between living and bedroom
+                s0 = suites[0]
+                parts = [_suite_tree(dict(s0, bath=None), "W", flip, bo), "LOB", s0["bath"]]
+                if bflip:
+                    parts = parts[::-1]
+                ld = [foy, "LIV", ("V", ["DIN", kit]) if st else "DIN"] + ([] if st else [kit])
+                yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), ("H", parts)])), "kind": kind,
+                       "label": "bedroom, passage and a common bath off it"}
+                continue
             mid = ["LOB"] + ([right[0]["bath"]] if under == "bath" else []) + mid_under
             parts = [col(left, "W"), mid[0] if len(mid) == 1 else ("V", mid)]
             if right or extras:
                 parts.append(col(right, "E", extras))
-            ld = [end, "DIN", "LIV"] + liv_x
+            elif bflip:  # one side only: the passage may stand at either end of the bedroom band
+                parts = [parts[1], col(left, "E")]
+            ld = [foy, "LIV", ("V", ["DIN", kit]) if st else "DIN"] + ([] if st else [kit])
             yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), ("H", parts)])), "kind": kind,
                    "label": f"{len(left)} bedroom(s) left of the passage, {len(right)} right" + (", a toilet under it" if under == "bath" else "")}
         else:  # wing: the living-dining column beside the bedroom block round a short lobby
@@ -227,7 +237,7 @@ def _variants(spec, kind):
             rear = [_suite_tree(s_, "N", flip, bo) for s_ in right] + extras + mid_under
             rows = [("H", r) if len(r) > 1 else r[0] for r in (front, rear) if r]
             block = ("V", [rows[0], "LOB"] + rows[1:]) if rows else "LOB"
-            ldcol = ("V", ["LIV", "DIN", ("H", [end] + liv_x) if liv_x else end])
+            ldcol = ("V", [("H", [foy, "LIV"]), "DIN", kit])
             yield {"tree": _list(("H", [block, ldcol] if mirror else [ldcol, block])), "kind": kind,
                    "label": f"{len(left)} bedroom(s) in front of the lobby, {len(right)} behind"}
 
@@ -413,7 +423,13 @@ def _cost(spec, rects, W, D, rules):
             wgt = 3 if kind in ("bedroom", "living", "dining", "kitchen") or k == "FOY" else 2 if kind == "bathroom" else 1
             soft += wgt * (100 * (ratio - lim) + 60 * (ratio - lim) ** 2) + 10
         if (kind == "bedroom" and ratio > 1.6) or (kind in ("dining", "living", "kitchen") and ratio > 2.0):
-            soft += 600  # a bedroom longer than 1:1.6 reads as a corridor (reference flats: 1:1.0-1.4)
+            soft += 600
+        if kind == "dining" and short - WALL < 2700:
+            hard += 1  # a table with chairs either side and the openings' clear zones needs 2.7 m
+            notes.append(f"{k} too narrow for a table")
+        if kind == "bedroom" and ratio > 1.75:
+            hard += 1  # a bedroom strip is never acceptable (owner review: 5.3 x 2.6 m)
+            notes.append(f"{k} strip")  # a bedroom longer than 1:1.6 reads as a corridor (reference flats: 1:1.0-1.4)
         drift = (w * d) / L[k]["area"] - 1
         if k == "FOY":
             soft += 1500 * max(0, drift - 0.2)  # a foyer, not a hall: it may grow 20 % to reach its rooms, no more
@@ -601,18 +617,75 @@ def _walls_by_use(p, room):
     return [s for *_, s in sorted(out)]
 
 
+OPP = {"S": "N", "N": "S", "W": "E", "E": "W"}
+
+
 def _furnish_living(p, room):
+    """The TV on a solid wall (no opening, no window); the sofa facing it across the room, with its coffee table
+    between: the reference living rooms. The sofa backs onto the opposite wall, or floats 300 mm off a window."""
     sw, sd = SIZES["sofa 3s"]
     tw, td = SIZES["coffee table"]
-    for s in _walls_by_use(p, room):
-        if SIDE_LEN[s](p.inner_box(room)) < sw + 400:
+    tvw, tvd = SIZES["tv unit"]
+    b = p.inner_box(room)
+    for tv in _walls_by_use(p, room):
+        if SIDE_LEN[tv](b) < tvw + 300:
             continue
-        if _place(p, room, [("sofa 3s", sw, sd, 0, 0), ("coffee table", tw, td, (sw - tw) / 2, sd + 400)], s):
-            opp = {"S": "N", "N": "S", "W": "E", "E": "W"}[s]
-            tvw, tvd = SIZES["tv unit"]
-            _place(p, room, [("tv unit", tvw, tvd, 0, 0)], opp) or _place(p, room, [("tv unit", 1500, tvd, 0, 0)], opp)
-            return True
+        n = len(p.furniture)
+        mid = ((b[0] + b[2]) / 2) if tv in "SN" else ((b[1] + b[3]) / 2)
+        if not any(_place(p, room, [("tv unit", w_, tvd, 0, 0)], tv, along=mid + o) for w_ in (tvw, 1500) for o in (0, 300, -300, 600, -600)):
+            continue
+        t_ = p.furniture[-1]
+        mid = ((t_[1] + t_[3]) / 2) if tv in "SN" else ((t_[2] + t_[4]) / 2)  # the sofa faces the TV's centre
+        n2 = len(p.furniture)
+        side = OPP[tv]
+        for gap in (100, 400):
+            try:
+                p.furniture.append(("sofa 3s", 0, 0, sw, sd, 0))
+                _against(p, [n2], room, side, along=mid, gap=gap)
+                _, x0, y0, x1, y1, rot = p.furniture[n2]
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                # the coffee table 400 mm in front of the sofa, toward the TV (placed directly: group rotation in
+                # plan_edit turns front offsets the wrong way for an asymmetric group)
+                if side in "SN":
+                    ty = (y1 + 400) if side == "S" else (y0 - 400 - td)
+                    p.furniture.append(("coffee table", cx - tw / 2, ty, cx + tw / 2, ty + td, rot))
+                else:
+                    tx = (x1 + 400) if side == "W" else (x0 - 400 - td)
+                    p.furniture.append(("coffee table", tx, cy - tw / 2, tx + td, cy + tw / 2, rot))
+                if _clear(p, p.furniture[n2:], room) and _inside(p, room, p.furniture[n2:]):
+                    return True
+            except Refuse:
+                pass
+            del p.furniture[n2:]
+        del p.furniture[n:]
     return False
+
+
+def _furnish_bed(p, room):
+    """The bed's head on a solid wall (no door, no window if one can be avoided), bedside tables either side."""
+    b = p.inner_box(room)
+    blk = "bed king" if p.rooms[room][0].lower().startswith("master") and min(b[2] - b[0], b[3] - b[1]) >= 3300 else         "bed queen" if min(b[2] - b[0], b[3] - b[1]) >= 2900 else "bed single"
+    w, d = SIZES[blk]
+    group = [(blk, w, d, 0, 0)] + ([("bedside", 500, 450, -550, 0), ("bedside", 500, 450, w + 50, 0)] if blk != "bed single" else [])
+    # the head on a solid wall that leaves the most floor at the foot (>= 0.9 m) and 600 mm either side: a 4.5 x 3.3 m
+    # room takes the bed head-on to its short wall, not across its long one
+    ws = window_side(p, room)
+    zs = _zones(p, room)
+    cands = []
+    for side in "SNWE":
+        along = SIDE_LEN[side](b)
+        across = (b[3] - b[1]) if side in "SN" else (b[2] - b[0])
+        line = {"S": (b[0], b[1], b[2], b[1] + 1), "N": (b[0], b[3] - 1, b[2], b[3]), "W": (b[0], b[1], b[0] + 1, b[3]), "E": (b[2] - 1, b[1], b[2], b[3])}[side]
+        opened = any(_hit(line, z) for z in zs)
+        if along < w + 1200 and blk != "bed single":
+            continue
+        cands.append((opened, ws is not None and ws[0] == side, across - d < 900, -(across - d), side))
+    for *_, side in sorted(cands):
+        mid = ((b[0] + b[2]) / 2) if side in "SN" else ((b[1] + b[3]) / 2)
+        for o in (0, 150, -150, 300, -300, 450, -450, 600, -600):
+            if _place(p, room, group, side, along=mid + o) or _place(p, room, group[:1], side, along=mid + o):
+                return True
+    return _place_any(p, room, group) or _place_any(p, room, group[:1])
 
 
 def _furnish_dining(p, room):
@@ -620,7 +693,7 @@ def _furnish_dining(p, room):
     long_x = b[2] - b[0] >= b[3] - b[1]
     span = range(-2400, 2401, 150)
     shifts = sorted(((dx, dy) for dx in span for dy in span), key=lambda t: abs(t[0]) + abs(t[1]))
-    for (tw, td, n), (sx, sy) in ((t, s_) for t in ((1800, 1000, 3), (1500, 900, 2), (1200, 800, 2)) for s_ in shifts):
+    for (tw, td, n), (sx, sy) in ((t, s_) for t in ((1800, 1000, 3), (1500, 900, 2), (1200, 800, 2), (900, 750, 1)) for s_ in shifts):
         cx, cy = (b[0] + b[2]) / 2 + sx, (b[1] + b[3]) / 2 + sy
         L, Wd = (tw, td) if long_x else (td, tw)
         pieces = [("dining table", cx - L / 2, cy - Wd / 2, cx + L / 2, cy + Wd / 2, 0 if long_x else 90)]
@@ -809,7 +882,7 @@ def draw(spec, tree, geom, name="Plan"):
         p.doors.append(("D-ENT", "OUT", "FOY", g((x0 + x1) / 2), D if s == "N" else 0, 1000) if s in "NS" else
                        ("D-ENT", "OUT", "FOY", 0 if s == "W" else W, g((y0 + y1) / 2), 1000))
     # open ways: the foyer to the living, dining, pooja and lobbies; living to dining
-    for a, b in (("FOY", "LIV"), ("FOY", "DIN"), ("LIV", "DIN"), ("FOY", "POO"), ("LIV", "POO"), ("DIN", "POO")):
+    for a, b in (("FOY", "LIV"), ("LIV", "DIN"), ("FOY", "POO"), ("LIV", "POO"), ("DIN", "POO")):
         if a in rects and b in rects and _shared(rects[a], rects[b]) >= 1000 and not (b == "POO" and any("POO" in q[:2] for q in p.passages)):
             _open(p, a, b)
     for lb in ("LOB", "LOB2"):
@@ -829,7 +902,7 @@ def draw(spec, tree, geom, name="Plan"):
             else:
                 links.append((bd, dr))
         if ba:
-            src = next((x for x in (bd, dr, "LOB") if x and _shared(rects[x], rects[ba]) >= 1150), bd)
+            src = next((x for x in (dr, bd, "LOB") if x and _shared(rects[x], rects[ba]) >= 1150), bd)
             links.append((src, ba))
     links += [("LOB" if _shared(rects["LOB"], rects[k]) >= 1050 else "LIV", k) for k in spec["lob"]]
     links.append(("DIN", "KIT"))
@@ -853,10 +926,7 @@ def draw(spec, tree, geom, name="Plan"):
         if kind == "bathroom":
             ok = _fixtures(p, r, shower=r not in ("PWD", "SWC"))
         elif kind == "bedroom":
-            try:
-                furnish(p, r)
-            except Refuse:
-                ok = False
+            ok = _furnish_bed(p, r)
         elif kind == "living":
             ok = _furnish_living(p, r)
         elif kind == "dining":
@@ -864,6 +934,10 @@ def draw(spec, tree, geom, name="Plan"):
         elif kind in ("study", "theatre"):
             blk = "desk" if kind == "study" else "tv unit"
             ok = _place_any(p, r, [(blk, *SIZES[blk], 0, 0)])
+        elif kind == "wardrobe":  # the wardrobe itself, along the alcove's longest closed wall
+            b_ = p.inner_box(r)
+            L_ = max(b_[2] - b_[0], b_[3] - b_[1]) - 100
+            ok = any(_place_any(p, r, [("wardrobe", w_, d_, 0, 0)]) for d_ in (600, 550, 450) for w_ in (2400, 1800, 1500, 1200, 900) if w_ <= L_)
         elif r == "FOY":
             ok = _place_any(p, r, [("console", 1200, 400, 0, 0)]) or _place_any(p, r, [("console", 800, 350, 0, 0)])
         elif r == "POO":
