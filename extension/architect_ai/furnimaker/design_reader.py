@@ -33,7 +33,9 @@ from room_design import GRID, ask, choice, overlap, salvage  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ai'))
 import command_ai as cai  # noqa: E402  (the owner's AI connections: keys stay in ai_providers.json)
 
-LOCAL_BEST = ('qwen3-vl', 'qwen2.5vl')  # installed local vision models, best first
+# Installed local vision models, best first. qwen3-vl's plain tag is its thinking build, which spends the whole reply on
+# thoughts and gives no answer here: only its instruct build is used.
+LOCAL_BEST = (lambda n: n.startswith('qwen3-vl') and 'instruct' in n, lambda n: n.startswith('qwen2.5vl'))
 
 
 def reader(model, url):
@@ -50,7 +52,7 @@ def reader(model, url):
         try:
             with cai.urllib.request.urlopen(url.rstrip('/') + '/api/tags', timeout=10) as r:
                 names = [m['name'] for m in json.loads(r.read()).get('models', [])]
-            model = next((n for fam in LOCAL_BEST for n in names if n.startswith(fam)), model)
+            model = next((n for fits in LOCAL_BEST for n in names if fits(n)), model)
         except (OSError, ValueError):
             pass
     return {'kind': 'local', 'model': model, 'base_url': url, 'name': f'{model} (on this computer)'}
@@ -100,7 +102,7 @@ FINISHES = ['matte', 'satin', 'gloss', 'metallic', 'glass', 'fabric', 'wood grai
 EDGES = ['sharp', 'slightly rounded', 'fully rounded', 'curved']
 FIXING = ['on the floor', 'on a surface', 'wall-mounted', 'recessed in the wall', 'recessed in the ceiling', 'hanging from the ceiling', 'built-in']
 PROBLEMS = ['missing', 'extra', 'wrong shape', 'wrong size', 'wrong position', 'wrong colour', 'wrong material', 'wrong lighting']
-MAX_ELEMENTS = 40
+MAX_ELEMENTS = 50
 
 
 def fit(img, width=GRID * 30):
@@ -124,11 +126,16 @@ def words(name):
 
 
 def merge(found):
-    """One element seen in two zones is one element: boxes that overlap by 45 % and share a word; the closer look
-    (the smaller zone) is kept, its count the larger of the two."""
+    """One element seen in two zones is one element: boxes that share a word of their names and overlap by 30 %, or one
+    lying 70 % inside the other (a zone often cuts an element short); the closer look (the smaller zone) is kept, its
+    count the larger of the two."""
+    def inside(a, b):
+        ix, iy = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+        small = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+        return ix > 0 and iy > 0 and ix * iy / max(small, 1e-9) > 0.7
     out = []
     for e in sorted(found, key=lambda e: e['zone_area']):
-        twin = next((o for o in out if overlap(o['box'], e['box']) > 0.45 and words(o['name']) & words(e['name'])), None)
+        twin = next((o for o in out if words(o['name']) & words(e['name']) and (overlap(o['box'], e['box']) > 0.3 or inside(o['box'], e['box']))), None)
         if twin:
             twin['count'] = max(twin['count'], e['count'])
             twin['zones'] = sorted(set(twin['zones'] + e['zones']))
