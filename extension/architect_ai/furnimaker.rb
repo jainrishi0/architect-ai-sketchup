@@ -7,7 +7,12 @@ require 'uri'
 module ArchitectAI
   # FurniMaker: one furniture photo becomes an editable SketchUp model at real size, saved into the model library so
   # every build can use it. A clean-room take on the photo-to-SketchUp loop of FurniMesh and SUAPP AIM
-  # (replica/recon.md), all on this computer. Two routes:
+  # (replica/recon.md), all on this computer. Three routes:
+  #   design      the photo read into a design: the local vision model chooses the piece's style (arms, base, sides,
+  #               upholstery...) and the photo's own pixels give each part's colour; the piece is then built from clean
+  #               named parts with textured materials, like a library model (Procedural::Furniture). Editable: the
+  #               choices and colours come back to the window and the piece rebuilds without reading the photo again.
+  #               For the kinds with a design (DESIGN_KINDS); the default for them.
   #   mesh        the photo's shape as a surface: TripoSR on the local GPU, run as its own process from its environment
   #               on A: (approved by the owner 2026-11-13). Light, smooth, coloured, scaled to the confirmed size.
   #               Best for upholstered and organic pieces: sofas, armchairs, lamps, decor.
@@ -16,6 +21,8 @@ module ArchitectAI
   module FurniMaker
     HOME = (ENV['ARCHITECT_AI_FURNIMAKER'] || 'A:/SKETCHUP/FurniMaker').freeze
     SCRIPT = File.join(__dir__, 'furnimaker', 'furnimaker_mesh.py').freeze
+    DESIGN_SCRIPT = File.join(__dir__, 'furnimaker', 'furnimaker_design.py').freeze
+    DESIGN_KINDS = %w[bench side_table].freeze # route "auto" builds these from a design
     # typical W x D x H (mm) to start from; the owner confirms the real ones
     SIZES = { 'sofa' => [2100, 900, 820], 'armchair' => [800, 850, 850], 'bed' => [1900, 2150, 1100], 'bed_single' => [1050, 2100, 1000],
               'bedside' => [500, 400, 550], 'coffee_table' => [1200, 600, 420], 'side_table' => [500, 500, 550], 'console' => [1200, 400, 780],
@@ -33,13 +40,16 @@ module ArchitectAI
       File.file?(python) && File.file?(File.join(HOME, 'TripoSR', 'tsr', 'system.py')) && File.file?(SCRIPT)
     end
 
+    def self.design_ready? = File.file?(python) && File.file?(DESIGN_SCRIPT)
+
     def self.route_for(kind, route)
-      return route if %w[mesh parametric].include?(route)
+      return route if %w[design mesh parametric].include?(route)
+      return 'design' if DESIGN_KINDS.include?(kind) && design_ready?
 
       MESH_KINDS.include?(kind) && mesh_ready? ? 'mesh' : 'parametric'
     end
 
-    # A photo and a size the owner gave: checked once for both routes. Returns [photo, [w, d, h]].
+    # A photo and a size the owner gave: checked once for every route. Returns [photo, [w, d, h]].
     def self.checked(photo, size)
       raise ArgumentError, 'choose a photo (JPG, PNG, WebP, BMP)' unless File.file?(photo.to_s) && photo.to_s =~ PHOTO
 
@@ -49,24 +59,53 @@ module ArchitectAI
       [File.expand_path(photo.to_s), size]
     end
 
+    # The piece's box in a room photo (fractions x0 y0 x1 y1, at least 5 % each way) as script arguments.
+    def self.crop_args(crop)
+      return [] if crop.nil? || crop == []
+
+      c = crop.is_a?(Array) && crop.size == 4 && crop.all?(Numeric) ? crop.map(&:to_f) : []
+      ok = c.size == 4 && c.all? { |v| v.finite? && v.between?(0, 1) } && c[2] - c[0] >= 0.05 && c[3] - c[1] >= 0.05
+      raise ArgumentError, 'crop: the box round the piece, as fractions x0 y0 x1 y1 (0-1)' unless ok
+
+      ['--crop', *c.map { |v| v.round(4).to_s }]
+    end
+
+    def self.new_job(file)
+      job = File.join(HOME, 'jobs', "#{Time.now.strftime('%Y%m%d-%H%M%S')}-#{rand(1000)}")
+      FileUtils.mkdir_p(job)
+      [job, File.join(job, file)]
+    end
+
+    ENV_VARS = { 'HF_HOME' => File.join(HOME, 'hf'), 'U2NET_HOME' => File.join(HOME, 'u2net'), 'PYTHONIOENCODING' => 'utf-8' }.freeze
+
     # The mesh process for a photo: [command, env, job folder, out path].
-    def self.mesh_command(photo, size, faces)
+    def self.mesh_command(photo, size, faces, crop = nil)
       raise ArgumentError, 'the mesh route is not installed (A:/SKETCHUP/FurniMaker)' unless mesh_ready?
 
       photo, size = checked(photo, size)
-
-      job = File.join(HOME, 'jobs', "#{Time.now.strftime('%Y%m%d-%H%M%S')}-#{rand(1000)}")
-      FileUtils.mkdir_p(job)
-      out = File.join(job, 'mesh.json')
-      env = { 'HF_HOME' => File.join(HOME, 'hf'), 'U2NET_HOME' => File.join(HOME, 'u2net'), 'PYTHONIOENCODING' => 'utf-8' }
-      cmd = [python, SCRIPT, photo, out, '--size', *size.map { |v| v.round(1).to_s }, '--faces', faces.to_i.clamp(1000, 200_000).to_s]
-      [cmd, env, job, out]
+      args = crop_args(crop)
+      job, out = new_job('mesh.json')
+      [[python, SCRIPT, photo, out, '--size', *size.map { |v| v.round(1).to_s }, '--faces', faces.to_i.clamp(1000, 200_000).to_s] + args, ENV_VARS, job, out]
     end
 
-    # Start the mesh route as its own process (SketchUp never waits on it); polls for the result file once a second and
-    # calls on_done(result, job) on SketchUp's thread. Gives up after 20 minutes.
-    def self.start_mesh(photo, size, faces, &on_done)
-      cmd, env, job, out = mesh_command(photo, size, faces)
+    # The design process for a photo (the vision model and the pixels): [command, env, job folder, out path].
+    def self.design_command(photo, kind, crop = nil)
+      raise ArgumentError, 'the design route needs the FurniMaker environment (A:/SKETCHUP/FurniMaker)' unless design_ready?
+      raise ArgumentError, "no design for #{kind}: designs exist for #{DESIGN_KINDS.join(', ')}" unless DESIGN_KINDS.include?(kind)
+
+      photo, = checked(photo, [1000, 1000, 1000])
+      args = crop_args(crop)
+      job, out = new_job('design.json')
+      [[python, DESIGN_SCRIPT, photo, kind, out] + args, ENV_VARS, job, out]
+    end
+
+    def self.start_mesh(photo, size, faces, crop = nil, &on_done) = start_job(*mesh_command(photo, size, faces, crop), &on_done)
+
+    def self.start_design(photo, kind, crop = nil, &on_done) = start_job(*design_command(photo, kind, crop), &on_done)
+
+    # Start a route's process (SketchUp never waits on it); polls for the result file once a second and calls
+    # on_done(result, job) on SketchUp's thread. Gives up after 20 minutes.
+    def self.start_job(cmd, env, job, out, &on_done)
       log = File.join(job, 'log.txt')
       pid = Process.spawn(env, *cmd, out: log, err: %i[child out])
       waiter = Process.detach(pid)
@@ -89,8 +128,11 @@ module ArchitectAI
     end
 
     # The same, waiting for the result (tests and scripted runs).
-    def self.run_mesh(photo, size, faces)
-      cmd, env, job, out = mesh_command(photo, size, faces)
+    def self.run_mesh(photo, size, faces, crop = nil) = run_job(*mesh_command(photo, size, faces, crop))
+
+    def self.run_design(photo, kind, crop = nil) = run_job(*design_command(photo, kind, crop))
+
+    def self.run_job(cmd, env, job, out)
       system(env, *cmd, out: File.join(job, 'log.txt'), err: %i[child out])
       File.file?(out) ? JSON.parse(File.read(out)) : { 'ok' => false, 'error' => "no result; see #{File.join(job, 'log.txt')}" }
     end
@@ -118,12 +160,140 @@ module ArchitectAI
         end
         defn.entities.add_faces_from_mesh(pm, Geom::PolygonMesh::AUTO_SOFTEN | Geom::PolygonMesh::SMOOTH_SOFT_EDGES, mats[mi], mats[mi])
       end
+      # one surface: every edge between two faces soft and smooth, the jagged line between colour regions too
+      defn.entities.grep(Sketchup::Edge).each { |e| e.soft = e.smooth = true if e.faces.size == 2 }
       defn.set_attribute('architect_ai', 'furnimaker', JSON.generate(data['stats'] || {})) # the extension's dictionary (DICT)
       model.commit_operation
       defn
     rescue StandardError
       model.abort_operation if open_op # never an operation this method did not open
       raise
+    end
+
+    # ---- the design route: the photo's design built from clean parts ----
+    FABRICS = { 'velvet' => ['velour_velvet', 0.75], 'linen' => ['rough_linen', 0.9], 'boucle' => ['wool_boucle', 0.95],
+                'leather' => ['brown_leather', 0.5] }.freeze
+    METALS = { 'brass' => [181, 148, 82], 'bronze' => [122, 92, 62], 'chrome' => [200, 200, 205], 'black' => [34, 34, 36] }.freeze
+
+    # A texture set from the engine's library (assets/textures; its real tile size from textures.json), to be tinted to
+    # a colour. nil when the library is not on this computer: the finish is then colour only.
+    def self.texture(set)
+      cfg = Engine.config
+      return nil unless cfg && cfg['engine_dir']
+
+      maps = %w[diff rough nor_gl].to_h { |m| [m, File.join(File.dirname(cfg['engine_dir']), 'assets', 'textures', set, "#{set}_#{m}_1k.jpg")] }
+      @tiles ||= JSON.parse(File.read(File.join(cfg['engine_dir'], 'architect_engine', 'textures.json')))['sets']
+      tile = @tiles.dig(set, 'tile_mm')
+      tile && maps.values.all? { |f| File.file?(f) } ? { 'available' => true, 'maps' => maps, 'tile_mm' => tile, 'tint' => true } : nil
+    rescue StandardError
+      nil
+    end
+
+    # One finish (SketchUp 2025+ PBR through the Builder): named by the piece, the texture and the colour, so an earlier
+    # piece in another colour keeps its own.
+    def self.finish(model, name, rgb, roughness: 0.6, metallic: 0.0, alpha: nil, set: nil, label: nil)
+      kind = label || set || (metallic.positive? ? 'metal' : alpha ? 'glass' : 'finish') # the word renderers key their presets on
+      spec = { 'name' => "#{name} #{kind} ##{format('%02x%02x%02x', *rgb)}", 'color' => rgb, 'roughness' => roughness, 'metallic' => metallic }
+      spec['alpha'] = alpha if alpha
+      spec['texture'] = texture(set) if set
+      Builder.material(model, spec)
+    end
+
+    # The design's finishes: the upholstery fabric tinted to the photo's colour, the frame as its material, metal trims.
+    def self.design_materials(model, data, name)
+      d, c = data['design'], data['colours']
+      metal = METALS[d['accent']]
+      trim = metal && finish(model, name, metal, roughness: 0.3, metallic: d['accent'] == 'black' ? 0.4 : 1.0, label: d['accent'])
+      wood = ->(rgb) { finish(model, name, rgb, roughness: 0.5, set: 'walnut_veneer_02') }
+      case data['kind']
+      when 'bench'
+        set, rough = FABRICS.fetch(d['upholstery'], FABRICS['velvet'])
+        frame = case d['frame_material']
+                when 'wood' then wood.call(c['frame'])
+                when 'metal' then finish(model, name, c['frame'], roughness: 0.4, metallic: 1.0, label: 'steel')
+                when 'leather' then finish(model, name, c['frame'], roughness: 0.5, set: 'brown_leather')
+                else finish(model, name, c['frame'], roughness: 0.3, label: 'lacquer')
+                end
+        { fabric: finish(model, name, c['upholstery'], roughness: rough, set: set), frame: frame, accent: trim }
+      when 'side_table'
+        top = case d['top']
+              when 'smoked_glass' then finish(model, name, c['top'].map { |v| (v * 0.6).round }, roughness: 0.04, alpha: 0.7, label: 'glass')
+              when 'clear_glass' then finish(model, name, [214, 226, 224], roughness: 0.03, alpha: 0.3)
+              when 'marble' then finish(model, name, c['top'], roughness: 0.2, set: 'marble_01')
+              when 'wood' then wood.call(c['top'])
+              else finish(model, name, c['top'], roughness: 0.35, metallic: 1.0, label: 'steel')
+              end
+        frame = case d['frame_material']
+                when 'glass' then top
+                when 'wood' then wood.call(c['frame'])
+                else trim || finish(model, name, c['frame'], roughness: 0.4, metallic: 1.0, label: 'steel')
+                end
+        { top: top, frame: frame }
+      else raise ArgumentError, "no design for #{data['kind']}"
+      end
+    end
+
+    # A design (choices and part colours) built at the confirmed size from Procedural::Furniture's named parts, as one
+    # component standing on z = 0 and centred, like the mesh route's. Returns the definition.
+    def self.build_design(model, data, size, name)
+      raise ArgumentError, data['error'].to_s unless data['ok']
+
+      d = data['design']
+      w, dp, h = size
+      model.start_operation('FurniMaker: build model', true)
+      open_op = true
+      mats = design_materials(model, data, name)
+      g, facts = case data['kind']
+                 when 'bench'
+                   Procedural::Furniture.bench(model.entities, 0, 0, l: w, d: dp, h: h, arms: d['arms'], arm_position: d['arm_position'], base: d['base'],
+                                                                     sides: d['sides'], accent: d['accent'] != 'none', materials: mats)
+                 else
+                   Procedural::Furniture.occasional_table(model.entities, 0, 0, w: w, d: dp, h: h, style: d['style'], shape: d['shape'],
+                                                                                glass: d['top'].to_s.end_with?('glass'), framed: d['frame_material'] != 'glass', materials: mats)
+                 end
+      inst = g.to_component
+      defn = inst.definition
+      defn.name = model.definitions.unique_name(name)
+      defn.entities.transform_entities(Geom::Transformation.translation(Procedural.pt([-w / 2.0, -dp / 2.0, 0])), defn.entities.to_a)
+      defn.set_attribute('architect_ai', 'furnimaker', JSON.generate('route' => 'design', 'kind' => data['kind'], 'design' => d, 'colours' => data['colours'], 'facts' => facts))
+      inst.erase!
+      model.commit_operation
+      defn
+    rescue StandardError
+      model.abort_operation if open_op # never an operation this method did not open
+      raise
+    end
+
+    # The owner's changes to a design (choices among its options, colours as #rrggbb, a new size), checked.
+    def self.edited(design, a)
+      raise ArgumentError, 'design changes: choices and colours by name' unless [a['design'], a['colours']].all? { |x| x.nil? || x.is_a?(Hash) }
+
+      d = design['design'].dup
+      (a['design'] || {}).each do |k, v|
+        raise ArgumentError, "#{k}: #{v} is not one of its choices" unless design['options'].fetch(k, []).include?(v)
+
+        d[k] = v
+      end
+      c = design['colours'].dup
+      (a['colours'] || {}).each do |k, v|
+        raise ArgumentError, "#{k}: a colour as #rrggbb" unless c.key?(k) && v.to_s =~ /\A#\h{6}\z/
+
+        c[k] = v[1..].scan(/../).map { |x| x.to_i(16) }
+      end
+      size = a['size'] ? checked(design['photo'], a['size'])[1] : design['size']
+      fits!(design['kind'], d, size)
+      design.merge('design' => d, 'colours' => c, 'size' => size)
+    end
+
+    # The smallest piece each design builds (checked before reading the photo and before a rebuild).
+    def self.fits!(kind, design, size)
+      w, dp, h = size
+      if kind == 'bench'
+        lo = design['arms'] == 'none' ? 300 : 420
+        raise ArgumentError, "a bench#{lo == 420 ? ' with arms' : ''}: 500 x 250 x #{lo} mm at least, 800 high at most" unless w >= 500 && dp >= 250 && h.between?(lo, 800)
+      elsif w < 200 || dp < 200 || h < 250
+        raise ArgumentError, 'a side table: 200 x 200 x 250 mm at least'
+      end
     end
 
     # Hand a made model to SketchUp's place tool; save it into the library under its kind.
@@ -157,12 +327,16 @@ module ArchitectAI
       case msg['action']
       when 'state'
         reply(id, true, mesh_ready? ? 'Mesh route ready (local GPU)' : 'Mesh route not installed: parametric only',
-              { 'kinds' => Models::KINDS, 'sizes' => SIZES, 'detail' => DETAIL.keys, 'mesh' => mesh_ready? })
+              { 'kinds' => Models::KINDS, 'sizes' => SIZES, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?, 'design' => design_ready?, 'design_kinds' => DESIGN_KINDS })
       when 'photo'
         path = UI.openpanel('Furniture photo', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
         url = path && "file:///#{URI::DEFAULT_PARSER.escape(path.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"
         path && path =~ PHOTO ? reply(id, true, File.basename(path), { 'path' => path, 'url' => url }) : reply(id, false, 'No photo chosen')
       when 'make' then make(id, a)
+      when 'rebuild'
+        return reply(id, false, 'Make a model from a design first') unless @design
+
+        make_design(id, Sketchup.active_model, edited(@design, a))
       when 'place'
         return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(Sketchup.active_model)
 
@@ -185,6 +359,17 @@ module ArchitectAI
 
       photo, size = checked(a['photo'], a['size'])
       route = route_for(kind, a['route'].to_s)
+      if route == 'design'
+        fits!(kind, { 'arms' => 'none' }, size) # the general minimum; arms, once read, need 420 high (the build says so)
+        model = Sketchup.active_model
+        start_design(photo, kind, a['crop']) do |res, job|
+          next reply(id, false, "Design: #{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
+          next reply(id, false, 'The model changed while it was working: make it again in this one', { 'done' => true }) unless Sketchup.active_model.equal?(model)
+
+          make_design(id, model, res.merge('size' => size, 'photo' => photo))
+        end
+        return reply(id, true, 'Reading the photo: its style with the local vision model, its colours from the pixels (about 10 s)…', { 'route' => 'design', 'done' => false })
+      end
       if route == 'parametric'
         reply(id, true, 'Reading the photo with the local vision model, then building the parts…', { 'route' => 'parametric', 'done' => false })
         dims = { 'width' => size[0], 'depth' => size[1], 'height' => size[2] }
@@ -193,7 +378,7 @@ module ArchitectAI
         end
       end
       model = Sketchup.active_model
-      start_mesh(photo, size, DETAIL.fetch(a['detail'].to_s, DETAIL['standard'])) do |res, job|
+      start_mesh(photo, size, DETAIL.fetch(a['detail'].to_s, DETAIL['standard']), a['crop']) do |res, job|
         next reply(id, false, "Mesh: #{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
         next reply(id, false, 'The model changed while it was working: make it again in this one', { 'done' => true }) unless Sketchup.active_model.equal?(model)
 
@@ -210,6 +395,20 @@ module ArchitectAI
               { 'route' => 'mesh', 'done' => true, 'stats' => s })
       end
       reply(id, true, 'Working on the GPU: background off, shape from the photo, then a light SketchUp model (about a minute)…', { 'route' => 'mesh', 'done' => false })
+    end
+
+    # Build (or rebuild after the owner's changes) the current design and hand it to the place tool.
+    def self.make_design(id, model, d)
+      @last = build_design(model, d, d['size'], "FurniMaker #{d['kind'].tr('_', ' ')} #{File.basename(d['photo'], '.*')}")
+      @design = d # kept only once it builds: a failed rebuild leaves the last good design
+      place(model, @last)
+      read = d['design'].map { |k, v| "#{k.tr('_', ' ')} #{v.tr('_', ' ')}" }.join(', ')
+      reply(id, true, "Made a #{d['kind'].tr('_', ' ')} from its design (#{read}), #{d['size'].map(&:round).join(' x ')} mm. Click to place it; " \
+                      'change any choice or colour below and rebuild, then save it to the library.',
+            { 'route' => 'design', 'done' => true, 'design' => d['design'], 'options' => d['options'], 'notes' => d['notes'],
+              'colours' => d['colours'].transform_values { |rgb| format('#%02x%02x%02x', *rgb) } })
+    rescue StandardError => e
+      reply(id, false, "Building it in SketchUp failed: #{e.class}: #{e.message}", { 'done' => true })
     end
   end
 end

@@ -11,7 +11,11 @@
   h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
   h2 { font-size: 13px; margin: 0 0 8px; }
   .muted { color: var(--muted); font-size: 12px; }
-  #photo-preview { display: block; max-width: 100%; max-height: 220px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  #photo-box { position: relative; display: inline-block; margin-top: 10px; cursor: crosshair; user-select: none; touch-action: none; }
+  #photo-preview { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; border: 1px solid var(--line); background: #fff; pointer-events: none; }
+  #crop { position: absolute; border: 2px solid var(--accent); background: rgba(255, 255, 255, .12); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); display: none; }
+  #design-card[hidden] { display: none; }
+  input[type=color] { padding: 2px; height: 32px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
@@ -38,7 +42,9 @@
     <h2>1. Photo</h2>
     <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span></div>
     <div id="photo-wrap"></div>
-    <p class="muted">Best: one piece, seen from the front three-quarter, on a plain background, in even light. JPG, PNG, WebP.</p>
+    <div class="actions" style="margin-top:6px"><span class="muted" id="crop-state">A room photo: drag a box round the piece to make.</span>
+      <button id="crop-clear" disabled>Whole photo</button></div>
+    <p class="muted">Best: one piece, seen from the front or front three-quarter, in even light. JPG, PNG, WebP.</p>
   </section>
 
   <section class="card">
@@ -47,6 +53,7 @@
       <label>Kind<select id="kind"></select></label>
       <label>Route<select id="route">
         <option value="auto">Automatic</option>
+        <option value="design">Clean parts from the photo's design</option>
         <option value="mesh">Shape from the photo (mesh)</option>
         <option value="parametric">Built from parts (parametric)</option>
       </select></label>
@@ -60,8 +67,18 @@
       <label>Detail (mesh)<select id="detail"><option value="light">Light, about 10 000 faces</option>
         <option value="standard" selected>Standard, about 25 000 faces</option><option value="fine">Fine, about 60 000 faces</option></select></label>
     </div>
-    <p class="muted">A photo has no scale: confirm the real width, depth and height. The mesh route copies the photo's shape and colours as one
-      smooth surface (sofas, armchairs, lamps, decor). The parametric route builds real construction with editable parts (tables, cabinets, beds).</p>
+    <p class="muted">A photo has no scale: confirm the real width, depth and height (to the top of the arms or back). The design route reads the
+      photo's style and colours and builds the piece from clean parts with real materials, like a library model (benches, side tables). The mesh
+      route copies the photo's shape as one smooth surface (sofas, armchairs, lamps, decor). The parametric route builds casework with editable
+      parts (tables, cabinets, beds).</p>
+  </section>
+
+  <section class="card" id="design-card" hidden>
+    <h2>Its design (change anything, then rebuild)</h2>
+    <div class="grid3" id="design-choices"></div>
+    <div class="grid3" id="design-colours" style="margin-top:8px"></div>
+    <div class="actions" style="margin-top:10px"><button class="primary" id="rebuild">Rebuild with these</button></div>
+    <p class="muted" id="design-notes"></p>
   </section>
 
   <section class="card">
@@ -78,7 +95,7 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const FM = {
-  seq: 0, handlers: {}, photo: null, sizes: {},
+  seq: 0, handlers: {}, photo: null, sizes: {}, crop: null,
   call(action, args, onReply) {
     const id = ++this.seq;
     this.handlers[id] = onReply || (() => {});
@@ -108,31 +125,106 @@ FM.call("state", {}, (r) => {
   $("#kind").value = "armchair";
   fillSize();
   if (!r.data.mesh) { $("#route").value = "parametric"; $("#route").querySelector('[value="mesh"]').disabled = true; }
+  if (!r.data.design) $("#route").querySelector('[value="design"]').disabled = true;
 });
+const label = (k) => k.replace(/_/g, " ");
+function showDesign(d) { // the design's choices as selects, its part colours as colour pickers
+  $("#design-choices").replaceChildren(...Object.entries(d.options).map(([k, opts]) => {
+    const l = document.createElement("label");
+    l.textContent = label(k);
+    const sel = document.createElement("select");
+    sel.dataset.key = k;
+    sel.innerHTML = opts.map((o) => `<option value="${o}">${label(o)}</option>`).join("");
+    sel.value = d.design[k];
+    l.append(sel);
+    return l;
+  }));
+  $("#design-colours").replaceChildren(...Object.entries(d.colours).map(([k, hex]) => {
+    const l = document.createElement("label");
+    l.textContent = `${label(k)} colour`;
+    const inp = document.createElement("input");
+    inp.type = "color";
+    inp.dataset.key = k;
+    inp.value = hex;
+    l.append(inp);
+    return l;
+  }));
+  $("#design-notes").textContent = (d.notes || []).join(" · ");
+  $("#design-card").hidden = false;
+}
+function setCrop(c) {
+  FM.crop = c;
+  $("#crop-clear").disabled = !c;
+  $("#crop-state").textContent = c ? "Making the piece in the box." : "A room photo: drag a box round the piece to make.";
+  if (!c) $("#crop").style.display = "none";
+}
+function cropBox(box) { // drag a box on the photo: kept as fractions of the image
+  const el = document.createElement("div");
+  el.id = "crop";
+  box.append(el);
+  let a = null;
+  const at = (e) => { const b = box.getBoundingClientRect(); return [Math.min(Math.max((e.clientX - b.left) / b.width, 0), 1), Math.min(Math.max((e.clientY - b.top) / b.height, 0), 1)]; };
+  const draw = (p, q) => {
+    const [x0, x1, y0, y1] = [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[1], q[1])];
+    Object.assign(el.style, { display: "block", left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${(x1 - x0) * 100}%`, height: `${(y1 - y0) * 100}%` });
+    return [x0, y0, x1, y1].map((v) => Math.round(v * 10000) / 10000);
+  };
+  box.addEventListener("pointerdown", (e) => { a = at(e); box.setPointerCapture(e.pointerId); });
+  box.addEventListener("pointermove", (e) => { if (a) draw(a, at(e)); });
+  box.addEventListener("pointerup", (e) => {
+    if (!a) return;
+    const c = draw(a, at(e));
+    a = null;
+    if (c[2] - c[0] >= 0.05 && c[3] - c[1] >= 0.05) setCrop(c);
+    else if (FM.crop) draw([FM.crop[0], FM.crop[1]], [FM.crop[2], FM.crop[3]]); // a click keeps the box
+    else setCrop(null);
+  });
+  box.addEventListener("pointercancel", () => {
+    a = null;
+    if (FM.crop) draw([FM.crop[0], FM.crop[1]], [FM.crop[2], FM.crop[3]]); else setCrop(null);
+  });
+}
 $("#kind").addEventListener("change", fillSize);
 $("#pick").addEventListener("click", () => FM.call("photo", {}, (r) => {
   if (!r.ok) return log(false, r.text);
   FM.photo = r.data.path;
   $("#photo-name").textContent = r.text;
+  const box = document.createElement("div");
+  box.id = "photo-box";
   const img = document.createElement("img");
   img.id = "photo-preview";
   img.alt = "The chosen furniture photo";
   img.src = r.data.url;
-  $("#photo-wrap").replaceChildren(img);
+  box.append(img);
+  $("#photo-wrap").replaceChildren(box);
+  cropBox(box);
+  setCrop(null);
   $("#make").disabled = false;
 }));
 $("#make").addEventListener("click", () => {
   $("#make").disabled = true;
   const args = { photo: FM.photo, kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value,
-                 size: [Number($("#w").value), Number($("#d").value), Number($("#h").value)] };
-  FM.call("make", args, (r) => {
-    log(r.ok, r.text);
-    if (r.data && r.data.done === false) return;
-    $("#make").disabled = false;
-    const made = r.ok && r.data && r.data.route === "mesh";
-    $("#place").disabled = !made;
-    $("#save").disabled = !made;
-  });
+                 size: [Number($("#w").value), Number($("#d").value), Number($("#h").value)], crop: FM.crop };
+  $("#design-card").hidden = true;
+  FM.call("make", args, made);
+});
+function made(r) {
+  log(r.ok, r.text);
+  if (r.data && r.data.done === false) return;
+  $("#make").disabled = false;
+  $("#rebuild").disabled = false;
+  const ok = r.ok && r.data && (r.data.route === "mesh" || r.data.route === "design");
+  $("#place").disabled = !ok;
+  $("#save").disabled = !ok;
+  if (ok && r.data.route === "design") showDesign(r.data);
+}
+$("#crop-clear").addEventListener("click", () => setCrop(null));
+$("#rebuild").addEventListener("click", () => {
+  $("#rebuild").disabled = true;
+  const design = {}, colours = {};
+  document.querySelectorAll("#design-choices select").forEach((s) => { design[s.dataset.key] = s.value; });
+  document.querySelectorAll("#design-colours input").forEach((i) => { colours[i.dataset.key] = i.value; });
+  FM.call("rebuild", { design, colours, size: [Number($("#w").value), Number($("#d").value), Number($("#h").value)] }, made);
 });
 $("#place").addEventListener("click", () => FM.call("place", {}, (r) => log(r.ok, r.text)));
 $("#save").addEventListener("click", () => FM.call("save", { kind: $("#kind").value }, (r) => log(r.ok, r.text)));

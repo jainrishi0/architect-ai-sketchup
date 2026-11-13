@@ -16,6 +16,15 @@ module ArchitectAI
 
       def blk(w, d, h) = Shapes.extrude([[0, 0], [w, 0], [w, d], [0, d]], h)
 
+      # Soften the edges between nearly flush faces (a shaped board's curve), keeping its true corners hard.
+      def soften!(grp, deg = 25)
+        grp.entities.grep(Sketchup::Edge).each do |e|
+          f = e.faces
+          e.soft = e.smooth = true if f.size == 2 && f[0].normal.angle_between(f[1].normal) < deg.degrees
+        end
+        grp
+      end
+
       def top_z(g) = g.bounds.max.z.to_mm
 
       # Dining table l x w x h: 25 mm top with eased edges, four legs tapering 60 -> 40 mm, 20 mm aprons 90 deep set
@@ -165,6 +174,210 @@ module ArchitectAI
           part(g, "Rug border #{i + 1}", blk(bw, bd, 12).translate(bx, by, 0), materials[:border], pile: 'Wool, hand-knotted', t: 12)
         end
         g
+      end
+      # ---- pieces read from a photo (FurniMaker's design route): every choice a photo can be read into ----
+
+      # A bench's side outline in x-z (mm, counter-clockwise): the seat platform x0..x1 from zb to zt and its arms. o grows
+      # the upper surfaces by o (the upholstery's crown, or shrinks them for o < 0); the point count never depends on o,
+      # so outlines with different o loft into one pillowed body.
+      def bench_outline(x0, x1, zb, zt, arm, o, seg: 24)
+        walk = bench_arm_walk(x0, zt, arm, o, seg)
+        flush = arm[:at_ends] && walk.any? # an arm at the end: its outer face is the end
+        right = walk.reverse.map { |px, pz| [x0 + x1 - px, pz] }
+        [[x0, zb], [x1, zb]] + (flush ? [] : [[x1, zt + o]]) + right + walk + (flush ? [] : [[x0, zt + o]])
+      end
+
+      # True when no two edges of a closed 2D loop cross (an outline to loft must never fold over itself).
+      def simple_loop?(pts)
+        n = pts.size
+        side = ->(a, b, c) { (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) }
+        apart = ->(u, v) { (u > 1e-6 && v < -1e-6) || (u < -1e-6 && v > 1e-6) }
+        n.times.none? do |i|
+          p1, p2 = pts[i], pts[(i + 1) % n]
+          ((i + 2)...n).any? do |j|
+            next false if i.zero? && j == n - 1 # the closing edge meets the first
+
+            p3, p4 = pts[j], pts[(j + 1) % n]
+            apart.call(side.call(p3, p4, p1), side.call(p3, p4, p2)) && apart.call(side.call(p1, p2, p3), side.call(p1, p2, p4))
+          end
+        end
+      end
+
+      # The left arm's top edge walked right to left: from its inner foot on the seat over the arm to its outer face.
+      def bench_arm_walk(x0, zt, arm, o, seg)
+        of = arm[:at_ends] ? x0 : arm[:xa] - o # the outer face
+        case arm[:type]
+        when 'scroll' # a rolled hump: a dome on a short neck, filleted into the seat on both sides (at the ends, the end is its outer face)
+          r, rf, cz = arm[:r], arm[:rf], arm[:cz]
+          ro, fr, q = r + o, rf - o, seg / 4 # offsetting outward grows the dome and tightens the concave fillets
+          xc = arm[:at_ends] ? x0 + ro : arm[:xa] + r + rf
+          inner = (0..q).map { |k| t = Math::PI * (1.5 - 0.5 * k / q); [xc + r + rf + fr * Math.cos(t), zt + rf + fr * Math.sin(t)] }
+          dome = (0..seg).map { |k| t = Math::PI * k / seg; [xc + ro * Math.cos(t), cz + ro * Math.sin(t)] }
+          outer = arm[:at_ends] ? [[x0, zt + o]] : (0..q).map { |k| t = -Math::PI / 2 * k / q; [xc - r - rf + fr * Math.cos(t), zt + rf + fr * Math.sin(t)] }
+          inner + dome + outer
+        when 'square' # an upholstered block with rounded top corners
+          rc, top, q = arm[:rc] + o, arm[:top] + o, seg / 2
+          xi = of + arm[:aw] + 2 * o
+          [[xi, zt + o]] + (0..q).map { |k| t = Math::PI / 2 * k / q; [xi - rc + rc * Math.cos(t), top - rc + rc * Math.sin(t)] } +
+            (0..q).map { |k| t = Math::PI / 2 * (1 + k.to_f / q); [of + rc + rc * Math.cos(t), top - rc + rc * Math.sin(t)] } + [[of, zt + o]]
+        else []
+        end
+      end
+
+      # Bench l x d, h to the top of its arms (to the seat when it has none); front at y = 0 facing -y, origin the front-left
+      # corner on the floor. Choices: arms scroll | square | bolster | none, set_in (the seat runs on past them) or at the
+      # ends; base slab_legs | four_legs | metal_frame | plinth; sides contrast (front and back cheek plates in the frame
+      # material, the upholstery crowned between them) or upholstered all round; accent: a thin metal line (rails under
+      # the seat, a post beside each leg). Built as the real thing, from named parts. materials :fabric, :frame, :accent.
+      def bench(ents, x, y, l: 1600, d: 460, h: 560, arms: 'scroll', arm_position: 'set_in', base: 'slab_legs', sides: 'contrast',
+                accent: false, materials: {})
+        armed = %w[scroll square bolster].include?(arms)
+        lo = armed ? 420 : 300 # arms need 120 mm over a 300 mm seat
+        raise ArgumentError, "bench #{l} x #{d} x #{h} mm: #{armed ? 'with arms ' : ''}500 x 250 x #{lo} at least, 800 high at most" unless l >= 500 && d >= 250 && h.between?(lo, 800)
+
+        l, d, h = l.to_f, d.to_f, h.to_f
+        g = ents.add_group
+        g.name = "Bench #{l.round} x #{d.round}"
+        mf = materials[:fabric]
+        mfr = materials[:frame] || mf
+        ma = materials[:accent] || mfr
+        crown = 9.0
+        seat_h = armed ? (h - [h * (arms == 'scroll' ? 0.22 : 0.26), 120.0].max).clamp(300.0, 480.0) : h # a rolled hump stays low
+        zt = seat_h - crown # the cheeks' and end caps' top: the upholstery crowns above it to the seat height
+        tp = (seat_h * 0.15).clamp(50.0, 90.0) # a slim platform under the roll
+        zb = zt - tp
+        at_ends = arm_position == 'ends'
+        inset = at_ends ? 0.0 : (l * 0.11).clamp(80.0, 300.0)
+        arm = { type: arms, at_ends: at_ends, xa: inset }
+        case arms
+        when 'scroll'
+          rc = h - crown - zt # the hump's rise above the cheeks' top
+          arm[:r] = (rc * 0.55).clamp(30.0, 120.0)
+          arm[:rf] = (rc * 0.25).clamp(15.0, 40.0) # > the 9 mm crown, so the fillets never invert
+          room = (l / 2.0 - 20 - inset) / 2.0 # both humps fit on the bench, apart
+          arm[:rf] = [arm[:rf], room * 0.3].min
+          arm[:r] = [arm[:r], room - arm[:rf]].min
+          arm[:cz] = h - crown - arm[:r]
+        when 'square'
+          arm.merge!(aw: (l * 0.07).clamp(90.0, 160.0), rc: 25.0, top: h - crown)
+        end
+        contrast = sides == 'contrast'
+        tc = contrast ? 20.0 : 0.0
+        off = accent && base != 'metal_frame' ? 2.0 : 0.0 # the trim line stands 2 mm proud of the body, inside the size
+        caps = contrast && !(at_ends && %w[scroll square].include?(arms))
+        e = caps ? 12.0 : 0.0
+        [-12.0, 0.0, crown].each do |o| # the arms must fit the size: an outline that folds would loft into a broken solid
+          raise ArgumentError, "bench #{l.round} x #{h.round} mm: its #{arms} arms do not fit; make it longer or higher" unless simple_loop?(bench_outline(0.0, l, zb, zt, arm, o))
+        end
+        section = ->(x0, x1, o, yy) { Shapes.ccw(bench_outline(x0, x1, zb, zt, arm, o)).reverse.map { |px, pz| [px, yy, pz] } }
+        if contrast
+          [[off, off + tc], [d - off - tc, d - off]].each_with_index do |(y0, y1), i|
+            soften!(part(g, i.zero? ? 'Cheek front' : 'Cheek back', Shapes.skin([section.call(0.0, l, 0.0, y0), section.call(0.0, l, 0.0, y1)]), mfr,
+                         board: 'Birch ply 18, lacquered', t: tc))
+          end
+          crowned = [[0.0, -1.5], [10.0, 5.0], [30.0, crown], [-30.0, crown], [-10.0, 5.0], [0.0, -1.5]]
+        else
+          crowned = [[0.0, -12.0], [8.0, -1.0], [22.0, 5.0], [45.0, crown], [-45.0, crown], [-22.0, 5.0], [-8.0, -1.0], [0.0, -12.0]]
+        end
+        y0, y1 = off + tc, d - off - tc # the upholstery between the cheeks: offsets from the front half, then from the back
+        crowned = crowned.each_with_index.map { |(dy, o), i| [i < crowned.size / 2 ? y0 + dy : y1 + dy, o] }
+        part(g, 'Upholstered body', Shapes.skin(crowned.map { |yy, o| section.call(e, l - e, o, yy) }), mf,
+             foam: 'HR foam 35 kg/m3 + fibre wrap on a ply platform', t: tp.round)
+        [0.0, l - e].each_with_index { |ex, i| part(g, "End cap #{i + 1}", blk(e, y1 - y0, tp).translate(ex, y0, zb), mfr, board: 'Birch ply 12, lacquered', t: e) } if caps
+        if arms == 'bolster'
+          rb = (h - seat_h) / 2.0 + 4 # sits 8 mm into the seat's crown, its top at h (h <= 800: rb <= 254)
+          [inset + rb, l - inset - rb].each_with_index do |bx, i|
+            roll = Shapes.extrude(Shapes.circle(rb, 32), y1 - y0 - 10).transform! { |px, py, pz| [bx + px, y0 + 5 + pz, h - rb - py] }
+            part(g, "Bolster #{i + 1}", roll, mf, foam: 'Fibre-filled bolster', t: (2 * rb).round)
+          end
+        end
+        # each end's leg line: under the arm's neck and roll, else in from the end
+        foot = { 'scroll' => inset + (arm[:r] || 0) + (at_ends ? 0 : arm[:rf] || 0), 'square' => inset + (arm[:aw] || 0) / 2.0 }.fetch(arms, (l * 0.12).clamp(60.0, 250.0))
+        wl = (l * 0.055).clamp(50.0, 120.0)
+        foot = foot.clamp(wl / 2 + 14, l / 2 - 60) # a leg and its trim post stay inside the length
+        case base
+        when 'four_legs'
+          [[45, 35], [l - 45, 35], [l - 45, d - 35], [45, d - 35]].each_with_index do |(lx, ly), i|
+            part(g, "Leg #{i + 1}", Modify.taper(Shapes.extrude([[-20, -20], [20, -20], [20, 20], [-20, 20]], zb), 0.7, zb).translate(lx, ly, 0), mfr,
+                 board: 'Solid ash 40 sq, tapered', t: 40)
+          end
+        when 'metal_frame'
+          [foot, l - foot].each_with_index do |fx, i|
+            [[fx - 8, 15, 0, 16, 30, zb], [fx - 8, d - 45, 0, 16, 30, zb], [fx - 8, 15, 0, 16, d - 30, 16]].each_with_index do |(bx, by, bz, bw, bd, bh), j|
+              part(g, "Frame #{i + 1}.#{j + 1}", blk(bw, bd, bh).translate(bx, by, bz), ma, board: 'Steel flat bar 30 x 16, powder coated', t: 16)
+            end
+          end
+        when 'plinth'
+          part(g, 'Plinth', blk(l - 80, d - 60, zb).translate(40, 30, 0), mfr, board: 'Birch ply 18 box, lacquered', t: 18)
+        else
+          [foot, l - foot].each_with_index do |fx, i|
+            part(g, "Leg #{i + 1}", blk(wl, d - 2 * off, zb).translate(fx - wl / 2.0, off, 0), mfr, board: "Solid ash #{wl.round}, lacquered", t: wl.round) # flush with the cheeks
+          end
+        end
+        if off.positive? # a thin metal line drawn round the piece, 2 mm proud of the cheeks: rails under the seat, a post up each leg's outer edge
+          s = 12.0
+          [0.0, d - s].each_with_index do |ry, i|
+            part(g, "Rail #{i + 1}", blk(l - 40, s, s).translate(20, ry, zb - s), ma, board: 'Brass flat bar 12 x 12', t: s)
+            next if base == 'four_legs'
+
+            [foot - wl / 2.0 - s, l - foot + wl / 2.0].each_with_index do |px, j|
+              part(g, "Post #{i + 1}.#{j + 1}", blk(s, s, zt).translate(px, ry, 0), ma, board: 'Brass flat bar 12 x 12', t: s)
+            end
+          end
+        end
+        g.transform!(Geom::Transformation.translation(Procedural.pt([x, y, 0])))
+        [g, { 'length_mm' => l, 'depth_mm' => d, 'height_mm' => h, 'seat_height_mm' => seat_h.round(1), 'arms' => arms, 'base' => base,
+              'parts' => g.entities.grep(Sketchup::Group).size, 'ok' => seat_h.between?(380, 480) }]
+      end
+
+      # Side table w x d x h for beside a seat, front at y = 0 facing -y; origin the front-left corner on the floor.
+      # style c_table (a top reaching over the seat, an upright at the front, a base plate that slides under the seat),
+      # pedestal, four_legs or block; shape square or round. Glass panels 10 mm, solid 20 mm; framed: a metal edge bar
+      # along the C. materials :top, :frame.
+      def occasional_table(ents, x, y, w: 450, d: 450, h: 600, style: 'c_table', shape: 'square', glass: true, framed: true, materials: {})
+        raise ArgumentError, "side table #{w} x #{d} x #{h} mm: too small (200 x 200 x 250 at least)" unless w >= 200 && d >= 200 && h >= 250
+
+        w, d, h = w.to_f, d.to_f, h.to_f
+        g = ents.add_group
+        g.name = "Side table #{w.round} x #{d.round}"
+        mt = materials[:top]
+        mf = materials[:frame] || mt
+        t = glass ? 10.0 : 20.0
+        rec = glass ? { board: 'Toughened glass 10', t: 10 } : { board: 'Solid 20', t: 20 }
+        round = shape == 'round'
+        disc = ->(r, th) { Shapes.revolve([[0, 0], [r - 2, 0], [r, 2], [r, th - 2], [r - 2, th], [0, th]], segments: 64) }
+        top = ->(z) { round ? disc.call([w, d].min / 2.0, t).translate(w / 2.0, d / 2.0, z) : blk(w, d, t).translate(0, 0, z) }
+        case style
+        when 'c_table'
+          fb = framed && !round ? [12.0, t + 4].max : 0.0 # the edge bar holds the panel in its middle
+          z0 = fb.positive? ? (fb - t) / 2.0 : 0.0
+          part(g, 'Top', round ? top.call(h - t) : blk(w - 2 * fb, d, t).translate(fb, 0, fb.positive? ? h - fb + z0 : h - t), mt, **rec)
+          part(g, 'Base', round ? top.call(0) : blk(w - 2 * fb, d, t).translate(fb, 0, z0), mt, **rec)
+          uw = round ? 80.0 : w - 2 * fb
+          uy = round ? d / 2.0 - [w, d].min / 2.0 + 15 : [z0, 0].max # a round one's upright at the discs' front edge
+          part(g, 'Upright', blk(uw, t, h - 2 * [t, fb].max).translate((w - uw) / 2.0, uy, [t, fb].max), mt, **rec)
+          if fb.positive?
+            [0.0, w - fb].each_with_index do |fx, i| # the C edge: top, upright and base bars
+              [[fx, 0, h - fb, fb, d, fb], [fx, 0, 0, fb, fb, h], [fx, 0, 0, fb, d, fb]].each_with_index do |(bx, by, bz, bw, bd, bh), j|
+                part(g, "Edge #{i + 1}.#{j + 1}", blk(bw, bd, bh).translate(bx, by, bz), mf, board: 'Steel flat bar 12 x 12, bronze finish', t: fb)
+              end
+            end
+          end
+        when 'pedestal'
+          part(g, 'Top', top.call(h - t), mt, **rec)
+          part(g, 'Column', Shapes.revolve([[0, 0], [30, 0], [30, h - t], [0, h - t]], segments: 32).translate(w / 2.0, d / 2.0, 0), mf, board: 'Steel tube 60', t: 60)
+          part(g, 'Foot', disc.call([w, d].min * 0.32, 15).translate(w / 2.0, d / 2.0, 0), mf, board: 'Steel disc 15', t: 15)
+        when 'block'
+          body = round ? disc.call([w, d].min / 2.0, h).translate(w / 2.0, d / 2.0, 0) : Shapes.rounded_box(w, d, h, r_plan: 6, r_top: 4).translate(w / 2.0, d / 2.0, 0)
+          part(g, 'Body', body, mt, **rec)
+        else
+          part(g, 'Top', top.call(h - t), mt, **rec)
+          [[30, 30], [w - 30, 30], [w - 30, d - 30], [30, d - 30]].each_with_index do |(lx, ly), i|
+            part(g, "Leg #{i + 1}", Shapes.extrude([[-12, -12], [12, -12], [12, 12], [-12, 12]], h - t).translate(lx, ly, 0), mf, board: 'Steel bar 24 sq', t: 24)
+          end
+        end
+        g.transform!(Geom::Transformation.translation(Procedural.pt([x, y, 0])))
+        [g, { 'width_mm' => w, 'depth_mm' => d, 'height_mm' => h, 'style' => style, 'shape' => shape, 'parts' => g.entities.grep(Sketchup::Group).size, 'ok' => true }]
       end
     end
   end

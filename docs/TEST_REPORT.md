@@ -1,5 +1,18 @@
 # Test report
 
+## 2026-11-13: FurniMaker design route and cleaner mesh route
+
+**FurniMaker 6 of 6 checks pass** (`ARCHITECT_AI_PROCEDURAL_ONLY=furnimaker`). The full suite passed 138 of 138 (1165.5 s) before the final bench reshaping; the later changes touch only the new bench and side-table builders, re-checked by the FurniMaker run. Evidence in `A:\SKETCHUP\ProceduralEngine\`: `furnimaker_design_view.png`, `blender_link\furnimaker_design_render.png`, `furnimaker_photo_vs_model.jpg`, `furnimaker_design.skp`, `furnimaker_view.png`.
+
+- **Design route (new):** the owner's bedroom photo, the bench at the foot of the bed and the C table on it, each read from its box in the photo by the local vision model (style) and the photo's pixels (colours), then built from clean named parts:
+  - 162 bench and table variants build to size from closed parts; outlines checked for folds;
+  - the bench read as rolled arms set in, slab legs, contrasting sides, rose velvet; the table as a smoked-glass C table;
+  - sizes to 0.5 mm, textures tinted, glass translucent;
+  - edits rebuild; bad edits, sizes and crops refused.
+- **Mesh route:** Taubin smoothing and material regions; the armchair now comes out as dark fabric and a wood frame (2 regions) instead of 5 patchy colours, the backrest glare merged.
+- **Reviews:** a second-agent code review (7 findings, all fixed) and two visual rounds by an independent agent: bench 4.5 then 6.5 / 10, table 3.5 then 5.5 / 10, mesh armchair 5.5 / 10. GPT and Gemini were not reachable: their signed-out modes refuse images.
+- **Not claimed:** library quality. The panels have no bevels, the materials no grain, the table is not yet an open C with a tray; the vision model read the bronze trim as black (switched in the editor for the picture).
+
 ## 2026-11-13: Procedural engine, milestone 20: benchmark G, a complete residential project (P11)
 
 **133 of 133 checks pass, 1077.0 s** (the residence alone about 280 s). Evidence is outside the repository, in `A:\SKETCHUP\ProceduralEngine\`:

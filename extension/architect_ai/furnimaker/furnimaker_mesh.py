@@ -5,7 +5,7 @@ ARCHITECT AI extension as a separate process, so SketchUp never blocks. The stag
 describe for a SketchUp model (replica/recon.md): background removal, single-image 3D, then a light mesh with smooth
 surfaces at a known scale. Everything runs on this computer; nothing is uploaded.
 
-    python furnimaker_mesh.py PHOTO OUT.json --size W D H --faces 25000 [--colours 6] [--tsr A:/SKETCHUP/FurniMaker/TripoSR]
+    python furnimaker_mesh.py PHOTO OUT.json --size W D H --faces 25000 [--colours 6] [--crop X0 Y0 X1 Y1] [--tsr A:/SKETCHUP/FurniMaker/TripoSR]
 
 OUT.json: {"ok", "verts": [[x, y, z] mm], "faces": [[i, j, k]], "face_mat": [m], "mats": [[r, g, b]], "stats": {...}}.
 SketchUp axes: z up, the piece's front toward -y (the photo's camera side), standing on z = 0, centred on x and y.
@@ -18,6 +18,8 @@ import time
 import types
 
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))) # the shared colour helpers (furnimaker_design)
 
 
 def shim_marching_cubes():
@@ -33,8 +35,9 @@ def shim_marching_cubes():
     sys.modules['torchmcubes'] = types.SimpleNamespace(marching_cubes=marching_cubes)
 
 
-def photo_to_mesh(photo, tsr_dir, resolution=256, foreground=0.85):
-    """TripoSR: background off, the piece scaled to fill the frame on grey, one image to a coloured mesh (trimesh)."""
+def photo_to_mesh(photo, tsr_dir, resolution=256, foreground=0.85, crop=None):
+    """TripoSR: the piece's box cut from the photo (crop: fractions x0 y0 x1 y1), background off, the piece scaled to
+    fill the frame on grey, one image to a coloured mesh (trimesh)."""
     sys.path.insert(0, tsr_dir)
     shim_marching_cubes()
     import rembg
@@ -47,7 +50,13 @@ def photo_to_mesh(photo, tsr_dir, resolution=256, foreground=0.85):
     model = TSR.from_pretrained('stabilityai/TripoSR', config_name='config.yaml', weight_name='model.ckpt')
     model.renderer.set_chunk_size(8192)
     model.to(device)
-    src = Image.open(photo)
+    from PIL import ImageOps
+    src = ImageOps.exif_transpose(Image.open(photo)) # as the owner sees it (a phone photo's orientation)
+    if crop:
+        x0, y0, x1, y1 = crop
+        if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+            raise ValueError(f'crop {crop}: fractions 0-1, left < right, top < bottom')
+        src = src.crop((round(x0 * src.width), round(y0 * src.height), round(x1 * src.width), round(y1 * src.height)))
     if src.mode in ('RGBA', 'LA') and src.getextrema()[-1][0] < 250: # already cut out: keep its own transparency
         img = src.convert('RGBA')
     else:
@@ -79,14 +88,15 @@ def to_sketchup(mesh, size, faces, colours):
     mesh.apply_transform(trimesh.transformations.rotation_matrix(facing_turn(mesh.vertices), [0, 0, 1]))
     if signed_volume(mesh) < 0: # outward normals, also on a mesh with holes
         mesh.invert()
+    # the network's surface carries a fine ripple (its sampling grid): Taubin smoothing evens it without shrinking the piece
+    trimesh.smoothing.filter_taubin(mesh, lamb=0.5, nu=-0.53, iterations=12)
     src_v, src_c = mesh.vertices.copy(), np.asarray(mesh.visual.vertex_colors)[:, :3].astype(np.float64)
     if len(mesh.faces) > faces:
         mesh = mesh.simplify_quadric_decimation(face_count=int(faces))
-    # colours: each kept vertex takes its nearest original vertex's colour; faces then cluster into a few materials
+    # colours: each kept vertex takes its nearest original vertex's colour; faces then become a few material regions
     near = cKDTree(src_v).query(mesh.vertices)[1]
     fc = src_c[near][mesh.faces].mean(axis=1)
-    mats, labels = kmeans(fc, colours)
-    labels = smooth_labels(mesh, np.asarray(labels), len(mats))
+    mats, labels = material_regions(mesh, fc, colours)
     lo, hi = mesh.vertices.min(axis=0), mesh.vertices.max(axis=0)
     ext = np.maximum(hi - lo, 1e-9)
     w, d, h = size
@@ -145,6 +155,77 @@ def smooth_labels(mesh, labels, k, rounds=8):
     return labels.tolist()
 
 
+def material_regions(mesh, face_rgb, k, merge=12.0, island=0.015):
+    """Face colours -> a few whole material regions, as a modeller paints parts (wood, fabric, metal), not as the photo's
+    light and shade fall. Clusters in Lab with lightness counted at half (shading changes lightness far more than hue);
+    clusters closer than `merge` merge; labels are smoothed over neighbours; any region under `island` of the area is
+    absorbed by the neighbour it shares most edges with. Each material: its region's median hue at the lit side.
+    Returns (rgb per material, label per face)."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+
+    from furnimaker_design import clusters, to_lab, to_rgb
+    lab = to_lab(face_rgb)
+    w = lab * [0.5, 1.0, 1.0]
+    centres, labels = clusters(w, min(k, len(w)))
+    while len(centres) > 1: # merge the closest pair of materials while they are near one colour
+        d = np.linalg.norm(centres[:, None] - centres[None], axis=-1) + np.eye(len(centres)) * 1e9
+        i, j = np.unravel_index(np.argmin(d), d.shape)
+        if d[i, j] > merge:
+            break
+        labels[labels == j] = i
+        labels[labels > j] -= 1
+        centres = np.array([w[labels == c].mean(0) for c in range(len(centres) - 1)])
+    labels = np.asarray(smooth_labels(mesh, np.asarray(labels), len(centres), rounds=12))
+    area = mesh.area_faces
+    adj = mesh.face_adjacency
+    for _ in range(4): # small islands join their neighbour
+        same = adj[labels[adj[:, 0]] == labels[adj[:, 1]]]
+        g = sp.coo_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(len(labels), len(labels)))
+        n, comp = connected_components(g, directed=False)
+        size = np.bincount(comp, weights=area, minlength=n) / area.sum()
+        small = size < island
+        if not small[comp].any():
+            break
+        cross = adj[comp[adj[:, 0]] != comp[adj[:, 1]]]
+        votes = {}
+        for a, b in np.vstack([cross, cross[:, ::-1]]):
+            if small[comp[a]]:
+                votes.setdefault(comp[a], {}).setdefault(labels[b], 0)
+                votes[comp[a]][labels[b]] += 1
+        for c, v in votes.items():
+            labels[comp == c] = max(v, key=v.get)
+    # a glare or shadow patch: a region enclosed by one other region, under 15 % of the area and of nearly its hue
+    # (Lab a, b within 12) is that region's light and shade, not a part of its own (a wood frame round dark fabric stays)
+    for _ in range(3):
+        same = adj[labels[adj[:, 0]] == labels[adj[:, 1]]]
+        g = sp.coo_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(len(labels), len(labels)))
+        n, comp = connected_components(g, directed=False)
+        size = np.bincount(comp, weights=area, minlength=n) / area.sum()
+        cross = adj[comp[adj[:, 0]] != comp[adj[:, 1]]]
+        around = {}
+        for a, b in np.vstack([cross, cross[:, ::-1]]):
+            around.setdefault(comp[a], set()).add(labels[b])
+        merged = False
+        for c, nb in around.items():
+            if len(nb) != 1 or size[c] >= 0.15:
+                continue
+            (o,) = nb
+            here, there = lab[comp == c], lab[labels == o]
+            if np.hypot(*(np.median(here[:, 1:], axis=0) - np.median(there[:, 1:], axis=0))) < 12:
+                labels[comp == c] = o
+                merged = True
+        if not merged:
+            break
+    used = np.unique(labels)
+    labels = np.searchsorted(used, labels)
+    mats = []
+    for m in range(len(used)):
+        px = lab[labels == m]
+        mats.append(to_rgb([[np.percentile(px[:, 0], 65), np.median(px[:, 1]), np.median(px[:, 2])]])[0].tolist())
+    return mats, labels.tolist()
+
+
 def kmeans(x, k, iters=20, seed=1):
     """Plain k-means on colours (no scikit-learn): k centres, each face's centre index."""
     k = max(1, min(k, len(x)))
@@ -170,6 +251,7 @@ def main(argv=None):
     ap.add_argument('--faces', type=int, default=25000)
     ap.add_argument('--colours', type=int, default=5)
     ap.add_argument('--resolution', type=int, default=256)
+    ap.add_argument('--crop', type=float, nargs=4, metavar=('X0', 'Y0', 'X1', 'Y1'))
     ap.add_argument('--tsr', default=os.environ.get('FURNIMAKER_TSR', 'A:/SKETCHUP/FurniMaker/TripoSR'))
     a = ap.parse_args(argv)
     t0 = time.time()
@@ -178,7 +260,7 @@ def main(argv=None):
             raise ValueError(f'size {a.size} mm is not a furniture size (50-4000 each way)')
         if not 1000 <= a.faces <= 200000:
             raise ValueError('faces must be 1000-200000')
-        mesh, device = photo_to_mesh(a.photo, a.tsr, a.resolution)
+        mesh, device = photo_to_mesh(a.photo, a.tsr, a.resolution, crop=a.crop)
         raw = len(mesh.faces)
         v, f, lab, mats, st = to_sketchup(mesh, a.size, a.faces, a.colours)
         out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'face_mat': lab, 'mats': mats,

@@ -1341,10 +1341,120 @@ module ArchitectAI
       # FurniMaker (extension/architect_ai/furnimaker.rb): a CC0 photo (Poly Haven) through the mesh route on the local
       # GPU into a SketchUp component at the confirmed size - light, smooth, coloured, facing the front - then into the
       # model library; bad input refused. Skipped (and said so) where the mesh route is not installed.
+      # FurniMaker's design route on the owner's room photo (A:, never in Git): the bench at the foot of the bed and the
+      # C table on it, each read from its box in the photo and built from clean parts; every bench variant closed.
+      def furnimaker_design_checks(model, out_dir)
+        load File.expand_path('furniture.rb', __dir__)
+        fm = ArchitectAI::FurniMaker
+        photo = File.join(fm::HOME, 'test', 'bench', 'bedroom_ref.jpg')
+        return check('furnimaker design route (not installed here: skipped)', true, "ready #{fm.design_ready?}, photo #{File.file?(photo)}") unless fm.design_ready? && File.file?(photo)
+
+        fresh_model!(model)
+        # every choice combination builds, every part a closed solid (the outline never folds on itself)
+        bad = []
+        n = 0
+        %w[scroll square bolster none].product(%w[set_in ends], %w[slab_legs four_legs metal_frame plinth], %w[contrast upholstered], [true, false]).each do |arms, pos, base, sides, acc|
+          g, = Furniture.bench(model.entities, 0, 0, l: 1500, d: 450, h: arms == 'none' ? 440 : 600, arms: arms, arm_position: pos, base: base, sides: sides, accent: acc)
+          n += 1
+          open = g.entities.grep(Sketchup::Group).reject(&:manifold?).map(&:name)
+          bad << "#{arms}/#{pos}/#{base}/#{sides}/#{acc}: #{open.join(', ')}" if open.any? || (g.bounds.depth.to_mm - (arms == 'none' ? 440 : 600)).abs > 0.5 ||
+                                                                                  (g.bounds.width.to_mm - 1500).abs > 0.5 || (g.bounds.height.to_mm - 450).abs > 0.5
+          g.erase!
+        end
+        %w[scroll square bolster].product(%w[set_in ends], [[600, 800], [600, 420], [3000, 500]]).each do |arms, pos, (len, ht)| # the extremes
+          g, = Furniture.bench(model.entities, 0, 0, l: len, d: 300, h: ht, arms: arms, arm_position: pos, base: 'slab_legs', sides: 'contrast', accent: true)
+          n += 1
+          open = g.entities.grep(Sketchup::Group).reject(&:manifold?).map(&:name)
+          bad << "#{arms}/#{pos}/#{len}x#{ht}: #{open.join(', ')}" if open.any? || (g.bounds.depth.to_mm - ht).abs > 0.5 || (g.bounds.width.to_mm - len).abs > 0.5
+          g.erase!
+        end
+        %w[c_table pedestal four_legs block].product(%w[square round], [true, false]).each do |style, shape, glass|
+          g, = Furniture.occasional_table(model.entities, 0, 0, w: 450, d: 420, h: 600, style: style, shape: shape, glass: glass)
+          n += 1
+          open = g.entities.grep(Sketchup::Group).reject(&:manifold?).map(&:name)
+          bad << "table #{style}/#{shape}/#{glass}: #{open.join(', ')}" if open.any? || (g.bounds.depth.to_mm - 600).abs > 0.5
+          g.erase!
+        end
+        check("furnimaker design: every bench (arms x position x base x sides x trim) and side table variant builds to its size from closed parts (#{n} variants)",
+              bad.empty?, bad.first(6).join(' | '))
+
+        bench = fm.run_design(photo, 'bench', [0.204, 0.633, 0.803, 0.827])
+        table = fm.run_design(photo, 'side_table', [0.5, 0.66, 0.68, 0.84])
+        bd, td = bench['design'] || {}, table['design'] || {}
+        rose = bench.dig('colours', 'upholstery') || [0, 0, 0]
+        check('furnimaker design: the photo read by the local vision model and its pixels - the bench: scroll arms set in, slab legs, contrasting sides, a rose upholstery; the table: a C table in smoked glass',
+              bench['ok'] && table['ok'] && bd['arms'] == 'scroll' && bd['arm_position'] == 'set_in' && bd['base'] == 'slab_legs' && bd['sides'] == 'contrast' &&
+                rose[0] > rose[1] + 25 && rose[0] > rose[2] + 25 && td['style'] == 'c_table' && td['top'] == 'smoked_glass',
+              "bench #{bench['ok'] ? bd : bench['error']} #{bench['colours']} (#{bench.dig('stats', 'seconds')} s); table #{table['ok'] ? td : table['error']} #{table['colours']}")
+
+        bsize, tsize = [1600, 460, 540], [400, 380, 480]
+        bdata = bench.merge('size' => bsize, 'photo' => photo)
+        tdata = table.merge('size' => tsize, 'photo' => photo)
+        bdef = fm.build_design(model, bdata, bsize, 'FurniMaker test bench')
+        tdef = fm.build_design(model, tdata, tsize, 'FurniMaker test side table')
+        # the picture: the bench as read, with its trim switched to bronze in the editor (the vision model read the photo's
+        # bronze lines as black), as the owner would
+        shown = fm.build_design(model, fm.edited(bdata, 'design' => { 'accent' => 'bronze' }), bsize, 'FurniMaker test bench shown')
+        model.entities.add_instance(shown, IDENTITY)
+        model.entities.add_instance(tdef, Geom::Transformation.translation(Procedural.pt([230, -130, 0]))) # between the rolls, its base under the seat
+        dims = ->(dfn) { b = dfn.bounds; [b.width, b.height, b.depth].map { |v| v.to_mm.round(1) } }
+        parts = bdef.entities.grep(Sketchup::Group)
+        fabric = parts.find { |g| g.name == 'Upholstered body' }&.material
+        glass = tdef.entities.grep(Sketchup::Group).find { |g| g.name == 'Top' }&.material
+        centred = (bdef.bounds.center.x.to_mm.abs < 0.5) && (bdef.bounds.center.y.to_mm.abs < 0.5) && bdef.bounds.min.z.to_mm.abs < 0.5
+        check('furnimaker design: built at the confirmed sizes to 0.5 mm, centred on the floor, from named parts (cheeks, crowned upholstery, end caps, legs, trims); the velvet textured and tinted to the photo; the table top glass',
+              dims.call(bdef).zip(bsize).all? { |a, w| (a - w).abs <= 0.5 } && dims.call(tdef).zip(tsize).all? { |a, w| (a - w).abs <= 0.5 } && centred &&
+                parts.all?(&:manifold?) && %w[Cheek\ front Cheek\ back Upholstered\ body End\ cap\ 1 Leg\ 1 Leg\ 2].all? { |nm| parts.any? { |g| g.name == nm } } &&
+                fabric&.texture && fabric.colorize_type == Sketchup::Material::COLORIZE_TINT && glass && glass.alpha < 1,
+              "bench #{dims.call(bdef)} #{parts.size} parts (#{parts.map(&:name).uniq.join(', ')}), fabric #{fabric&.name} texture #{!fabric&.texture.nil?}; table #{dims.call(tdef)}, top alpha #{glass&.alpha}")
+
+        # the owner's corrections rebuild without reading the photo again; wrong choices and colours are refused
+        ed = fm.edited(bdata, 'design' => { 'arms' => 'square', 'base' => 'four_legs' }, 'colours' => { 'upholstery' => '#335577' })
+        edef = fm.build_design(model, ed, ed['size'], 'FurniMaker test bench edited')
+        refused = [{ 'design' => { 'arms' => 'banana' } }, { 'colours' => { 'upholstery' => 'red' } }, { 'colours' => { 'cushion' => '#ffffff' } },
+                   { 'size' => [1600, 460, 9000] }, { 'size' => [300, 460, 580] }, { 'design' => ['arms'] }].count { |a| (fm.edited(bdata, a) && false) rescue true }
+        bad_crop = [[nil, nil, 1, 1], { 'x' => 1 }, [0.5, 0.5, 0.52, 0.9], [0, 0, 1.2, 1]].count { |c| (fm.crop_args(c) && false) rescue true }
+        efab = edef.entities.grep(Sketchup::Group).find { |g| g.name == 'Upholstered body' }&.material
+        check('furnimaker design: the owner edits the design (square arms, four legs, a blue) and it rebuilds; a choice outside its options, a colour name, an unknown part, sizes out of range or too small for the design, a malformed edit and malformed or tiny crop boxes are refused',
+              ed['design']['arms'] == 'square' && edef.entities.grep(Sketchup::Group).count { |g| g.name.start_with?('Leg') } == 4 && efab&.color&.to_a&.first(3) == [51, 85, 119] && refused == 6 && bad_crop == 4,
+              "#{ed['design']}, legs #{edef.entities.grep(Sketchup::Group).count { |g| g.name.start_with?('Leg') }}, colour #{efab&.color&.to_a}, refused #{refused}, bad crops #{bad_crop}")
+        # a plain room corner to see them in: an oak floor and a plaster wall behind (only for the pictures)
+        room = model.entities.add_group
+        Furniture.part(room, 'Floor', Furniture.blk(5000, 4000, 10).translate(-2500, -2600, -10), Benchmark.mat(model, 'FM oak floor', [176, 140, 104]), board: 'Floor', t: 10)
+        Furniture.part(room, 'Wall', Furniture.blk(5000, 100, 2800).translate(-2500, 600, -10), Benchmark.mat(model, 'FM white plaster wall', [226, 220, 210]), board: 'Wall', t: 100)
+        cam = Sketchup::Camera.new(Procedural.pt([-120, -2150, 950]), Procedural.pt([90, 0, 300]), Z_AXIS) # near the photo's own view
+        cam.fov = 34
+        view = model.active_view
+        view.camera = cam
+        view.write_image(filename: File.join(out_dir, 'furnimaker_design_view.png'), width: 1600, height: 1000, antialias: true)
+        model.save(File.join(out_dir, 'furnimaker_design.skp'))
+        furnimaker_render(model, out_dir, cam) if Exchange.blender
+      rescue StandardError => e
+        check('furnimaker: design route', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
+      # The photo-made bench and table rendered (Cycles via the Blender link), to set beside the photo.
+      def furnimaker_render(model, out_dir, cam)
+        st = BlenderLink.start(File.join(out_dir, 'blender_link'), window: ENV['ARCHITECT_AI_BLENDER_WINDOW'] == '1')
+        sent = BlenderLink.send_model(model)
+        BlenderLink.sync_camera(cam)
+        li = BlenderLink.call('lights', { 'lights' => [] })
+        ma = BlenderLink.call('materials', { 'presets' => BlenderLink::PBR })
+        img = BlenderLink.render('furnimaker_design_render.png', samples: 64, width: 1280, height: 800)
+        BlenderLink.stop
+        lum = img.dig('result', 'mean_luminance').to_f
+        check('furnimaker design: the bench and table rendered in Cycles (PBR presets: velvet sheen, glass, metal), exposed',
+              st['ok'] && sent['ok'] && li['ok'] && ma['ok'] && img['ok'] && lum.between?(0.1, 0.85), "luminance #{lum}, #{img.dig('result', 'seconds')} s #{img['error']}")
+      rescue StandardError => e
+        BlenderLink.stop rescue nil
+        check('furnimaker design: render', false, "#{e.class}: #{e.message}")
+      end
+
       def furnimaker_checks(model, out_dir)
         load File.expand_path('../models.rb', __dir__)
         load File.expand_path('../furnimaker.rb', __dir__)
         fm, lib = ArchitectAI::FurniMaker, ArchitectAI::Models
+        furnimaker_design_checks(model, out_dir)
         photo = File.join(fm::HOME, 'test', 'modern_arm_chair_01.png')
         unless fm.mesh_ready? && File.file?(photo)
           return check('furnimaker: mesh route (not installed here: skipped)', true, "ready #{fm.mesh_ready?}, photo #{File.file?(photo)}")
@@ -1379,8 +1489,8 @@ module ArchitectAI
         view.zoom_extents
         view.write_image(filename: File.join(out_dir, 'furnimaker_view.png'), width: 1600, height: 1200, antialias: true)
         st = res['stats'] || {}
-        check('furnimaker: a photo to a SketchUp model on the local GPU (TripoSR) - the confirmed size to 1 mm, a light mesh, soft edges, its colours, facing the front, saved to the library; bad photo or sizes refused',
-              res['ok'] && dims.zip(size).all? { |a, w| (a - w).abs <= 1.0 } && faces.size.between?(3000, 21_000) && soft > 0.8 && colours >= 3 &&
+        check('furnimaker: a photo to a SketchUp model on the local GPU (TripoSR) - the confirmed size to 1 mm, a light smoothed mesh, soft edges, its material regions (2-5, glare merged), facing the front, saved to the library; bad photo or sizes refused',
+              res['ok'] && dims.zip(size).all? { |a, w| (a - w).abs <= 1.0 } && faces.size.between?(3000, 21_000) && soft > 0.8 && colours.between?(2, 5) &&
               faces_front && cat.size == 1 && [cat[0]['w'], cat[0]['d'], cat[0]['h']] == size && refused == 3,
               "#{res['ok'] ? '' : res['error']} size #{dims}, #{faces.size} faces (raw #{st['raw_faces']}), soft #{(soft * 100).round} %, #{colours} colours, " \
               "rear top #{top.call(rear).round} vs front top #{top.call(front).round}, #{st['seconds']} s on #{st['device']}, saved #{File.basename(saved.to_s)}, library #{cat.map { |x| [x['w'], x['d'], x['h']] }}, refused #{refused}")
