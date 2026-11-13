@@ -865,17 +865,26 @@ module ArchitectAI
 
           left = nx0.zero?
           side, sg = (left ? nx0 : nx1), (left ? 1 : -1)
-          # The wall panel stands 300 proud and, 120 short of the mural, ROUNDS BACK to the back wall in a quarter round
-          # (what reads as a half column in the photo is this return, not a column); two fine grooves run up its face
-          # beside the return when the photo has them.
-          xe = (left ? nx1 : nx0) - sg * 120 # where the return meets the back wall
-          zone = (xe - side).abs - dn # the flat face, from the side wall to where the return starts
+          # The wall beside the mural, as the photo's close view shows it, from the side wall inward: the flat face (with the
+          # niche); a slim half-round bead standing proud (r 33); a narrow dark channel recessed into the wall (85 wide, 70
+          # deep, bronze-dark); then a gentle SCOOP - the wall hollowed 110 over 430 - running up to the mural's edge.
+          # (Not a column and not a rounded return: both were tried and were wrong.)
+          bead_r, chan_w, chan_d, scoop_w, scoop_d = 33.0, 85.0, 70.0, 430.0, 110.0 # measured from the photo's close view at 5.5 mm a pixel
+          xe = (left ? nx1 : nx0) - sg * 20 # the scoop ends just short of the mural's edge
+          zone = (xe - side).abs - (2 * bead_r + chan_w + scoop_w) # the flat face
+          next if zone < 400
+
           xf = side + sg * zone
-          grooves = (1..f['wall_grooves'].to_i.clamp(0, 4)).map { |q| zone - 30 - 80 * q }.select { |u| u > zone * 0.82 }.sort
-          face = [[0.0, yf]] + grooves.flat_map { |u| [[u - 12, yf], [u - 12, yf + 14], [u + 12, yf + 14], [u + 12, yf]] } + [[zone, yf]] +
-                 (1..12).map { |q| t = (-90 + 90.0 * q / 12).degrees; [zone + dn * Math.cos(t), d + dn * Math.sin(t)] } + [[0.0, d]] # along the wall from the side wall, u
+          c0 = zone + 2 * bead_r
+          c1 = c0 + chan_w
+          bead = (1..11).map { |q| t = Math::PI * q / 12; [zone + bead_r - bead_r * Math.cos(t), yf - bead_r * Math.sin(t)] }
+          scoop = (1..15).map { |q| t = q / 16.0; [c1 + scoop_w * t, yf + scoop_d * Math.sin(Math::PI * t)] }
+          face = [[0.0, yf], [zone, yf]] + bead + [[c0, yf], [c0, yf + chan_d], [c1, yf + chan_d], [c1, yf]] + scoop + [[c1 + scoop_w, yf], [c1 + scoop_w, d], [0.0, d]] # u along the wall from the side wall
           outline = left ? face : face.reverse.map { |u, y| [w - u, y] }
-          m0, m1 = [side + sg * zone * 0.30, side + sg * zone * 0.81].minmax # the recess: from 30 % to 81 % of the flat face, measured from the side wall
+          ch = [side + sg * c0, side + sg * c1].minmax
+          Procedural::Furniture.part(g, 'Wall channel lining', k.blk(ch[0], yf + chan_d - 3, 0, ch[1], yf + chan_d, ztop), finish(model, [58, 46, 36], metallic: 0.6, roughness: 0.35, label: 'bronze'),
+                                     board: 'Channel lining, bronze', t: 3)
+          m0, m1 = [side + sg * zone * 0.20, side + sg * zone * 0.70].minmax # the recess: from 20 % to 70 % of the flat face, measured from the side wall
           fill = Procedural::Furniture.part(g, 'Side wall panel', Procedural::Shapes.extrude(outline, ztop), wall, board: 'Wall panel, plaster', t: dn)
           nx0, nx1 = [side, xf].minmax # the hood, ledge and corner belong to the flat face
           glow = finish(model, wall.color.to_a.first(3).map { |v| [(v * 1.12).round, 255].min }, roughness: 0.9, label: 'lit plaster')
@@ -900,7 +909,7 @@ module ArchitectAI
           dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
           k.blk((m0 + m1) / 2 - 30, yf + 50, zt - 4, (m0 + m1) / 2 + 30, yf + 110, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
           if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill, at the recess's outer end
-            vx, vy = side + sg * zone * 0.37, yf + 80
+            vx, vy = side + sg * zone * 0.42, yf + 80
             bronze = finish(model, [92, 70, 48], metallic: 1.0, roughness: 0.3, label: 'bronze')
             vg = g.entities.add_group.tap { |x| x.name = 'Niche vase' }
             Procedural::Shapes.revolve([[0, 0], [16, 0], [20, 60], [12, 200], [9, 260], [0, 260]], segments: 16).translate(vx, vy, zb).to_group(vg.entities, material: bronze, name: 'Vase')
