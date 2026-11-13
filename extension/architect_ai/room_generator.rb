@@ -793,7 +793,7 @@ module ArchitectAI
     def self.arch_depth(f)
       return 0.0 unless feature?(f)
 
-      f['side_niches'].to_s.include?('niche') ? 200.0 : (f['pilasters'].to_s.include?('pilaster') ? 160.0 : 0.0) # the side wall panels 200 proud, the columns 150
+      f['side_niches'].to_s.include?('niche') ? 300.0 : (f['pilasters'].to_s.include?('pilaster') ? 160.0 : 0.0) # the side wall panels 300 proud, columns 150
     end
 
     # The feature wall as the photo shows it, centred on cx, fw wide, from the floor to the ceiling (or to a cove): its
@@ -858,20 +858,32 @@ module ArchitectAI
       if f['side_niches'].to_s.include?('niche') # each side, as the photo: a flush wall plane; a niche recessed in its inner part; a thin curved hood and a ledge across it; a rounded corner into the side wall
         k = Procedural::Kitchen
         led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
-        dn, zb, zt = 200.0, 980.0, [1640.0, ztop - 400].min
+        dn, zb, zt = 300.0, 980.0, [1640.0, ztop - 400].min
         yf = d - dn
         [[0.0, cx - edge], [cx + edge, w]].each do |nx0, nx1|
-          next if nx1 - nx0 < 500
+          next if nx1 - nx0 < 900
 
           left = nx0.zero?
-          zone, side, sg = nx1 - nx0, (left ? nx0 : nx1), (left ? 1 : -1)
-          m0, m1 = [side + sg * zone * 0.30, side + sg * zone * 0.81].minmax # the recess: from 30 % to 81 % of the wall, measured from the side wall
-          fill = Procedural::Furniture.part(g, 'Side wall panel', k.blk(nx0, yf, 0, nx1, d, ztop), wall, board: 'Wall panel, plaster', t: dn)
+          side, sg = (left ? nx0 : nx1), (left ? 1 : -1)
+          # The wall panel stands 300 proud and, 120 short of the mural, ROUNDS BACK to the back wall in a quarter round
+          # (what reads as a half column in the photo is this return, not a column); two fine grooves run up its face
+          # beside the return when the photo has them.
+          xe = (left ? nx1 : nx0) - sg * 120 # where the return meets the back wall
+          zone = (xe - side).abs - dn # the flat face, from the side wall to where the return starts
+          xf = side + sg * zone
+          grooves = (1..f['wall_grooves'].to_i.clamp(0, 4)).map { |q| zone - 30 - 80 * q }.select { |u| u > zone * 0.82 }.sort
+          face = [[0.0, yf]] + grooves.flat_map { |u| [[u - 12, yf], [u - 12, yf + 14], [u + 12, yf + 14], [u + 12, yf]] } + [[zone, yf]] +
+                 (1..12).map { |q| t = (-90 + 90.0 * q / 12).degrees; [zone + dn * Math.cos(t), d + dn * Math.sin(t)] } + [[0.0, d]] # along the wall from the side wall, u
+          outline = left ? face : face.reverse.map { |u, y| [w - u, y] }
+          m0, m1 = [side + sg * zone * 0.30, side + sg * zone * 0.81].minmax # the recess: from 30 % to 81 % of the flat face, measured from the side wall
+          fill = Procedural::Furniture.part(g, 'Side wall panel', Procedural::Shapes.extrude(outline, ztop), wall, board: 'Wall panel, plaster', t: dn)
+          nx0, nx1 = [side, xf].minmax # the hood, ledge and corner belong to the flat face
           glow = finish(model, wall.color.to_a.first(3).map { |v| [(v * 1.12).round, 255].min }, roughness: 0.9, label: 'lit plaster')
           begin
             cut = k.blk(m0, yf - 20, zb, m1, d - 40, zt).to_group(g.entities, material: glow, name: 'cut', smooth: false) # its faces line the niche
             fill = Procedural::Modify.boolean(:subtract, fill, cut)
             fill.name = 'Side wall panel with niche'
+            Procedural::Furniture.soften!(fill)
           rescue StandardError
             cut.erase! if cut&.valid?
             built << 'side wall (its niche could not be cut)'
