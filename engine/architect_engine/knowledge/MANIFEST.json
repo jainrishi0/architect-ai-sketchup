@@ -1,9 +1,9 @@
 {
  "source": "architectural-cad-bim-automation",
- "source_commit": "ec7c91d",
+ "source_commit": "302ba48",
  "files": {
   "rules.json": "21514fb2a17b894946772f0b21e3bf52b3fe411066d664efea19d7a5575e10f4",
-  "docs/CAD_BLOCKS.md": "27957de767e36710e165e87dabd7d9c8f0cd8fce0fefccb4b509eeb8f3df8292",
+  "docs/CAD_BLOCKS.md": "102327848309c1e2394a1d0a68b9b1055b4d1e8ee3b3368fc3611f03cb83e215",
   "docs/DESIGN_AND_DRAFTING_STANDARDS.md": "d2afcd6e3bcb4facc0bf49e90a14b0dbc8958853750ebbf677b9a78e31f687d4",
   "docs/DRAWING_REVIEWS.md": "0f63016f9c661eab03d5fad22e8bc6762fb47715b6616028abb257b7dc582e46",
   "docs/DWGMODELS_STUDY.md": "fc5786b99d76d04dabff18e62dc614c5d51d70547bd01f24c46977fdafffd563",

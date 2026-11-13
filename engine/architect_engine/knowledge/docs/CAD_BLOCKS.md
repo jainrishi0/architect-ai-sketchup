@@ -179,3 +179,43 @@ Our own blocks remain for:
 - windows.
 
 The library has no equivalent for these, or its block does not fit Indian practice (it has double-hung windows only). The isometric keeps its 3D shaped solids, because the libraries are 2D only.
+
+## Designed interior elevations and joinery details (2026-11-14)
+
+The owner's references set the standard. They are interior designers' working drawings at 1:25, with:
+- the room's construction around the wall;
+- designed feature walls;
+- material callouts on leaders, a legend and notes;
+- wardrobe joinery shown in front elevation, internal elevation and plan section, with board thicknesses.
+
+`src/archcad/feature_walls.py` now draws these.
+
+**Bedroom headboard wall** (`bedroom_elevation`, one sheet per bedroom; identical rooms are drawn once):
+- **The room around the wall:** cut side walls hatched; the RCC slab and beams; a 12 mm gypsum false ceiling with its cove and concealed LED strip; the skirting.
+- **Levels:** finish floor, headboard (+1.20), false ceiling, top of slab.
+- **The feature wall:**
+  - a fluted MDF arch panel, its flutes stopping behind the furniture;
+  - moulded panelling on the walls either side, where the wall is wide enough;
+  - an upholstered headboard with a flowing top and channel tufting;
+  - the bed seen from its foot (base on legs, mattress, a draped duvet with soft hem, pillows, cushion);
+  - bedside units with two drawers and knobs;
+  - a pendant over each bedside.
+- **Annotation:** material callouts, dimension chains (bedside / bed / bedside and the overall), a material legend and notes.
+
+**Living TV wall** (`living_elevation`): a stone panel with veins and slab joints, kept clear of doors. It also has:
+- a 65" TV (1430 x 810);
+- a fluted band behind a floating unit;
+- display shelves;
+- textured paint on the rest of the wall;
+- doors and windows (curtains on a track).
+
+**Wardrobe joinery** (`wardrobe_detail`):
+- **Sheet 1, elevations at 1:25:**
+  - the front elevation: moulded shutters, loose handles, loft, skirting, section line C;
+  - the internal elevation: 18 mm partitions, loft, hanging rail, two drawers on soft-close channels, shelves at 350 pitch, profile lights;
+  - both views with callouts and height chains.
+- **Sheet 2, plan and section at 1:20:**
+  - section C-C in plan: carcass, back panel, partitions, shutters with swings, profile light, board callouts;
+  - a bedside unit section: recessed plinth, three drawers on channels, lamp niche, socket.
+
+**View spacing:** joinery views are spaced in fixed 1:25 units, so a sheet does not keep stepping to a coarser scale.
