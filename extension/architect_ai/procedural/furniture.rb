@@ -354,7 +354,7 @@ module ArchitectAI
         when 'cross_legs' # a slim panel under each end crossed by a short bar: a cruciform leg
           [foot, l - foot].each_with_index do |fx, i|
             part(g, "Leg #{i + 1}", blk(40, d - 2 * off, zb + rb).translate(fx - 20, off, 0), mfr, board: 'Solid ash 40, lacquered', t: 40)
-            part(g, "Leg bar #{i + 1}", blk(300, d - 2 * off - 60, 28).translate(fx - 150, off + 30, zb * 0.5), mfr, board: 'Solid ash 28, lacquered', t: 28)
+            part(g, "Leg bar #{i + 1}", blk(150, d - 2 * off - 60, 24).translate(fx - 75, off + 30, zb * 0.5), mfr, board: 'Solid ash 24, lacquered', t: 24)
           end
         else # a slab under each end, flush with the faces, up to the faces' rolled lower edge
           [foot, l - foot].each_with_index do |fx, i|

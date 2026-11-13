@@ -168,8 +168,8 @@ module ArchitectAI
         bedsides.each do |it|
           s = side(it, 0.5)
           s = -s if tops.key?(s)
-          bw = platform ? 900.0 : 520.0
-          x = cx + s * (half + (platform ? 20 : 60) + bw / 2)
+          bw = platform ? 700.0 : 520.0
+          x = cx + s * (half + (platform ? 250 : 60) + bw / 2) # a platform: a block of the plinth between the bed and the trough
           next unless (x - bw / 2).positive? && x + bw / 2 < w
 
           if platform # as in the photo: a polished bronze trough flush with the bed's boucle plinth, the plinth carried out past it
@@ -254,10 +254,10 @@ module ArchitectAI
           spots = [[spots[0][0], mid - (dia + 60) / 2.0], [spots[1][0], mid + (dia + 60) / 2.0]].sort_by { |_, dx| dx }
         end
         if data['finishes']['pendants'].to_s.include?('tilted') && spots.any? # as the photo: two domes close under the ceiling, leaning apart, touching
-          dia = 720.0
+          dia = 860.0
           it = take.call(spots[0][0])
           spots.drop(1).each { |o, _| take.call(o) }
-          [[-1, 30.0], [1, -30.0]].each { |sd, tl| out << { 'kind' => 'pendant', 'item' => it, 'x' => cx + sd * dia * 0.34, 'y' => foot + 500, 'z' => h - 600, 'size' => [dia], 'tilt' => tl } }
+          [[-1, 32.0], [1, -32.0]].each { |sd, tl| out << { 'kind' => 'pendant', 'item' => it, 'x' => cx + sd * dia * 0.36, 'y' => foot + 500, 'z' => h - 600, 'size' => [dia], 'tilt' => tl } }
           spots = []
         end
         spots.each_with_index do |(it, dx), i|
@@ -398,11 +398,11 @@ module ArchitectAI
         next m.translate(x, y, z) if tilt.zero?
 
         ca, sa = Math.cos(tilt.degrees), Math.sin(tilt.degrees) # turned about its crown
-        m.transform! { |px, py, pz| [px * ca + (pz - depth) * sa, py, -px * sa + (pz - depth) * ca + depth] }.translate(x, y, z_top - 30 - depth)
+        m.transform! { |px, py, pz| [px * ca + (pz - depth) * sa, py, -px * sa + (pz - depth) * ca + depth] }.translate(x, y, z_top - 60 - depth)
       end
       shell.call(0, 5).to_group(g.entities, material: finish(model, rgb, roughness: 0.5), name: 'Shade')
       shell.call(5, 7).to_group(g.entities, material: finish(model, [250, 248, 242], roughness: 0.6, label: 'shade lining'), name: 'Shade lining')
-      Procedural::Shapes.sweep(Procedural::Shapes.circle(tilt.zero? ? 3 : 40, tilt.zero? ? 8 : 16), [[x, y, z_top], [x, y, tilt.zero? ? z + depth : z_top - 45]], up: [1, 0, 0]) # a tilted dome: a ceiling rose only
+      Procedural::Shapes.sweep(Procedural::Shapes.circle(tilt.zero? ? 3 : 40, tilt.zero? ? 8 : 16), [[x, y, z_top], [x, y, tilt.zero? ? z + depth : z_top - 70]], up: [1, 0, 0]) # a tilted dome: a short stout stem
                         .to_group(g.entities, material: finish(model, [30, 30, 30], roughness: 0.5), name: tilt.zero? ? 'Cord' : 'Stem')
       g
     end
@@ -578,12 +578,12 @@ module ArchitectAI
               when 'floor_lamp'
                 fg = pe.add_group.tap { |x| x.name = 'Floor lamp' }
                 if f['floor_lamp'].to_s.include?('glass') # a glass column on a dark foot, a globe on top (its lamp inside)
-                  glass = finish(model, [226, 232, 230], roughness: 0.05, alpha: 0.3, label: 'glass') # as the photo: a tapered glass cone, a black collar, a clear globe
+                  glass = finish(model, [150, 144, 136], roughness: 0.05, alpha: 0.38, label: 'glass') # as the photo: a tapered smoked-glass cone, a black collar, a clear globe
                   Procedural::Shapes.revolve([[0, 0], [125, 0], [60, 620], [0, 620]], segments: 32).to_group(fg.entities, material: glass, name: 'Glass cone')
                   Procedural::Shapes.revolve([[0, 620], [62, 620], [62, 665], [0, 665]], segments: 24).to_group(fg.entities, material: finish(model, [30, 28, 26], roughness: 0.4), name: 'Collar')
                   globe = fg.entities.add_group.tap { |x| x.name = 'Table lamp globe' }
                   Procedural::Shapes.revolve((0..16).map { |k| t = Math::PI * k / 16 - Math::PI / 2; [140 * Math.cos(t), 800 + 140 * Math.sin(t)] }, segments: 32)
-                                    .to_group(globe.entities, material: finish(model, [236, 238, 236], roughness: 0.05, alpha: 0.28, label: 'glass'), name: 'Globe') # clear, the lamp seen inside
+                                    .to_group(globe.entities, material: finish(model, [170, 164, 156], roughness: 0.05, alpha: 0.32, label: 'glass'), name: 'Globe') # smoked, the lamp seen inside
                   Procedural::Shapes.revolve((0..10).map { |k| t = Math::PI * k / 10 - Math::PI / 2; [38 * Math.cos(t), 800 + 38 * Math.sin(t)] }, segments: 16)
                                     .to_group(globe.entities, material: finish(model, [255, 240, 210], roughness: 0.4, label: 'lamp'), name: 'Lamp')
                 else
@@ -889,10 +889,10 @@ module ArchitectAI
             built << 'side wall (its niche could not be cut)'
             next
           end
-          Procedural::Furniture.part(g, 'Niche ledge', k.blk(nx0 + 20, yf - 30, zb - 18, nx1 - 20, yf, zb), wall, board: 'Ledge', t: 18)
-          hood = (0..16).map { |q| [nx0 + 20 + (zone - 40) * q / 16.0, yf - 20 - 120 * Math.sin(Math::PI * q / 16.0)] } # a thin canopy bowed out over the niche
-          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche hood', Procedural::Shapes.extrude(hood + [[nx1 - 20, yf], [nx0 + 20, yf]], 26).translate(0, 0, zt), wall,
-                                                                   board: 'Hood, plaster', t: 26))
+          Procedural::Furniture.part(g, 'Niche ledge', k.blk(nx0 + 20, yf - 22, zb - 10, nx1 - 20, yf, zb), wall, board: 'Ledge', t: 10)
+          hood = (0..16).map { |q| [nx0 + 20 + (zone - 40) * q / 16.0, yf - 12 - 80 * Math.sin(Math::PI * q / 16.0)] } # a thin canopy bowed out over the niche
+          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche hood', Procedural::Shapes.extrude(hood + [[nx1 - 20, yf], [nx0 + 20, yf]], 12).translate(0, 0, zt), wall,
+                                                                   board: 'Hood, plaster', t: 12))
           r = [320.0, zone * 0.3].min # the wall turns into the side wall in a rounded corner
           arc = (1..12).map { |q| t = ((left ? 180.0 : 90.0) - 90.0 * q / 12).degrees; [(left ? r : w - r) + r * Math.cos(t), yf - r + r * Math.sin(t)] }
           corner = left ? [[0.0, yf], [0.0, yf - r]] + arc : [[w, yf], [w - r, yf]] + arc
