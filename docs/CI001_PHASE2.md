@@ -243,3 +243,29 @@ These need a grid layer and room subdivision (stores, sound-lock vestibules, lin
   - the upper floor is a relabelled ground floor rather than a plan of its own;
   - the living room is the only route through the ground floor.
 - **Not yet:** three or more storeys (they fall back, labelled, to the old solver), narrow-plot houses with a setback, and multi-flat floors round a stair and lift core.
+
+## Milestone 10 (2026-11-13): typical floor round a core, and a narrow-plot house (checklist item 2e, part 2)
+
+**Typical floor** (`floorplate.plate`):
+- Two flats mirrored about a stair and lift core. The flat is drawn once by the planner (every gate passed on its own), placed twice, and both front doors open onto one lift lobby across the front of the core. Behind the lobby are a 1.8 x 2.1 m lift and a U-dogleg stair; the stair runs along the core or across it, whichever keeps every room lit. Behind the core, an open court lights the stair.
+- Core checks: both front doors on the lobby, the lobby at least 2 m clear, the stair flights at least 1.2 m, no window on a wall the core covers, every habitable room keeps a window.
+- Results:
+  - 3BHK: passes every core check.
+  - 2BHK: fails, honestly. The master bedroom's only window is on the wall the core needs.
+  - 1BHK and 4BHK: refused with `Unsupported`, because their front doors are on the front or rear wall.
+- Reviewed 7.5/10 by both critics. Open:
+  - the two front doors face each other across the lobby;
+  - the court lights only the stair;
+  - a single stair limits the block's height (fire);
+  - the pooja shares a wall with the lift.
+
+**Narrow-plot house** (new `deep` arrangement):
+- A brief may give `plot_ft` or `plot_m`. The programme takes the buildable box after assumed margins: 3 m front (parking or a lawn), 1.5 m rear, 1 m each side, flagged in the warnings as byelaw-dependent.
+- Layout: the drawing room and foyer across the road front (the front door on the road), then the dining, kitchen and utility, then the suites. A side passage starts behind the drawing room and has a window every 3 m.
+- The width is fixed to the plot, and a plan off the plot breaks a hard rule. A house passage may take up to 18 % of the carpet (`Plan.checks`' own limit).
+- A 2BHK of 1,100 sq ft on a 30 x 80 ft plot passes every gate.
+- Reviews: 5.5/10 and 6.5/10 before the road entrance and passage windows were added. Open:
+  - bedrooms are entered through their dressing room (the bedroom-on-the-passage option is generated, but a 5.7 m wide row makes small bedrooms too shallow);
+  - the utility is a strip;
+  - no stair to the terrace.
+- A 3BHK of 1,500 sq ft on 35 x 90 ft does not draw yet: the dining room and kitchen cannot both reach a facade without a light court.

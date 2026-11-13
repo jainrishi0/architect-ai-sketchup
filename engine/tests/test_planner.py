@@ -91,6 +91,19 @@ class StackedDuplex(unittest.TestCase):
         self.assertTrue(o["stair"] and o["stair"]["rect"])
 
 
+class NarrowPlotHouse(unittest.TestCase):
+    def test_a_2bhk_on_a_30_x_80_ft_plot_runs_deep_along_a_side_passage_inside_its_buildable_box(self):
+        prog = P.from_brief({"bhk": 2, "carpet_sqft": 1100, "plot_ft": [30, 80], "rooms": [], "must_have": [], "avoid": [], "unclear": []})
+        self.assertEqual(prog["buildable_mm"], [7144, 19884])  # 1 m side margins, 3 m front, 1.5 m rear
+        deep = [(r, p) for r, p in N.alternatives(prog) if r["arrangement"] == "deep"]
+        self.assertTrue(deep)
+        rep, p = deep[0]
+        self.assertTrue(rep["gates_passed"], rep["gates"])
+        self.assertLessEqual(p.W, 7144)
+        self.assertLessEqual(p.D, 19884)
+        self.assertGreater(p.D, 2 * p.W)  # a deep house, not a squat one
+
+
 class EntryView(unittest.TestCase):
     def test_a_lobby_opening_straight_ahead_of_the_front_door_is_seen(self):
         rooms = {"FOY": ("Foyer", "hall", "public", 0, 3000, 2000, 5000), "LIV": ("Living room", "living", "public", 0, 0, 4000, 3000),

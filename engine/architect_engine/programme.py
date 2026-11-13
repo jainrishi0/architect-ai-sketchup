@@ -128,6 +128,14 @@ def from_brief(brief):
     if floors > 1:
         warnings.append(f"{floors} floors: drafted as a stacked plan (walls, stair and wet rooms aligned floor to floor)"
                         + ("; more than two floors: the stair is drawn between the ground and first floors only" if floors > 2 else ""))
-    return {"rooms": rooms, "floors": floors, "carpet_m2": carpet, "rooms_m2": used, "circulation_m2": round((carpet or used / (1 - CIRCULATION)) - used, 1),
+    plot = brief.get("plot_m") or ([v * 0.3048 for v in brief["plot_ft"]] if brief.get("plot_ft") else None)
+    # a plot (width along the road, depth): the buildable box after the usual small-plot margins (3 m front setback for
+    # parking or a lawn, 1.5 m rear, 1 m side margins both sides, for windows); the city's own byelaws decide the real numbers
+    buildable = [round(plot[0] * 1000 - 2000), round(plot[1] * 1000 - 4500)] if plot else None
+    if buildable:
+        warnings.append(f"plot {plot[0]:.1f} x {plot[1]:.1f} m: buildable {buildable[0] / 1000:.1f} x {buildable[1] / 1000:.1f} m "
+                        "after 3 m front, 1.5 m rear and 1 m side margins each side (assumed: check the local byelaws)")
+    return {"rooms": rooms, "floors": floors, "carpet_m2": carpet, "plot_mm": [round(v * 1000) for v in plot] if plot else None,
+            "buildable_mm": buildable, "rooms_m2": used, "circulation_m2": round((carpet or used / (1 - CIRCULATION)) - used, 1),
             "scale": round(scale, 2), "fits": fits, "warnings": warnings,
             "rules": RULES + [f"client: avoid {a}" for a in brief.get("avoid") or []], "unclear": list(brief.get("unclear") or [])}

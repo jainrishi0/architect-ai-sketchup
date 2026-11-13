@@ -133,7 +133,7 @@ def _spec(prog):
     leaves["LOB"] = {"name": "Bedroom lobby", "kind": "hall", "zone": "semi-private", "net": 0, "area": LOB_W * 3000, "min": 1050}
     return {"leaves": leaves, "suites": suites, "extras": extras, "lob": lob_extras, "svc": svc,
             "carpet": prog.get("carpet_m2") and prog["carpet_m2"] / floors,  # G+1: each stacked floor half the carpet
-            "bhk": len(suites), "floors": floors, "upper": upper, "lounge": lounge}
+            "bhk": len(suites), "floors": floors, "upper": upper, "lounge": lounge, "buildable": prog.get("buildable_mm")}
 
 
 def _rules(spec, split):
@@ -168,7 +168,9 @@ def _rules(spec, split):
         req.append([("UTL", "STF", 1050), ("KIT", "STF", 1050), ("PAN", "STF", 1050)])
     if "SWC" in spec["svc"]:
         req.append([("STF", "SWC", 1000), ("UTL", "SWC", 1000)])
-    outer = [("LIV", "S", 2400), ("FOY", "SNWE", 1500), ("KIT", "SNWE", 1300), ("DIN", "SNWE", 1300)]
+    outer = [("LIV", "SNWE" if spec.get("buildable") else "S", 2400), ("FOY", "SNWE", 1500),  # a house: the drawing room
+             # may sit behind the foyer on a long side wall
+             ("KIT", "SNWE", 1300), ("DIN", "SNWE", 1300)]
     outer += [(s["bed"], "SNWE", 1600) for s in spec["suites"]]
     outer += [(k, "SNWE", 1300) for k in ("STU", "STF") if k in spec["leaves"]]
     return req, outer
@@ -188,6 +190,8 @@ def _rules(spec, split):
 
 ARRANGEMENTS = {"bands": "living-dining on the facade, the bedrooms behind round a short passage, toilets between them",
                 "wings": "living-dining in the middle on the facade, a bedroom wing on either side off its own passage",
+                "deep": "a narrow, deep plot: drawing room on the road, dining and kitchen behind, the bedrooms at the back, "
+                        "a side passage the full depth",
                 "wing": "living-dining beside a bedroom block, entered through a short lobby off the dining end"}
 
 
@@ -295,6 +299,32 @@ def _variants(spec, kind):
                     row[0] = ("H", [("V", lob_x + (list(st_[1]) if isinstance(st_, tuple) else [st_])), t0[1][1]])
                 yield {"tree": _list(("V", [("H", ld[::-1] if mirror else ld), "LOB", ("H", row[::-1] if bflip else row)])),
                        "kind": kind, "label": "every bedroom beside its walk-in and bath off a passage across the flat"}
+        elif kind == "deep":  # the owner's narrow-plot houses: a side passage from the drawing room to the bedrooms
+            if not spec.get("buildable") or n < 1 or under or bflip or bo or k != splits[0] or so not in (0, 1):
+                continue
+            # rooms the full width of the house one behind another, from the road: foyer and drawing room, dining,
+            # kitchen, the suites; a passage down one side reaches every room; the other long wall is the facade on
+            # the side margin, so every room has its window (the owner's narrow-plot houses)
+            fx = [x for x in fcol if x != "FOY"]
+            fc = ("V", ["FOY"] + fx) if fx else "FOY"  # the pooja beside the foyer, the foyer opening into the drawing room
+            front = ("H", [fc, "LIV"]) if fo == 0 else ("H", ["LIV", fc])
+            # the kitchen on the facade, the dining beside it on the passage (lit through the living room); each bedroom
+            # on the facade with its dressing and bath between it and the passage, as in the owner's house plans
+            krow = ("V", ["DIN", ("H", [kit] + liv_x) if liv_x else kit]) if not st else ("H", [kit, "DIN"] + liv_x)
+            if endf and len(suites) > 2:  # the dining on the road with the drawing room, the kitchen behind it
+                front = ("H", [fc, "LIV", "DIN"]) if fo == 0 else ("H", ["DIN", "LIV", fc])
+                kc = sorted(list(kit[1]) if isinstance(kit, tuple) and kit[0] == "V" else [kit], key=lambda x: x != "KIT")  # the
+                # kitchen on the facade side, away from the passage
+                krow = ("H", kc + liv_x)  # kitchen on the side facade, its utility / service rooms beside it
+            st_rows = [_suite_tree(s_, "W", flip, True) if endf else _suite_tree(s_, "N", flip, False) for s_ in suites]
+            # not endf: the bedroom on the passage (reviewers); endf: on the facade, its dressing and bath on the passage
+            # with its own door, its bath and wardrobe behind it across the plot (the bath on the side facade)
+            if lob_x:  # the powder room on the passage, beside the kitchen (guests stop short of the bedrooms)
+                krow = ("H", [krow] + lob_x) if not (isinstance(krow, tuple) and krow[0] == "H") else ("H", list(krow[1]) + lob_x)
+            # the passage starts behind the drawing room (it opens off it), so the front row spans the whole width
+            tree = ("V", [front, ("H", [("V", [krow] + st_rows), "LOB"])])
+            yield {"tree": _list(_mirror(tree) if mirror else tree), "kind": kind, "plot": True, "foy": 1.6,
+                   "label": "drawing room, dining, kitchen and the suites one behind another along a side passage"}
         elif kind == "wings":  # a large flat: living-dining in the middle on the facade, a bedroom wing either side, each
             # off its own passage along the living-dining wall; the foyer and kitchen behind (the entrance from the core)
             if n < 4 or under or bflip or (bo and endf) or k != n // 2 or so != 0:
@@ -346,7 +376,12 @@ def search(spec, kind, aspects=None):
             continue
         seen.add(key)
         rules = rulesets.setdefault(v.get("split", 0), _rules(spec, v.get("split", 0)))
-        for asp in aspects or [x / 40 for x in range(20, 81, 3)]:  # 0.5-2.0; the refinement tunes it further
+        if v.get("plot"):  # the plot fixes the width: aspect = width^2 / area
+            tot = sum(spec["leaves"][k_]["area"] for k_ in _leaves(v["tree"]) if k_ in spec["leaves"]) + LOB_W * 8000
+            aspects_v = [(spec["buildable"][0] - 400) ** 2 / tot]
+        else:
+            aspects_v = aspects or [x / 40 for x in range(20, 81, 3)]
+        for asp in aspects_v:  # 0.5-2.0; the refinement tunes it further
             W, D, rects = _geometry(spec, v["tree"], asp, foy=v.get("foy", 1.0), lob_w=v.get("lob_w", LOB_W))
             h, sc, notes = _cost(spec, rects, W, D, rules)
             out.append((h * 1000 + sc, h, sc, v, v["tree"], (W, D, rects), notes))
@@ -359,7 +394,7 @@ def search(spec, kind, aspects=None):
             continue  # past the best 40, one more of each kind of variant not yet tried: a family that only works
         done.add(repr(tree))  # once its sizes are tuned (the 4BHK passage across the flat) still gets its chance
         labels.add(v["label"])
-        for a0 in sorted({round(geom[0] / geom[1], 2), 1.0}):
+        for a0 in sorted({round(geom[0] / geom[1], 2)} | (set() if v.get("plot") else {1.0})):  # a plot keeps its width
             refined.append(_refine(spec, v, rulesets[v.get("split", 0)], a0))
     out = sorted(refined + out, key=lambda t: t[0])
     return out
@@ -381,12 +416,14 @@ def _refine(spec, v, rules, asp):
     best = ev(mult, asp)
     for _ in range(10):
         improved = False
-        for k in keys + ["aspect"]:
+        for k in keys + ([] if v.get("plot") else ["aspect"]):  # a plot's width is fixed
             for f in (1.12, 1 / 1.12, 1.04, 1 / 1.04):
                 if k == "aspect":
                     a2, m2 = min(2.2, max(0.45, asp * f)), mult
                 else:
                     lo, hi = FLEX.get(spec["leaves"][k]["kind"], (0.85, 1.3))
+                    if v.get("plot") and spec["leaves"][k]["kind"] == "bedroom":
+                        hi = 1.5  # a narrow house: a bedroom the house's width needs the depth for a bed and its foot
                     m2 = dict(mult, **{k: min(hi, max(lo, mult[k] * f))})
                     a2 = asp
                 e = ev(m2, a2)
@@ -564,6 +601,9 @@ def _cost(spec, rects, W, D, rules):
         b_ = s_["bed"]  # plan gives it its own passage door
         if max(_shared(rects[lb], rects[b_]) for lb in ("LOB", "LOB2") if lb in rects) < 1350:
             soft += 2500
+    if spec.get("buildable") and (W > spec["buildable"][0] or D > spec["buildable"][1]):
+        hard += 1 + max(0, W - spec["buildable"][0], D - spec["buildable"][1]) / 1000  # off the plot
+        notes.append("off the plot")
     circ = sum((r[2] - r[0]) * (r[3] - r[1]) for k, r in rects.items() if k in ("FOY", "LOB", "LOB2"))
     share = circ / (W * D)
     soft += max(0, share - 0.12) * 5000  # the study: 10-15 % is good, over 20 % is waste
@@ -1020,8 +1060,16 @@ def _windows(p):
             use, sill, head = sorted(sides, key=lambda t: -t[1])[:1], 1500, 2100
         elif kind == "stair":  # reviewers: a stair on a facade is lit
             use, sill, head = sorted(sides, key=lambda t: -t[1])[:1], 900, 2100
-        elif r.startswith("LOB"):  # reviewers: every passage end on a facade gets a window
-            use, sill, head = [t for t in sides if t[1] < 2000], 900, 2100
+        elif r.startswith("LOB"):  # reviewers: every passage end on a facade gets a window; a long side on a facade
+            use, sill, head = [t for t in sides if t[1] < 2000], 900, 2100  # a window every 3 m
+            for s_, L_ in sides:
+                if L_ >= 2000:
+                    for i in range(int(L_ // 3000)):
+                        c_ = (y0 if s_ in "WE" else x0) + 1500 + i * 3000
+                        win = S._win(r, (0 if s_ == "W" else p.W) if s_ in "WE" else c_, c_ if s_ in "WE" else (0 if s_ == "S" else p.D),
+                                     900, 900, 2100, vertical=s_ in "WE")
+                        if win:
+                            p.windows.append(win)
         else:
             continue
         for s, L in use:
@@ -1146,7 +1194,8 @@ def draw(spec, tree, geom, name="Plan"):
     p = Plan(name, W, D, rooms, [], [], [], blocks=S.BLOCKS)
     notes = []
     ent = sorted([(s, L_) for s, L_ in ((s, _outer(rects["FOY"], s, W, D)) for s in "NWES") if L_ >= 1500],
-                 key=lambda t: ("NWES".index(t[0]) if t[0] in "NS" else 1, -t[1]))
+                 key=lambda t: ((0 if t[0] == "S" else 2) if spec.get("buildable") else ("NWES".index(t[0]) if t[0] in "NS" else 1), -t[1]))
+    # a house is entered from its road (the south facade here); a flat from its core
     x0, y0, x1, y1 = rects["FOY"]
     if ent:  # the front door at the end of its wall away from the living room, so the way in is round a corner
         s = ent[0][0]
@@ -1303,9 +1352,12 @@ def _measure(p, spec, tree, notes, arrangement):
     spans = _spans(p)
     failed = [n for n, ok, _ in checks if not ok]
     score = 1000 * len(failed) + 25 * len(m["findings"]) + 250 * len(notes) + 300 * max(0, spans["max_mm"] / 1000 - 6.0) +         40 * max(0, 100 * circ / carpet - 13)
-    gates = {"all rule checks pass": not failed, "circulation <= 15 %": 100 * circ / carpet <= 15,
+    lim = 18 if spec.get("buildable") else 15  # a narrow house's side passage: up to 18 % (Plan.checks' own limit)
+    gates = {"all rule checks pass": not failed, f"circulation <= {lim} %": 100 * circ / carpet <= lim,
              "carpet within 10 % of the brief": m["carpet_ratio"] is None or abs(m["carpet_ratio"] - 1) <= 0.10,
              "every room furnished clear of its openings": not notes, "no span over 6.5 m": spans["max_mm"] <= 6500}
+    if spec.get("buildable"):  # a house on its plot: inside the buildable box
+        gates["inside the plot's buildable area"] = p.W <= spec["buildable"][0] and p.D <= spec["buildable"][1]
     return {"arrangement": arrangement, "title": ARRANGEMENTS[arrangement], "footprint_mm": [p.W, p.D],
             "carpet_m2": round(carpet, 1), "circulation_pct": round(100 * circ / carpet, 1), "checks_passed": len(checks) - len(failed),
             "checks": len(checks), "failing": failed, "quality": m, "spans": spans, "notes": notes, "score": round(score, 1),
