@@ -10,14 +10,15 @@ module ArchitectAI
   module VRayLights
     LM_PER_W = 22.0 # the light rig's watts are LED watts x 4 (tuned for Blender); a LED gives about 90 lm per watt
     # An interior render's look, tuned against the owner's bedroom photo by measuring the same zones in both (not photometric):
-    AMBIENT = 0.8   # the fill through an open side, in V-Ray's colour units
+    AMBIENT = 0.2   # the fill through an open side, in V-Ray's colour units
     SHARE = { 'SPOT' => 0.5, 'POINT' => 0.35, 'Backlight strip' => 2.0 }.freeze # each lamp's share of its lumens beside the soft lights: a pool on a wall or a mural burns out at full; a strip hidden behind a panel needs more to show in the gap at its edge
-    FILL = { front: 1.5, top: 4.0, up: 2.5 }.freeze # the soft lights (V-Ray's default units, no fall-off): from above the camera, from under the ceiling, and a shadowless one from the floor up
-    FILL_KELVIN = 2800
+    FILL = { front: 0.4, top: 5.0, up: 2.0 }.freeze # the soft lights (V-Ray's default units, no fall-off): from above the camera, from under the ceiling, and a shadowless one from the floor up
+    FILL_KELVIN = 3050
     GI_SATURATION = 0.45
-    TOP_BEAM = 0.2
+    EXPOSURE = -1.15 # stops against V-Ray's automatic exposure, which sets a pale room brighter than the photo shows it
+    TOP_BEAM = 0.08
     PAINTED = /Room (spot|edge) wash/.freeze
-    WHITE_BALANCE = 2800 # kelvin: an interior render's camera, so lamps of 2700-3000 K read neutral as the photo's light does
+    WHITE_BALANCE = 3250 # kelvin: an interior render's camera, so lamps of 2700-3000 K read neutral as the photo's light does
 
     def self.available? = defined?(::VRay::Context) ? true : false
 
@@ -127,10 +128,10 @@ module ArchitectAI
         up = [over ? (over[0].z - view.eye.z).to_mm - 150 : 1200.0, 1200.0].min.clamp(0.0, 1200.0)
         from = view.eye.offset(Z_AXIS, up.mm)
         aim = view.eye.offset(view.direction, 4000.mm).offset(Z_AXIS, -800.mm)
-        soft = lambda do |name, at, toward, half, power, shadows, k = FILL_KELVIN, beam = 0.0| # a wide soft light with no fall-off, unseen and without glints; beam: 0 spreads all ways, 1 shines straight ahead
+        soft = lambda do |name, at, toward, half, power, shadows, k = FILL_KELVIN, beam = 0.0, glint = 0| # a wide soft light with no fall-off, unseen and without glints unless `glint`; beam: 0 spreads all ways, 1 shines straight ahead
           r.delete(name) if r[name]
           f = r.create(:LightRectangle, name)
-          { u_size: half / 25.4, v_size: half / 25.4, noDecay: 1, invisible: 1, affectSpecular: 0, affectReflections: 0, units: 0, intensity: power, shadows: shadows ? 1 : 0, directional: beam }.each do |k, v|
+          { u_size: half / 25.4, v_size: half / 25.4, noDecay: 1, invisible: 1, affectSpecular: glint, affectReflections: glint, units: 0, intensity: power, shadows: shadows ? 1 : 0, directional: beam }.each do |k, v|
             f[k] = v
           rescue StandardError => e
             last["#{name} #{k}"] = e.message
@@ -138,7 +139,7 @@ module ArchitectAI
           f[:color] = ::VRay::AColor.new(*kelvin(k), 1.0)
           f[:transform] = ::VRay::Transform.new(*axes(toward).flatten, *at.to_a.map(&:to_f))
         end
-        soft.call('/ArchitectAI Fill', from, (aim - from).to_a, 2000.0, FILL[:front], true)
+        soft.call('/ArchitectAI Fill', from, (aim - from).to_a, 2000.0, FILL[:front], true, FILL_KELVIN, 0.0, 1) # the one soft light polished bronze and glass mirror, as a photographer's does
         # Where the camera looks, if a ceiling is over it and a floor under: a soft light from just under the ceiling (the
         # even light of the photo, with soft shadows under the furniture), and a shadowless one from the floor up, which
         # lights the ceiling as a bright room's floor does.
@@ -173,6 +174,15 @@ module ArchitectAI
       n
     end
 
+    # The frame buffer saved as it is shown: with V-Ray's display correction baked in. Saved without it the picture is
+    # linear - every colour's contrast and saturation about squared (a dusty pink reads coral, a warm white orange).
+    def self.save(rn, path)
+      rn.save_vfb_image(path, apply_color_corrections: true)
+    rescue ArgumentError, TypeError => e
+      last['save'] = e.message
+      rn.save_vfb_image(path)
+    end
+
     # The active view as one lit picture at `path` (production render, at most `minutes`). interior: no sun, soft even
     # light, the camera balanced for the lamps, automatic exposure - a room by its own lamps. done.call(ok, text) when it is saved.
     def self.render(path, width: 1600, height: 1200, minutes: 4.0, interior: true, &done)
@@ -186,7 +196,11 @@ module ArchitectAI
         sc['/SettingsOutput'][:img_width] = width.to_i
         sc['/SettingsOutput'][:img_height] = height.to_i
         sc['/SettingsImageSampler'][:progressive_maxTime] = minutes.to_f
-        sc['/SettingsCamera'][:auto_exposure] = 1 if interior # (the sun is put out in the renderer, as the model is exported: changing it here hangs SketchUp)
+        if interior
+          sc['/SettingsCamera'][:auto_exposure] = 1
+          sc['/SettingsCamera'][:auto_exposure_compensation] = EXPOSURE
+        end
+        # (the sun is put out in the renderer, as the model is exported: changing it here hangs SketchUp)
       end
       @interior = interior
       rn = ctx.renderer
@@ -212,7 +226,7 @@ module ArchitectAI
           ticks = -1
           @interior = false
           rn.stop if over && %i[preparing rendering].include?(st) # time up: the render does not run on behind the message
-          ok = st == :idleDone && rn.save_vfb_image(path)
+          ok = st == :idleDone && save(rn, path)
           done&.call(ok ? true : false, ok ? path : "V-Ray ended #{st}#{' (time up)' if over}: #{last['error']}")
         rescue StandardError => e
           ticks = -1

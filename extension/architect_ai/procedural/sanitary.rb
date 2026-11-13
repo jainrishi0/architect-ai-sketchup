@@ -79,6 +79,17 @@ module ArchitectAI
       # wider each side and 80 longer, to 250; the mattress to 430 (below a bench's seat and a C table's top); two soft
       # square pillows a side leaning on the wall; a duvet over the mattress and down its sides to the platform, its
       # top turned back below the pillows (materials :pillow, and :throw for the turned-back band).
+      # How far a cloth's surface is creased at (x, y) mm, 0 to about 1: a few ridges, each at its own angle and spacing,
+      # sharp along its crest and fading in and out along its length, so no two creases repeat (seed: another cloth).
+      def fold(x, y, seed = 0.0)
+        [[0.9, 150.0, 1.3], [2.1, 95.0, 0.4], [-0.6, 210.0, 2.2], [1.5, 62.0, 3.1], [-1.9, 130.0, 0.9]].each_with_index.sum do |(ang, wave, ph), i|
+          c, s = Math.cos(ang + seed), Math.sin(ang + seed)
+          u, v = x * c + y * s, y * c - x * s
+          crest = 1 - Math.sin(u / wave * Math::PI + ph + seed * (i + 1)).abs
+          crest**3 * (0.5 + 0.5 * Math.sin(v / (wave * 1.7) + 2 * ph)) / Math.sqrt(i + 1.0)
+        end
+      end
+
       def bed(ents, w: 1800, l: 2000, materials: {}, headboard: true)
         g = ents.add_group
         g.name = "Bed #{w.round} x #{l.round}"
@@ -92,8 +103,8 @@ module ArchitectAI
           mp = materials[:pillow] || ml
           pillow = lambda do |hw, hh, th, lean, px, py, pz| # a soft square pillow standing, its top leaning back `lean` degrees: a lens through its thickness, pinched at its edges
             sl, cl = Math.sin(lean.degrees), Math.cos(lean.degrees)
-            Shapes.superellipsoid(hw, hh, th, e1: 1.0, e2: 0.42, nu: 24, nv: 48)
-                  .transform! { |x, y, z| z <= 0 ? [x, y, z] : [x, y, z + 17 * (z / th) * Math.sin(x / 85.0 + y / 115.0 + px) * Math.sin(y / 80.0 - x / 200.0)] } # creases across its face
+            Shapes.superellipsoid(hw, hh, th, e1: 1.0, e2: 0.42, nu: 40, nv: 80)
+                  .transform! { |x, y, z| z <= 0 ? [x, y, z] : [x, y, z + 26 * (z / th) * (fold(x, y, px / 300.0 + lean / 9.0) - 0.3)] } # creased as a slept-on pillow is: no two alike
                   .transform! { |x, y, z| [x, y * sl - z * cl, y * cl + z * sl] }.translate(px, py, pz).to_group(e, material: mp, name: 'Pillow')
           end
           [-(w / 4.0 - 80), w / 4.0 - 80].each do |px| # as the photo measures: each 830 wide, standing 310 over the mattress
@@ -101,10 +112,11 @@ module ArchitectAI
             pillow.call(w / 4.0 - 105, 150, 65, 34, px, -275, 548) # a second leaning on it
           end
           da, db = w / 2.0 + 55, l / 2.0 - 150
-          Shapes.superellipsoid(da, db, 105, e1: 0.5, e2: 0.12, nu: 24, nv: 176).transform! do |x, y, z| # the folds a duvet falls in: ripples down its sides and foot, a slow swell across its top
-            side = (((x / da).abs - 0.8) / 0.2).clamp(0.0, 1.0)
-            foot = ((-y / db - 0.8) / 0.2).clamp(0.0, 1.0)
-            [x + (x <=> 0) * 15 * side * Math.sin(y / 52.0), y - 15 * foot * Math.sin(x / 55.0), z + (z > 0 ? 10 * Math.sin(x / 150.0 + y / 210.0) * Math.sin(y / 170.0) * (1 - [side, foot].max) : 0)]
+          Shapes.superellipsoid(da, db, 105, e1: 0.5, e2: 0.12, nu: 36, nv: 220).transform! do |x, y, z| # the folds a duvet falls in: gathered where it drops down the sides and foot, creased across its top - none of them regular
+            side = (((x / da).abs - 0.78) / 0.22).clamp(0.0, 1.0)
+            foot = ((-y / db - 0.78) / 0.22).clamp(0.0, 1.0)
+            [x + (x <=> 0) * 30 * side * (fold(y * 1.6, z * 2.0, 2.0 + (x <=> 0)) - 0.3), y - 30 * foot * (fold(x * 1.6, z * 2.0, 4.0) - 0.3),
+             z + (z > 0 ? 20 * (fold(x * 0.8, y * 0.8, 1.0) - 0.3) * (1 - 0.5 * [side, foot].max) : 0)]
           end.translate(0, -l / 2.0 - 175, 345).to_group(e, material: ml, name: 'Duvet') # over the mattress, down its sides to the platform
           Shapes.superellipsoid(w / 2.0 + 57, 210, 12, e1: 0.5, e2: 0.1).translate(0, -545, 446).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold') # its top turned back below the pillows
           Shapes.superellipsoid(w / 2.0 + 58, 30, 20, e1: 1.0, e2: 0.1).translate(0, -545 - 205, 452).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold edge') # the turned-back band's rolled edge

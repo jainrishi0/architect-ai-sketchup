@@ -570,7 +570,7 @@ module ArchitectAI
                 mats[:throw] = own_texture(model, 'Bedding quilted', 'linen_quilted.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.92).round }, 640) if f['bedding'].to_s.include?('quilt')
                 if p['platform'] && f['bedding'].to_s =~ /linen|quilt/ # a linen weave on the duvet and pillows (the extension's own image)
                   mats[:linen] = own_texture(model, 'Bedding linen', 'linen_weave.jpg', f['bedding_colour'] || [236, 232, 224], 420)
-                  mats[:pillow] = own_texture(model, 'Pillow linen', 'linen_weave.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.74).round }, 420)
+                  mats[:pillow] = own_texture(model, 'Pillow linen', 'linen_weave.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.78).round }, 420)
                 elsif p['platform']
                   mats[:pillow] = finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, roughness: 0.95)
                 end # the pillows stand: SketchUp shows them lighter than the duvet lying flat
@@ -585,12 +585,12 @@ module ArchitectAI
                   tg = pe.add_group.tap { |x| x.name = 'Bedside trough, bronze' }
                   shade = ->(k) { c.map { |v| (v * k).round } }
                   # (read again at zoom: a closed bronze box set 55 back from the plinth's face, its front bowed out like a bowl's side - nothing shows under it)
-                  Procedural::Kitchen.blk(0, 55, bh - 36, bl, bd, bh).to_group(tg.entities, material: finish(model, shade.call(0.6), metallic: 1.0, roughness: 0.12, label: 'bronze'), name: 'Top', smooth: false)
-                  Procedural::Kitchen.blk(0, 55, 0, bl, 67, bh - 36).to_group(tg.entities, material: finish(model, shade.call(0.8), metallic: 1.0, roughness: 0.25, label: 'bronze'), name: 'Front', smooth: false)
+                  Procedural::Kitchen.blk(0, 55, bh - 36, bl, bd, bh).to_group(tg.entities, material: finish(model, shade.call(0.75), metallic: 1.0, roughness: 0.06, label: 'bronze'), name: 'Top', smooth: false) # a mirror: it shows the room, as the photo's
+                  Procedural::Kitchen.blk(0, 55, 0, bl, 67, bh - 36).to_group(tg.entities, material: finish(model, shade.call(1.2), metallic: 1.0, roughness: 0.1, label: 'bronze'), name: 'Front', smooth: false)
                   ba, bb, bc = bl / 2.0 - 14, 48.0, bh - 36 - 8 # the bow's half width, how far it stands out, and its drop
                   bowl = Procedural::Shapes.revolve((0..12).map { |q| t = (-90 + 90.0 * q / 12).degrees; [100 * Math.cos(t), 100 * Math.sin(t)] } + [[0.0, 0.0]], segments: 40)
                                            .transform! { |a, b, cc| [a * ba / 100, b * bb / 100, cc * bc / 100] }.translate(bl / 2.0, 58, bh - 36)
-                  Procedural::Furniture.soften!(bowl.to_group(tg.entities, material: finish(model, shade.call(1.55), metallic: 1.0, roughness: 0.18, label: 'bronze'), name: 'Bowl'))
+                  Procedural::Furniture.soften!(bowl.to_group(tg.entities, material: finish(model, shade.call(1.4), metallic: 1.0, roughness: 0.08, label: 'bronze'), name: 'Bowl'))
                   next put(tg, x: p['x'], back: p['back']).then { built << 'bedside' }
                 end
 
@@ -1459,8 +1459,27 @@ module ArchitectAI
     end
 
     # Builds a reading; [ok, text, data] for the window or an action.
+    # SketchUp's own view of a generated room, as lit as SketchUp itself can show it: ambient occlusion (the soft shadow
+    # where surfaces meet) and an environment for reflections (the extension's own image of a soft-lit room: metals and
+    # glass mirror it). SketchUp does not compute lamp light: that is the renderer's picture.
+    def self.light_view(model)
+      ro = model.rendering_options
+      { 'AmbientOcclusion' => true, 'AmbientOcclusionIntensity' => 0.9, 'AmbientOcclusionDistance' => 24.0 }.each { |k, v| ro[k] = v if ro.keys.include?(k) }
+      hdr = File.join(__dir__, 'textures', 'soft_room.hdr')
+      return unless model.respond_to?(:environments) && File.file?(hdr)
+
+      env = model.environments.find { |e| e.name == 'ARCHITECT AI soft room' } || model.environments.add(hdr, 'ARCHITECT AI soft room')
+      env.use_as_skydome = false
+      env.use_for_reflections = true
+      env.reflection_exposure = 0.45 # (at 1 polished bronze glows like a lamp)
+      model.environments.current = env
+    rescue StandardError => e
+      Procedural.log(:warn, "light view: #{e.message}")
+    end
+
     def self.make(model, data, replace: nil)
       g, facts = build(model, data, data['room'], data['photo'], File.basename(data['photo'], '.*'), replace: replace)
+      light_view(model)
       @group, @reading = g, data # kept only once it builds: a failed rebuild leaves the last good room and its list
       model.active_view.zoom(g)
       where = facts['space'] ? " in #{facts['space']}" : ''

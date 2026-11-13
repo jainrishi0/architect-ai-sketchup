@@ -180,8 +180,10 @@ module ArchitectAI
     end
 
     # ---- the design route: the photo's design built from clean parts ----
+    # plain: a matte cloth in its colour alone. A tinted library image renders darker and redder than its colour in V-Ray
+    # (a dusty pink velvet came out coral), so a reading that must match a photo's colour asks for plain.
     FABRICS = { 'velvet' => ['velour_velvet', 0.75], 'linen' => ['rough_linen', 0.9], 'boucle' => ['wool_boucle', 0.95],
-                'leather' => ['brown_leather', 0.5] }.freeze
+                'leather' => ['brown_leather', 0.5], 'plain' => [nil, 0.9] }.freeze
     METALS = { 'brass' => [181, 148, 82], 'bronze' => [122, 92, 62], 'chrome' => [200, 200, 205], 'black' => [34, 34, 36] }.freeze
 
     # A texture set from the engine's library (assets/textures; its real tile size from textures.json), to be tinted to
@@ -223,7 +225,7 @@ module ArchitectAI
                 when 'leather' then finish(model, name, c['frame'], roughness: 0.5, set: 'brown_leather')
                 else finish(model, name, c['frame'], roughness: 0.3, label: 'lacquer')
                 end
-        { fabric: finish(model, name, c['upholstery'], roughness: rough, set: set), frame: frame, accent: trim }
+        { fabric: finish(model, name, c['upholstery'], roughness: rough, set: set, label: set ? nil : 'cloth'), frame: frame, accent: trim }
       when 'side_table'
         # a smoked glass reads in a photo as its reflections: a neutral reading is taken as bronze smoke, a tinted one kept
         smoke = c['top'].max - c['top'].min < 18 ? [60, 54, 48] : c['top'].map { |v| v.clamp(60, 255) }

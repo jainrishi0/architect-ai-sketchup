@@ -1,4 +1,14 @@
 # Test report
+## 2026-11-14, later: the render's colours were wrong at the save; six open differences worked
+
+**FurniMaker group 28 of 28.** The full suite was **not** re-run.
+
+- **The cause of the "weird" render:** `save_vfb_image(path)` writes the frame buffer linear, without V-Ray's display correction. Measured on four plain materials, each colour's channel ratios came out raised to about the power 1.85 (walls, floor, rug, the bench). Saved with `apply_color_corrections: true` the ratios are the materials' own. All earlier V-Ray pictures in this report were saved linear.
+- **Worked:** bedding creases from an irregular fold function (no two alike) in place of regular ripples; the mural's own crop enlarged 8x with edge-preserving smoothing on a woven ground; the bench in a plain dusty-pink cloth (a tinted library velvet stayed coral in V-Ray however its image was changed); bronze bedsides as near mirrors, and the camera-side light seen in polished surfaces; SketchUp's own view with ambient occlusion and an environment for reflections.
+- **The render against the photo** (`measure.py`, 17 zones): **15.7 of 255** (`room_v61_vray.png`), 13.0 without the unfair "right wall" zone. Within 10: ceiling, walls, mural, duvet, bench seat, rug, floor. Still off: the platform's front 40 lighter (the photo's is in the bench's shadow), the niche 27 lighter, the domes 26 lighter, the pillows 18 lighter.
+- **Still different from the photo:** the photo's light is moodier (deeper shadows, a darker middle of the rug); the mural is still enlarged from 303 x 178 pixels - sharper edges, no new detail; the creases are plausible, not the photo's own; SketchUp's own view shows no lamp light.
+- **Not verified:** the menu command was not clicked; the environment's effect in SketchUp's view was judged from one exported image; a local AI upscaler for the mural was not used (it needs a download).
+
 ## 2026-11-14: the bedroom's ceiling corrected, every open item worked, the render tuned by measurement
 
 **FurniMaker group 28 of 28.** The full suite was **not** re-run (last full run 157 of 157, before the 13 November evening changes).
