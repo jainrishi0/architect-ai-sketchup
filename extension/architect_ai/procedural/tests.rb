@@ -1566,6 +1566,10 @@ module ArchitectAI
         check('room generator, project spaces: Bedroom 3 built in its space - the bed against the back wall, a bedside each side, the wardrobe on the left wall (joinery when the library has none); every piece inside the space; the house\'s own bed moved to a hidden tag, not deleted',
               %w[bed bedside wardrobe].all? { |x| f['built'].include?(x) } && f['built'].count('bedside') == 2 && out.empty? && f['set_aside'] == 1 &&
                 old.valid? && old.layer.name == rg::REPLACED && !old.layer.visible?, "built #{f['built'].tally}, not built #{f['skipped']}, outside #{out}, set aside #{f['set_aside']}")
+        shallow = bed.merge('items' => bed['items'] + [{ 'kind' => 'bench', 'role' => 'at the foot of the main piece', 'box' => nil, 'colour' => [150, 60, 70] }])
+        sp = rg.layout(shallow, 4000, 3350, 2700)
+        check('room generator, design check: a bench that would leave under 750 mm to walk past at the foot of the bed is left out, and the owner is told why',
+              sp.none? { |x| x['kind'] == 'bench' } && shallow['check'].any? { |n| n.start_with?('bench: only') }, shallow['check'].inspect)
         fit = { 'ok' => true, 'notes' => [], 'items' => [], 'finishes' => { 'feature_wall' => 'none', 'rug_shape' => 'none' } }
         kr = rg.space_target(model, 'G-R2')
         kg, kf = rg.build(model, fit.merge('room_type' => 'kitchen', 'kitchen' => { 'layout' => 'L-shaped', 'wall_units' => 'yes', 'tall_unit' => 'yes', 'fridge' => 'freestanding',
@@ -1588,6 +1592,12 @@ module ArchitectAI
         model.active_view.write_image(filename: File.join(out_dir, 'room_spaces_view.png'), width: 1600, height: 1000, antialias: true)
         refused = [['G-R9', 'auto'], ['Kitchen', 'up']].count { |ref, wl| (rg.space_target(model, ref, wl) && false) rescue true }
         check('room generator, project spaces: an unknown space or wall is refused', refused == 2, "refused #{refused} of 2")
+        load File.expand_path('../design_reader.rb', __dir__)
+        dr = ArchitectAI::DesignReader
+        bad_kind = (dr.start('read', [File.join(ArchitectAI::FurniMaker::HOME, 'test', 'bench', 'bedroom_ref.jpg')], 'spaceship') { nil } && false) rescue true
+        img = dr.view_image(model, [800, 1000])
+        check('design reader: its reader is installed, a view is saved in the photo\'s proportions for the check, an unknown kind is refused',
+              dr.ready? && bad_kind && File.size(img) > 1000, "ready #{dr.ready?}, refused #{bad_kind}, view #{File.size(img)} B")
         load File.expand_path('../commander.rb', __dir__)
         ArchitectAI::Commander.selftest.each { |n, ok, det| check("command line: #{n}", ok, det) }
       rescue StandardError => e

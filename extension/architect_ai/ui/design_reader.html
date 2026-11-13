@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design Reader</title>
+<link rel="stylesheet" href="panel.css">
+<style>
+  body { overflow: auto; }
+  main { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+  h2 { font-size: 13px; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  #photo-preview { display: block; max-width: 100%; max-height: 240px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised); color: var(--text); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  [hidden] { display: none !important; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); vertical-align: -2px; margin-right: 4px; }
+  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #log li.err { color: var(--err); }
+  #log li.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>DESIGN READER</h1>
+    <div class="muted">Study a photo before modelling it: every element, close up, as a specification to build from. Then check the model against the photo.</div>
+    <div class="muted" id="state">Checking…</div>
+  </div>
+
+  <section class="card">
+    <h2>1. The photo</h2>
+    <div class="actions">
+      <button id="pick">Choose a photo…</button>
+      <label>It shows <select id="kind" aria-label="What the photo shows"><option value="room">a room</option><option value="furniture">a piece of furniture</option></select></label>
+      <span class="muted" id="photo-name">No photo yet</span>
+    </div>
+    <div id="photo-wrap"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Read every detail</h2>
+    <div class="actions"><button class="primary" id="read" disabled>Read the photo</button><button id="sheet" disabled>Open the spec sheet</button></div>
+    <p class="muted">Zone by zone, then each element close up: parts, form, edges, proportions, material, finish, fixing, light, measured colour. Read by the
+      best vision model on this computer, or by a cloud AI when you saved its key under AI connections (the photo is then sent to it).</p>
+  </section>
+
+  <section class="card" id="spec-card" hidden>
+    <h2 id="spec-title">The specification</h2>
+    <table><thead><tr><th>Element</th><th>Form and parts</th><th>Material, finish, colour</th><th>Fixing, light</th></tr></thead><tbody id="spec"></tbody></table>
+    <p class="muted" id="notes"></p>
+  </section>
+
+  <section class="card">
+    <h2>3. Check the model against the photo</h2>
+    <div class="actions"><button class="primary" id="compare" disabled>Check this SketchUp view</button></div>
+    <p class="muted">Stand the camera where the photo's stood first. Each zone is compared by eye and by measurement (colour, edge structure); the match is
+      the lowest score, and it is a match only at 90 % with no differences listed.</p>
+    <table id="zones-table" hidden><thead><tr><th>Zone</th><th>Colour</th><th>Structure</th><th>By eye</th><th>Match</th></tr></thead><tbody id="zones"></tbody></table>
+    <table id="diff-table" hidden><thead><tr><th>Zone</th><th>Element</th><th>Problem</th><th>Detail</th></tr></thead><tbody id="diffs"></tbody></table>
+  </section>
+
+  <section class="card"><ul id="log"></ul></section>
+</main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const DR = {
+  seq: 0, handlers: {}, photo: null,
+  call(action, args, onReply) {
+    const id = ++this.seq;
+    this.handlers[id] = onReply || (() => {});
+    sketchup.dr(JSON.stringify({ id, action, args: args || {} }));
+  },
+  reply(msg) { // a long job answers twice: "working…" (done false), then its result
+    const h = this.handlers[msg.id];
+    if (!h) return;
+    if (!msg.data || msg.data.done !== false) delete this.handlers[msg.id];
+    h(msg);
+  },
+};
+function log(ok, text) {
+  const li = document.createElement("li");
+  li.className = ok ? "ok" : "err";
+  li.textContent = text;
+  $("#log").prepend(li);
+}
+function row(cells) { // text only: an AI's words never become markup
+  const tr = document.createElement("tr");
+  cells.forEach((c) => { const td = document.createElement("td"); if (c instanceof Node) td.append(c); else td.textContent = c == null ? "" : String(c); tr.append(td); });
+  return tr;
+}
+function busy(on) { ["#read", "#compare"].forEach((b) => ($(b).disabled = on || !DR.photo)); }
+DR.call("state", {}, (r) => { $("#state").textContent = r.text; });
+$("#pick").addEventListener("click", () => DR.call("photo", {}, (r) => {
+  if (!r.ok) return log(false, r.text);
+  DR.photo = r.data.path;
+  $("#photo-name").textContent = r.text;
+  const img = document.createElement("img");
+  img.id = "photo-preview";
+  img.alt = "The chosen photo";
+  img.src = r.data.url;
+  $("#photo-wrap").replaceChildren(img);
+  busy(false);
+}));
+$("#read").addEventListener("click", () => {
+  busy(true);
+  DR.call("read", { photo: DR.photo, kind: $("#kind").value }, (r) => {
+    log(r.ok, r.text);
+    if (r.data && r.data.done === false) return;
+    busy(false);
+    if (!r.ok || !r.data.elements) return;
+    $("#spec-title").textContent = `The specification: ${r.data.elements.length} elements`;
+    $("#spec").replaceChildren(...r.data.elements.map((e) => {
+      const colour = document.createElement("span");
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.style.background = `rgb(${e.colour.join(",")})`;
+      colour.append(sw, `${e.material || "?"}, ${e.finish}`);
+      return row([`${e.id} ${e.name} (x${e.count}) - ${e.type}`, `${e.form || e.shape}${e.parts.length ? " Parts: " + e.parts.join("; ") + "." : ""} Edges ${e.edges}; ${e.proportions || "?"}.`,
+                  colour, `${e.fixing}; light: ${e.light}`]);
+    }));
+    $("#notes").textContent = (r.data.notes || []).join(" · ");
+    $("#spec-card").hidden = false;
+    $("#sheet").disabled = false;
+  });
+});
+$("#sheet").addEventListener("click", () => DR.call("sheet", {}, (r) => log(r.ok, r.text)));
+$("#compare").addEventListener("click", () => {
+  busy(true);
+  DR.call("compare", { photo: DR.photo, kind: $("#kind").value }, (r) => {
+    log(r.ok, r.text);
+    if (r.data && r.data.done === false) return;
+    busy(false);
+    if (!r.data || !r.data.zones) return;
+    $("#zones").replaceChildren(...Object.entries(r.data.zones).map(([z, v]) => row([z, v.colour, v.structure, v.seen == null ? "-" : v.seen, `${v.match} %`])));
+    $("#diffs").replaceChildren(...(r.data.differences || []).map((d) => row([d.zone, d.element, d.problem, d.detail])));
+    $("#zones-table").hidden = false;
+    $("#diff-table").hidden = !(r.data.differences || []).length;
+  });
+});
+</script>
+</body>
+</html>

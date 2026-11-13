@@ -41,7 +41,8 @@
 
   <section class="card">
     <h2>1. The room photo</h2>
-    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span></div>
+    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span>
+      <button id="reader" title="Every element of the photo, close up, as a specification; then the model checked against it">Design Reader…</button></div>
     <div id="photo-wrap"></div>
     <p class="muted">Best: the whole room from its open side, in even light, the main piece (bed, sofa or dining table) in view.</p>
   </section>
@@ -129,6 +130,7 @@ function spaceChanged() {
 }
 $("#space").addEventListener("change", spaceChanged);
 $("#spaces-refresh").addEventListener("click", () => RG.call("spaces", {}, (r) => showSpaces((r.data && r.data.spaces) || [])));
+$("#reader").addEventListener("click", () => RG.call("design_reader", {}, () => {}));
 $("#pick").addEventListener("click", () => RG.call("photo", {}, (r) => {
   if (!r.ok) return log(false, r.text);
   RG.photo = r.data.path;
@@ -154,7 +156,9 @@ function done(r) {
     return tr;
   }));
   const f = r.data.finishes || {};
-  $("#finishes").textContent = `Floor: ${f.floor || "?"}; walls: ${f.walls || "?"}; feature wall: ${f.feature_wall || "none"}; rug: ${f.rug_shape || "?"}.`;
+  $("#finishes").textContent = `Floor: ${f.floor || "?"}; walls: ${f.walls || "?"}; feature wall: ${f.feature_wall || "none"}` +
+    (f.back_wall && f.back_wall !== "plain" ? ` (${f.back_wall}${f.feature_panels > 1 ? `, ${f.feature_panels} panels` : ""}${f.feature_image ? ", the photo's mural" : ""})` : "") +
+    `; pilasters: ${f.pilasters || "none"}; niches: ${f.side_niches || "none"}; ceiling: ${f.ceiling || "?"}; bed: ${f.bed || "?"}; floor lamp: ${f.floor_lamp || "?"}; rug: ${f.rug_shape || "?"}.`;
   $("#notes").textContent = (r.data.notes || []).join(" · ");
   $("#items-card").hidden = false;
 }

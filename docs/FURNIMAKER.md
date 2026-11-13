@@ -81,6 +81,23 @@ The window's **A space of this project** list holds every room of the open ARCHI
 
 Limits: the house is taken as moved, not turned (turn the room by hand for a turned house); a kitchen's hood ducts out through its back wall (noted: check it is an outside wall); the kitchen reading has been tried on a kitchen render (layout, colours and fridge right, a tall unit missed), the bathroom reading only with a written one; neither yet with a real photo.
 
+### Design Reader (added 2026-11-13)
+
+**Extensions > ARCHITECT AI > Design Reader**, or the **Design Reader…** button in FurniMaker and the Room Generator. The owner's rule: a model made from a photo copies it exactly, so the photo is studied before anything is built and the model is checked against it afterwards.
+
+1. **Read every detail.** The photo is cut into overlapping zones (a room: ceiling, back wall, each side, floor, centre; a piece of furniture: whole and four quarters) and each is read at full resolution for every distinct element. Each element is then cut out and read close up: its parts, form, edges, proportions, material, finish, pattern, how it is fixed, the light it gives; its colour is measured from its own pixels. The result is a specification in the window and a spec sheet (Markdown, one tick-box per element) to build from.
+2. **Check the model.** With the camera where the photo's stood, the current SketchUp view is compared with the photo zone by zone: the differences a client would notice (missing, extra, wrong shape, size, position, colour, material, lighting) and two measured scores (colour, edge structure). The match is the lowest score of any zone; it is called a match only at 90 % with no differences listed.
+
+**Who reads:** the best vision model on this computer (qwen3-vl when installed, else qwen2.5vl), or a cloud vision AI (Anthropic, Gemini, OpenAI-compatible) as soon as its key is saved under AI connections: the photo is then sent to that service and it bills your account.
+
+Limits, plainly: the small local model (qwen2.5vl 7B) reads coarsely. On the owner's bedroom photo it listed 40 elements in 7 minutes but repeated names, called every edge "fully rounded" and got materials wrong; it is not yet a professional's reading. The cloud route is written but untested (no key set). The reading does not yet drive the generators by itself: the Room Generator still builds from its own reading (which now includes the mural, panels, niches, ceiling and lamp style), and elements it has no builder for are listed, not built. The check needs the same camera as the photo; a different view scores low for position alone.
+
+### Room Generator: the architecture, and a design check (added 2026-11-13)
+
+- **Architecture read and built:** the feature wall as panels (curved like a folding screen when the photo shows it, their count from the folds in the pixels) carrying **the photo's own mural** (its crop above the bed, trimmed to the mural's colour, mapped across the whole wall); fluted column groups beside it; flat side walls with a long shallow lit niche and a shelf ledge; a ceiling cove and slot lights; a platform bed with its boucle plinth carried out to the sides and polished bronze troughs for bedsides; a glass column lamp on the bedside; a linear pendant on wires. The architecture is asked in its own question and the lamp from its own crop (one long question lost the boxes).
+- **Design check before building:** the plan is measured against the room and each failure answered: a walkway under 600 beside the bed (a 1500 bed instead), under 750 to walk past the bench (left out), a pendant under 2100 away from the bed (raised), a piece outside the room (left out); wall pieces keep clear of a door near their wall. Every change is told to the owner.
+- **Still not matching the owner's bedroom photo** (see `A:\SKETCHUP\FurniMaker\review\design_read\bedroom_spec_claude.md`, the line-by-line specification and the open differences): the dropped ceiling band, the mural's width and four panels, the column groups (the local model answers "no"), the domes' tilt, the linear pendant, the bedding and the rug size.
+
 ### The command line
 
 The panel's **Command** bar (above every step) and the Room Generator window's prompt line take plain words: "make bedroom 3 from this photo, then the kitchen from the second photo, then quantities". The AI turns them into steps from ARCHITECT AI's own list of actions (the same list the MCP bridge offers), shows them, and runs them in order when you click Run, or at once with **Autonomous** ticked. It stops at the first step that fails.

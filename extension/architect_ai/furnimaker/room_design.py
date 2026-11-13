@@ -46,6 +46,8 @@ FINISHES = {
     'feature_wall': ['none', 'mural panel', 'upholstered panel', 'wood panelling', 'stone'],
     'rug_shape': ['round', 'rectangular', 'none'],
     'bed': ['upholstered headboard', 'no headboard, low platform', 'no bed'],
+    'back_wall': ['plain', 'curved panels like a folding screen', 'fluted panelling', 'wood slats'],
+    'side_niches': ['none', 'lit niches with shelves'],
     'room_type': ['bedroom', 'living room', 'dining room', 'study', 'kitchen', 'bathroom', 'utility', 'balcony', 'foyer', 'pooja room',
                   'dressing room', 'home theatre'],
 }
@@ -197,7 +199,7 @@ def recount(sent, w, h, items, model, url, notes):
     return out
 
 
-def read_room(photo, model='qwen2.5vl:7b', url='http://localhost:11434', room_type=None):
+def read_room(photo, model='qwen2.5vl:7b', url='http://localhost:11434', room_type=None, out_dir=None):
     """room_type: the space being furnished (from the project), which wins over the photo's own reading."""
     img = load_photo(photo)
     gain = exposure(img)
@@ -213,8 +215,18 @@ def read_room(photo, model='qwen2.5vl:7b', url='http://localhost:11434', room_ty
     fin = ask(sent, (
         'Describe this room\'s finishes. Answer JSON with exactly these keys, each ONE of the listed values: '
         + '; '.join(f'"{k}": ' + ', '.join(f'"{o}"' for o in v) for k, v in FINISHES.items() if k != 'room_type')
-        + f'; "floor_colour", "wall_colour", "feature_colour", "rug_colour": each one of {", ".join(FAMILIES)}'
-        + f'; "feature_bbox_2d": [x1, y1, x2, y2] in pixels of this {w} x {h} photo, the feature wall panel behind the bed or sofa, or null.'), model, url)
+        + f'; "floor_colour", "wall_colour", "feature_colour", "rug_colour": each one of {", ".join(FAMILIES)}.'), model, url)
+    try:  # the architecture on its own: a long question loses its boxes
+        arch = ask(sent, (f'This photo of a room is {w} x {h} pixels. Answer JSON: "back_wall_bbox_2d": [x1, y1, x2, y2], the whole back wall '
+                          'from its left corner to its right corner; "feature_bbox_2d": [x1, y1, x2, y2], the decorated or '
+                          'patterned wall panel behind the bed or sofa (from its top to the floor), or null; "panels": how many separate vertical '
+                          'panels that wall is made of (a number); "pilasters": "yes" if rounded columns stand either side of it, else "no"; '
+                          '"ceiling_cove": "yes" if the ceiling curves down into the back wall, else "no"; "ceiling_slots": "yes" if thin '
+                          'linear slot lights run along the ceiling, else "no"; "linear_light": "yes" if a thin horizontal bar light hangs on '
+                          'wires beside the bed, else "no".'), model, url)
+    except RuntimeError as e:
+        arch = {'error': str(e)}
+    fin['feature_bbox_2d'] = arch.get('feature_bbox_2d')
 
     small = img.copy()
     small.thumbnail((240, 240))
@@ -279,11 +291,71 @@ def read_room(photo, model='qwen2.5vl:7b', url='http://localhost:11434', room_ty
             finishes[f'{part}_colour'] = part_colour(region, lb, c, want)[0]
         else:
             finishes[f'{part}_colour'] = part_colour(lab, labels, centres, want)[0]
+    if 'error' in arch:
+        notes.append(f'the architecture question failed ({arch["error"]}): plain walls and ceiling built')
+    yes = lambda k: str(arch.get(k, '')).strip().lower().startswith('y')  # noqa: E731
+    finishes['pilasters'] = 'round pilasters beside the feature wall' if yes('pilasters') else 'none'
+    finishes['linear_light'] = 'yes' if yes('linear_light') else 'no'
+    finishes['ceiling'] = ' with '.join(t for t, k in (('curved cove down to the back wall', 'ceiling_cove'), ('slot lights', 'ceiling_slots')) if yes(k)) or 'flat'
+    try:
+        finishes['feature_panels'] = str(min(max(int(float(arch.get('panels'))), 1), 6))
+    except (TypeError, ValueError):
+        finishes['feature_panels'] = '1'
+    lamp = next((i for i in items if i['kind'] == 'floor_lamp' and i['box']), None)
+    finishes['floor_lamp'] = 'none'
+    if lamp:  # the lamp's own crop, asked what it is
+        x0, y0, x1, y1 = lamp['box']
+        W, H = img.size
+        cut = img.crop((round(x0 * W), round(y0 * H), round(x1 * W), round(y1 * H)))
+        cut = cut.resize((GRID * 8, max(GRID, round(cut.height * GRID * 8 / max(cut.width, 1) / GRID) * GRID)), Image.LANCZOS)
+        try:
+            said = ask(cut, 'This is a floor lamp. Answer JSON {"style": one of "glass column with a globe", "metal stand with a shade", "arc lamp"}.', model, url)
+            finishes['floor_lamp'] = choice(said.get('style'), ['glass column with a globe', 'metal stand with a shade', 'arc lamp'], 'metal stand with a shade')
+        except RuntimeError as e:
+            notes.append(f'the floor lamp could not be read closely ({e})')
     main = next((i for i in items if i['kind'] in ('bed', 'bed_single', 'sofa') and i['box']), None)
     fb = fin.get('feature_bbox_2d')
     if main and isinstance(fb, list) and len(fb) == 4 and all(isinstance(v, (int, float)) for v in fb) and fb[2] - fb[0] > 0:
         ratio = (fb[2] - fb[0]) / w / max(main['box'][2] - main['box'][0], 0.05)  # the panel's width, in widths of the main piece
         finishes['feature_width'] = round(min(max(ratio, 0.8), 3.0), 2)
+        if out_dir:  # the mural itself: the feature wall's crop above the bed, for its texture
+            W, H = img.size
+            top, bottom = fb[1] / h, min(fb[3] / h, main['box'][1] - 0.01)  # above the pillows
+            if bottom - top > 0.05:
+                crop = img.crop((round(fb[0] / w * W), round(top * H), round(fb[2] / w * W), round(bottom * H)))
+                # the mural's own columns: those near its colour; plain columns trimmed off either side are pilasters or wall
+                lab_c = to_lab(np.asarray(crop.convert('RGB').resize((160, 60)), dtype=float).reshape(-1, 3)).reshape(60, 160, 3).mean(axis=0)
+                near = np.sqrt(((lab_c - to_lab(np.array([finishes['feature_colour']], dtype=float))[0]) ** 2).sum(axis=1)) < 18
+                runs, k = [], 0
+                while k < 160:
+                    if near[k]:
+                        j = k
+                        while j < 160 and near[j]:
+                            j += 1
+                        runs.append((k, j))
+                        k = j
+                    else:
+                        k += 1
+                if runs:
+                    a0, a1 = max(runs, key=lambda r: r[1] - r[0])
+                    if a1 - a0 > 60:
+                        cw = crop.width
+                        if a0 > 8 and 160 - a1 > 8:
+                            finishes['pilasters'] = 'round pilasters beside the feature wall'
+                        crop = crop.crop((round(a0 / 160 * cw), 0, round(a1 / 160 * cw), crop.height))
+                        fb = [fb[0] + (fb[2] - fb[0]) * a0 / 160, fb[1], fb[0] + (fb[2] - fb[0]) * a1 / 160, fb[3]]
+                bw = arch.get('back_wall_bbox_2d')
+                if isinstance(bw, list) and len(bw) == 4 and all(isinstance(v, (int, float)) for v in bw) and bw[2] - bw[0] > (fb[2] - fb[0]):
+                    finishes['feature_share'] = round((fb[2] - fb[0]) / (bw[2] - bw[0]), 3)  # its share of the back wall's width
+                finishes['feature_image'] = os.path.join(out_dir, 'feature.jpg')
+                crop.convert('RGB').save(finishes['feature_image'], quality=92)
+                g = np.asarray(crop.convert('L').resize((240, 120)), dtype=float).mean(axis=0)  # the folds: sharp steps across the wall
+                step = np.abs(np.diff(np.convolve(g, np.ones(5) / 5, mode='same')))[3:-3]
+                peaks = [i for i in range(1, len(step) - 1) if step[i] > max(6.0, step.mean() * 3) and step[i] >= step[i - 1] and step[i] >= step[i + 1]]
+                folds = [x for k, x in enumerate(peaks) if k == 0 or x - peaks[k - 1] > 18]
+                if 1 <= len(folds) <= 5 and finishes['feature_panels'] == '1':
+                    finishes['feature_panels'] = str(len(folds) + 1)
+                finishes['feature_image_from'] = round(max(0.0, 1 - (bottom - top) / max(fb[3] / h - top, 1e-3)), 2)  # height fraction it starts at
     if main and finishes['feature_wall'] != 'none':  # the feature wall is what stands above the bed or sofa: measured there
         x0, y0, x1, y1 = main['box']
         top = max(0.0, y0 - (y1 - y0) * 1.5)
@@ -326,7 +398,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     t0 = time.time()
     try:
-        out = {'ok': True, **read_room(a.photo, a.model, a.ollama, a.type), 'stats': {'seconds': round(time.time() - t0, 1)}}
+        out = {'ok': True, **read_room(a.photo, a.model, a.ollama, a.type, os.path.dirname(os.path.abspath(a.out))), 'stats': {'seconds': round(time.time() - t0, 1)}}
     except Exception as e:  # noqa: BLE001 - the caller reads the reason from the result file
         out = {'ok': False, 'error': f'{type(e).__name__}: {e}'}
     tmp = a.out + '.part'

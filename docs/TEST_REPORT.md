@@ -1,5 +1,13 @@
 # Test report
 
+## 2026-11-13: Design Reader; the bedroom's architecture from the photo; a design check
+
+**FurniMaker, Room Generator, spaces, command line and Design Reader: 25 of 25** on the reinstalled extension (full suite 157 of 157, 1227.8 s). Evidence: `A:\SKETCHUP\ProceduralEngine\room_generator_view.png`, `A:\SKETCHUP\FurniMaker\review\compare_room_v7.jpg` (the owner's photo beside a Cycles render), `A:\SKETCHUP\FurniMaker\review\design_read\`.
+
+- **Design Reader (new):** `design_reader.py read` on the owner's bedroom photo with the local qwen2.5vl 7B: 40 elements (20 architecture, 9 furniture, 2 lights, 4 textiles, 5 decor) in 436 s, each with parts, form, edges, material, finish, fixing and a measured colour, and a spec sheet. **Quality: poor** - repeated names, every edge "fully rounded", wrong materials. A stronger local model (qwen3-vl 8B) is being installed and cloud vision is wired to the owner's AI connections (untested: no key). Its measurements self-check (identical views 100/100, a different one 0; boxes mapped from a zone to the photo; one element seen in two zones merged). In SketchUp: the window's module loads, saves the view in the photo's proportions and refuses an unknown kind. The compare step has not been run end to end in SketchUp yet.
+- **Bedroom, honestly:** the owner judged the render "not even 10 % close", and the side-by-side agrees. Since then the photo's own mural is applied to the panels (built list: "mural from the photo"), niches are flat and shallow with a ledge, bedsides are bronze troughs flush with a boucle plinth, the glass lamp stands on the bedside; **not yet re-rendered or re-scored**. Open differences are listed in `bedroom_spec_claude.md`.
+- **Design check:** a bench that would leave 660 mm at the foot of the bed is left out and the owner told why (test); wall pieces keep clear of doors by their wall.
+
 ## 2026-11-13: Room Generator in the project's spaces (every room type); the command line; the bedroom closer to the photo
 
 **Full suite 155 of 155 (965.5 s)** on the reinstalled extension, then, after the review fixes, **FurniMaker, Room Generator, project spaces and command line 23 of 23**. Evidence in `A:\SKETCHUP\ProceduralEngine\`: `room_generator_view.png`, `room_spaces_view.png`, `room_generator.skp`.

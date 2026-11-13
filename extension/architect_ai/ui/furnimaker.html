@@ -40,7 +40,8 @@
 
   <section class="card">
     <h2>1. Photo</h2>
-    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span></div>
+    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span>
+      <button id="reader" title="Every element of the photo, close up, as a specification; then the model checked against it">Design Reader…</button></div>
     <div id="photo-wrap"></div>
     <div class="actions" style="margin-top:6px"><span class="muted" id="crop-state">A room photo: drag a box round the piece to make.</span>
       <button id="crop-clear" disabled>Whole photo</button></div>
@@ -202,6 +203,7 @@ function cropBox(box) { // drag a box on the photo: kept as fractions of the ima
   });
 }
 $("#kind").addEventListener("change", fillSize);
+$("#reader").addEventListener("click", () => FM.call("design_reader", {}, () => {}));
 $("#pick").addEventListener("click", () => FM.call("photo", {}, (r) => {
   if (!r.ok) return log(false, r.text);
   FM.photo = r.data.path;

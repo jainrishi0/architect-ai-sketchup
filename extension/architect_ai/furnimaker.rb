@@ -381,6 +381,9 @@ module ArchitectAI
     def self.handle(msg)
       id, a = msg['id'], msg['args'] || {}
       case msg['action']
+      when 'design_reader'
+        DesignReader.show
+        reply(id, true, 'Design Reader opened')
       when 'state'
         reply(id, true, mesh_ready? ? 'Mesh route ready (local GPU)' : 'Mesh route not installed: parametric only',
               { 'kinds' => Models::KINDS, 'sizes' => SIZES.transform_values { |s| size_text(s) }, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?,

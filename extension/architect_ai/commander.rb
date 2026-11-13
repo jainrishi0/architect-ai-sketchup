@@ -24,7 +24,8 @@ module ArchitectAI
                                     'fittings placed in that space (args: space: its id or name, e.g. "Bedroom 3"; photo: "@photo1"; ' \
                                     'type: bedroom|living room|dining room|study|kitchen|bathroom, optional)', true],
       'furnimaker_open' => ['Open FurniMaker (a furniture photo to an editable model)', false],
-      'room_generator_open' => ['Open the Room Generator window', false]
+      'room_generator_open' => ['Open the Room Generator window', false],
+      'design_reader_open' => ['Open the Design Reader window: read every detail of a photo before modelling it, then check the model against it', false]
     }.freeze
 
     # name => [description, changes the model?, schema or nil]
