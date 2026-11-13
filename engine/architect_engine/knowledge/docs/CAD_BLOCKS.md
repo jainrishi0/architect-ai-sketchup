@@ -149,3 +149,33 @@ The speck filter now drops only short fragments of longer cut lines, so the shor
 **Still open:**
 - the riser note touches the flight at 1:200;
 - no roof build-up layer in sections.
+
+## Real CAD blocks from the AutoCAD install (2026-11-14)
+
+The owner asked for proper CAD blocks rather than drawn shapes. AutoCAD 2025 ships the DesignCenter sample libraries with the owner's licence:
+- Home - Space Planner;
+- House Designer;
+- Kitchens;
+- Landscaping.
+
+Together they hold 78 blocks in plan, front and side views. `src/archcad/cadlib.py` handles them in four steps:
+1. It finds the libraries in the install.
+2. It exports each library once to DXF R12 with Core Console. The cache is `A:\AUTO CAD\blocks\designcenter`, or `%LOCALAPPDATA%\archcad\blocks` on another machine. The cache is never committed.
+3. It reads the BLOCKS section: lines, arcs, circles, bulged polylines, solids and nested inserts, flattened to polylines.
+4. It fits each block into an item's footprint through `symbols.Pen`, so the block is turned to its wall and stays one block reference.
+
+Where AutoCAD is missing, or `ARCHCAD_DESIGNCENTER=0` is set, the generator falls back to its own blocks in `symbols.py`.
+
+| Where | DesignCenter block used |
+|---|---|
+| Plans | Bed - Queen; Sofa - Roundback 7 ft / Loveseat; Chair - Desk; Table - Rectangular / Square Woodgrain; Entertainment Center; Desk 30 x 60; Sink-double / single top; Range-Oven top (hob, range); Refrigerator top; Toilet - top; Sink - Oval top; Bath Tub |
+| Sections and interior elevations | Toilet - front (with its cistern); Sink - Pedestal elevation with Faucet - Bathroom front; Refrigerator front; Base Cabinet 1 Door front (one per 600 shutter); Wall Cabinet 18 x 36 front; Faucet - kit sink front; Door - Plain 36 in. (doors seen beyond the cut) |
+| Elevations and site | Tree - Type 2 deciduous / Type 3 evergreen elevation; Shrub elevation; Car - sedan side; Tree - deciduous plan |
+
+Our own blocks remain for:
+- dining chairs, armchairs, wardrobes, rugs and side tables;
+- showers, urinals, cubicles, lifts and cars in plan;
+- people;
+- windows.
+
+The library has no equivalent for these, or its block does not fit Indian practice (it has double-hung windows only). The isometric keeps its 3D shaped solids, because the libraries are 2D only.
