@@ -86,3 +86,37 @@ Still open (largest first):
 
 Older items still open: the hub-plan house rooms are under their area targets on some plots; section and elevation
 dimension chains still crowd at small openings.
+
+## Sections and isometric with blocks (2026-11-13)
+
+**Sections now show what lies beyond the cut** (`_section_beyond`). For each room the cut crosses, the section draws:
+- the far wall's doors: frame, shutter, two panels and a handle;
+- the far wall's windows: frame, glazed sashes and sill;
+- the fittings and furniture between the cut and that wall, as elevation blocks (`_elev_item`):
+  - bed: base, mattress, headboard and pillow;
+  - wardrobe: shutters, loft line and handles;
+  - sofa and armchair: seat, back cushions and arms;
+  - table and desk: top and legs;
+  - dining chairs: seat, back and legs;
+  - TV unit, with the screen above it;
+  - kitchen units, sink, hob, fridge, WC and basin.
+- parked cars in the stilt parking, seen from the side.
+
+How a section is read: the north-south cut looks west and the east-west cut looks north.
+
+Room names sit under the ceiling, above the tallest thing beyond. The clear-height note is left off where it would cross a window. The stair's riser note stays below the name. The scale figure stands clear of furniture.
+
+**The isometric is a true hidden-line solid view** (`_isometric`, no extra dependency). Walls, window sills, floors and furniture are prisms, split into tiles of at most 1.2 m.
+- **Hidden lines:** an edge is hidden only where a face lies in front of it at that exact point. The face's plane depth is compared with the edge's depth at the midpoint of each covered interval, not the face's average depth.
+- **Tile seams:** gaps under 60 mm and pieces under 60 mm are dropped, so seams leave no specks.
+- **Walls:** a window whose sill is above the 1.2 m cut is solid wall at the cut.
+- **Furniture:** wardrobes, wall units and kitchen base units are built as 600 shutters side by side, so their joints show.
+- **Room names:** each name goes where the floor under its box is visible and crosses the fewest lines.
+
+**Review of round 7 (sonnet reviewer):** isometric 4/10, sections 6.5/10, scored before the shutter joints, dining set and car/person fixes.
+
+**Still open:**
+- no poche hatch on the isometric's cut wall tops;
+- no door leaves or window frames in the isometric;
+- the dimension string under 1:200 sections is crowded;
+- no roof build-up layer in sections.
