@@ -1,4 +1,14 @@
 # Test report
+## 2026-11-13, late: the bedroom re-measured, a backlight behind the screen, V-Ray by the room's own lights
+
+**FurniMaker group 28 of 28** (one new check: a platform bedroom from a written reading - the 2000 mattress on its 2584 platform, a backlight strip behind each edge of the screen read by the light rig as two lights shining apart, the two domes touching at the ceiling, the lobed rug, the V-Ray light axes). The full suite was **not** re-run after these changes (last full run 157 of 157, before them).
+
+- Built with the single command from `bedroom_ref.spec.json` (builds v43 to v50); evidence in `A:\SKETCHUP\FurniMakereview\`: `bedroom_final.skp`, `room_v50_viewpoint.png` (SketchUp's own view), `room_v50_vray.png` (V-Ray, 9 lights made from the fittings), `zoom_v50\` and `zoom_v50r\` (the photo beside each, zone by zone).
+- **The owner's corrections in this round:** three pools of light removed (the two outer downlights of the band are unlit fittings; the bar light throws none); the backlight is only behind the screen (a glow in the 60 mm shadow gap at each edge, nothing on the wall's face in front).
+- **An independent review** (a reviewer agent on the diff) found 2 defects and 9 risks in the new code; all but two questions were fixed: a failed render start no longer leaves every later V-Ray render lit as an interior, the light axes are square near the vertical, a time-up stops the render, lights are not doubled, a platform bed is not put in a room too narrow for it, a long bench keeps its arms where they were.
+- **Not measured:** the Design Reader's whole-frame match was not re-run on v50. **Still different from the photo:** pillow and duvet folds are soft ripples, not the photo's creases; the mural is the photo's small crop and is soft at this size; the ceiling is darker than the photo's in the render and the band's face shows; the slots beside the mural are hard dark lines; the C table and decanters are simpler; SketchUp's own view has no light (the V-Ray picture has).
+- **Not verified:** the menu command "V-Ray: Render This View by the Room's Lights" was not clicked (the same `VRayLights.render` was run from a start-up script 8 times); V-Ray's interactive render with these lights was not run.
+
 
 ## 2026-11-13: the owner rejects the photo's skin; the real 3D bedroom delivered as it stands
 

@@ -103,7 +103,8 @@ module ArchitectAI
       vp = Sketchup.active_model.active_view
       VRayLights.render("#{base}_vray.png", width: 1600, height: (1600.0 * vp.vpheight / vp.vpwidth).round) { |ok, text| ok ? Sketchup.status_text = "ARCHITECT AI: V-Ray picture saved: #{text}" : UI.messagebox(text) }
     end
-    UI.start_timer(8, false) { VRayLights.install } # V-Ray may load after this extension
+    tries = 0
+    vray_timer = UI.start_timer(8, true) { UI.stop_timer(vray_timer) if VRayLights.install || (tries += 1) > 8 } # V-Ray may load after this extension: tried for a minute
     menu.add_separator
     Procedural.add_menu(menu) # the engine's tests and showcase, in this one menu
     MCP.start if MCP.enabled?

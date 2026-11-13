@@ -1627,7 +1627,9 @@ module ArchitectAI
         strips, domes = named.call(/\ABacklight strip\z/), named.call(/\APendant shade\z/)
         rig = BlenderLink.light_rig(model).select { |l| l['fitting'] == 'Backlight strip' }
         ax = ArchitectAI::VRayLights.axes([1, -0.35, 0])
-        ortho = ax.combination(2).all? { |a, b| a.zip(b).sum { |p, q| p * q }.abs < 1e-9 } && ax.all? { |a| (a.sum { |v| v * v } - 1).abs < 1e-9 } && ax[2][0].negative? && ax[1] == [0.0, 0.0, 1.0]
+        ortho = [ax, ArchitectAI::VRayLights.axes([0.1, 0, -1]), ArchitectAI::VRayLights.axes([0, 0, -1])].all? do |q| # a strip standing, a light tilted off the vertical, one straight down
+          q.combination(2).all? { |a, b| a.zip(b).sum { |u, v| u * v }.abs < 1e-9 } && q.all? { |a| (a.sum { |v| v * v } - 1).abs < 1e-9 }
+        end && ax[2][0].negative? && (ax[1][2] - 1).abs < 1e-9
         gap = domes.size == 2 ? (domes.map { |x| x.bounds.min.x }.max - domes.map { |x| x.bounds.max.x }.min).to_mm : nil
         check('room generator: the platform bedroom from a written reading - the 2000 mattress on its platform 2584 wide; a backlight strip behind each edge of the screen, read by the light rig as two lights shining apart; the two domes touching, at the ceiling; the rug one outline with its lobe; a V-Ray light stands its strip upright',
               bedg && (bedg.bounds.width.to_mm - 2584).abs < 2 && strips.size == 2 && rig.size == 2 && rig.map { |l| l['direction'][0] <=> 0 }.sort == [-1, 1] && rig.all? { |l| l['kind'] == 'AREA' } &&

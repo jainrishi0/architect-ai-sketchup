@@ -92,13 +92,20 @@ module ArchitectAI
           mp = materials[:pillow] || ml
           pillow = lambda do |hw, hh, th, lean, px, py, pz| # a soft square pillow standing, its top leaning back `lean` degrees: a lens through its thickness, pinched at its edges
             sl, cl = Math.sin(lean.degrees), Math.cos(lean.degrees)
-            Shapes.superellipsoid(hw, hh, th, e1: 1.0, e2: 0.42).transform! { |x, y, z| [x, y * sl - z * cl, y * cl + z * sl] }.translate(px, py, pz).to_group(e, material: mp, name: 'Pillow')
+            Shapes.superellipsoid(hw, hh, th, e1: 1.0, e2: 0.42, nu: 24, nv: 48)
+                  .transform! { |x, y, z| z <= 0 ? [x, y, z] : [x, y, z + 9 * (z / th) * Math.sin(x / 55.0 + y / 80.0 + px) * Math.sin(y / 60.0 - x / 140.0)] } # soft creases across its face
+                  .transform! { |x, y, z| [x, y * sl - z * cl, y * cl + z * sl] }.translate(px, py, pz).to_group(e, material: mp, name: 'Pillow')
           end
           [-(w / 4.0 - 80), w / 4.0 - 80].each do |px| # as the photo measures: each 830 wide, standing 310 over the mattress
             pillow.call(w / 4.0 - 85, 175, 70, 20, px, -120, 578) # against the wall
             pillow.call(w / 4.0 - 105, 150, 65, 34, px, -275, 548) # a second leaning on it
           end
-          Shapes.superellipsoid(w / 2.0 + 55, l / 2.0 - 150, 105, e1: 0.5, e2: 0.12).translate(0, -l / 2.0 - 175, 345).to_group(e, material: ml, name: 'Duvet') # over the mattress, down its sides to the platform
+          da, db = w / 2.0 + 55, l / 2.0 - 150
+          Shapes.superellipsoid(da, db, 105, e1: 0.5, e2: 0.12, nu: 20, nv: 96).transform! do |x, y, z| # the folds a duvet falls in: ripples down its sides and foot, a slow swell across its top
+            side = (((x / da).abs - 0.8) / 0.2).clamp(0.0, 1.0)
+            foot = ((-y / db - 0.8) / 0.2).clamp(0.0, 1.0)
+            [x + (x <=> 0) * 7 * side * Math.sin(y / 70.0), y - 7 * foot * Math.sin(x / 75.0), z + (z > 0 ? 5 * Math.sin(x / 160.0 + y / 230.0) * Math.sin(y / 190.0) * (1 - [side, foot].max) : 0)]
+          end.translate(0, -l / 2.0 - 175, 345).to_group(e, material: ml, name: 'Duvet') # over the mattress, down its sides to the platform
           Shapes.superellipsoid(w / 2.0 + 57, 210, 12, e1: 0.5, e2: 0.1).translate(0, -545, 446).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold') # its top turned back below the pillows
           return [g, { 'mattress_mm' => [w, l], 'top_mm' => 430, 'footprint_mm' => [bw, bl] }]
         end

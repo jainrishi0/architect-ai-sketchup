@@ -160,6 +160,7 @@ module ArchitectAI
         raise ArgumentError, "a bed needs a room #{FurniMaker.size_text([ml + 900]).first} deep at least" if anchor && back - ml < 900
         raise ArgumentError, "a bed needs a room #{FurniMaker.size_text([mw + 600]).first} wide at least" if anchor && w < mw + 600
         platform = data['finishes']['bed'] == 'no headboard, low platform'
+        platform = false if platform && w < mw + 584 + 2 * side_lining(data['finishes']) + 200 # a room too narrow for the platform (584 wider than its mattress) gets the plain bed
         out << { 'kind' => anchor ? anchor['kind'] : 'bed', 'item' => anchor, 'x' => cx, 'back' => back, 'size' => [mw, ml], 'platform' => platform } if anchor
         take.call(anchor) if anchor
         half = mw / 2.0 + (platform ? 312 : 100) # the bed's base is 40 wider, the headboard 160; a platform 584
@@ -560,7 +561,12 @@ module ArchitectAI
                          throw: finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.87).round }, roughness: 0.95) } # the bedding as the photo's
                 mats[:fabric] = finish(model, c, set: 'curly_teddy_natural', roughness: 0.97) if p['platform'] # a nubby pile: the boucle set reads as a plaid at this size
                 mats[:throw] = own_texture(model, 'Bedding quilted', 'linen_quilted.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.92).round }, 640) if f['bedding'].to_s.include?('quilt')
-                mats[:pillow] = finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, roughness: 0.95) if p['platform'] # the pillows stand: SketchUp shows them lighter than the duvet lying flat
+                if p['platform'] && f['bedding'].to_s =~ /linen|quilt/ # a linen weave on the duvet and pillows (the extension's own image)
+                  mats[:linen] = own_texture(model, 'Bedding linen', 'linen_weave.jpg', f['bedding_colour'] || [236, 232, 224], 420)
+                  mats[:pillow] = own_texture(model, 'Pillow linen', 'linen_weave.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, 420)
+                elsif p['platform']
+                  mats[:pillow] = finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, roughness: 0.95)
+                end # the pillows stand: SketchUp shows them lighter than the duvet lying flat
                 put(Procedural::Sanitary.bed(pe, w: p['size'][0], l: p['size'][1], materials: mats, headboard: !p['platform']).first, x: p['x'], back: p['back'])
               when 'plinth'
                 px0, py0, px1, py1 = p['rect']
@@ -571,11 +577,12 @@ module ArchitectAI
                   bl, bd, bh = p['size']
                   tg = pe.add_group.tap { |x| x.name = 'Bedside trough, bronze' }
                   shade = ->(k) { c.map { |v| (v * k).round } }
-                  Procedural::Kitchen.blk(0, 0, bh - 36, bl, bd, bh).to_group(tg.entities, material: finish(model, shade.call(0.6), metallic: 1.0, roughness: 0.12, label: 'bronze'), name: 'Top', smooth: false)
-                  Procedural::Kitchen.blk(0, bd * 0.4, 0, bl, bd * 0.4 + 12, bh - 36).to_group(tg.entities, material: finish(model, shade.call(0.28), metallic: 0.6, roughness: 0.4, label: 'bronze'), name: 'Back', smooth: false)
-                  ba, bb, bc = bl / 2.0 - 12, bd * 0.4 - 12, bh - 36 - 6 # the bowl's half width, half depth and drop: it fills the front, as the photo
+                  # (read again at zoom: a closed bronze box set 55 back from the plinth's face, its front bowed out like a bowl's side - nothing shows under it)
+                  Procedural::Kitchen.blk(0, 55, bh - 36, bl, bd, bh).to_group(tg.entities, material: finish(model, shade.call(0.6), metallic: 1.0, roughness: 0.12, label: 'bronze'), name: 'Top', smooth: false)
+                  Procedural::Kitchen.blk(0, 55, 0, bl, 67, bh - 36).to_group(tg.entities, material: finish(model, shade.call(0.55), metallic: 1.0, roughness: 0.25, label: 'bronze'), name: 'Front', smooth: false)
+                  ba, bb, bc = bl / 2.0 - 14, 48.0, bh - 36 - 8 # the bow's half width, how far it stands out, and its drop
                   bowl = Procedural::Shapes.revolve((0..12).map { |q| t = (-90 + 90.0 * q / 12).degrees; [100 * Math.cos(t), 100 * Math.sin(t)] } + [[0.0, 0.0]], segments: 40)
-                                           .transform! { |a, b, cc| [a * ba / 100, b * bb / 100, cc * bc / 100] }.translate(bl / 2.0, bd * 0.4, bh - 36)
+                                           .transform! { |a, b, cc| [a * ba / 100, b * bb / 100, cc * bc / 100] }.translate(bl / 2.0, 58, bh - 36)
                   Procedural::Furniture.soften!(bowl.to_group(tg.entities, material: finish(model, shade.call(1.3), metallic: 1.0, roughness: 0.18, label: 'bronze'), name: 'Bowl'))
                   next put(tg, x: p['x'], back: p['back']).then { built << 'bedside' }
                 end
@@ -633,7 +640,7 @@ module ArchitectAI
                 lg = pe.add_group.tap { |x| x.name = 'Linear pendant' }
                 dark = finish(model, [36, 34, 32], metallic: 0.6, roughness: 0.35, label: 'bronze')
                 [0.0, 120.0].each_with_index do |dz, q| # as the photo measures: two bars 860 long, 120 apart
-                  bar = lg.entities.add_group.tap { |x| x.name = q.zero? ? 'LED strip' : 'Linear pendant bar' }
+                  bar = lg.entities.add_group.tap { |x| x.name = 'Linear pendant bar' } # (the owner: no pool of light under it - a renderer hangs no light here; its small lamp head shows)
                   Procedural::Kitchen.blk(-430, -12, dz, 430, 12, dz + 14).to_group(bar.entities, material: dark, name: 'Bar', smooth: false)
                 end
                 hx = (p['x'] > w / 2.0 ? -1 : 1) * 405 # a small lamp head under the upper bar's end nearest the bed
@@ -655,7 +662,7 @@ module ArchitectAI
                         if f['rug_shape'].to_s.include?('lobe') # one outline of two rounds: the rug and a smaller lobe out to its front right (as the owner's photo measures)
                           lc, lr = [0.93 * rr, -0.63 * rr], 0.525 * rr
                           o = [lc[0] * 0.6, lc[1] * 0.6] # a point inside both rounds: the outline is what each ray from it reaches last
-                          lim = w / 2.0 - side_lining(f) - 40 # ... kept inside the room
+                          lim_lo, lim_hi = side_lining(f) + 40 - p['x'], w - side_lining(f) - 40 - p['x'] # ... kept inside the room, wherever the rug stands
                           outline = (0...160).map do |q|
                             dx, dy = Math.cos(2 * Math::PI * q / 160), Math.sin(2 * Math::PI * q / 160)
                             reach = [[[0.0, 0.0], rr], [lc, lr]].map do |(qx, qy), rad|
@@ -664,7 +671,7 @@ module ArchitectAI
                               disc = b * b - (fx * fx + fy * fy - rad * rad)
                               disc.negative? ? 0.0 : Math.sqrt(disc) - b
                             end.max
-                            [(o[0] + dx * reach).clamp(-lim, lim), o[1] + dy * reach]
+                            [(o[0] + dx * reach).clamp([lim_lo, -rr].min, [lim_hi, rr].max), o[1] + dy * reach]
                           end
                           xs, ys = outline.map(&:first).minmax, outline.map(&:last).minmax
                           p = p.merge('x' => p['x'] + xs.sum / 2.0, 'y' => p['y'] + ys.sum / 2.0) # (put centres the whole outline: the rug's own round stays where it was planned)
@@ -906,12 +913,14 @@ module ArchitectAI
       end
 
       built << 'feature wall'
-      # The owner's addition: a warm LED strip up the back of each outer edge of the screen, hidden behind it, its light
-      # spilling round the edge onto the wall beside it (`backlight` in the finishes). The strip is a group named
-      # 'Backlight strip' (a renderer hangs its light there); the glow on the wall is its own see-through image, so the
-      # light also reads in SketchUp's own view.
+      # The owner's addition: a warm LED strip up the back of the screen near each outer edge, ONLY BEHIND it (the owner:
+      # "only behind, not in front"): it shines on the wall behind the screen, so from the room a line of glow shows in
+      # the gap at the screen's edge and nothing is lit on the wall's face in front (`backlight` in the finishes). The
+      # strip is a group named 'Backlight strip' (a renderer hangs its light there); the glow behind is its own
+      # see-through image, so it also reads in SketchUp's own view.
       backlit = curved && !['', 'none', 'no'].include?(f['backlight'].to_s)
-      halo = lambda do |pts| # the wall's face from the screen's edge outward ([x, y] in the room), brightest first
+      reveal = 60.0 # the shadow gap between the screen's edge and the wall panel beside it (the photo measures about 60): the backlight shows in it
+      halo = lambda do |pts, span = 1.0| # faces behind the screen that the strip lights ([x, y] in the room), brightest first; span: how much of the fade they take
         png = File.join(__dir__, 'textures', 'edge_wash.png')
         next unless backlit && File.file?(png)
 
@@ -922,7 +931,7 @@ module ArchitectAI
         pts.each_cons(2) do |a, b|
           seg = Math.hypot(b[0] - a[0], b[1] - a[1])
           quad = [[a, 0.0], [b, 0.0], [b, ztop], [a, ztop]].map { |(px, py), z| Procedural.pt([px, py, z]) }
-          uv = [[run / len, 0], [(run + seg) / len, 0], [(run + seg) / len, 1], [run / len, 1]].map { |q, v| Geom::Point3d.new(q, v, 0) }
+          uv = [[run / len, 0], [(run + seg) / len, 0], [(run + seg) / len, 1], [run / len, 1]].map { |q, v| Geom::Point3d.new(q * span, v, 0) }
           fc = hg.entities.add_face(quad)
           [true, false].each { |front| fc.position_material(mat, quad.zip(uv).flatten, front) }
           fc.edges.each { |e| e.hidden = true }
@@ -931,13 +940,14 @@ module ArchitectAI
       end
       if backlit
         glowing = finish(model, [255, 226, 180], roughness: 0.3, label: 'LED diffuser')
-        tip = d - 80 - reach + thick # the back of the screen's outer edge
+        behind = d - 80 - off.call(70) + thick # the screen's back face, 70 in from its edge: out of sight from the room
         [[x0, 1], [x0 + fw, -1]].each do |ex, inw|
-          a, b = [ex + inw * 8, ex + inw * 24].minmax
+          a, b = [ex + inw * 62, ex + inw * 78].minmax
           sg = g.entities.add_group.tap { |x| x.name = 'Backlight strip' }
-          sg.set_attribute('architect_ai', 'shine', [-inw, -0.35, 0.0]) # out past the screen's edge, a little into the room
-          Procedural::Kitchen.blk(a, tip, 40, b, tip + 12, ztop - 40).to_group(sg.entities, material: glowing, name: 'LED diffuser', smooth: false)
-          halo.call([[ex, d - 3], [ex - inw * 450, d - 3]]) unless f['side_niches'].to_s.include?('niche') # a plain wall beside it
+          sg.set_attribute('architect_ai', 'shine', [-inw * 0.8, 0.6, 0.0]) # at the wall behind and out toward the gap at the edge
+          Procedural::Kitchen.blk(a, behind, 40, b, behind + 12, ztop - 40).to_group(sg.entities, material: glowing, name: 'LED diffuser', smooth: false)
+          halo.call([[ex + inw * 70, d - 3], [ex - inw * (reveal - 3), d - 3]], 0.3) # the wall behind the screen, from the strip out to the gap
+          halo.call([[ex - inw * (reveal - 3), d - 3], [ex - inw * (reveal - 3), d - 296]], 0.45) if f['side_niches'].to_s.include?('niche') # the side panel's end, facing into the gap: what the room sees glow
         end
         built << 'backlight behind the screen'
       end
@@ -974,7 +984,7 @@ module ArchitectAI
           # wrong; the owner confirmed the hollow.)
           bead_r, fin_w, slot_d, scoop_w, scoop_d = 42.0, 35.0, 100.0, 430.0, 110.0
           slot_near, slot_far = 22.0, 45.0 # as the photo: the narrow pocket beside the bead, the wide one beside the scoop
-          xe = (left ? nx1 : nx0) - sg * 20 # the scoop ends just short of the mural's edge
+          xe = (left ? nx1 : nx0) - sg * reveal # the scoop ends a shadow gap short of the mural's edge
           zone = (xe - side).abs - (2 * bead_r + slot_near + slot_far + fin_w + scoop_w) # the flat face
           next if zone < 400
           rc = [rc, zone - 250 - 100].min # the side wall's lining (250) and a little flat face always left before the bead
@@ -994,7 +1004,6 @@ module ArchitectAI
             end
           end
           fill = Procedural::Furniture.part(g, 'Side wall panel', Procedural::Shapes.extrude(place.call(face), ztop), wall, board: 'Wall panel, plaster', t: dn)
-          halo.call((0..16).map { |q| t = 1 - q / 16.0; [at.call(s3 + scoop_w * t), yf + scoop_d * Math.sin(Math::PI * t) - 3] }) # the backlight's glow in the hollow beside the screen
           arc = (1..12).map { |q| t = (180.0 - 90.0 * q / 12).degrees; [rc + rc * Math.cos(t), yf - rc + rc * Math.sin(t)] }
           corner = nil # (the corner is built below: the side wall's lining and the curve into it)
           # The corner as measured from the owner's photo: the side wall is lined (250) so a niche can sit in it; the back
@@ -1004,7 +1013,7 @@ module ArchitectAI
           lin = 250.0
           cc = [lin + rc, yf - rc] # the curve's centre
           run = [[zone * 0.7, 520.0].min, 300.0].max # how far the niche runs along the side wall
-          lead = [zone - lin - rc - 30, 80.0].min.clamp(0.0, 80.0) # ... and how far it starts before the curve, on the back face
+          lead = (zone - lin - rc - 90).clamp(0.0, 400.0) # ... and how far it starts before the curve, on the back face: to 90 short of the bead, as the photo measures
           polar = ->(r, deg) { [cc[0] + r * Math.cos(deg.degrees), cc[1] + r * Math.sin(deg.degrees)] } # 90: where the curve leaves the back face; 180: where it meets the side wall
           room = ->(u, y) { [left ? u : w - u, y] }
           path = lambda do |off| # the wall's face from the back face round the corner and along the side wall, `off` into the wall (negative: into the room)
@@ -1108,7 +1117,8 @@ module ArchitectAI
         band.definition.entities.grep(Sketchup::Face).each { |fc| fc.material = riser if fc.normal.z.abs < 0.3 }
         led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
         [0.1, 0.3, 0.7, 0.9].each do |fx|
-          dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
+          lit = fx.between?(0.2, 0.8) # the owner: no pool of light on the corner walls - the two outer fittings are there, as the photo's, and unlit
+          dl = g.entities.add_group.tap { |x| x.name = lit ? 'Recessed downlight' : 'Downlight, unlit' }
           Procedural::Shapes.extrude(Procedural::Shapes.circle(40, 16), 4).translate(w * fx, d - 380, top - 254).to_group(dl.entities, material: led, name: 'Lamp')
         end
       end

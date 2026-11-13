@@ -296,7 +296,7 @@ module ArchitectAI
         rb = (tp * 0.07).clamp(5.0, 8.0) # the tight bullnose every edge rolls over on: the faces read crisp, the upholstery soft
         ends = { re: [tp * 0.4, rb + 6].max, rb: [tp * 0.32, rb + 6].max } # the ends' top and bottom corner radii
         at_ends = arm_position == 'ends'
-        inset = at_ends ? 0.0 : (l * (arm_inset || 0.09).to_f.clamp(0.04, 0.3)).clamp(80.0, 400.0)
+        inset = at_ends ? 0.0 : (l * (arm_inset || 0.09).to_f.clamp(0.04, 0.3)).clamp(80.0, arm_inset ? 400.0 : 300.0)
         arm = { type: arms, at_ends: at_ends, xa: inset }
         case arms
         when 'scroll' then arm.merge!(scroll_arm(l, h, zt, crown, inset, at_ends, crown))

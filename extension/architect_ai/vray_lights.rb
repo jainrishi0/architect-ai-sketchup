@@ -10,7 +10,7 @@ module ArchitectAI
   module VRayLights
     LM_PER_W = 22.0 # the light rig's watts are LED watts x 4 (tuned for Blender); a LED gives about 90 lm per watt
     AMBIENT = 0.8   # an interior render's fill, in V-Ray's colour units (tuned by eye against the owner's photo, not measured)
-    SHARE = { 'SPOT' => 0.8, 'Backlight strip' => 0.6 }.freeze # a downlight's pool on a wall, a strip seen edge on: both burn out at their full lumens beside that fill
+    SHARE = { 'SPOT' => 0.8, 'Backlight strip' => 2.0 }.freeze # a downlight's pool on a wall burns out at its full lumens beside that fill; a strip hidden behind a panel needs more to show in the gap at its edge
     FILL = 4.0      # an interior render's soft light from the camera's side (V-Ray's default units, no decay): the even light a studio picture of a room has
     FILL_KELVIN = 3700
     PAINTED = /Room (spot|edge) wash/.freeze
@@ -25,8 +25,8 @@ module ArchitectAI
       return false unless available?
       return true if @installed
 
-      ::VRay::Context.subscribe(self)
-      ::VRay::Context.active(false)&.subscribe(self)
+      ::VRay::Context.subscribe(self) # contexts made from now on
+      ::VRay::Context.active(false)&.subscribe(self) # ... and the one already here
       @installed = true
     end
 
@@ -35,6 +35,9 @@ module ArchitectAI
     def self.on_model_exporter_created(exporter) = exporter.subscribe(self)
 
     def self.on_model_exported(exporter)
+      return if @exported.equal?(exporter) # (subscribed by two roads: once an export)
+
+      @exported = exporter
       add(exporter.renderer, Sketchup.active_model)
     rescue StandardError => e
       last['error'] = "#{e.class}: #{e.message}"
@@ -46,7 +49,7 @@ module ArchitectAI
     def self.axes(dir)
       len = Math.sqrt(dir.sum { |v| v * v })
       z = dir.map { |v| -v / len }
-      x = z[2].abs > 0.9 ? [1.0, 0.0, 0.0] : [-z[1], z[0], 0.0] # Z x z
+      x = z[2].abs > 0.9 ? [1.0 - z[0] * z[0], -z[0] * z[1], -z[0] * z[2]] : [-z[1], z[0], 0.0] # near the vertical: X less its part along z; else Z x z
       xl = Math.sqrt(x.sum { |v| v * v })
       x = x.map { |v| v / xl }
       y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]
@@ -69,6 +72,7 @@ module ArchitectAI
         next if l['fitting'].to_s.start_with?('Window') # daylight is V-Ray's own sun and sky
 
         name = "/ArchitectAI Light #{n += 1}"
+        r.delete(name) if r[name] # (an interactive render keeps its renderer: yesterday's light of this name goes first)
         pl = case l['kind']
              when 'SPOT'
                r.create(:LightSpot, name).tap { |x| x[:coneAngle] = l['beam_deg'].to_f.degrees; x[:penumbraAngle] = 0.25 }
@@ -120,6 +124,7 @@ module ArchitectAI
         up = [over ? (over[0].z - view.eye.z).to_mm - 150 : 1200.0, 1200.0].min.clamp(0.0, 1200.0)
         from = view.eye.offset(Z_AXIS, up.mm)
         aim = view.eye.offset(view.direction, 4000.mm).offset(Z_AXIS, -800.mm)
+        r.delete('/ArchitectAI Fill') if r['/ArchitectAI Fill']
         fill = r.create(:LightRectangle, '/ArchitectAI Fill')
         { u_size: 2000 / 25.4, v_size: 2000 / 25.4, noDecay: 1, invisible: 1, affectSpecular: 0, affectReflections: 0, units: 0, intensity: FILL }.each do |k, v|
           fill[k] = v
@@ -128,10 +133,11 @@ module ArchitectAI
         end
         fill[:color] = ::VRay::AColor.new(*kelvin(FILL_KELVIN), 1.0)
         fill[:transform] = ::VRay::Transform.new(*axes((aim - from).to_a).flatten, *from.to_a.map(&:to_f))
-        env = r['/SettingsEnvironment']
-        t = r.create(:TexAColor, '/ArchitectAI Ambient')
-        t[:texture] = ::VRay::AColor.new(0.9 * AMBIENT, 0.84 * AMBIENT, 0.76 * AMBIENT, 1.0)
-        %i[gi_tex bg_tex reflect_tex refract_tex].each { |k| env[k] = t }
+        if (env = r['/SettingsEnvironment'])
+          t = r['/ArchitectAI Ambient'] || r.create(:TexAColor, '/ArchitectAI Ambient')
+          t[:texture] = ::VRay::AColor.new(0.9 * AMBIENT, 0.84 * AMBIENT, 0.76 * AMBIENT, 1.0)
+          %i[gi_tex bg_tex reflect_tex refract_tex].each { |k| env[k] = t }
+        end
       end
       last.merge!('lights' => n, 'painted_hidden' => hidden, 'interior' => @interior ? true : false)
       n
@@ -143,6 +149,8 @@ module ArchitectAI
       return done&.call(false, 'V-Ray for SketchUp is not installed') unless install
 
       ctx = ::VRay::Context.active
+      return done&.call(false, 'V-Ray has no scene for this model yet') unless ctx
+
       sc = ctx.scene
       sc.change do
         sc['/SettingsOutput'][:img_width] = width.to_i
@@ -152,22 +160,35 @@ module ArchitectAI
       end
       @interior = interior
       rn = ctx.renderer
-      ::VRay::Command.render_production(context: ctx)
+      begin
+        ::VRay::Command.render_production(context: ctx)
+      rescue StandardError => e
+        @interior = false # (left on, every later V-Ray render would be lit as an interior)
+        done&.call(false, "V-Ray did not start: #{e.message}")
+        return false
+      end
       ticks = 0
       busy = false
       UI.start_timer(2, true) do
         next if ticks.negative?
 
-        ticks += 1
-        st = rn.state
-        busy ||= %i[preparing rendering].include?(st)
-        over = ticks * 2 > minutes * 60 + 240
-        next unless over || (busy && %i[idleDone idleStopped idleError fatalError].include?(st)) || (!busy && ticks > 30)
+        begin
+          ticks += 1
+          st = rn.state
+          busy ||= %i[preparing rendering].include?(st)
+          over = ticks * 2 > minutes * 60 + 240
+          next unless over || (busy && %i[idleDone idleStopped idleError fatalError].include?(st)) || (!busy && ticks > 30)
 
-        ticks = -1
-        @interior = false
-        ok = st == :idleDone && rn.save_vfb_image(path)
-        done&.call(ok ? true : false, ok ? path : "V-Ray ended #{st}#{' (time up)' if over}: #{last['error']}")
+          ticks = -1
+          @interior = false
+          rn.stop if over && %i[preparing rendering].include?(st) # time up: the render does not run on behind the message
+          ok = st == :idleDone && rn.save_vfb_image(path)
+          done&.call(ok ? true : false, ok ? path : "V-Ray ended #{st}#{' (time up)' if over}: #{last['error']}")
+        rescue StandardError => e
+          ticks = -1
+          @interior = false
+          done&.call(false, "V-Ray: #{e.message}")
+        end
       end
       true
     end
