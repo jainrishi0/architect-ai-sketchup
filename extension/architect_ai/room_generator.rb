@@ -874,20 +874,21 @@ module ArchitectAI
           side, sg = (left ? nx0 : nx1), (left ? 1 : -1)
           # The wall beside the mural as the owner's close view shows it, u along it from the side wall: the corner curved
           # round (rc) with the NICHE cut through the curve and on into the flat face; the flat face; a half-round bead
-          # standing proud; TWO deep slots with a fin between them (bronze-dark inside); then a gentle SWELL - the wall
-          # bulging 110 toward the room over 430 - up to the mural's edge. (A column, a rounded return and a hollow were
-          # each tried and were wrong.)
-          bead_r, slot_w, fin_w, slot_d, scoop_w, scoop_d = 42.0, 45.0, 35.0, 100.0, 430.0, 110.0
+          # standing proud; TWO deep slots with a fin between them (bronze-dark inside); then a gentle scoop - the wall
+          # hollowed 110 over 430 - up to the mural's edge. (A column, a rounded return and a swell were each tried and were
+          # wrong; the owner confirmed the hollow.)
+          bead_r, fin_w, slot_d, scoop_w, scoop_d = 42.0, 35.0, 100.0, 430.0, 110.0
+          slot_near, slot_far = 22.0, 45.0 # as the photo: the narrow pocket beside the bead, the wide one beside the scoop
           xe = (left ? nx1 : nx0) - sg * 20 # the scoop ends just short of the mural's edge
-          zone = (xe - side).abs - (2 * bead_r + 2 * slot_w + fin_w + scoop_w) # the flat face
+          zone = (xe - side).abs - (2 * bead_r + slot_near + slot_far + fin_w + scoop_w) # the flat face
           next if zone < 400
 
           s0 = zone + 2 * bead_r
-          s1, s2, s3 = s0 + slot_w, s0 + slot_w + fin_w, s0 + 2 * slot_w + fin_w
+          s1, s2, s3 = s0 + slot_near, s0 + slot_near + fin_w, s0 + slot_near + fin_w + slot_far
           place = ->(poly) { left ? poly : poly.reverse.map { |u, y| [w - u, y] } } # (u, y) to the room, either side
           at = ->(u) { side + sg * u }
           bead = (1..11).map { |q| t = Math::PI * q / 12; [zone + bead_r - bead_r * Math.cos(t), yf - bead_r * Math.sin(t)] }
-          scoop = (1..15).map { |q| t = q / 16.0; [s3 + scoop_w * t, yf - scoop_d * Math.sin(Math::PI * t)] } # swelling toward the room (the owner: flipped from a hollow)
+          scoop = (1..15).map { |q| t = q / 16.0; [s3 + scoop_w * t, yf + scoop_d * Math.sin(Math::PI * t)] } # hollowed into the wall (the owner: keep this curve; a swell was wrong)
           face = [[0.0, yf], [zone, yf]] + bead + [[s0, yf], [s0, yf + slot_d], [s1, yf + slot_d], [s1, yf], [s2, yf], [s2, yf + slot_d], [s3, yf + slot_d], [s3, yf]] +
                  scoop + [[s3 + scoop_w, yf], [s3 + scoop_w, d], [0.0, d]]
           [[s0, s1], [s2, s3]].each do |a, b|
