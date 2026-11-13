@@ -178,3 +178,51 @@ Visual review: `tmp/ci001_plans/index.html` (old and new side by side; not in Gi
   - Spans and a shared column grid.
   - No AC ledge. A balcony off the living room is drawn (`p.balconies`); the reviewers missed it because the data handed to them left it out.
   - Plans are 5-8 % off the carpet brief.
+
+## Milestone 8 (2026-11-13): review loop to 8-8.5/10
+
+The owner asked for at least 9/10. Two AI critics re-scored all four plans each round, about eight rounds in all.
+
+**Final scores:**
+
+| Plan | Critic 1 | Critic 2 |
+|---|---|---|
+| 1BHK | 7.5 | 8.0 |
+| 2BHK | 8.0 | 8.5 |
+| 3BHK | 8.0 | 8.0 |
+| 4BHK | 8.5 | 8.5 |
+
+**Rules added** (all in `planner.py`, each tagged "reviewers" in the code):
+- **Toilets and service rooms:**
+  - a common toilet off the passage when there is no powder room (hard rule);
+  - a utility in every flat, 1BHK included (`programme.py`).
+- **Doors and openings:**
+  - passage doors keep 1 m (in plan) from passage openings, and are staggered 900 mm where they can be;
+  - the foyer's front door sits at the far end from the living room's opening, so there is no straight view in;
+  - a 1BHK may put a short foyer in the back band.
+- **Beds:**
+  - a bed head never goes on a glazed wall, a wall backing the living, dining, kitchen, theatre, bath or utility, or another bedroom's bed-head wall, when any solid wall takes it;
+  - placement searches the whole wall;
+  - every bed keeps 600 mm on both sides;
+  - a 1.5 m double bed where a queen does not fit;
+  - bedrooms at least 2.85 m clear.
+- **Living and theatre:**
+  - a corner living room keeps its side wall solid for the TV;
+  - the sofa faces the TV at 2.4 m where possible, and stays clear of the balcony door;
+  - living rooms at least 3.6 m clear;
+  - theatre seating 3.5 m from the screen.
+- **Dining:** the table tries both orientations, and every chair keeps 300 mm to pull out.
+- **Wardrobes:** walk-in alcoves of 3.0-3.6 m², with a 1.5 m clear depth preferred; wardrobe runs up to 3 m.
+- **Kitchen:** an island with 1.07 m aisles where the brief asks for one.
+- **Daylight:** windows at both ends of a passage that meets a facade; attached baths on the facade.
+
+**Not reaching 9, honestly:**
+- **No column grid:** living rooms of 7.5 m and a theatre of 8.4 m span without a column, and walls in different bands do not line up.
+- **Proportions:** the 4BHK study and theatre are 1:2.1, and the utility and staff WC are strips.
+- **Wardrobes:** runs of 0.9-1.5 m in small bedrooms, and a 1.3 m master walk-in.
+- **Circulation:** 10-14 %, with dead-end stubs.
+- **Forced by room size:**
+  - bed heads on the dining or TV wall in the 1BHK and 2BHK;
+  - two doors facing each other across the 1BHK passage.
+
+These need a grid layer and room subdivision (stores, sound-lock vestibules, linen cupboards) that the planner does not have yet.

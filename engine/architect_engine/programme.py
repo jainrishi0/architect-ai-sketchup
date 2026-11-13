@@ -84,7 +84,7 @@ def from_brief(brief):
     for t, name in (("study", "Study"), ("theatre", "Home theatre"), ("utility", "Utility"), ("pantry", "Pantry"), ("garage", "Garage")):
         for i in range(_count(brief, t) or (1 if _wants(brief, name.split()[-1].lower()) else 0)):
             add(t, name if i == 0 else f"{name} {i + 1}")
-    if not any(r["type"] == "utility" for r in rooms) and bhk >= 2:
+    if not any(r["type"] == "utility" for r in rooms) and bhk >= 1:  # reviewers: even a 1BHK needs a washing area by the kitchen
         add("utility", "Utility")
     if _wants(brief, "staff", "maid", "servant", "help"):
         add("room", "Staff room")
