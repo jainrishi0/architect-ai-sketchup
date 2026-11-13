@@ -168,8 +168,13 @@ module ArchitectAI
         bedsides.each do |it|
           s = side(it, 0.5)
           s = -s if tops.key?(s)
-          bw = platform ? 850.0 : 520.0
-          x = cx + s * (half + (platform ? 500 : 60) + bw / 2) # a platform: a block of the plinth (500) between the bed and the trough
+          bw, gap = 520.0, 60.0
+          if platform # a block of the plinth (500) between the bed and the trough (850), as far as the room's width allows
+            free = [cx, w - cx].min - half - 40
+            bw = [[850.0, free * 0.63].min, 520.0].max
+            gap = (free - bw).clamp(20.0, 500.0)
+          end
+          x = cx + s * (half + gap + bw / 2)
           next unless (x - bw / 2).positive? && x + bw / 2 < w
 
           if platform # as in the photo: a polished bronze trough flush with the bed's boucle plinth, the plinth carried out past it
@@ -467,7 +472,7 @@ module ArchitectAI
       taken = [] # the footprints of the pieces standing on the floor
       runs = { -1 => 300.0, 1 => 300.0 } # along each side wall, from the front; past a door near that wall (its 900 swing kept clear)
       (space && space['doors'] || []).each { |dx, dy| [-1, 1].each { |sd| runs[sd] = [runs[sd], dy + 600.0].max if (sd.negative? ? dx : w - dx) < 1000 } }
-      glass = (space && space['windows'] || []).map { |wx0, wx1, wy0, wy1, _| [wx0 < 400 ? -1 : (wx1 > w - 400 ? 1 : 0), wy0, wy1] }.reject { |sd, *| sd.zero? } # windows in the side walls: [side, from, to]
+      panes = (space && space['windows'] || []).map { |wx0, wx1, wy0, wy1, _| [wx0 < 400 ? -1 : (wx1 > w - 400 ? 1 : 0), wy0, wy1] }.reject { |sd, *| sd.zero? } # windows in the side walls: [side, from, to]
       fl = finish(model, f['floor_colour'] || [150, 120, 90], set: FLOORS[f['floor']] || 'wood_floor', roughness: 0.5)
       wall = finish(model, f['wall_colour'] || [214, 206, 194], roughness: 0.9)
       if shell
@@ -511,7 +516,7 @@ module ArchitectAI
                   s = p['wall']
                   turned = (m['rot'].to_i % 180).positive?
                   mw, md = turned ? [m['d'], m['w']] : [m['w'], m['d']]
-                  glass.select { |sd, *| sd == s }.sort_by { |_, a0, _| a0 }.each { |_, a0, a1| runs[s] = a1 + 100 if runs[s] < a1 + 100 && runs[s] + mw > a0 - 100 } # past a window, never across it
+                  panes.select { |sd, *| sd == s }.sort_by { |_, a0, _| a0 }.each { |_, a0, a1| runs[s] = a1 + 100 if runs[s] < a1 + 100 && runs[s] + mw > a0 - 100 } # past a window, never across it
                   centre = [s.negative? ? md / 2.0 + 20 : w - md / 2.0 - 20, runs[s] + mw / 2.0]
                   runs[s] += mw + 150
                   rot = m['rot'].to_i + (s.negative? ? 90 : -90)
@@ -869,8 +874,9 @@ module ArchitectAI
           side, sg = (left ? nx0 : nx1), (left ? 1 : -1)
           # The wall beside the mural as the owner's close view shows it, u along it from the side wall: the corner curved
           # round (rc) with the NICHE cut through the curve and on into the flat face; the flat face; a half-round bead
-          # standing proud; TWO deep slots with a fin between them (bronze-dark inside); then a gentle scoop - the wall
-          # hollowed 110 over 430 - up to the mural's edge. (A column and a rounded return were both tried and were wrong.)
+          # standing proud; TWO deep slots with a fin between them (bronze-dark inside); then a gentle SWELL - the wall
+          # bulging 110 toward the room over 430 - up to the mural's edge. (A column, a rounded return and a hollow were
+          # each tried and were wrong.)
           bead_r, slot_w, fin_w, slot_d, scoop_w, scoop_d = 42.0, 45.0, 35.0, 100.0, 430.0, 110.0
           xe = (left ? nx1 : nx0) - sg * 20 # the scoop ends just short of the mural's edge
           zone = (xe - side).abs - (2 * bead_r + 2 * slot_w + fin_w + scoop_w) # the flat face
@@ -881,7 +887,7 @@ module ArchitectAI
           place = ->(poly) { left ? poly : poly.reverse.map { |u, y| [w - u, y] } } # (u, y) to the room, either side
           at = ->(u) { side + sg * u }
           bead = (1..11).map { |q| t = Math::PI * q / 12; [zone + bead_r - bead_r * Math.cos(t), yf - bead_r * Math.sin(t)] }
-          scoop = (1..15).map { |q| t = q / 16.0; [s3 + scoop_w * t, yf + scoop_d * Math.sin(Math::PI * t)] }
+          scoop = (1..15).map { |q| t = q / 16.0; [s3 + scoop_w * t, yf - scoop_d * Math.sin(Math::PI * t)] } # swelling toward the room (the owner: flipped from a hollow)
           face = [[0.0, yf], [zone, yf]] + bead + [[s0, yf], [s0, yf + slot_d], [s1, yf + slot_d], [s1, yf], [s2, yf], [s2, yf + slot_d], [s3, yf + slot_d], [s3, yf]] +
                  scoop + [[s3 + scoop_w, yf], [s3 + scoop_w, d], [0.0, d]]
           [[s0, s1], [s2, s3]].each do |a, b|
