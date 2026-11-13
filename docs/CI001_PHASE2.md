@@ -332,3 +332,29 @@ Both critics verified that the structure is resolved in all four: every wall lin
   - the study is 1:2.2;
   - the utility is a 1.5 m strip;
   - the living slab is 7.5 x 7 m with no intermediate beam.
+
+## Milestone 13 (2026-11-14): CI-001 phase 3 scores, and the first roadmap items
+
+- **Phase 3, four explained scores** (`plan_quality.scores`). Each score is 0-10, and every point rests on a measured fact listed beside it:
+  - **adjacency:** the reference links, and every bedroom off a passage;
+  - **privacy:** `Plan.checks`' zoning rules;
+  - **daylight:** glazing against floor area, with 1/8 earning full marks;
+  - **structure:** the longest beam along a wall line.
+- `docs/CI001_SCORES.md` compares the old solver and the new planner on every benchmark brief. The new planner scores 10 on all four, because these are the rules it was built to meet. The scores are no verdict on design quality; the critics' 8-8.75 are that.
+- **Elevations and section** (`elevations.building_sheet`):
+  - four exterior elevations with every window and outside door at its sill and head, balcony rails, pilasters where columns meet a facade, FFL and roof levels, and the overall dimension;
+  - a cross-section through the middle of the plan: cut walls in poché, slabs, room names, the stair cut;
+  - a title block;
+  - heights are standards: 450 plinth, 3000 floor to floor.
+- **PDF** (`pdf_export.export`): the sheets print into one multi-page A3 landscape PDF through the installed Chrome or Edge, headless and with its own temporary profile. Nothing new is installed. Checked: the duplex prints to 3 pages of 1191 x 842 pt.
+- **Spiral stair:** `stairs.plan("spiral")` and `build`.
+  - Wedge oak treads round a 220 mm steel column, balusters, and a handrail approximated by segments between treads.
+  - The going is measured on the walk line (two thirds of the way out), and every stair rule is checked. A 2.2 m room takes 17 x 185 mm risers, a 250 mm going and a 331 deg sweep, and passes. A room under 1.5 m is refused with the size it needs.
+  - Asked for in words ("make the staircase a spiral"). The plan sheet still draws a stair room's flights as a dogleg.
+- **Sloped roofs** (`roofs.py`):
+  - **Gable:** two sloped 150 mm RCC slabs under clay tiles (a new terracotta finish), masonry gable ends and a ridge.
+  - **Hip:** one tiled mass with four slopes; a square plan gives a pyramid.
+  - Every mesh is closed and faces outward (tested).
+  - Pitch is checked at 22-45 deg and eaves at 450-900 mm; these are stated assumptions from tile practice, not a code.
+  - `cad_house` builds the roof in place of the parapet and terrace screed, and the elevations draw its outline.
+  - Asked for in words ("give it a hip roof at 30 degrees"); a 15 deg pitch is refused.

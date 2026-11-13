@@ -1,0 +1,122 @@
+"""Roadmap: exterior elevations and a section from the planner's plans; CI-001 phase 3 explained scores."""
+
+import unittest
+
+from architect_engine import elevations as EL
+from architect_engine import plan_quality as Q
+from architect_engine import planner as N
+from architect_engine import programme as P
+
+from tests.test_layout_solver import BRIEFS
+
+
+class Elevations(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from tests.test_project import DUPLEX
+        rep, p = N.alternatives(P.from_brief(DUPLEX))[0]
+        cls.floors = [p, rep["upper"]]
+        cls.svg = EL.building_sheet(cls.floors, "Duplex")
+
+    def test_four_elevations_a_section_and_levels_for_each_floor(self):
+        for word in ("SOUTH (FRONT) ELEVATION", "NORTH (REAR) ELEVATION", "EAST ELEVATION", "WEST ELEVATION", "SECTION A-A",
+                     "FFL +0.450", "FFL +3.450", "TOS +6.450"):
+            self.assertIn(word, self.svg)
+
+    def test_every_facade_window_is_drawn(self):
+        p = self.floors[0]
+        on_facade = [w for f in self.floors for w in f.windows if EL._side_of(f, w[1], w[2])]
+        self.assertGreaterEqual(self.svg.count('fill="#cfdbe1"'), len(on_facade))
+
+
+class PdfExport(unittest.TestCase):
+    def test_the_sheets_print_to_one_a3_landscape_pdf_page_each(self):
+        import re
+        import tempfile
+        from architect_engine import pdf_export as X
+        try:
+            X._browser()
+        except X.ExportError:
+            self.skipTest("no Chrome or Edge on this machine")
+        from tests.test_project import DUPLEX
+        rep, p = N.alternatives(P.from_brief(DUPLEX))[0]
+        out = tempfile.mkdtemp() + "/drawings.pdf"
+        r = X.export([EL.building_sheet([p, rep["upper"]], "Duplex"), "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='50'/>"], out)
+        self.assertEqual(r["pages"], 2)
+        box = re.search(rb"MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\]", open(out, "rb").read())
+        self.assertGreater(float(box.group(1)), float(box.group(2)))  # landscape
+
+
+class Scores(unittest.TestCase):
+    def test_each_score_rests_on_stated_facts(self):
+        _, p = N.alternatives(P.from_brief(BRIEFS["2bhk"]))[0]
+        s = Q.scores(p)
+        for k in ("adjacency", "privacy", "daylight", "structure"):
+            self.assertTrue(s[k]["facts"], k)
+            self.assertTrue(0 <= s[k]["score"] <= 10, k)
+        self.assertTrue(any("glazing" in f for f in s["daylight"]["facts"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SpiralStair(unittest.TestCase):
+    def test_a_spiral_in_a_2_2_m_stair_room_meets_every_stair_rule(self):
+        from architect_engine import stairs as ST
+        lay = ST.plan("spiral", (0, 0, 2200, 2200), 3150)
+        tree, info = ST.build(lay, 50, 3150)
+        self.assertTrue(all(info["checks"].values()), info["rules"])
+        self.assertEqual(info["risers"], 17)
+        self.assertLess(info["sweep_deg"], 360)  # one turn: the stair never passes under itself
+        self.assertEqual(sum(1 for k in tree["children"] if k["name"].startswith("Tread")), 16)
+
+    def test_a_room_too_small_is_refused_with_the_size_it_needs(self):
+        from architect_engine import stairs as ST
+        with self.assertRaisesRegex(ValueError, "1500 mm across"):
+            ST.plan("spiral", (0, 0, 1200, 1200), 3150)
+
+    def test_the_owner_can_ask_for_one_in_words(self):
+        from architect_engine import plan_edit as E
+        _, p = N.alternatives(P.from_brief(BRIEFS["1bhk"]))[0]
+        self.assertEqual(E.parse(p, "make the staircase a spiral"), {"op": "stair", "type": "spiral"})
+
+
+class SlopedRoof(unittest.TestCase):
+    def test_closed_outward_meshes_for_gable_and_hip_on_long_and_deep_plans(self):
+        import collections
+        from architect_engine import roofs as RF
+        from architect_engine.furniture import parts as PT
+        for kind in ("gable", "hip"):
+            for rect in ((0, 0, 12000, 9000), (0, 0, 8000, 12000)):
+                roof = RF.plan(kind, rect, 25)
+                for n, _ in PT.walk(RF.build(roof, 6000)):
+                    for md in n["meshes"]:
+                        e = collections.Counter((a, b) for f in md["f"] for a, b in zip(f, f[1:] + f[:1]))
+                        self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()), (kind, rect, n["name"]))
+
+    def test_a_built_house_carries_the_roof_instead_of_a_parapet(self):
+        import json
+        import tempfile
+        from architect_engine import cad_house as C
+        from architect_engine import layout_solver as S
+        from architect_engine import plan_edit as E
+        from tests.test_project import DUPLEX
+        d = tempfile.mkdtemp()
+        S.from_brief(DUPLEX, d)
+        b = E.load(d)
+        b["roof"] = {"type": "gable", "pitch": 25, "overhang": 600}
+        paths = E.save(b, tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        names = [o["name"] for o in out["operations"]]
+        self.assertIn("Gable roof", names)
+        self.assertNotIn("Parapet", names)
+        self.assertTrue(all(c["pass"] for c in out["report"]["roof"]["checks"]))
+
+    def test_the_owner_asks_in_words_and_a_flat_pitch_is_refused(self):
+        from architect_engine import plan_edit as E
+        _, p = N.alternatives(P.from_brief(BRIEFS["1bhk"]))[0]
+        self.assertEqual(E.parse(p, "give it a hip roof at 30 degrees"), {"op": "roof", "type": "hip", "pitch": 30})
+        with self.assertRaisesRegex(E.Refuse, "22-45"):
+            E.op_roof({}, "gable", 15, p)

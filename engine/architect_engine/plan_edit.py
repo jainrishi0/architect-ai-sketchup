@@ -696,6 +696,23 @@ def op_partition(p, a, b, spec):
     return f"{what} partition{door} between {names} ({L:.0f} mm{', in the existing opening' if have else ''})"
 
 
+def op_roof(bundle, kind, pitch=None, p=None):
+    """Roadmap: a sloped roof (gable or hip, clay tiles) over the top storey instead of the flat terrace, or back to flat.
+    The pitch is checked against tile practice; one outside 22-45 deg is refused with the reason."""
+    from . import roofs as RF
+    if kind == "flat":
+        bundle.pop("roof", None)
+        return "the roof is a flat terrace with a parapet again"
+    pitch = pitch or 25
+    rect = (0, 0, p.W, p.D) if p else (0, 0, 10000, 10000)
+    rf = RF.plan(kind, rect, pitch)
+    bad = [c["statement"] for c in rf["checks"] if not c["pass"]]
+    if bad:
+        raise Refuse(f"a {pitch} deg {kind} roof fails: {'; '.join(bad)}")
+    bundle["roof"] = {"type": kind, "pitch": pitch, "overhang": rf["overhang"]}
+    return f"the roof is now a {kind} roof at {pitch} deg (ridge {rf['rise']} mm above the eaves, {rf['overhang']} mm eaves)"
+
+
 def op_stair(bundle, kind, p=None):
     """AI7-M6: the stair's type (U dogleg, straight, L with a quarter landing) in its stair room. A straight or L stair
     is sized to the room first (stairs.plan); one that does not fit is refused with the room it would need."""
@@ -704,7 +721,7 @@ def op_stair(bundle, kind, p=None):
     if not st:
         raise Refuse("this plan has no stair (draft a plan with more than one floor)")
     if (st.get("type") or "U") == kind:
-        raise Refuse(f"the stair is already {'a U dogleg' if kind == 'U' else 'straight' if kind == 'straight' else 'L-shaped'}")
+        raise Refuse(f"the stair is already {'a U dogleg' if kind == 'U' else 'straight' if kind == 'straight' else 'spiral' if kind == 'spiral' else 'L-shaped'}")
     if kind != "U":
         rise = ((p.ceiling if p else 3000) or 3000) + 150
         try:
@@ -715,7 +732,8 @@ def op_stair(bundle, kind, p=None):
         if bad:
             raise Refuse(f"a {kind} stair here fails {', '.join(bad)}")
     bundle["stair"] = dict(st, type=kind)
-    what = {"U": "a U dogleg", "straight": "a straight flight", "L": "an L stair with a quarter landing"}[kind]
+    what = {"U": "a U dogleg", "straight": "a straight flight", "L": "an L stair with a quarter landing",
+            "spiral": "a spiral stair round a centre column"}[kind]
     return f"the stair is now {what}" + (f" ({lay['risers']} risers of {lay['riser']:.0f} mm, goings {lay['going']:.0f} mm)" if kind != "U" else "")
 
 
@@ -888,9 +906,16 @@ def parse(p, clause, selected=None):
         if m2:
             corner = (SIDE_WORDS[m2.group(1)] + SIDE_WORDS[m2.group(2)]) if m2.group(1) else m2.group(3).upper()
         return {"op": "chamfer", "room": room_from(), "corner": corner, "size": n}
+    m_rf = re.search(r"\b(gable|hip|hipped|sloped|sloping|pitched|flat)\s+roof\b", low)
+    if m_rf:  # roadmap: sloped roofs
+        w_ = m_rf.group(1)
+        kind = "gable" if w_ in ("gable", "sloped", "sloping", "pitched") else "hip" if w_ in ("hip", "hipped") else "flat"
+        m_p = re.search(r"(\d+)\s*(?:deg|degree|degrees|°)", low)
+        return {"op": "roof", "type": kind, "pitch": int(m_p.group(1)) if m_p else None}
     m_st = re.search(r"\b(stair|stairs|staircase)\b", low)
-    if m_st and re.search(r"\b(straight|l shaped|l shape|l type|quarter landing|u shaped|u shape|dogleg|dog leg|dog legged)\b", low):  # AI7-M6
-        kind = "straight" if "straight" in low else "L" if re.search(r"\b(l shaped|l shape|l type|quarter landing)\b", low) else "U"
+    if m_st and re.search(r"\b(straight|l shaped|l shape|l type|quarter landing|u shaped|u shape|dogleg|dog leg|dog legged|spiral|helical)\b", low):  # AI7-M6
+        kind = "spiral" if re.search(r"\b(spiral|helical)\b", low) else "straight" if "straight" in low else \
+            "L" if re.search(r"\b(l shaped|l shape|l type|quarter landing)\b", low) else "U"
         return {"op": "stair", "type": kind}
     if re.search(r"\b(partition|partitions|glass wall|glazed wall|screen|glazing|slats|slatted)\b", low):  # AI7-M3
         if len(named) < 2:
@@ -1061,6 +1086,8 @@ def _apply(p, op, bundle, floor=0):
         return p, op_partition(p, op["a"], op["b"], op.get("spec"))
     if k == "stair":
         return p, op_stair(bundle, op["type"], p)
+    if k == "roof":
+        return p, op_roof(bundle, op["type"], op.get("pitch"), p)
     if k == "balcony":
         return p, op_balcony(p, op["room"], op.get("side"), op.get("depth"))
     if k == "bay":
@@ -1260,6 +1287,8 @@ def save(bundle, folder):
     plans = [Plan.from_dict(fl["plan"]) for fl in bundle["floors"]]
     bodies, passages, dump, profile = build_floors(plans, [fl["name"] for fl in bundle["floors"]], bundle.get("stair"),
                                                    [tuple(fl.get("origin") or (0, 0)) for fl in bundle["floors"]], bundle.get("terraces"))
+    if bundle.get("roof"):
+        profile["roof"] = bundle["roof"]  # a sloped roof over the top storey (op_roof)
     checks = [{"floor": fl["name"], "check": n, "pass": ok, "detail": d}
               for fl, p in zip(bundle["floors"], plans) for n, ok, d in p.checks(fl["entry"])]
     rooms = {f"{r}" if len(plans) == 1 else f"{fl['name']}:{r}": {"name": v[0], "area_m2": round(p.area(r), 1), "clear_mm": [round(c) for c in p.interior(r)]}

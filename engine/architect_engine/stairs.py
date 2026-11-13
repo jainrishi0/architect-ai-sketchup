@@ -20,7 +20,8 @@ from .furniture import geom as g
 from .furniture import parts as P
 from .furniture.finishes import FINISHES
 
-KINDS = ("U", "straight", "L")
+KINDS = ("U", "straight", "L", "spiral")
+SPIRAL_COLUMN = 110  # the centre column's radius (a 220 mm steel tube)
 TREAD, NOSING, WAIST, STRING_T = 30, 25, 150, 30
 
 
@@ -66,10 +67,12 @@ def _fit_going(n_goings, length, riser, p):
 
 
 def plan(kind, rect, rise, width=None, prof=None):
-    if kind not in ("straight", "L"):
+    if kind not in ("straight", "L", "spiral"):
         raise ValueError(f"stair kind must be one of {', '.join(KINDS)} (the U dogleg is drawn by the builder)")
     x0, y0, x1, y1 = rect
     p = profile(prof)
+    if kind == "spiral":
+        return _spiral(rect, rise, p)
     w = width or max(p["width_min"], 1000)
     n = math.ceil(rise / p["riser_max"] - 1e-9)
     r = rise / n
@@ -113,6 +116,65 @@ def plan(kind, rect, rise, width=None, prof=None):
             "rect": rect}
 
 
+def _spiral(rect, rise, p):
+    """A spiral stair: winder treads round a centre column, as large as the stair room's smaller side allows. The going
+    is measured on the walk line, two thirds of the way out from the column (where a person treads), and must meet the
+    tread and comfort limits there; the stair turns as far as its risers need, landing on the floor above at its start
+    direction plus the sweep. The width (column face to outer edge) is checked against the stair width rule: a spiral
+    narrower than the rule is reported as failing that check (allowed by some codes only as a secondary stair)."""
+    x0, y0, x1, y1 = rect
+    R = min(x1 - x0, y1 - y0) / 2 - 50
+    if R < 700:
+        raise ValueError(f"a spiral stair needs a room at least 1500 mm across; this one is {round(2 * R + 100)} mm")
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    n = math.ceil(rise / p["riser_max"] - 1e-9)
+    r = rise / n
+    rw = SPIRAL_COLUMN + (R - SPIRAL_COLUMN) * 2 / 3
+    G = min(300.0, max(p["tread_min"], p["comfort"][0] - 2 * r))
+    if 2 * r + G > p["comfort"][1] + 0.5:
+        raise ValueError(f"no going fits {round(r)} mm risers within the comfort rule")
+    step = G / rw  # radians per tread on the walk line
+    sweep = step * n
+    return {"kind": "spiral", "risers": n, "riser": r, "going": G, "width": R - SPIRAL_COLUMN, "centre": (cx, cy),
+            "radius": R, "column_r": SPIRAL_COLUMN, "walk_r": rw, "step_rad": step, "sweep_deg": round(math.degrees(sweep)),
+            "flights": [], "landings": [], "void": (cx - R, cy - R, cx + R, cy + R), "rect": rect}
+
+
+def build_spiral(lay, fin, rise):
+    """The spiral as a component tree: the centre column, wedge treads of oak each one riser higher, a helical handrail
+    on balusters at the outer edge (approximated by straight segments between treads), and the checks."""
+    from .cad_house import _rail, HANDRAIL_H
+    cx, cy = lay["centre"]
+    R, rc, r, n, step = lay["radius"], lay["column_r"], lay["riser"], lay["risers"], lay["step_rad"]
+    oak, metal = FINISHES["oak"], FINISHES["black_metal"]
+    kids = [P.node("Centre column", [(g.frustum((cx, cy, fin), (cx, cy, fin + rise + 900), rc, rc, seg=16), False)], role="structure",
+                   material=metal)]
+    rail = []
+    for k in range(n - 1):  # the last riser rises onto the floor above
+        a0, a1 = k * step, (k + 1) * step + 0.06  # a small overlap under the next tread, as winders are made
+        z = fin + (k + 1) * r
+        arc = [(cx + R * math.cos(a0 + (a1 - a0) * i / 6), cy + R * math.sin(a0 + (a1 - a0) * i / 6)) for i in range(7)]
+        pts = [(cx + rc * math.cos(a0), cy + rc * math.sin(a0))] + arc + [(cx + rc * math.cos(a1), cy + rc * math.sin(a1))]
+        kids.append(P.node(f"Tread {k + 1}", [(g.translate(g.extrude(pts, TREAD, "XY"), 0, 0, z - TREAD), False)], role="tread", material=oak))
+        bx, by = cx + (R - 40) * math.cos(a0 + step / 2), cy + (R - 40) * math.sin(a0 + step / 2)
+        kids.append(P.node("Baluster", [(g.box(bx - 9, by - 9, z, bx + 9, by + 9, z + HANDRAIL_H - 50), False)], role="baluster", material=metal))
+        rail.append((bx, by, z + HANDRAIL_H))
+    rail_m = 0.0
+    for a, b in zip(rail, rail[1:]):
+        kids.append(P.node("Handrail", [(_rail(a, b), False)], role="handrail", material=oak))
+        rail_m += math.dist(a, b)
+    head = math.inf  # the whole stair sits in its own well
+    info = {"kind": "spiral", "risers": n, "riser_mm": round(r), "going_mm": round(lay["going"]), "width_mm": round(lay["width"]),
+            "diameter_mm": round(2 * R), "sweep_deg": lay["sweep_deg"], "headroom_mm": None, "handrail_mm": HANDRAIL_H,
+            "rules": checks(r, lay["going"], lay["width"], head)}
+    info["checks"] = {c["id"]: c["pass"] for c in info["rules"]}
+    tree = P.node("Spiral staircase", children=kids, role="stair",
+                  bom=[{"type": "item", "item": f"Oak winder tread {TREAD} mm", "qty": n - 1, "basis": "modelled"},
+                       {"type": "item", "item": f"Steel centre column {2 * rc} mm", "qty": 1, "basis": "modelled"},
+                       {"type": "item", "item": "Handrail 50 x 50 mm oak (helical)", "qty": round(rail_m / 1000, 2), "unit": "m", "basis": "modelled"}])
+    return tree, info
+
+
 def headroom(lay, storey_h, slab_t=150):
     """Least clear height from the nosing line or a landing to the upper slab's soffit, over every point of the stair
     not under the void. Returns math.inf when the void covers the whole stair."""
@@ -145,7 +207,9 @@ def _tread_xy(f, k, G):
 def build(lay, fin, rise, storey_h=None, upper_tris=None):
     """The stair as a component tree in the stair frame: per flight an RCC waist under painted risers and oak treads
     with nosings, a closed string and a handrail on balusters on the open side, newel posts at the flight ends; the
-    quarter landing (L); a guard on the open edges of the upper-floor void."""
+    quarter landing (L); a guard on the open edges of the upper-floor void. A spiral goes to build_spiral."""
+    if lay["kind"] == "spiral":
+        return build_spiral(lay, fin, rise)
     from .cad_house import _balusters, _rail, in_wall, HANDRAIL_H, GUARD_H
     r, G = lay["riser"], lay["going"]
     white, oak, metal = FINISHES["paint_warm_white"], FINISHES["oak"], FINISHES["black_metal"]

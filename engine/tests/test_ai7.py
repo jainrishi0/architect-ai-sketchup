@@ -416,7 +416,7 @@ class Stairs(unittest.TestCase):  # AI7-M6
         with self.assertRaises(ValueError):
             ST.plan("L", (0, 0, 2000, 3000), 3150)
         with self.assertRaises(ValueError):
-            ST.plan("spiral", (0, 0, 3000, 3000), 3150)
+            ST.plan("winder", (0, 0, 3000, 3000), 3150)  # an unknown kind (a spiral is a kind since the roadmap pass)
 
     def test_checks_flag_each_failure_and_mark_the_headroom_assumption(self):
         from architect_engine import stairs as ST

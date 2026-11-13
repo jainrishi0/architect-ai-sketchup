@@ -25,8 +25,8 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Door and window families with hardware and real movement | Partial | 16 families, 14 with motion; French, louvred and corner windows are open (M8) |
 | Façade: stone and brick cladding, screens, louvres, fins, pergolas, canopies, gates | Partial | Chajjas, render, plinth band, balcony and terrace railings exist; the rest is M9 |
 | Staircases: straight, L, U, dogleg, checked against standards, one per storey pair | Done | M6 (`stairs.py`, STR-005) |
-| Staircases: spiral, curved, floating, cantilevered, ramps | Open | CI-019 |
-| Roofs: flat, sloped, gable, hip, curved, terraces, drainage | Partial | Flat roof slab, parapet and terraces exist; sloped roofs are M10 |
+| Staircases: spiral, curved, floating, cantilevered, ramps | Partial: spiral done in the engine (`stairs.plan("spiral")`, wedge treads round a column, every stair rule checked on the walk line, built by `cad_house`, asked for in words; `test_elevations`); curved, floating, cantilevered, ramps open | CI-019 |
+| Roofs: flat, sloped, gable, hip, curved, terraces, drainage | Partial | Flat roof slab, parapet and terraces; gable and hip roofs (`roofs.py`: closed meshes, clay tile pitch and eaves checks, built in place of the parapet, drawn on the elevations, asked for in words; `test_elevations`); curved roofs and drainage open |
 | Site: boundary, levels, plinth, foundations, retaining walls, paving, ramps, steps | Partial | Plinth band only; the rest is M11 |
 | Structure (visual): columns, beams, lintels, slabs, plinth beams, parapets | Partial | Columns, lintels, slabs and parapet exist; beams and plinth beams are open |
 | Every object: dimensions, names, tags, hierarchy, materials, parameters, provenance, LOD | Partial | Uneven LOD across families |
@@ -48,13 +48,13 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 
 | Item | Status |
 |---|---|
-| Architectural drawings: plans, dimensioned and setting-out plans, elevations, sections, stairs, roof | Partial: a DXF floor plan per storey with walls, rooms, areas, tags and overall dimensions (AI9-M1); elevations and sections are viewport images only; no setting-out plan |
+| Architectural drawings: plans, dimensioned and setting-out plans, elevations, sections, stairs, roof | Partial: a DXF floor plan per storey with walls, rooms, areas, tags and overall dimensions (AI9-M1); exterior elevations (four facades: openings at sill and head, balconies, pilasters, levels, sloped roofs) and a cross-section drawn as sheets from the planner's floors (`elevations.building_sheet`); no setting-out plan |
 | Interior drawings: furniture, flooring, wall finishes, RCP, lighting, electrical, joinery elevations | Partial: RCP and room views (package); flooring, finish and lighting **schedules** (AI9-M1); no electrical or switch layouts |
 | Construction details | Open |
 | Annotation without overlaps: dimensions, levels, grids, labels, tags, scales, north, legends | Partial: room labels, areas, opening tags and overall dimensions, with overlaps prevented (tested); levels, grids, north arrow, scale and legends open |
 | Schedules: rooms, doors, windows, furniture, materials, finishes, lighting, electrical, hardware, joinery, cutting lists | Partial: rooms, openings, finishes, lighting, furniture, cutting lists and joinery done; electrical and hardware schedules open |
 | BOQ from geometry with deductions and wastage; each quantity's basis marked | Done (AI9-M1: measured, calculated, schedule; configurable wastage) |
-| Validated exports: PDF, DWG/DXF, CSV, XLSX, images, SKP | Partial: CSV, XLSX, DXF (re-opened and checked), images, SKP; PDF and DWG open |
+| Validated exports: PDF, DWG/DXF, CSV, XLSX, images, SKP | Partial: CSV, XLSX, DXF (re-opened and checked), images, SKP; PDF of the planner's sheets (`pdf_export.export`: one A3 landscape page per sheet, printed by the installed Chrome or Edge, page count and size checked); DWG open |
 
 ## AI10: materials, lighting, rendering
 

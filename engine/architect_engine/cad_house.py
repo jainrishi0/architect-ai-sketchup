@@ -1123,6 +1123,16 @@ def build(dump, profile, lod=2, design=None):
     # Q3: parapet (115 mm, 900 high) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
     rz = top["z"] + H + SL
     pin, cout, cin = _offset(top["footprint"], 115), _offset(top["footprint"], -25), _offset(top["footprint"], 140)
+    roof = profile.get("roof") or {}
+    if roof.get("type") in ("gable", "hip"):  # roadmap: a sloped roof over the top storey, in place of the parapet
+        from . import roofs as RF
+        xs, ys = [q[0] for q in top["footprint"]], [q[1] for q in top["footprint"]]
+        rf = RF.plan(roof["type"], (min(xs), min(ys), max(xs), max(ys)), roof.get("pitch", 25), roof.get("overhang", 600))
+        ops.append({"op": "furniture", "name": f"{roof['type'].capitalize()} roof", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
+                    "tree": RF.build(rf, rz), "item": {"type": "part", "category": "Sloped roof, clay tiles on RCC (visual)", "kind": "structure"}})
+        report["roof"] = {"type": rf["kind"], "pitch_deg": rf["pitch"], "overhang_mm": rf["overhang"], "rise_mm": rf["rise"],
+                          "checks": rf["checks"], "note": "visual: not a structural design"}
+        pin = None  # no parapet or terrace screed under a pitched roof
     if pin and cout and cin:
         ops.append({"op": "furniture", "name": "Parapet", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
                     "tree": P.node("Parapet", children=[P.node("Parapet wall", [(m, False)], role="structure", material=FINISHES["paint_warm_white"])

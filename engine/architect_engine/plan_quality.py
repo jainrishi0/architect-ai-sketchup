@@ -72,3 +72,61 @@ def measure(p, brief):
     return {"carpet_m2": round(carpet, 1), "target_m2": round(target, 1), "carpet_ratio": round(ratio, 3) if ratio else None,
             "rooms": rooms, "findings": findings, "rooms_in_range": f"{sum(1 for r in judged if r['room'] not in bad)}/{len(judged)}",
             "source": SOURCE}
+
+
+# ---- CI-001 phase 3: four explained scores (each 0-10, every point traced to a measured fact) -----------------------
+
+ADJ = [("FOY", "LIV", "the foyer opens into the living room"), ("LIV", "DIN", "living and dining are one space"),
+       ("DIN", "KIT", "the kitchen is off the dining"), ("KIT", "UTL", "the utility is off the kitchen")]
+HABITABLE = ("living", "dining", "kitchen", "bedroom", "study")
+PRIVACY_CHECKS = ("no room opens off the foyer", "bedrooms reached without crossing", "bedrooms deeper than every public room",
+                  "front door: no direct view", "no bathroom opens")
+
+
+def scores(p, entry="FOY"):
+    """{adjacency, privacy, daylight, structure: {score, facts}, overall}: what each number rests on is in its facts."""
+    g = p.graph()
+    out = {}
+    # adjacency: the reference flats' required links, and every bedroom off a passage, every attached bath off its suite
+    req = [(a, b, why) for a, b, why in ADJ if a in p.rooms and b in p.rooms]
+    beds = [r for r in p.rooms if p.kind(r) == "bedroom"]
+    lob = {r for r in p.rooms if p.kind(r) in ("hall", "landing") and r != "FOY"}  # any passage, lobby or corridor (not the foyer)
+    facts, ok = [], 0
+    for a, b, why in req:
+        hit = b in g[a]
+        ok += hit
+        facts.append(("met: " if hit else "MISSED: ") + why)
+    for b in beds:
+        hit = bool(g[b] & lob)
+        ok += hit
+        facts.append(("met: " if hit else "MISSED: ") + f"{p.rooms[b][0]} opens off a passage")
+    n = len(req) + len(beds)
+    out["adjacency"] = {"score": round(10 * ok / n, 1) if n else None, "facts": facts}
+    # privacy: Plan.checks' zoning rules
+    chk = [(nm, good, d) for nm, good, d in p.checks(entry) if any(nm.startswith(k) for k in PRIVACY_CHECKS)]
+    out["privacy"] = {"score": round(10 * sum(good for _, good, _ in chk) / len(chk), 1) if chk else None,
+                      "facts": [("pass: " if good else "FAIL: ") + nm + (f" ({d})" if d and not good else "") for nm, good, d in chk]}
+    # daylight: glazing against floor area, 1/8 earns full marks, NBC's 1/10 earns 8
+    facts, vals = [], []
+    for r in p.rooms:
+        if p.kind(r) not in HABITABLE:
+            continue
+        glass = sum(w[3] * (w[5] - w[4]) for w in p.windows if w[0] == r) / 1e6
+        ratio = glass / max(p.area(r), 0.1)
+        vals.append(min(1.0, ratio / 0.125))
+        facts.append(f"{p.rooms[r][0]}: glazing 1/{(1 / ratio) if ratio else 0:.1f} of the floor" if ratio else f"{p.rooms[r][0]}: NO window")
+    out["daylight"] = {"score": round(10 * sum(vals) / len(vals), 1) if vals else None, "facts": facts}
+    # structure: the longest beam along a wall line between columns; 6 m and under is full marks, minus 1.5 a metre over
+    from .planner import _wall_lines
+    worst, uncovered = 0, 0
+    for ax, c, lo, hi in _wall_lines(p):
+        on = sorted(q[ax] for q in p.columns if q[1 - ax] == c and lo <= q[ax] <= hi)
+        gaps = [b - a for a, b in zip(on, on[1:])]
+        worst = max([worst] + gaps)
+        uncovered += bool(not on)
+    s = max(0.0, 10 - 1.5 * max(0, worst / 1000 - 6))
+    out["structure"] = {"score": round(s, 1), "facts": [f"longest beam between columns along a wall: {worst / 1000:.2f} m",
+                                                         f"{len(p.columns)} columns; wall lines with no column on them: {uncovered}"]}
+    vals = [v["score"] for v in out.values() if v["score"] is not None]
+    out["overall"] = round(sum(vals) / len(vals), 1) if vals else None
+    return out

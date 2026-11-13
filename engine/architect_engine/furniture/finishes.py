@@ -30,6 +30,7 @@ FINISHES = dict([
     _f("plaster", "Cement Plaster", "Plaster", [200, 196, 186]), _f("paint_warm_white", "Warm White Paint", "Paint", [242, 238, 228]),
     _f("paint_ext_cream", "Exterior Cream Paint", "Paint", [226, 212, 182]), _f("wallpaper_linen", "Linen Wallpaper", "Wallpaper", [198, 186, 168]),
     _f("tile_grey", "Grey Ceramic Wall Tile", "Tile", [176, 178, 180]), _f("gi_steel", "GI Steel", "Metal", [158, 164, 170]),
+    _f("tile_terracotta", "Terracotta Clay Roof Tile", "Tile", [168, 88, 58]),
     _f("light_white", "Light Fitting White", "Lighting", [248, 248, 246]), _f("led_emitter", "LED Emitter (assign light in renderer)", "Lighting", [255, 244, 214]),
     _f("switch_white", "Switch Plate White", "Electrical", [244, 244, 242]), _f("sandstone", "Sandstone Cladding", "Stone", [196, 168, 128]), _f("lampshade_linen", "Linen Lampshade", "Fabric", [232, 222, 200]),
 ])
@@ -84,6 +85,7 @@ PBR = {
     # wall, read as rust on beams and columns - corrected after the A visual review)
     "sandstone": (1, 0, "sandstone_blocks_05", False), "concrete": (1, 0, "concrete_floor_02", True),
     "rcc": (1, 0, "concrete_floor_02", True), "brick_red": (1, 0, "red_brick", False),
+    "tile_terracotta": (0.85, 0, None, False),  # clay roof tile: flat colour until a licensed tile texture is chosen
     "ceramic_tile": (1, 0, "floor_tiles_06", False), "tile_grey": (1, 0, "long_white_tiles", True),
     "plaster": (1, 0, "white_plaster_02", True), "aac_block": (1, 0, "rough_block_wall", True),
     # ambientCG CC0 sets (textures_acg.json)
