@@ -960,10 +960,30 @@ module ArchitectAI
           end
           Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche ledge', Procedural::Shapes.extrude(place.call(band.call(16, 120)), 8).translate(0, 0, zb - 8), wall, board: 'Ledge', t: 8))
           Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche hood', Procedural::Shapes.extrude(place.call(band.call(48, 160)), 8).translate(0, 0, zt), wall, board: 'Hood, plaster', t: 8))
-          [118, 152].each do |a| # two small spots under the hood
-            lx, ly = room.call(*polar.call(rc + 90, a))
+          wash = model.materials['Room spot wash'] || model.materials.add('Room spot wash').tap do |m| # the pool a spot throws down a wall: warm, fading out (its own image, see-through)
+            png = File.join(__dir__, 'textures', 'spot_wash.png')
+            m.texture = png if File.file?(png)
+          end
+          [118, 152].each do |a| # two small spots in the niche's soffit, as the photo, each with the pool of light it throws down the niche's back
+            lx, ly = room.call(*polar.call(rc + 110, a))
             dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
-            Procedural::Shapes.extrude(Procedural::Shapes.circle(22, 12), 4).translate(lx, ly, zt - 4).to_group(dl.entities, material: led, name: 'Lamp')
+            Procedural::Shapes.revolve([[26, 0], [38, 0], [38, 7], [26, 7], [26, 0]], segments: 20).translate(lx, ly, zt - 7).to_group(dl.entities, material: dark, name: 'Trim ring')
+            Procedural::Shapes.extrude(Procedural::Shapes.circle(26, 16), 4).translate(lx, ly, zt - 4).to_group(dl.entities, material: led, name: 'Lamp')
+            next unless wash.texture
+
+            c0 = polar.call(rc + 196, a) # just in front of the niche's back, facing the room
+            tx, ty = -Math.sin(a.degrees), Math.cos(a.degrees)
+            hw, drop = 120.0, [zt - zb - 30, 420.0].min
+            pts = [[-hw, zt - 12 - drop], [hw, zt - 12 - drop], [hw, zt - 12], [-hw, zt - 12]].map do |k, z|
+              px, py = room.call(c0[0] + tx * k, c0[1] + ty * k)
+              Procedural.pt([px, py, z])
+            end
+            wg = g.entities.add_group.tap { |x| x.name = 'Spot light pool' }
+            fc = wg.entities.add_face(pts)
+            uv = [[0, 0], [1, 0], [1, 1], [0, 1]].map { |q, v| Geom::Point3d.new(q, v, 0) }
+            fc.position_material(wash, pts.zip(uv).flatten, true)
+            fc.position_material(wash, pts.zip(uv).flatten, false)
+            fc.edges.each { |e| e.hidden = true }
           end
           if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill
             vx, vy = room.call(*polar.call(rc + 100, 135))
