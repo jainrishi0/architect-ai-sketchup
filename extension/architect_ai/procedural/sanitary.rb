@@ -75,23 +75,32 @@ module ArchitectAI
 
       # Bed for a w x l mattress, head on y = 0, foot toward -y: recessed plinth to 100, upholstered base to 350, mattress
       # to 550, a channel-tufted headboard to 1100, two pillows, a throw. Returns [group, facts].
-      # headboard: false - a low platform bed instead: an upholstered plinth 150 wider each side and 150 longer to 300,
-      # the mattress to 430 (below a bench's seat and a C table's top), four pillows against the wall, a throw.
+      # headboard: false - a low platform bed instead, as measured from the owner's photo: an upholstered platform 292
+      # wider each side and 80 longer, to 250; the mattress to 430 (below a bench's seat and a C table's top); two soft
+      # square pillows a side leaning on the wall; a duvet over the mattress and down its sides to the platform, its
+      # top turned back below the pillows (materials :pillow, and :throw for the turned-back band).
       def bed(ents, w: 1800, l: 2000, materials: {}, headboard: true)
         g = ents.add_group
         g.name = "Bed #{w.round} x #{l.round}"
         e = g.entities
         mf, mw, ml = materials[:fabric], materials[:wood], materials[:linen] || materials[:fabric]
         unless headboard
-          Kitchen.blk(-w / 2.0 - 130, -l - 130, 0, w / 2.0 + 130, -20, 30).to_group(e, material: mw, name: 'Bed plinth', smooth: false) # a shadow gap
-          Shapes.rounded_box(w + 300, l + 150, 220, r_plan: 60, r_top: 40).translate(0, -(l + 150) / 2.0, 30).to_group(e, material: mf, name: 'Bed base')
-          Shapes.superellipsoid(w / 2.0 - 10, l / 2.0 - 30, 90, e1: 0.12, e2: 0.12).translate(0, -l / 2.0 - 60, 340).to_group(e, material: ml, name: 'Mattress')
-          [-w / 4.0, w / 4.0].each do |px|
-            Shapes.superellipsoid(w / 4.0 - 25, 75, 140, e1: 0.55, e2: 0.45).translate(px, -100, 550).to_group(e, material: ml, name: 'Pillow') # a wide flat pillow standing against the wall
-            Shapes.superellipsoid(w / 4.0 - 45, 80, 110, e1: 0.55, e2: 0.45).transform! { |x, y, z| [x, y + z * 0.35, z] }.translate(px, -290, 530).to_group(e, material: ml, name: 'Pillow') # a second leaning on it
+          bw, bl = w + 584, l + 80
+          Kitchen.blk(-bw / 2.0 + 20, -bl + 20, 0, bw / 2.0 - 20, -20, 30).to_group(e, material: mw, name: 'Bed plinth', smooth: false) # a shadow gap
+          Shapes.rounded_box(bw, bl, 220, r_plan: 60, r_top: 40).translate(0, -bl / 2.0, 30).to_group(e, material: mf, name: 'Bed base')
+          Shapes.superellipsoid(w / 2.0 - 10, l / 2.0 - 30, 90, e1: 0.12, e2: 0.12).translate(0, -l / 2.0 - 30, 340).to_group(e, material: ml, name: 'Mattress')
+          mp = materials[:pillow] || ml
+          pillow = lambda do |hw, hh, th, lean, px, py, pz| # a soft square pillow standing, its top leaning back `lean` degrees: a lens through its thickness, pinched at its edges
+            sl, cl = Math.sin(lean.degrees), Math.cos(lean.degrees)
+            Shapes.superellipsoid(hw, hh, th, e1: 1.0, e2: 0.42).transform! { |x, y, z| [x, y * sl - z * cl, y * cl + z * sl] }.translate(px, py, pz).to_group(e, material: mp, name: 'Pillow')
           end
-          Shapes.superellipsoid(w / 2.0 + 35, l / 2.0 - 190, 50, e1: 0.2, e2: 0.1).translate(0, -l / 2.0 - 190, 415).to_group(e, material: materials[:throw] || mf, name: 'Duvet') # over the bed from the pillows to the foot, a little past its sides
-          return [g, { 'mattress_mm' => [w, l], 'top_mm' => 430, 'footprint_mm' => [w + 300, l + 150] }]
+          [-(w / 4.0 - 80), w / 4.0 - 80].each do |px| # as the photo measures: each 830 wide, standing 310 over the mattress
+            pillow.call(w / 4.0 - 85, 175, 70, 20, px, -120, 578) # against the wall
+            pillow.call(w / 4.0 - 105, 150, 65, 34, px, -275, 548) # a second leaning on it
+          end
+          Shapes.superellipsoid(w / 2.0 + 55, l / 2.0 - 150, 105, e1: 0.5, e2: 0.12).translate(0, -l / 2.0 - 175, 345).to_group(e, material: ml, name: 'Duvet') # over the mattress, down its sides to the platform
+          Shapes.superellipsoid(w / 2.0 + 57, 210, 12, e1: 0.5, e2: 0.1).translate(0, -545, 446).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold') # its top turned back below the pillows
+          return [g, { 'mattress_mm' => [w, l], 'top_mm' => 430, 'footprint_mm' => [bw, bl] }]
         end
         Kitchen.blk(-w / 2.0 + 60, -l + 60, 0, w / 2.0 - 60, -100, 100).to_group(e, material: mw, name: 'Bed plinth', smooth: false)
         Shapes.rounded_box(w + 40, l, 250, r_plan: 30, r_top: 30).translate(0, -l / 2.0 - 40, 100).to_group(e, material: mf, name: 'Bed base')

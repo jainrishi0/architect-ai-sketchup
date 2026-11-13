@@ -1,7 +1,7 @@
 require 'json'
 # A file that fails to load is written to load_error.log (SketchUp's own error dialog cannot be read by the test
 # runner), then the error is raised as before.
-%w[bridge engine jobs units builder models style house ai_design actions panel furnimaker room_generator design_reader mcp commander render_export motion package procedural/procedural].each do |f|
+%w[bridge engine jobs units builder models style house ai_design actions panel furnimaker room_generator design_reader vray_lights mcp commander render_export motion package procedural/procedural].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e
@@ -98,6 +98,12 @@ module ArchitectAI
       Sketchup.status_text = "ARCHITECT AI: MCP bridge #{MCP.running? ? "on, 127.0.0.1:#{MCP::PORT}" : 'off'}"
     end
     menu.set_validation_proc(mcp_item) { MCP.running? ? MF_CHECKED : MF_UNCHECKED }
+    menu.add_item('V-Ray: Render This View by the Room\'s Lights') do # the fittings as V-Ray lights; the picture beside the model
+      base = Sketchup.active_model.path.empty? ? File.join(Dir.home, 'Pictures', 'architect_ai') : Sketchup.active_model.path.sub(/\.skp\z/i, '')
+      vp = Sketchup.active_model.active_view
+      VRayLights.render("#{base}_vray.png", width: 1600, height: (1600.0 * vp.vpheight / vp.vpwidth).round) { |ok, text| ok ? Sketchup.status_text = "ARCHITECT AI: V-Ray picture saved: #{text}" : UI.messagebox(text) }
+    end
+    UI.start_timer(8, false) { VRayLights.install } # V-Ray may load after this extension
     menu.add_separator
     Procedural.add_menu(menu) # the engine's tests and showcase, in this one menu
     MCP.start if MCP.enabled?

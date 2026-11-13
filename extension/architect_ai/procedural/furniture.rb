@@ -275,8 +275,9 @@ module ArchitectAI
       # contrast (the front and back faces and everything below the rolled seat edge in the frame material, the upholstery
       # on top, as a two-tone upholstered bench) or upholstered all round; accent: a thin metal line inlaid in the faces
       # (a rail along their foot, a post up each leg's outer edge and on up the arm's end). materials :fabric, :frame, :accent.
+      # arm_inset: how far in from each end a set-in arm starts, as a share of the length (0.09 unless given).
       def bench(ents, x, y, l: 1900, d: 460, h: 520, arms: 'scroll', arm_position: 'set_in', base: 'slab_legs', sides: 'contrast',
-                accent: false, materials: {})
+                accent: false, arm_inset: nil, materials: {})
         armed = %w[scroll square bolster].include?(arms)
         lo = armed ? 420 : 300 # arms need 120 mm over a 300 mm seat
         raise ArgumentError, "bench #{l} x #{d} x #{h} mm: #{armed ? 'with arms ' : ''}500 x 250 x #{lo} at least, 800 high at most" unless l >= 500 && d >= 250 && h.between?(lo, 800)
@@ -295,7 +296,7 @@ module ArchitectAI
         rb = (tp * 0.07).clamp(5.0, 8.0) # the tight bullnose every edge rolls over on: the faces read crisp, the upholstery soft
         ends = { re: [tp * 0.4, rb + 6].max, rb: [tp * 0.32, rb + 6].max } # the ends' top and bottom corner radii
         at_ends = arm_position == 'ends'
-        inset = at_ends ? 0.0 : (l * 0.09).clamp(80.0, 300.0)
+        inset = at_ends ? 0.0 : (l * (arm_inset || 0.09).to_f.clamp(0.04, 0.3)).clamp(80.0, 400.0)
         arm = { type: arms, at_ends: at_ends, xa: inset }
         case arms
         when 'scroll' then arm.merge!(scroll_arm(l, h, zt, crown, inset, at_ends, crown))
@@ -351,11 +352,11 @@ module ArchitectAI
           end
         when 'plinth'
           part(g, 'Plinth', blk(l - 80, d - 60, zb).translate(40, 30, 0), mfr, board: 'Birch ply 18 box, lacquered', t: 18)
-        when 'cross_legs' # a slim panel under each end crossed by a short bar: a cruciform leg
+        when 'cross_legs' # a slim panel under each arm and one rail from leg to leg at mid height: an H under the seat
           [foot, l - foot].each_with_index do |fx, i|
             part(g, "Leg #{i + 1}", blk(40, d - 2 * off, zb + rb).translate(fx - 20, off, 0), mfr, board: 'Solid ash 40, lacquered', t: 40)
-            part(g, "Leg bar #{i + 1}", blk(150, d - 2 * off - 60, 24).translate(fx - 75, off + 30, zb * 0.5), mfr, board: 'Solid ash 24, lacquered', t: 24)
           end
+          part(g, 'Leg rail', blk(l - 2 * foot - 40, 30, 30).translate(foot + 20, d / 2.0 - 15, zb * 0.45), mfr, board: 'Solid ash 30, lacquered', t: 30)
         else # a slab under each end, flush with the faces, up to the faces' rolled lower edge
           [foot, l - foot].each_with_index do |fx, i|
             part(g, "Leg #{i + 1}", blk(wl, d - 2 * off, zb + rb).translate(fx - wl / 2.0, off, 0), mfr, board: "Solid ash #{wl.round}, lacquered", t: wl.round)

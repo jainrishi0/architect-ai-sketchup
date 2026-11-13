@@ -1613,6 +1613,27 @@ module ArchitectAI
               dr.ready? && bad_kind && File.size(img) > 1000, "ready #{dr.ready?}, refused #{bad_kind}, view #{File.size(img)} B")
         load File.expand_path('../commander.rb', __dir__)
         ArchitectAI::Commander.selftest.each { |n, ok, det| check("command line: #{n}", ok, det) }
+        # the owner's bedroom as a written reading (no vision model): a 2000 mattress on its platform, the dished screen backlit, the domes at the ceiling, the lobed rug
+        load File.expand_path('../vray_lights.rb', __dir__)
+        plat = { 'ok' => true, 'room_type' => 'bedroom', 'notes' => [],
+                 'finishes' => { 'floor' => 'plank wood', 'walls' => 'paint', 'feature_wall' => 'mural panel', 'back_wall' => 'curved panels like a folding screen', 'feature_panels' => '4',
+                                 'bed' => 'no headboard, low platform', 'backlight' => 'behind the screen', 'rug_shape' => 'round with a lobe', 'rug_size' => 4100, 'pendants' => 'tilted pair at the ceiling' },
+                 'items' => [['bed', 'against the back wall'], ['side_table', 'left of the main piece'], ['side_table', 'right of the main piece'], ['rug', 'in the middle of the room'], ['pendant', 'on the ceiling']]
+                   .map { |kind, role| { 'kind' => kind, 'role' => role, 'box' => nil, 'colour' => [150, 140, 128] } } }
+        plat['items'][0]['size'] = [2000, 2000]
+        pg, pf = rg.build(model, plat, rg.target(model, [5350, 6500, 3000], false), nil, 'test platform bedroom')
+        named = ->(re) { pg.entities.select { |x| x.respond_to?(:definition) && (x.name.to_s.empty? ? x.definition.name : x.name) =~ re } }
+        bedg, rugg = named.call(/\ABed 2000/).first, named.call(/\ARug\z/).first
+        strips, domes = named.call(/\ABacklight strip\z/), named.call(/\APendant shade\z/)
+        rig = BlenderLink.light_rig(model).select { |l| l['fitting'] == 'Backlight strip' }
+        ax = ArchitectAI::VRayLights.axes([1, -0.35, 0])
+        ortho = ax.combination(2).all? { |a, b| a.zip(b).sum { |p, q| p * q }.abs < 1e-9 } && ax.all? { |a| (a.sum { |v| v * v } - 1).abs < 1e-9 } && ax[2][0].negative? && ax[1] == [0.0, 0.0, 1.0]
+        gap = domes.size == 2 ? (domes.map { |x| x.bounds.min.x }.max - domes.map { |x| x.bounds.max.x }.min).to_mm : nil
+        check('room generator: the platform bedroom from a written reading - the 2000 mattress on its platform 2584 wide; a backlight strip behind each edge of the screen, read by the light rig as two lights shining apart; the two domes touching, at the ceiling; the rug one outline with its lobe; a V-Ray light stands its strip upright',
+              bedg && (bedg.bounds.width.to_mm - 2584).abs < 2 && strips.size == 2 && rig.size == 2 && rig.map { |l| l['direction'][0] <=> 0 }.sort == [-1, 1] && rig.all? { |l| l['kind'] == 'AREA' } &&
+                gap && gap.abs < 40 && domes.all? { |x| (x.bounds.max.z.to_mm - 3000).abs < 60 } && rugg && (rugg.bounds.width - rugg.bounds.height).to_mm.abs > 200 && ortho &&
+                pf['built'].include?('backlight behind the screen'),
+              "bed #{bedg && bedg.bounds.width.to_mm.round}, strips #{strips.size}, rig #{rig.map { |l| l['direction'] }}, dome gap #{gap&.round}, dome tops #{domes.map { |x| x.bounds.max.z.to_mm.round }}, rug #{rugg && [rugg.bounds.width.to_mm.round, rugg.bounds.height.to_mm.round]}, axes ok #{ortho}, built #{pf['built'].tally}, not built #{pf['skipped']}")
       rescue StandardError => e
         check('room generator, project spaces', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end

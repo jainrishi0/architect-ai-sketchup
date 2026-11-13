@@ -106,8 +106,29 @@ What is built from an image must be the same as the image **in the real 3D model
 
 A file `<photo name>.spec.json` beside a photo is that photo's **specification**: the reading (pieces, places, finishes, architecture, colours, the room's size) after a person or a stronger reader has checked it against the photo. When it is there, **Generate** (or the command line: "build the room from this photo") uses it as it stands, with no new reading: the same photo gives the same room at once, in a room of the specification's own size.
 
-- **Writing one:** generate once, correct what the reader got wrong (the list in the window, or the keys below), and save the reading as the spec; or have Claude write it with the `design-reader` skill. Keys the builders read: `room_type`, `room_size` [w, d, h mm], `items` [{kind, role, box, colour, design {…}, colours {…}}], and `finishes`: `floor`, `walls`, `feature_wall`, `back_wall` (curved panels like a folding screen), `feature_panels`, `feature_share` (of the back wall's width), `feature_image` (the mural's own artwork), `feature_image_from`, `pilasters`, `side_niches`, `niche_decor`, `ceiling` (dropped band / cove / slot lights), `pendants` (tilted pair at the ceiling), `floor_lamp` (glass column with a globe), `linear_light`, `vase_style`, `bed` (no headboard, low platform), `rug_shape`, `rug_size`, `rug_pile`, and the colours `floor_colour`, `wall_colour`, `ceiling_colour`, `feature_colour`, `rug_colour`, `bedding_colour`.
+- **Writing one:** generate once, correct what the reader got wrong (the list in the window, or the keys below), and save the reading as the spec; or have Claude write it with the `design-reader` skill. Keys the builders read: `room_type`, `room_size` [w, d, h mm], `items` [{kind, role, box, colour, design {…}, colours {…}}], and `finishes`: `floor`, `walls`, `feature_wall`, `back_wall` (curved panels like a folding screen), `feature_panels`, `feature_share` (of the back wall's width), `feature_image` (the mural's own artwork), `feature_image_from`, `pilasters`, `side_niches`, `niche_decor`, `ceiling` (dropped band / cove / slot lights), `pendants` (tilted pair at the ceiling), `floor_lamp` (glass column with a globe), `linear_light`, `vase_style`, `bed` (no headboard, low platform), `rug_shape` (round; "round with a lobe" adds a smaller round out to the front right, one outline), `rug_size`, `rug_pile`, `backlight` (a lit strip behind each outer edge of a curved screen), `pendant_size`, `corner_radius`, `floor_scale` (the floor pattern larger or smaller), and the colours `floor_colour`, `wall_colour`, `ceiling_colour`, `feature_colour`, `rug_colour`, `bedding_colour`. A bed item may carry `size` [mattress width, length]; a bench's `design` may carry `arm_inset` (how far in its rolls stand, as a share of its length).
 - **The owner's bedroom:** `A:\SKETCHUP\FurniMaker\test\bench\bedroom_ref.spec.json` (with `bedroom_ref.mural.jpg`). Proved end to end in SketchUp: the Room Generator's own action with only the photo built the 5600 x 6500 x 3000 room with every element of the specification, nothing left out.
+
+### The owner's bedroom, measured (2026-11-13, evening)
+
+Sizes taken from the photo through its camera (eye 1400 high, 40 degrees, 1800 in front of the room) and built into the generators:
+
+- **Bed:** a 2000 mattress on a boucle platform 2584 wide and 80 longer than the mattress, 250 high; two soft square pillows a side (830 wide, 310 over the mattress); the duvet down the mattress's sides to the platform, its top turned back.
+- **Bedsides:** from the bed outward a plinth (380), the bronze trough (660) and a plinth (100) to the side wall, all 700 deep and 250 high. The trough is a dark mirror-polished top with a bowl of bronze hanging under it.
+- **Domes:** two half spheres 680 across, turned 28 degrees apart, touching each other and the ceiling (no stem), over the bed's foot.
+- **Bar light:** two bars 860 long, 120 apart, the lower 760 over the floor, a small lamp head under the upper bar's end nearest the bed.
+- **Glass lamp:** a clear cone 640 high (276 across at its foot) with three wires up inside, a black collar, a smoky globe 266 across.
+- **Bench:** 2100 long; its rolls and legs 15 % in from the ends; one rail from leg to leg.
+- **Rug:** 4100 across with a lobe 2150 across out to the front right, one outline; its edge plain.
+- **Backlight (the owner's addition, not in the photo):** a warm LED strip up the back of each outer edge of the screen, with its glow on the wall beside it.
+
+### The room by its own lights: V-Ray (added 2026-11-13)
+
+`vray_lights.rb` uses V-Ray for SketchUp's own Ruby API. When V-Ray renders (its own buttons, or **Extensions > ARCHITECT AI > V-Ray: Render This View by the Room's Lights**), the fittings the generators name become V-Ray lights as the model is exported: recessed downlights (spots), LED strips and backlight strips (rectangles), pendant shades and lamp globes (spheres), in lumens. Nothing is added to the model. The glows drawn for SketchUp's own view (a spot's pool, the backlight's halo) are made clear in the render, because the real lights throw them.
+
+- **The menu command** renders the current view as a room by its own lamps: no sun, a soft light from above the camera, a low warm fill in place of the sky, the camera balanced for warm lamps (3400 K), automatic exposure. The picture is saved beside the model (`<model>_vray.png`).
+- **Tuned by eye, not measured:** the fill, the lamps' shares and the white balance are constants in `vray_lights.rb`, set against the owner's bedroom photo.
+- **Limits:** needs V-Ray for SketchUp (7.x here) with its licence. V-Ray's sun is put out in the renderer at export; changing it through V-Ray's scene from Ruby froze SketchUp on this machine. A render started from V-Ray's own buttons gets the fittings' lights but keeps the owner's sun, sky and exposure.
 
 ### "Change this or that"
 

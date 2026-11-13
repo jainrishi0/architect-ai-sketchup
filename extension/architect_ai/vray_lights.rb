@@ -1,0 +1,175 @@
+# frozen_string_literal: true
+
+# ARCHITECT AI - V-Ray lights. When V-Ray for SketchUp renders, the model's light fittings (the groups the generators
+# name: recessed downlights, LED strips, backlight strips, pendant shades, lamp globes) become V-Ray lights. They are
+# added to the renderer as the model is exported (V-Ray's own Ruby API: Context > ModelExporter > on_model_exported),
+# so nothing is added to the model, and every V-Ray render - interactive or production, started here or from V-Ray's
+# own buttons - is lit by the room's own lamps. The glows drawn for SketchUp's own view (a spot's pool, a backlight's
+# halo) are hidden in the render: the real lights throw them. Does nothing when V-Ray is not installed.
+module ArchitectAI
+  module VRayLights
+    LM_PER_W = 22.0 # the light rig's watts are LED watts x 4 (tuned for Blender); a LED gives about 90 lm per watt
+    AMBIENT = 0.8   # an interior render's fill, in V-Ray's colour units (tuned by eye against the owner's photo, not measured)
+    SHARE = { 'SPOT' => 0.8, 'Backlight strip' => 0.6 }.freeze # a downlight's pool on a wall, a strip seen edge on: both burn out at their full lumens beside that fill
+    FILL = 4.0      # an interior render's soft light from the camera's side (V-Ray's default units, no decay): the even light a studio picture of a room has
+    FILL_KELVIN = 3700
+    PAINTED = /Room (spot|edge) wash/.freeze
+    WHITE_BALANCE = 3400 # kelvin: an interior render's camera, against lamps of 2700-3000 K
+
+    def self.available? = defined?(::VRay::Context) ? true : false
+
+    def self.last = (@last ||= {})
+
+    # Subscribes to V-Ray once. False when V-Ray is not loaded (yet).
+    def self.install
+      return false unless available?
+      return true if @installed
+
+      ::VRay::Context.subscribe(self)
+      ::VRay::Context.active(false)&.subscribe(self)
+      @installed = true
+    end
+
+    def self.on_context_created(context) = context.subscribe(self)
+
+    def self.on_model_exporter_created(exporter) = exporter.subscribe(self)
+
+    def self.on_model_exported(exporter)
+      add(exporter.renderer, Sketchup.active_model)
+    rescue StandardError => e
+      last['error'] = "#{e.class}: #{e.message}"
+      Procedural.log(:warn, "V-Ray lights: #{e.message}")
+    end
+
+    # A light's axes for V-Ray (it shines along its own -Z): [x axis, y axis, z axis], each [x, y, z]. A strip standing
+    # up keeps its length (the light's y) vertical.
+    def self.axes(dir)
+      len = Math.sqrt(dir.sum { |v| v * v })
+      z = dir.map { |v| -v / len }
+      x = z[2].abs > 0.9 ? [1.0, 0.0, 0.0] : [-z[1], z[0], 0.0] # Z x z
+      xl = Math.sqrt(x.sum { |v| v * v })
+      x = x.map { |v| v / xl }
+      y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]
+      [x, y, z]
+    end
+
+    # Black-body colour at k kelvin (Tanner Helland's fit), 0-1.
+    def self.kelvin(k)
+      t = k / 100.0
+      r = t <= 66 ? 255 : 329.698727446 * ((t - 60)**-0.1332047592)
+      g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * ((t - 60)**-0.0755148492)
+      b = t >= 66 ? 255 : (t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307)
+      [r, g, b].map { |v| (v / 255.0).clamp(0.0, 1.0) }
+    end
+
+    # The fittings as V-Ray lights in the renderer `r` (inches, lumens). Returns how many.
+    def self.add(r, model)
+      n = 0
+      Procedural::BlenderLink.light_rig(model).each do |l|
+        next if l['fitting'].to_s.start_with?('Window') # daylight is V-Ray's own sun and sky
+
+        name = "/ArchitectAI Light #{n += 1}"
+        pl = case l['kind']
+             when 'SPOT'
+               r.create(:LightSpot, name).tap { |x| x[:coneAngle] = l['beam_deg'].to_f.degrees; x[:penumbraAngle] = 0.25 }
+             when 'POINT'
+               r.create(:LightSphere, name).tap { |x| x[:radius] = l['radius_mm'].to_f / 25.4; x[:invisible] = 1 }
+             else
+               r.create(:LightRectangle, name).tap do |x|
+                 x[:u_size] = l['size_mm'][0] / 2.0 / 25.4
+                 x[:v_size] = l['size_mm'][1] / 2.0 / 25.4
+                 x[:invisible] = 1
+               end
+             end
+        pl[:units] = 1 # lumens
+        pl[:intensity] = l['watts'].to_f * LM_PER_W * SHARE.fetch(l['fitting'], SHARE.fetch(l['kind'], 1.0))
+        pl[:color] = ::VRay::AColor.new(*kelvin(l['kelvin'].to_f), 1.0)
+        pl[:transform] = ::VRay::Transform.new(*axes(l['direction'] || [0, 0, -1]).flatten, *l['location_mm'].map { |v| v / 25.4 })
+      end
+      hidden = 0
+      r.each do |pl| # the painted glows: their material made clear (a face may share its node with others, so the node stays)
+        next unless pl.name =~ %r{\A/#{PAINTED.source}/BRDFVRayMtl\z}
+
+        begin
+          pl[:opacity_source] = 0
+          pl[:opacity] = 0.0
+          hidden += 1
+        rescue StandardError => e
+          last['painted'] = "#{e.message} | #{pl.dump.to_s.lines.grep(/opac/i).map(&:strip).join('; ')[0, 300]}"
+        end
+      end
+      if @interior # a room by its own lamps: no sun, and one flat warm colour in place of the sky as its fill
+        if (sun = r['/SunLight'])
+          %i[enabled intensity_multiplier].each do |k|
+            sun[k] = 0
+          rescue StandardError => e
+            last["sun #{k}"] = e.message
+          end
+        end
+        if (cam = r['/CameraPhysical']) # the camera balanced for warm lamps: they read near white, a little warm, not orange
+          begin
+            cam[:white_balance] = ::VRay::Color.new(*kelvin(WHITE_BALANCE))
+          rescue StandardError => e
+            last['white balance'] = e.message
+          end
+        end
+        # A wide soft light above the camera, shining down into what it looks at: it lights what the picture shows evenly,
+        # walls more than floor, and casts its shadows out of sight. It stays under a ceiling over the camera.
+        view = model.active_view.camera
+        over = model.raytest([view.eye, Z_AXIS])
+        up = [over ? (over[0].z - view.eye.z).to_mm - 150 : 1200.0, 1200.0].min.clamp(0.0, 1200.0)
+        from = view.eye.offset(Z_AXIS, up.mm)
+        aim = view.eye.offset(view.direction, 4000.mm).offset(Z_AXIS, -800.mm)
+        fill = r.create(:LightRectangle, '/ArchitectAI Fill')
+        { u_size: 2000 / 25.4, v_size: 2000 / 25.4, noDecay: 1, invisible: 1, affectSpecular: 0, affectReflections: 0, units: 0, intensity: FILL }.each do |k, v|
+          fill[k] = v
+        rescue StandardError => e
+          last["fill #{k}"] = e.message
+        end
+        fill[:color] = ::VRay::AColor.new(*kelvin(FILL_KELVIN), 1.0)
+        fill[:transform] = ::VRay::Transform.new(*axes((aim - from).to_a).flatten, *from.to_a.map(&:to_f))
+        env = r['/SettingsEnvironment']
+        t = r.create(:TexAColor, '/ArchitectAI Ambient')
+        t[:texture] = ::VRay::AColor.new(0.9 * AMBIENT, 0.84 * AMBIENT, 0.76 * AMBIENT, 1.0)
+        %i[gi_tex bg_tex reflect_tex refract_tex].each { |k| env[k] = t }
+      end
+      last.merge!('lights' => n, 'painted_hidden' => hidden, 'interior' => @interior ? true : false)
+      n
+    end
+
+    # The active view as one lit picture at `path` (production render, at most `minutes`). interior: no sun, a low warm
+    # fill, automatic exposure - a room by its own lamps. done.call(ok, text) when it is saved.
+    def self.render(path, width: 1600, height: 1200, minutes: 4.0, interior: true, &done)
+      return done&.call(false, 'V-Ray for SketchUp is not installed') unless install
+
+      ctx = ::VRay::Context.active
+      sc = ctx.scene
+      sc.change do
+        sc['/SettingsOutput'][:img_width] = width.to_i
+        sc['/SettingsOutput'][:img_height] = height.to_i
+        sc['/SettingsImageSampler'][:progressive_maxTime] = minutes.to_f
+        sc['/SettingsCamera'][:auto_exposure] = 1 if interior # (the sun is put out in the renderer, as the model is exported: changing it here hangs SketchUp)
+      end
+      @interior = interior
+      rn = ctx.renderer
+      ::VRay::Command.render_production(context: ctx)
+      ticks = 0
+      busy = false
+      UI.start_timer(2, true) do
+        next if ticks.negative?
+
+        ticks += 1
+        st = rn.state
+        busy ||= %i[preparing rendering].include?(st)
+        over = ticks * 2 > minutes * 60 + 240
+        next unless over || (busy && %i[idleDone idleStopped idleError fatalError].include?(st)) || (!busy && ticks > 30)
+
+        ticks = -1
+        @interior = false
+        ok = st == :idleDone && rn.save_vfb_image(path)
+        done&.call(ok ? true : false, ok ? path : "V-Ray ended #{st}#{' (time up)' if over}: #{last['error']}")
+      end
+      true
+    end
+  end
+end

@@ -109,10 +109,10 @@ module ArchitectAI
             next unless e.respond_to?(:definition)
             name = e.name.to_s.empty? ? e.definition.name : e.name
             t = tr * e.transformation
-            if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip|Chandelier candle|Sconce candle|Pendant shade|Window \d+ x \d+)/
+            if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip|Backlight strip|Chandelier candle|Sconce candle|Pendant shade|Window \d+ x \d+)/
               b = Geom::BoundingBox.new
               e.definition.entities.each { |x| b.add(x.bounds) if x.respond_to?(:bounds) }
-              found << [Regexp.last_match(1), t, b]
+              found << [Regexp.last_match(1), t, b, e]
             else
               walk.call(e.definition.entities, t)
             end
@@ -120,16 +120,20 @@ module ArchitectAI
         end
         walk.call(model.entities, Geom::Transformation.new)
         mid = model.bounds.center
-        found.map do |kind, t, b|
+        found.map do |kind, t, b, e|
           c = t * b.center
           mm = ->(p) { p.to_a.map { |v| v.to_mm.round(1) } }
-          case kind
+          l = case kind
           when 'Recessed downlight' then { 'kind' => 'SPOT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.8)), 'watts' => 7 * 4, 'kelvin' => 3000, 'beam_deg' => 70 }
           when 'Table lamp' then { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z - 3.0)), 'watts' => 15, 'kelvin' => 2700, 'radius_mm' => 60 }
           when 'Pendant shade' # the lamp inside the dome
             { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z + Procedural.mm(110))), 'watts' => 30, 'kelvin' => 2700, 'radius_mm' => 40 }
           when 'Chandelier candle', 'Sconce candle' # a candle-lamp flame just over the candle
             { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z + Procedural.mm(20))), 'watts' => 12, 'kelvin' => 2200, 'radius_mm' => 12 }
+          when 'Backlight strip' # a strip standing up behind a panel's edge: it shines the way its maker wrote on it (out past the edge, a little forward)
+            shine = Geom::Vector3d.new(*(e.get_attribute('architect_ai', 'shine') || [1, 0, 0])).transform(t).normalize.to_a.map { |v| v.round(4) }
+            { 'kind' => 'AREA', 'location_mm' => mm.call(c), 'direction' => shine, 'watts' => (b.depth.to_mm / 1000.0 * 40).round(1), 'kelvin' => 2700,
+              'size_mm' => [20, b.depth.to_mm.round] }
           when 'LED strip' # 10 W/m tape x 4, as the downlights: a long thin area light facing down
             w, d = b.width.to_mm, b.height.to_mm
             { 'kind' => 'AREA', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z - 0.5)), 'direction' => [0, 0, -1], 'watts' => ([w, d].max / 1000.0 * 40).round(1),
@@ -140,6 +144,7 @@ module ArchitectAI
             into = (into.x.abs > into.y.abs ? Geom::Vector3d.new(into.x <=> 0, 0, 0) : Geom::Vector3d.new(0, into.y <=> 0, 0))
             { 'kind' => 'AREA', 'location_mm' => mm.call(c.offset(into, 2)), 'direction' => into.to_a, 'watts' => 120, 'kelvin' => 5500, 'size_mm' => [w.round, h.round] }
           end
+          l.merge('fitting' => kind)
         end
       end
 

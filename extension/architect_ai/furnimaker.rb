@@ -259,7 +259,7 @@ module ArchitectAI
       g, facts = case data['kind']
                  when 'bench'
                    Procedural::Furniture.bench(model.entities, 0, 0, l: w, d: dp, h: h, arms: d['arms'], arm_position: d['arm_position'], base: d['base'],
-                                                                     sides: d['sides'], accent: d['accent'] != 'none', materials: mats)
+                                                                     sides: d['sides'], accent: d['accent'] != 'none', arm_inset: d['arm_inset'], materials: mats)
                  else
                    Procedural::Furniture.occasional_table(model.entities, 0, 0, w: w, d: dp, h: h, style: d['style'], shape: d['shape'],
                                                                                 glass: d['top'].to_s.end_with?('glass'), framed: d['frame_material'] != 'glass',
