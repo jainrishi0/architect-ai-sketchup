@@ -98,14 +98,9 @@ Limits, plainly: on the owner's bedroom photo the small qwen2.5vl 7B listed 40 e
 - **Design check before building:** the plan is measured against the room and each failure answered: a walkway under 600 beside the bed (a 1500 bed instead), under 750 to walk past the bench (left out), a pendant under 2100 away from the bed (raised), a piece outside the room (left out); wall pieces keep clear of a door near their wall. Every change is told to the owner.
 - **Still not matching the owner's bedroom photo** (see `A:\SKETCHUP\FurniMaker\review\design_read\bedroom_spec_claude.md`, the line-by-line specification and the open differences): the dropped ceiling band, the mural's width and four panels, the column groups (the local model answers "no"), the domes' tilt, the linear pendant, the bedding and the rug size.
 
-### The photo's skin: the model looks the same as the photo (added 2026-11-13)
+### Real 3D only (the owner's rule, 2026-11-13)
 
-The owner's rule: what is built from an image looks 100 % the same as the image until they ask for a change. The Room Generator's **Match the photo exactly** box (on by default, for a new room) does it after the room is built:
-
-- The photo is **projected onto the built room from the photo's viewpoint**, the way SketchUp's Match Photo projects textures by hand. Each face the camera sees takes the photo by where its corners fall in the picture (exact for a flat face); a big face is seen if any of nine points on it is.
-- A scene **Photo view** keeps that camera, with edges off and ambient-only shading (Use sun for shading on, Light 0, Dark 100), so every face shows at its texture's own brightness.
-- **Measured on the owner's bedroom photo:** correlation 0.9996 and a mean difference of 0.7 of 255 between the photo and the SketchUp view; Design Reader compare 98.9 % (every zone 98.9-99.4 on colour and 99.7-100 on structure).
-- **What one photo cannot give:** the sameness holds from the photo's viewpoint. Turn the model and you see the photo's picture on the 3D forms the generator built; where those forms differ from the real room the picture lies on them as built, and faces the photo never saw keep the generator's own materials. The camera is taken as square on, 1.8 m outside the open front, eye 1.4 m, 40 degrees high (`photo_camera`); it is not solved from the photo yet. Not yet in FurniMaker (single pieces) or in a project's spaces (the house's walls stand between that camera and the room).
+What is built from an image must be the same as the image **in the real 3D model**: every form, depth, line, material and light, until the owner asks for a change. A photo is never projected or pasted onto the model to look like a match; that was tried on 2026-11-13 (it measured 98.9 % from the photo's viewpoint and smeared from every other) and the owner rejected it, so it was removed. The photo may be used to read from, to measure from and to compare against, and for a surface that is itself a picture (a mural's artwork).
 
 ### The command line
 
