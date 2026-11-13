@@ -104,6 +104,23 @@ class NarrowPlotHouse(unittest.TestCase):
         self.assertGreater(p.D, 2 * p.W)  # a deep house, not a squat one
 
 
+class Frame(unittest.TestCase):
+    def test_every_wall_line_carries_columns_no_more_than_6_m_apart(self):
+        for b in ("2bhk", "4bhk"):
+            with self.subTest(brief=b):
+                _, p = best(b)[0]
+                for ax, c, lo, hi in N._wall_lines(p):
+                    on = sorted(q[ax] for q in p.columns if q[1 - ax] == c and lo <= q[ax] <= hi)
+                    self.assertTrue(all(b_ - a_ <= 6000 for a_, b_ in zip(on, on[1:])), (ax, c, on))
+
+    def test_the_4bhk_theatre_keeps_its_proportion_with_a_store_at_its_far_end(self):
+        _, p = best("4bhk")[0]
+        x0, y0, x1, y1 = p.rect("THR")
+        self.assertLessEqual(max(x1 - x0, y1 - y0) / min(x1 - x0, y1 - y0), 1.6)
+        self.assertIn("THRS", p.rooms)
+        self.assertTrue(any({d[1], d[2]} == {"THR", "THRS"} for d in p.doors))
+
+
 class EntryView(unittest.TestCase):
     def test_a_lobby_opening_straight_ahead_of_the_front_door_is_seen(self):
         rooms = {"FOY": ("Foyer", "hall", "public", 0, 3000, 2000, 5000), "LIV": ("Living room", "living", "public", 0, 0, 4000, 3000),

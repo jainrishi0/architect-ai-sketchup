@@ -269,3 +269,32 @@ These need a grid layer and room subdivision (stores, sound-lock vestibules, lin
   - the utility is a strip;
   - no stair to the terrace.
 - A 3BHK of 1,500 sq ft on 35 x 90 ft does not draw yet: the dining room and kitchen cannot both reach a facade without a light court.
+
+## Milestone 11 (2026-11-13): column grid and room splitting
+
+**Grid:**
+- Wall lines of different bands closer than 300 mm merge onto one grid line (`planner._snap`), so the frame runs straight through the plan. A merge that would squeeze a room under 1 m is skipped.
+
+**Columns** (`planner._columns`, rebuilt on `_wall_lines`):
+- a column at each end of every straight wall line and at every junction of three or more rooms, none closer than 1.2 m;
+- along every wall line, no beam longer than 6 m: the extra column goes at the nearest wall junction, else at mid-span;
+- spans are measured only along walls (`_spans`); two columns that merely share a line are not a span.
+
+**Room splitting** (`planner._split_long`):
+- A home theatre or study longer than 1:1.5-1.6 carries its far end as its own room: an AV and equipment store, or a store, with a door from the room. The room keeps the end on its passage.
+- A study lit from its far end is not split, so it keeps its window.
+- The 4BHK theatre is now 5.9 x 3.95 m.
+
+**Reviews:**
+
+| | 1BHK | 2BHK | 3BHK | 4BHK |
+|---|---|---|---|---|
+| Critic 1 | 7.5 | 7.5 | 8 | 8.5 |
+| Critic 2 | 8.25 | 7.75 | 7.25 | 8.5 |
+
+- These scores came before the column rewrite. Both critics found long band lines with columns only at their ends, which the rewrite fixes and a test now checks.
+- Still open:
+  - the theatre door opens straight onto the passage (no true sound lock);
+  - doors facing across small lobbies;
+  - 1.2-1.5 m wardrobes;
+  - the utility windows in the 2BHK and 4BHK.

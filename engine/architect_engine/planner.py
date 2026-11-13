@@ -490,7 +490,37 @@ def _geometry(spec, tree, aspect, foy=1.0, mult=None, lob_w=LOB_W):
             if lb in out:
                 x0, y0, x1, y1 = out[lb]
                 A[lb] = lob_w * max(x1 - x0, y1 - y0, 1200)
-    return W, D, out
+    return W, D, _snap(out, W, D)
+
+
+SNAP = 300  # reviewers: walls of different bands that nearly line up become one grid line (beams and columns align)
+
+
+def _snap(rects, W, D):
+    """Wall lines closer than SNAP merge onto the line most rooms already use, so the frame runs straight through the
+    plan; a merge that would squeeze any room under 1 m (or a lobby under its width) is skipped."""
+    out = dict(rects)
+    for ax in (0, 2):
+        lim = W if ax == 0 else D
+        vals = sorted({v for r in out.values() for v in ((r[0], r[2]) if ax == 0 else (r[1], r[3])) if 0 < v < lim})
+        clusters, cur = [], []
+        for v in vals:
+            if cur and v - cur[0] > SNAP:
+                clusters.append(cur)
+                cur = []
+            cur.append(v)
+        if cur:
+            clusters.append(cur)
+        for c in clusters:
+            if len(c) < 2:
+                continue
+            use = lambda v: sum(1 for r in out.values() for e in ((r[0], r[2]) if ax == 0 else (r[1], r[3])) if e == v)  # noqa: E731
+            rep = max(c, key=lambda v: (use(v), -abs(v - sum(c) / len(c))))
+            moved = {k: tuple(rep if (i in ((0, 2) if ax == 0 else (1, 3)) and v in c) else v for i, v in enumerate(r))
+                     for k, r in out.items()}
+            if all(min(r[2] - r[0], r[3] - r[1]) >= (1050 if k.startswith("LOB") else 1000) for k, r in moved.items()):
+                out = moved
+    return out
 
 
 def _bbox(node, out):
@@ -1125,40 +1155,59 @@ def _shafts(p):
             p.shafts.append((r, int(cx), int(cy), int(cx + 400), int(cy + 400)))
 
 
+def _wall_lines(p):
+    """Every straight wall line of the plan: collinear room edges merged where they touch or overlap.
+    [(axis, c, lo, hi)]: axis 0 = a line along x at y = c, axis 1 = a line along y at x = c."""
+    segs = {}
+    for r in p.rooms:
+        x0, y0, x1, y1 = p.rect(r)
+        for ax, c, lo, hi in ((0, y0, x0, x1), (0, y1, x0, x1), (1, x0, y0, y1), (1, x1, y0, y1)):
+            segs.setdefault((ax, c), []).append((lo, hi))
+    out = []
+    for (ax, c), spans in segs.items():
+        spans.sort()
+        a, b = spans[0]
+        for lo, hi in spans[1:]:
+            if lo <= b:
+                b = max(b, hi)
+            else:
+                out.append((ax, c, a, b))
+                a, b = lo, hi
+        out.append((ax, c, a, b))
+    return out
+
+
 def _columns(p):
-    """Columns at the outer corners and at every wall junction where three or more rooms meet, none within 2 m of
-    another: the frame follows the walls (the evaluation reports the spans it leaves)."""
+    """The frame on the walls (reviewers: every beam line carries its columns): a column at each end of every straight
+    wall line and at every junction where three or more rooms meet, none within 1.2 m of another; then along every
+    wall line no gap over 6 m, a column added at the wall junction nearest the middle of the gap, else at the middle."""
     pts = {}
     for r in p.rooms:
         x0, y0, x1, y1 = p.rect(r)
         for q in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
             pts[q] = pts.get(q, 0) + 1
-    edge = lambda q: q[0] in (0, p.W) or q[1] in (0, p.D)  # noqa: E731
+    lines = _wall_lines(p)
+    ends = {q for ax, c, lo, hi in lines for q in (((lo, c), (hi, c)) if ax == 0 else ((c, lo), (c, hi)))}
     corner = lambda q: q[0] in (0, p.W) and q[1] in (0, p.D)  # noqa: E731
-    order = sorted(pts, key=lambda q: (not corner(q), not (edge(q) and pts[q] >= 2), -pts[q], q))
+    order = sorted(set(pts) | ends, key=lambda q: (not corner(q), q not in ends, -pts.get(q, 0), q))
     keep = []
     for q in order:
-        if not (corner(q) or pts[q] >= 3 or (edge(q) and pts[q] >= 2)):
+        if not (corner(q) or q in ends or pts.get(q, 0) >= 3):
             continue
-        if all(math.dist(q, k) >= 2000 for k in keep):
+        if all(math.dist(q, k) >= 1200 for k in keep):
             keep.append(q)
-    edges = [e for r in p.rooms for e in _edges(p.rect(r))]
-    skip = set()
-    for _ in range(60):  # a span over 6 m gets a column at a wall junction between, else at its middle (on a wall)
-        gap = _longest_gap(keep, skip)
-        if not gap or gap[0] <= 6000:
-            break
-        _, a, b = gap
-        ax = 1 if a[0] == b[0] else 0  # the coordinate that varies along the line
-        lo, hi = sorted((a[ax], b[ax]))
-        on = [q for q in pts if q not in keep and q[1 - ax] == a[1 - ax] and lo < q[ax] < hi]
-        mid = (g((a[0] + b[0]) / 2), g((a[1] + b[1]) / 2))
-        q = min(on, key=lambda q: math.dist(q, mid)) if on else mid
-        if not any(_on_edge(q, e) for e in edges) or q in keep:
-            skip.add((a, b))  # no wall to take a column here: the span stays and is reported
-            continue
-        keep.append(q)
-    return sorted(keep)
+    for ax, c, lo, hi in lines:  # no beam over 6 m along any wall line
+        for _ in range(20):
+            on = sorted(q[ax] for q in keep if q[1 - ax] == c and lo <= q[ax] <= hi)
+            gaps = [(b - a, a, b) for a, b in zip(on, on[1:]) if b - a > 6000]
+            if not gaps:
+                break
+            _, a, b = max(gaps)
+            mid = (a + b) / 2
+            cand = [q[ax] for q in pts if q[1 - ax] == c and a + 1200 <= q[ax] <= b - 1200]
+            t = min(cand, key=lambda v: abs(v - mid)) if cand else g(mid)
+            keep.append((t, c) if ax == 0 else (c, t))
+    return sorted(set(keep))
 
 
 def _edges(r):
@@ -1185,12 +1234,49 @@ def _longest_gap(cols, skip=()):
     return best
 
 
+SPLIT = {"theatre": ("AV and equipment store", 1.5), "study": ("Store", 1.6)}
+SPLIT_KEYS = ("THR", "STU")
+
+
+def _split_long(rects, L):
+    """Reviewers: a theatre or study longer than its proportion carries its far end as a separate room (a sound lock
+    and AV store for the theatre, a store for the study), split across the room's length, so the room keeps 1:1.5-1.6.
+    Returns (rects, {new key: (name, kind, zone)})."""
+    out, extra = dict(rects), {}
+    for k, r in rects.items():
+        kind = L.get(k, {}).get("kind")
+        if kind not in SPLIT:
+            continue
+        name, ratio = SPLIT[kind]
+        x0, y0, x1, y1 = r
+        w, d = x1 - x0, y1 - y0
+        short, long_ = min(w, d), max(w, d)
+        cut = long_ - g(short * ratio)
+        if cut < 1500:
+            continue
+        lobs = [rects[q] for q in rects if q.startswith("LOB")]
+        W_ = max(q[2] for q in rects.values())
+        D_ = max(q[3] for q in rects.values())
+        if kind == "study" and ((w >= d and (x0 == 0 or x1 == W_)) or (w < d and (y0 == 0 or y1 == D_))):
+            continue  # a study lit from its far end: the store would take its window
+        if w >= d:  # the room keeps the end on its passage, the store takes the far end
+            lo_end = any(q[2] == x0 and q[1] < y1 and y0 < q[3] for q in lobs)
+            out[k], out[k + "S"] = ((x0, y0, x1 - cut, y1), (x1 - cut, y0, x1, y1)) if lo_end else ((x0 + cut, y0, x1, y1), (x0, y0, x0 + cut, y1))
+        else:
+            lo_end = any(q[3] == y0 and q[0] < x1 and x0 < q[2] for q in lobs)
+            out[k], out[k + "S"] = ((x0, y0, x1, y1 - cut), (x0, y1 - cut, x1, y1)) if lo_end else ((x0, y0 + cut, x1, y1), (x0, y0, x1, y0 + cut))
+        extra[k + "S"] = (name, "pantry", "private")
+    return out, extra
+
+
 def draw(spec, tree, geom, name="Plan"):
     """The laid-out tree as a full Plan: rooms, doors, open ways, windows, shafts, fixtures, furniture, columns."""
     W, D, rects = geom
     L = spec["leaves"]
-    rooms = {k: (L[k]["name"] if k in L else "Bedroom lobby", L[k]["kind"] if k in L else "hall",
-                 L[k]["zone"] if k in L else "semi-private", *map(int, r)) for k, r in rects.items()}
+    rects, extra = _split_long(rects, L)
+    rooms = {k: extra[k] if k in extra else (L[k]["name"] if k in L else "Bedroom lobby", L[k]["kind"] if k in L else "hall",
+                                             L[k]["zone"] if k in L else "semi-private") for k in rects}
+    rooms = {k: v + tuple(map(int, rects[k])) for k, v in rooms.items()}
     p = Plan(name, W, D, rooms, [], [], [], blocks=S.BLOCKS)
     notes = []
     ent = sorted([(s, L_) for s, L_ in ((s, _outer(rects["FOY"], s, W, D)) for s in "NWES") if L_ >= 1500],
@@ -1252,6 +1338,7 @@ def draw(spec, tree, geom, name="Plan"):
         lb = max((x for x in ("LOB", "LOB2") if x in rects), key=lambda x: _shared(rects[x], rects[k]))
         links.append((lb if _shared(rects[lb], rects[k]) >= 1050 else "LIV", k))
     links.append(("DIN", "KIT"))
+    links += [(k[:-1], k) for k in rects if k[:-1] in SPLIT_KEYS and k.endswith("S") and k[:-1] in rects]  # the split stores
     if "LFT" in rects:  # the lift opens on the stair hall or the foyer
         links.append((next((x for x in ("LIV", "STR") if x in rects and _shared(rects[x], rects["LFT"]) >= 1100), "LIV"), "LFT"))
         # on the living room / lounge, step-free on both floors (a dogleg's far wall is its half-landing); never off the foyer
@@ -1369,13 +1456,15 @@ def _spans(p):
     """The longest clear span between columns along each column line (structural evaluation, not a design)."""
     xs = sorted({x for x, _ in p.columns})
     ys = sorted({y for _, y in p.columns})
-    worst = 0
+    edges = [e for r in p.rooms for e in _edges(p.rect(r))]
+    on_wall = lambda q0, q1: any(_on_edge(((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2), e) for e in edges)  # noqa: E731
+    worst = 0  # a span is a beam between two columns along a wall; columns that merely share a line are not one
     for x in xs:
         col = sorted(y for cx, y in p.columns if cx == x)
-        worst = max([worst] + [b - a for a, b in zip(col, col[1:])])
+        worst = max([worst] + [b - a for a, b in zip(col, col[1:]) if on_wall((x, a), (x, b))])
     for y in ys:
         row = sorted(x for x, cy in p.columns if cy == y)
-        worst = max([worst] + [b - a for a, b in zip(row, row[1:])])
+        worst = max([worst] + [b - a for a, b in zip(row, row[1:]) if on_wall((a, y), (b, y))])
     return {"columns": len(p.columns), "max_mm": worst}
 
 
