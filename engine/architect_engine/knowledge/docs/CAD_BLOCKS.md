@@ -115,8 +115,18 @@ Room names sit under the ceiling, above the tallest thing beyond. The clear-heig
 
 **Review of round 7 (sonnet reviewer):** isometric 4/10, sections 6.5/10, scored before the shutter joints, dining set and car/person fixes.
 
+**Round 8 (2026-11-14):**
+- **Isometric doors:** door leaves stand open at 90 degrees, cut with the walls; sliding doors run along the wall.
+- **Isometric windows:** glazed sashes with a mullion, from the sill to the cut.
+- **Isometric walls:** the cut wall tops are poched with close hatching.
+- **Isometric labels:** a room whose name finds no clear visible floor gets a number, keyed under the drawing.
+- **Sections:** at 1:150 and coarser, the width chain runs from the outer faces to the inner wall centres, with a note saying so, and the notes sit below the chain.
+- **Stair:** the stair is named only on the floor without a flight drawn, so the name never sits on the flight.
+
+**Scores:** reviewer re-scored isometric 6/10 and sections 7.5/10. That was before the numbered tags, the stair label fix and the denser poche.
+
 **Still open:**
-- no poche hatch on the isometric's cut wall tops;
-- no door leaves or window frames in the isometric;
-- the dimension string under 1:200 sections is crowded;
+- isometric furniture is box-built;
+- no scale figures or door swing arcs in the isometric;
+- the riser note touches the flight at 1:200;
 - no roof build-up layer in sections.
