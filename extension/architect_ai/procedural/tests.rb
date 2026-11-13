@@ -1502,7 +1502,7 @@ module ArchitectAI
           b = e.bounds
           [e, [nm, b.min.x.to_mm, b.min.y.to_mm, b.max.x.to_mm, b.max.y.to_mm]]
         end
-        pieces = boxes.values.reject { |nm, *| nm =~ /\A(Floor|Back wall|Left wall|Right wall)\z|Feature wall/ }
+        pieces = boxes.values.reject { |nm, *| nm =~ /\A(Floor|Back wall|Left wall|Right wall|Ceiling)\z|Feature wall/ }
         outside = pieces.reject { |_, x0, y0, x1, y1| x0 >= -1 && y0 >= -1 && x1 <= w + 1 && y1 <= d + 1 }.map(&:first)
         standing = pieces.select { |nm, *| nm =~ /\ABed |\ASide table|bench\z|Floor lamp/ }
         clash = standing.combination(2).select { |(_, a0, b0, a1, b1), (_, c0, d0, c1, d1)| [a1, c1].min - [a0, c0].max > 1 && [b1, d1].min - [b0, d0].max > 1 }.map { |a, b| "#{a[0]} / #{b[0]}" }
@@ -1524,12 +1524,83 @@ module ArchitectAI
         check('room generator', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end
 
+      # Room Generator in a project's spaces (no vision model: the readings are written here): a house with an L-shaped
+      # bedroom (a door on its south side, the house's own bed in it), a kitchen and a bathroom; each space found, measured
+      # from the house and built in its type; the command line's own checks.
+      def room_spaces_checks(model, out_dir)
+        load File.expand_path('../room_generator.rb', __dir__)
+        rg, k = ArchitectAI::RoomGenerator, Procedural::Kitchen
+        fresh_model!(model)
+        rooms = [{ 'id' => 'G-R1', 'storey' => 'Ground', 'type' => 'bedroom', 'name' => 'Bedroom 3', 'outline' => [[0, 0], [4000, 0], [4000, 3000], [2500, 3000], [2500, 4200], [0, 4200]] },
+                 { 'id' => 'G-R2', 'storey' => 'Ground', 'type' => 'kitchen', 'name' => 'Kitchen', 'outline' => [[4100, 0], [7700, 0], [7700, 3200], [4100, 3200]] },
+                 { 'id' => 'G-R3', 'storey' => 'Ground', 'type' => 'toilet', 'name' => 'Bath 2', 'outline' => [[4100, 3300], [6300, 3300], [6300, 5500], [4100, 5500]] }]
+        house = model.entities.add_group
+        house.name = 'ARCHITECT AI House'
+        house.set_attribute('architect_ai', 'type', 'house')
+        house.set_attribute('architect_ai', 'rooms', JSON.generate(rooms))
+        rooms.each do |r|
+          xs, ys = r['outline'].map(&:first), r['outline'].map(&:last)
+          k.blk(xs.min, ys.min, 0, xs.max, ys.max, 20).to_group(house.entities, name: "Floor finish - Ground #{r['type']}")
+          k.blk(xs.min, ys.min, 2700, xs.max, ys.max, 2720).to_group(house.entities, name: "Ceiling - Ground #{r['type']}")
+        end
+        k.blk(1550, -100, 0, 2450, 0, 2100).to_group(house.entities, name: 'Door D1')
+        old = k.blk(1000, 1000, 20, 2800, 3000, 500).to_group(house.entities, name: 'Bed (the house\'s own)')
+        old.layer = model.layers['AI Furniture'] || model.layers.add('AI Furniture')
+        list = rg.spaces(model)
+        check('room generator, project spaces: every room of the house listed with the type it builds as',
+              list.map { |s| [s['name'], s['generator_type']] } == [['Bedroom 3', 'bedroom'], ['Kitchen', 'kitchen'], ['Bath 2', 'bathroom']], list.inspect)
+        inside = lambda do |g, (x0, y0, x1, y1), tr = g.transformation, skip = nil|
+          g.entities.to_a.select { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && !(skip && e.name =~ skip) }.reject do |e|
+            pts = (0..7).map { |i| e.bounds.corner(i).transform(tr) }
+            pts.all? { |q| q.x.to_mm.between?(x0 - 1, x1 + 1) && q.y.to_mm.between?(y0 - 1, y1 + 1) }
+          end.map { |e| e.respond_to?(:definition) && !e.is_a?(Sketchup::Group) ? e.definition.name : e.name }
+        end
+        room = rg.space_target(model, 'bedroom 3')
+        check('room generator, project spaces: an L-shaped bedroom measured from the house - its largest rectangle inside the walls, floor level and clear height, the back wall across from its door',
+              room[8]['wall'] == 'north' && room.first(8).map { |v| v.is_a?(Numeric) ? v.round : v } == [20, 20, 20, 3960, 2960, 2680, false, 0], "#{room.first(8)} #{room[8]}")
+        bed = { 'ok' => true, 'room_type' => 'bedroom', 'notes' => [], 'finishes' => { 'floor' => 'plank wood', 'walls' => 'paint', 'feature_wall' => 'none', 'rug_shape' => 'none' },
+                'items' => [['bed', 'against the back wall'], ['bedside', 'left of the main piece'], ['bedside', 'right of the main piece'], ['wardrobe', 'against the left wall']]
+                  .map { |kind, role| { 'kind' => kind, 'role' => role, 'box' => nil, 'colour' => [180, 160, 140] } } }
+        g, f = rg.build(model, bed, room, nil, 'test bedroom 3')
+        out = inside.call(g, room[8]['rect'])
+        check('room generator, project spaces: Bedroom 3 built in its space - the bed against the back wall, a bedside each side, the wardrobe on the left wall (joinery when the library has none); every piece inside the space; the house\'s own bed moved to a hidden tag, not deleted',
+              %w[bed bedside wardrobe].all? { |x| f['built'].include?(x) } && f['built'].count('bedside') == 2 && out.empty? && f['set_aside'] == 1 &&
+                old.valid? && old.layer.name == rg::REPLACED && !old.layer.visible?, "built #{f['built'].tally}, not built #{f['skipped']}, outside #{out}, set aside #{f['set_aside']}")
+        fit = { 'ok' => true, 'notes' => [], 'items' => [], 'finishes' => { 'feature_wall' => 'none', 'rug_shape' => 'none' } }
+        kr = rg.space_target(model, 'G-R2')
+        kg, kf = rg.build(model, fit.merge('room_type' => 'kitchen', 'kitchen' => { 'layout' => 'L-shaped', 'wall_units' => 'yes', 'tall_unit' => 'yes', 'fridge' => 'freestanding',
+                                                                             'base_unit_colour' => [60, 64, 66], 'wall_unit_colour' => [200, 196, 188], 'worktop_colour' => [236, 232, 226], 'splashback_colour' => [210, 205, 198] }),
+                          kr, nil, 'test kitchen')
+        kit = kg.entities.grep(Sketchup::Group).first
+        out = inside.call(kit, kr[8]['rect'], kg.transformation * kit.transformation, /Exhaust duct/) # the duct goes out through the wall
+        check('room generator, project spaces: the kitchen built in its space as the photo\'s L - the casework engine\'s runs on the back and left walls, inside the space',
+              kf['built'] == ['kitchen'] && out.empty? && kf['skipped'].empty?, "#{kr.first(8).map { |v| v.is_a?(Numeric) ? v.round : v }}, built #{kf['built']}, not built #{kf['skipped']}, notes #{kf['notes']}, outside #{out}")
+        br = rg.space_target(model, 'Bath 2')
+        bg, bf = rg.build(model, fit.merge('room_type' => 'bathroom', 'bathroom' => { 'shower' => 'shower with tray', 'bathtub' => 'no', 'wc' => 'close-coupled', 'vanity' => 'single basin',
+                                                                               'washer' => 'no', 'vanity_colour' => [90, 70, 50], 'stone_colour' => [230, 228, 224], 'tile_colour' => [220, 220, 216] }),
+                          br, nil, 'test bathroom')
+        out = inside.call(bg, br[8]['rect'])
+        fx = bg.entities.grep(Sketchup::Group).map { |e| [e.name, e.bounds] }
+        clash = fx.combination(2).select { |(_, a), (_, b)| (c = a.intersect(b)).valid? && c.width.to_mm > 1 && c.height.to_mm > 1 }.map { |(a, _), (b, _)| "#{a} / #{b}" }
+        check('room generator, project spaces: a 2.2 x 2.2 m bathroom built in its space - the shower in the corner, the vanity on the back wall, the WC on the right wall; inside, none in another',
+              %w[shower vanity wc].all? { |x| bf['built'].include?(x) } && out.empty? && clash.empty?, "built #{bf['built']}, not built #{bf['skipped']}, outside #{out}, clashes #{clash}")
+        model.active_view.camera = Sketchup::Camera.new(Procedural.pt([3800, -5500, 7500]), Procedural.pt([3800, 2600, 0]), Z_AXIS, true, 40)
+        model.active_view.write_image(filename: File.join(out_dir, 'room_spaces_view.png'), width: 1600, height: 1000, antialias: true)
+        refused = [['G-R9', 'auto'], ['Kitchen', 'up']].count { |ref, wl| (rg.space_target(model, ref, wl) && false) rescue true }
+        check('room generator, project spaces: an unknown space or wall is refused', refused == 2, "refused #{refused} of 2")
+        load File.expand_path('../commander.rb', __dir__)
+        ArchitectAI::Commander.selftest.each { |n, ok, det| check("command line: #{n}", ok, det) }
+      rescue StandardError => e
+        check('room generator, project spaces', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
       def furnimaker_checks(model, out_dir)
         load File.expand_path('../models.rb', __dir__)
         load File.expand_path('../furnimaker.rb', __dir__)
         fm, lib = ArchitectAI::FurniMaker, ArchitectAI::Models
         furnimaker_design_checks(model, out_dir)
         room_generator_checks(model, out_dir)
+        room_spaces_checks(model, out_dir)
         photo = File.join(fm::HOME, 'test', 'modern_arm_chair_01.png')
         unless fm.mesh_ready? && File.file?(photo)
           return check('furnimaker: mesh route (not installed here: skipped)', true, "ready #{fm.mesh_ready?}, photo #{File.file?(photo)}")

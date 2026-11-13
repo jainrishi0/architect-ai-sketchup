@@ -174,21 +174,21 @@ module ArchitectAI
 
         files = args.keys.grep(/path|file|dir/i)
         return yield(nil, [-32602, "file arguments are not accepted over MCP: #{files.join(', ')}"]) if files.any?
-        return yield({ 'ok' => true, 'text' => 'model summary', 'data' => model_info }, nil) if name == 'model_info'
 
-        if name.start_with?('proc_')
-          ok, text, data = Procedural::Tools.call(name, args)
-          return yield({ 'ok' => ok, 'text' => text, 'data' => data }, nil)
-        end
-
-        Actions::PUBLIC.fetch(name).call(args) do |ok, text, data = nil|
-          yield({ 'ok' => ok, 'text' => text.to_s, 'data' => data }, nil)
-        end
+        call_tool(name, args) { |ok, text, data| yield({ 'ok' => ok, 'text' => text, 'data' => data }, nil) }
       else
         yield(nil, [-32601, "unknown method: #{req['method']}"])
       end
     rescue StandardError => e
       yield(nil, [-32603, "#{e.class}: #{e.message}"])
+    end
+
+    # One listed tool (the name already checked against tools): done.(ok, text, data) once. Also the Command bar's runner.
+    def self.call_tool(name, args, &done)
+      return done.call(true, 'model summary', model_info) if name == 'model_info'
+      return done.call(*Procedural::Tools.call(name, args).first(3)) if name.start_with?('proc_')
+
+      Actions::PUBLIC.fetch(name).call(args) { |ok, text, data = nil| done.call(ok, text.to_s, data) }
     end
 
     def self.model_info

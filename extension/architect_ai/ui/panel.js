@@ -847,7 +847,7 @@ function report() {
   sketchup.report(JSON.stringify({
     tabs: $$("nav button").map((b) => b.textContent),
     // a module is "available" if it has at least one button that is not permanently unavailable
-    available: $$("main section").map((s) => !!s.querySelector("button:not([aria-disabled])")),
+    available: $$("main section.tab").map((s) => !!s.querySelector("button:not([aria-disabled])")), // one per nav tab (not the Command bar)
     swatches: $$(".swatch").length,
     room_types: $("#room_type").options.length,
     items: $("#item").options.length,
@@ -907,3 +907,80 @@ const Budget = {
 $("#budget-run").addEventListener("click", () => Budget.run({ tier: $("#budget-tier").value }));
 $("#budget-apply").addEventListener("click", () => { if ($("#budget-tier").value) Budget.run({ tier: $("#budget-tier").value, apply: true }); });
 $("#budget-compare").addEventListener("click", () => Budget.run({ compare: ["economy", "luxury"] }));
+
+// Command bar: plain words -> the AI plans whitelisted ARCHITECT AI steps -> shown, then run (at once when Autonomous).
+const Command = {
+  files: [],
+  plan: null,
+  providers: [],
+  say(ok, text) {
+    const li = document.createElement("li");
+    li.className = ok ? "ok" : "err";
+    li.textContent = text;
+    $("#cmd-log").prepend(li);
+  },
+  async providersLoad(r) {
+    r = r || await App.call("ai_providers", {});
+    if (!r.ok) return;
+    this.providers = r.data.providers;
+    const pick = $("#cmd-ai").value || "local";
+    fill($("#cmd-ai"), this.providers.filter((p) => p.configured).map((p) => [p.kind, p.kind === "local" ? "Local AI" : p.label + (p.internet ? " (uses the internet, your key)" : " (this computer)")]));
+    $("#cmd-ai").value = this.providers.some((p) => p.configured && p.kind === pick) ? pick : "local";
+    fill($("#cmd-p-kind"), this.providers.map((p) => [p.kind, p.label + (p.key_set ? " - key set" : "")]));
+    this.showProvider();
+  },
+  showProvider() {
+    const p = this.providers.find((x) => x.kind === $("#cmd-p-kind").value) || {};
+    $("#cmd-p-model").value = p.model || "";
+    $("#cmd-p-url").value = p.base_url || "";
+    $("#cmd-p-key").value = "";
+    $("#cmd-p-key").disabled = p.kind === "local";
+  },
+  async saveProvider(clear) {
+    const r = await App.call("ai_providers", { set: true, clear, kind: $("#cmd-p-kind").value, model: $("#cmd-p-model").value,
+                                               base_url: $("#cmd-p-url").value, key: $("#cmd-p-key").value });
+    this.say(r.ok, r.text);
+    if (r.ok) this.providersLoad(r);
+  },
+  async attach() {
+    const r = await App.call("command_attach", {});
+    if (!r.ok) return;
+    this.files.push(r.data.path);
+    $("#cmd-files").textContent = this.files.map((f, i) => `@photo${i + 1}: ${f.split(/[\/]/).pop()}`).join(" · ") + " ";
+  },
+  async go() {
+    const text = $("#cmd-text").value.trim();
+    if (!text) return;
+    $("#cmd-go").disabled = true;
+    $("#cmd-plan").hidden = true;
+    this.say(true, "Planning with " + $("#cmd-ai").selectedOptions[0].textContent + "…");
+    const r = await App.call("command_plan", { text, provider: $("#cmd-ai").value, attached: this.files });
+    $("#cmd-go").disabled = false;
+    this.say(r.ok, r.text);
+    if (!r.ok) return;
+    this.plan = r.data.steps;
+    (r.data.notes || []).forEach((n) => this.say(false, n));
+    if (!this.plan.length) return;
+    $("#cmd-reply").textContent = r.data.reply || "";
+    $("#cmd-steps").innerHTML = this.plan.map((s) => `<li><b>${esc(s.action.replace(/_/g, " "))}</b> ${esc(JSON.stringify(s.args))}${s.why ? " - " + esc(s.why) : ""}</li>`).join("");
+    $("#cmd-plan").hidden = false;
+    if ($("#cmd-auto").checked) this.run();
+  },
+  async run() {
+    if (!this.plan) return;
+    $("#cmd-run").disabled = true;
+    const r = await App.call("command_run", { steps: this.plan, attached: this.files });
+    $("#cmd-run").disabled = false;
+    ((r.data && r.data.log) || []).forEach((l) => this.say(l.ok, `${l.action.replace(/_/g, " ")}: ${l.text}`));
+    this.say(r.ok, r.text);
+    if (r.ok) { this.plan = null; $("#cmd-plan").hidden = true; }
+  },
+};
+$("#cmd-go").addEventListener("click", () => Command.go());
+$("#cmd-text").addEventListener("keydown", (e) => { if (e.key === "Enter") Command.go(); });
+$("#cmd-attach").addEventListener("click", () => Command.attach());
+$("#cmd-run").addEventListener("click", () => Command.run());
+$("#cmd-p-kind").addEventListener("change", () => Command.showProvider());
+$("#cmd-p-save").addEventListener("click", () => Command.saveProvider(false));
+$("#cmd-p-clear").addEventListener("click", () => Command.saveProvider(true));
+Command.providersLoad();

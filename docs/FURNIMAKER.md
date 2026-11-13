@@ -69,6 +69,27 @@ Set `ARCHITECT_AI_FURNIMAKER` to use another folder.
 
 Limits: the small vision model's boxes are approximate and it can miss pieces (in the test photo it first called the pendants "lighting"); the plan follows roles, not the photo's exact positions; a piece's style is read in detail only for benches and side tables (the rest use the generators' own designs, in the photo's colours).
 
+### In a space of the project (added 2026-11-13)
+
+The window's **A space of this project** list holds every room of the open ARCHITECT AI house (its rooms with an outline: "Bedroom 3 - Ground (G-R4, 14.2 m², builds as bedroom)"). Pick one, give the photo, Generate: the room is built **inside that space**.
+
+- **Where:** the largest rectangle inside the room's outline (an L-shaped room uses its bigger leg), 20 mm in from the walls, at the room's own floor level (found straight down through the house to its "Floor finish - <storey>" surface) and clear height (to the ceiling above it).
+- **Facing:** the back wall (the bed's head, the kitchen's run) is set across from the room's door, else on its longest wall; or chosen by hand (north, east, south, west).
+- **In its type:** the space's type wins over the photo's reading. A kitchen is built as a kitchen, by the casework engine in the photo's layout (straight or L; U, galley and island built as an L, noted), with the photo's unit, worktop and splashback colours; a room too small drops the tall unit, then the fridge space, then the L. A bathroom gets its shower in the corner, a bathtub on the right wall, the vanity, the WC (400 clear each side of its centre) and the washer along the walls, 600 kept clear at the door; a utility room the same way. Bedrooms, living and dining rooms, studies, dressing rooms, pooja rooms, foyers, balconies and home theatres are laid out round their main piece, the rest along the side walls; wardrobes, TV units, consoles, bookshelves, shoe cabinets and mandir units are built as joinery by the casework engine when the model library has none, a desk as a table.
+- **The house's own pieces** in that space (its furniture and styling; a kitchen's joinery; a bathroom's fittings) are moved to the hidden tag "AI Replaced by Room Generator", never deleted: show the tag to bring them back.
+- Bedrooms read a **platform bed** (no headboard, a wide upholstered plinth) when the photo shows one; the **feature wall** takes the colour measured above the bed and its width from its box in the photo, floor to ceiling; the floor colour is measured at the photo's foot and the walls at its sides; pendants are deep domes, two never touching.
+
+Limits: the house is taken as moved, not turned (turn the room by hand for a turned house); a kitchen's hood ducts out through its back wall (noted: check it is an outside wall); the kitchen reading has been tried on a kitchen render (layout, colours and fridge right, a tall unit missed), the bathroom reading only with a written one; neither yet with a real photo.
+
+### The command line
+
+The panel's **Command** bar (above every step) and the Room Generator window's prompt line take plain words: "make bedroom 3 from this photo, then the kitchen from the second photo, then quantities". The AI turns them into steps from ARCHITECT AI's own list of actions (the same list the MCP bridge offers), shows them, and runs them in order when you click Run, or at once with **Autonomous** ticked. It stops at the first step that fails.
+
+- **AI:** the local model on this computer (Ollama) by default. **AI connections** adds OpenAI-compatible servers (OpenAI, OpenRouter, Groq, Together, LM Studio, vLLM), Gemini or Anthropic, used only when you pick one and give its key; they use the internet and bill your account. Keys are kept in `%LOCALAPPDATA%\ArchitectAI\ai_providers.json` (or read from `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) and never shown again.
+- **Safe by design:** only listed actions run (no code is ever run from an AI's answer), at most 8 steps at once, and a step can use only photos you attached ("@photo1"), never a path the AI wrote.
+- **Limits:** keys sit in plain text in that file, readable by programs running as your Windows user (like the MCP bridge's token); Autonomous runs model-changing steps without asking (each is one undo); the file-argument guard checks argument names (any path must be an attached photo).
+- **From a terminal:** `py extension/architect_ai/ai/command_ai.py --ask "..."` plans the steps (planning only; SketchUp runs them). Any MCP client (Claude Desktop, other assistants) can drive the same actions through **Extensions > ARCHITECT AI > MCP Bridge**.
+
 ## Tested (procedural self-test `furnimaker_checks`)
 
 **Design route** (`furnimaker_design_checks`), on the owner's room photo (kept on A:, never in Git):

@@ -48,7 +48,17 @@
 
   <section class="card">
     <h2>2. The room to build it in</h2>
-    <div class="grid3">
+    <label>A space of this project
+      <select id="space" aria-label="Project space"><option value="">A new room of this size (below)</option></select></label>
+    <div id="space-opts" hidden style="margin-top:6px">
+      <label>Back wall (the bed's head, the kitchen's run)
+        <select id="wall" aria-label="Back wall"><option value="auto">Auto: across from the door</option><option value="north">North</option>
+          <option value="east">East</option><option value="south">South</option><option value="west">West</option></select></label>
+      <p class="muted">Built inside that space at its floor level, in its type (a kitchen as a kitchen, a bathroom as a bathroom); the house's own
+        pieces there are moved to a hidden tag, never deleted.</p>
+      <div class="actions"><button id="spaces-refresh">Refresh the spaces</button></div>
+    </div>
+    <div class="grid3" id="size-grid">
       <label>Width<input id="w" type="text" autocomplete="off" placeholder="e.g. 15' 9&quot; or 4800 mm"></label>
       <label>Depth<input id="d" type="text" autocomplete="off" placeholder="e.g. 14' 9&quot; or 4500 mm"></label>
       <label>Height<input id="h" type="text" autocomplete="off" placeholder="e.g. 9' 10&quot; or 3000 mm"></label>
@@ -102,7 +112,23 @@ RG.call("state", {}, (r) => {
   RG.kinds = r.data.kinds || [];
   RG.roles = r.data.roles || [];
   [$("#w").value, $("#d").value, $("#h").value] = r.data.size || ["", "", ""];
+  showSpaces(r.data.spaces || []);
 });
+function showSpaces(list) {
+  const keep = $("#space").value;
+  $("#space").replaceChildren(new Option("A new room of this size (below)", ""),
+    ...list.map((s) => new Option(`${s.name} - ${s.storey || ""} (${s.id}, ${s.area_m2 || "?"} m², builds as ${s.generator_type || "the photo shows"})`, s.id)));
+  $("#space").value = list.some((s) => s.id === keep) ? keep : "";
+  spaceChanged();
+}
+function spaceChanged() {
+  const on = !!$("#space").value;
+  $("#space-opts").hidden = !on;
+  $("#size-grid").hidden = on;
+  $("#sel").disabled = on;
+}
+$("#space").addEventListener("change", spaceChanged);
+$("#spaces-refresh").addEventListener("click", () => RG.call("spaces", {}, (r) => showSpaces((r.data && r.data.spaces) || [])));
 $("#pick").addEventListener("click", () => RG.call("photo", {}, (r) => {
   if (!r.ok) return log(false, r.text);
   RG.photo = r.data.path;
@@ -135,7 +161,8 @@ function done(r) {
 $("#go").addEventListener("click", () => {
   $("#go").disabled = true;
   $("#items-card").hidden = true;
-  RG.call("generate", { photo: RG.photo, size: [$("#w").value.trim(), $("#d").value.trim(), $("#h").value.trim()], selection: $("#sel").checked }, done);
+  RG.call("generate", { photo: RG.photo, size: [$("#w").value.trim(), $("#d").value.trim(), $("#h").value.trim()], selection: $("#sel").checked,
+                        space: $("#space").value, wall: $("#wall").value }, done);
 });
 $("#rebuild").addEventListener("click", () => {
   $("#rebuild").disabled = true;
@@ -144,6 +171,84 @@ $("#rebuild").addEventListener("click", () => {
     return { keep: keep.checked, kind: kind.value, role: role.value };
   });
   RG.call("rebuild", { items }, done);
+});
+</script>
+<section class="card" id="cmd" style="margin: 0 16px 16px; max-width: 648px">
+  <h2>Command</h2>
+  <div class="muted">Say what to build, e.g. "make Bedroom 3 like this photo". The photo chosen above is @photo1. The local AI plans by default
+    (AI connections in the ARCHITECT AI panel add others); every step is an ARCHITECT AI action, shown before it runs.</div>
+  <div class="actions" style="margin-top: 8px">
+    <input id="cmd-text" placeholder="Tell ARCHITECT AI what to do…" aria-label="Command" autocomplete="off" style="flex: 1; min-width: 220px">
+    <button id="cmd-attach">Attach photo…</button>
+    <select id="cmd-ai" aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
+    <button class="primary" id="cmd-go">Plan</button>
+  </div>
+  <div class="actions" style="margin-top: 6px">
+    <span class="muted" id="cmd-files"></span>
+    <label class="inline" style="margin-left: auto"><input type="checkbox" id="cmd-auto"> Autonomous: run at once</label>
+  </div>
+  <div id="cmd-plan" hidden>
+    <div class="muted" id="cmd-reply"></div>
+    <ol id="cmd-steps" style="font-size: 12px"></ol>
+    <button class="primary" id="cmd-run">Run these steps</button>
+  </div>
+  <ul id="cmd-log" style="list-style: none; padding: 0; font-size: 12px"></ul>
+</section>
+<script>
+"use strict";
+const CMD = {
+  files: [], plan: null,
+  all() { return [...new Set([RG.photo, ...this.files].filter(Boolean))]; }, // the room photo first: @photo1
+  say(ok, text) {
+    const li = document.createElement("li");
+    li.style.color = ok ? "var(--ok)" : "var(--err)";
+    li.textContent = text;
+    $("#cmd-log").prepend(li);
+  },
+  ask(action, args) { return new Promise((resolve) => RG.call(action, args, resolve)); },
+  showFiles() { $("#cmd-files").textContent = this.all().map((f, i) => `@photo${i + 1}: ${f.split(/[\\/]/).pop()}`).join(" · "); },
+  async go() {
+    const text = $("#cmd-text").value.trim();
+    if (!text) return;
+    $("#cmd-go").disabled = true;
+    $("#cmd-plan").hidden = true;
+    this.say(true, "Planning…");
+    const r = await this.ask("command_plan", { text, provider: $("#cmd-ai").value, attached: this.all() });
+    $("#cmd-go").disabled = false;
+    this.say(r.ok, r.text);
+    if (!r.ok) return;
+    (r.data.notes || []).forEach((n) => this.say(false, n));
+    this.plan = r.data.steps;
+    this.sent = this.all();
+    if (!this.plan.length) return;
+    $("#cmd-reply").textContent = r.data.reply || "";
+    const e = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    $("#cmd-steps").innerHTML = this.plan.map((s) => `<li><b>${e(s.action.replace(/_/g, " "))}</b> ${e(JSON.stringify(s.args))}${s.why ? " - " + e(s.why) : ""}</li>`).join("");
+    $("#cmd-plan").hidden = false;
+    if ($("#cmd-auto").checked) this.run();
+  },
+  async run() {
+    if (!this.plan) return;
+    $("#cmd-run").disabled = true;
+    const r = await this.ask("command_run", { steps: this.plan, attached: this.sent }); // the files the plan was made with
+    $("#cmd-run").disabled = false;
+    ((r.data && r.data.log) || []).forEach((l) => this.say(l.ok, `${l.action.replace(/_/g, " ")}: ${l.text}`));
+    this.say(r.ok, r.text);
+    if (r.ok) { this.plan = null; $("#cmd-plan").hidden = true; }
+  },
+};
+$("#cmd-go").addEventListener("click", () => CMD.go());
+$("#cmd-text").addEventListener("keydown", (e) => { if (e.key === "Enter") CMD.go(); });
+$("#cmd-run").addEventListener("click", () => CMD.run());
+$("#cmd-attach").addEventListener("click", async () => {
+  const r = await CMD.ask("command_attach", {});
+  if (r.ok) { CMD.files.push(r.data.path); CMD.showFiles(); }
+});
+$("#cmd-text").addEventListener("focus", () => CMD.showFiles()); // the room photo chosen above becomes @photo1
+CMD.ask("ai_providers", {}).then((r) => {
+  if (!r.ok) return;
+  const opts = r.data.providers.filter((p) => p.configured);
+  $("#cmd-ai").innerHTML = opts.map((p) => `<option value="${p.kind}">${p.kind === "local" ? "Local AI" : p.label + (p.internet ? " (uses the internet, your key)" : " (this computer)")}</option>`).join("");
 });
 </script>
 </body>

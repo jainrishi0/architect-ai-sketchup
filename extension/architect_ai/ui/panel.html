@@ -34,6 +34,37 @@
     </nav>
 
     <main>
+      <section id="cmd" class="cmdbar" aria-label="Command">
+        <div class="row cmd-line">
+          <input id="cmd-text" placeholder="Tell ARCHITECT AI what to do…" aria-label="Command" autocomplete="off">
+          <button id="cmd-attach" title="Attach a photo the steps may use">Attach photo…</button>
+          <select id="cmd-ai" aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
+          <button class="primary" id="cmd-go">Plan</button>
+        </div>
+        <div class="row cmd-line">
+          <span id="cmd-files" class="hint"></span>
+          <label class="cmd-auto"><input type="checkbox" id="cmd-auto"> Autonomous: run the steps at once</label>
+        </div>
+        <div id="cmd-plan" hidden>
+          <p id="cmd-reply" class="hint"></p>
+          <ol id="cmd-steps"></ol>
+          <button class="primary" id="cmd-run">Run these steps</button>
+        </div>
+        <ul id="cmd-log"></ul>
+        <details>
+          <summary>AI connections</summary>
+          <p class="hint">The local AI (Ollama on this computer) plans by default. A cloud AI is used only when you pick it above,
+            after you add its key here; the key stays in this computer's ArchitectAI folder and is never shown again.
+            OpenAI-compatible covers OpenAI, OpenRouter, Groq, Together, LM Studio and vLLM (give its base URL).</p>
+          <div class="grid">
+            <label>AI<select id="cmd-p-kind"></select></label>
+            <label>Model<input id="cmd-p-model" autocomplete="off" placeholder="default"></label>
+            <label>Base URL<input id="cmd-p-url" autocomplete="off" placeholder="default"></label>
+            <label>Key<input id="cmd-p-key" type="password" autocomplete="off" placeholder="unchanged"></label>
+          </div>
+          <div class="row"><button id="cmd-p-save">Save connection</button><button id="cmd-p-clear">Remove</button></div>
+        </details>
+      </section>
       <section id="tab-dashboard" class="tab">
         <h2>Dashboard</h2>
         <p class="hint">Health of the engine and the local AI, your recent projects, this project's progress, recent activity,

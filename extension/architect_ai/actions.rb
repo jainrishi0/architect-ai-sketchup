@@ -705,6 +705,32 @@ module ArchitectAI
       end
     end
 
+    def self.room_generator_spaces(args, &done) = guard(done) { RoomGenerator.spaces_action(args, &done) }
+
+    def self.room_generator_generate(args, &done) = guard(done) { RoomGenerator.generate_action(args, &done) }
+
+    # Command bar: plain words -> a plan of whitelisted actions (args text, provider, attached: photo paths).
+    def self.command_plan(args, &done) = guard(done) { Commander.plan(args['text'], args['provider'], args['attached'], &done) }
+
+    # Command bar: run a plan's steps in order (args steps, attached); anything outside the action list is refused.
+    def self.command_run(args, &done) = guard(done) { Commander.run(args['steps'], args['attached'], &done) }
+
+    # Command bar: a photo to attach (the file picker); its path stays on this computer.
+    def self.command_attach(_args, &done)
+      guard(done) do
+        path = UI.openpanel('Attach a photo', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
+        path && path =~ FurniMaker::PHOTO ? done.call(true, File.basename(path), 'path' => path) : done.call(false, 'No photo chosen')
+      end
+    end
+
+    # AI connections: args set: true saves one (kind, model, base_url, key; clear: true removes it). Keys are never sent back.
+    def self.ai_providers(args, &done)
+      guard(done) do
+        list = args['set'] == true ? Commander.set_provider(args) : Commander.providers
+        done.call(true, args['set'] == true ? "Saved the #{args['kind']} connection" : 'AI connections', 'providers' => list)
+      end
+    end
+
     # The owner's model library (.skp files by kind): where it is and what it holds; open: show the folder.
     def self.models_status(args, &done)
       guard(done) do
@@ -867,7 +893,8 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open
+                room_generator_spaces room_generator_generate command_plan command_run command_attach ai_providers models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
                 ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
