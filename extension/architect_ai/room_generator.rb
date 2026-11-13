@@ -942,6 +942,16 @@ module ArchitectAI
           end
           Procedural::Furniture.soften!(fill) if fill.valid?
           built << 'side wall (its niche could not be cut)' unless cut_ok
+          if fill.valid? # the recess read as depth, as the photo: its soffit in shadow, its back and ends darker than the wall, its sill catching the light
+            base = wall.color.to_a.first(3)
+            tone = ->(k, label) { finish(model, base.map { |v| [(v * k).round, 255].min }, roughness: 0.9, label: label) }
+            soffit, deep, sill = tone.call(0.52, 'niche soffit'), tone.call(0.7, 'niche back'), tone.call(1.06, 'niche sill')
+            fill.entities.grep(Sketchup::Face).each do |fc|
+              next unless fc.material == glow
+
+              fc.material = fc.normal.z < -0.5 ? soffit : (fc.normal.z > 0.5 ? sill : deep)
+            end
+          end
           band = lambda do |proud, more| # a thin band round the corner on the wall's face, a little longer than the niche at each end (`more`), `proud` of the wall, thickest in the curve
             front = [[lin + rc + lead + more, yf - proud * 0.3]] + (0..14).map { |q| polar.call(rc - proud * (0.5 + 0.5 * Math.sin(Math::PI * q / 14)), 90 + 90.0 * q / 14) } +
                     [[lin + proud * 0.3, yf - rc - run - more]]
