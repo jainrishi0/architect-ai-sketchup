@@ -349,6 +349,12 @@ def read_room(photo, model='qwen2.5vl:7b', url='http://localhost:11434', room_ty
                     finishes['feature_share'] = round((fb[2] - fb[0]) / (bw[2] - bw[0]), 3)  # its share of the back wall's width
                 finishes['feature_image'] = os.path.join(out_dir, 'feature.jpg')
                 crop.convert('RGB').save(finishes['feature_image'], quality=92)
+                try:  # a mural cropped from a photo is small: enlarged four times when the upscaler is installed (its fine detail is the network's, not more of the artwork)
+                    import upscale
+                    if upscale.enlarge(finishes['feature_image'], os.path.join(out_dir, 'feature_x4.jpg')).get('ok'):
+                        finishes['feature_image'] = os.path.join(out_dir, 'feature_x4.jpg')
+                except Exception:  # the crop itself stays
+                    pass
                 g = np.asarray(crop.convert('L').resize((240, 120)), dtype=float).mean(axis=0)  # the folds: sharp steps across the wall
                 step = np.abs(np.diff(np.convolve(g, np.ones(5) / 5, mode='same')))[3:-3]
                 peaks = [i for i in range(1, len(step) - 1) if step[i] > max(6.0, step.mean() * 3) and step[i] >= step[i - 1] and step[i] >= step[i + 1]]

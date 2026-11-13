@@ -81,12 +81,13 @@ module ArchitectAI
       # top turned back below the pillows (materials :pillow, and :throw for the turned-back band).
       # How far a cloth's surface is creased at (x, y) mm, 0 to about 1: a few ridges, each at its own angle and spacing,
       # sharp along its crest and fading in and out along its length, so no two creases repeat (seed: another cloth).
-      def fold(x, y, seed = 0.0)
+      # sharp: how narrow a crest is (3 a pressed crease, 1.5 the soft fold of a filled pillow).
+      def fold(x, y, seed = 0.0, sharp = 3)
         [[0.9, 150.0, 1.3], [2.1, 95.0, 0.4], [-0.6, 210.0, 2.2], [1.5, 62.0, 3.1], [-1.9, 130.0, 0.9]].each_with_index.sum do |(ang, wave, ph), i|
           c, s = Math.cos(ang + seed), Math.sin(ang + seed)
           u, v = x * c + y * s, y * c - x * s
           crest = 1 - Math.sin(u / wave * Math::PI + ph + seed * (i + 1)).abs
-          crest**3 * (0.5 + 0.5 * Math.sin(v / (wave * 1.7) + 2 * ph)) / Math.sqrt(i + 1.0)
+          crest**sharp * (0.5 + 0.5 * Math.sin(v / (wave * 1.7) + 2 * ph)) / Math.sqrt(i + 1.0)
         end
       end
 
@@ -104,8 +105,8 @@ module ArchitectAI
           pillow = lambda do |hw, hh, th, lean, px, py, pz| # a soft square pillow standing, its top leaning back `lean` degrees: a lens through its thickness, pinched at its edges
             sl, cl = Math.sin(lean.degrees), Math.cos(lean.degrees)
             Shapes.superellipsoid(hw, hh, th, e1: 1.0, e2: 0.42, nu: 40, nv: 80)
-                  .transform! { |x, y, z| z <= 0 ? [x, y, z] : [x, y, z + 26 * (z / th) * (fold(x, y, px / 300.0 + lean / 9.0) - 0.3)] } # creased as a slept-on pillow is: no two alike
-                  .transform! { |x, y, z| [x, y * sl - z * cl, y * cl + z * sl] }.translate(px, py, pz).to_group(e, material: mp, name: 'Pillow')
+                  .transform! { |x, y, z| z <= 0 ? [x, y, z] : [x, y, z + 18 * (z / th) * (fold(x * 0.7, y * 0.7, px / 300.0 + lean / 9.0, 1.5) - 0.55)] } # the broad soft folds of a filled pillow: no two alike (narrow creases rendered as veins)
+                  .transform! { |x, y, z| [x, y * sl - z * cl, y * cl + z * sl] }.translate(px, py, pz).to_group(e, material: mp, name: 'Pillow').then { |pg| Furniture.lay_cloth!(pg, mp, :y) }
           end
           [-(w / 4.0 - 80), w / 4.0 - 80].each do |px| # as the photo measures: each 830 wide, standing 310 over the mattress
             pillow.call(w / 4.0 - 85, 175, 70, 20, px, -120, 578) # against the wall
@@ -117,9 +118,9 @@ module ArchitectAI
             foot = ((-y / db - 0.78) / 0.22).clamp(0.0, 1.0)
             [x + (x <=> 0) * 30 * side * (fold(y * 1.6, z * 2.0, 2.0 + (x <=> 0)) - 0.3), y - 30 * foot * (fold(x * 1.6, z * 2.0, 4.0) - 0.3),
              z + (z > 0 ? 20 * (fold(x * 0.8, y * 0.8, 1.0) - 0.3) * (1 - 0.5 * [side, foot].max) : 0)]
-          end.translate(0, -l / 2.0 - 175, 345).to_group(e, material: ml, name: 'Duvet') # over the mattress, down its sides to the platform
-          Shapes.superellipsoid(w / 2.0 + 57, 210, 12, e1: 0.5, e2: 0.1).translate(0, -545, 446).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold') # its top turned back below the pillows
-          Shapes.superellipsoid(w / 2.0 + 58, 30, 20, e1: 1.0, e2: 0.1).translate(0, -545 - 205, 452).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold edge') # the turned-back band's rolled edge
+          end.translate(0, -l / 2.0 - 175, 345).to_group(e, material: ml, name: 'Duvet').then { |dg| Furniture.lay_cloth!(dg, ml) } # over the mattress, down its sides to the platform
+          Shapes.superellipsoid(w / 2.0 + 57, 330, 12, e1: 0.5, e2: 0.1).translate(0, -665, 446).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold').then { |fg| Furniture.lay_cloth!(fg, materials[:throw] || ml) } # its top turned back below the pillows
+          Shapes.superellipsoid(w / 2.0 + 58, 30, 20, e1: 1.0, e2: 0.1).translate(0, -665 - 325, 452).to_group(e, material: materials[:throw] || ml, name: 'Duvet fold edge') # the turned-back band's rolled edge
           return [g, { 'mattress_mm' => [w, l], 'top_mm' => 430, 'footprint_mm' => [bw, bl] }]
         end
         Kitchen.blk(-w / 2.0 + 60, -l + 60, 0, w / 2.0 - 60, -100, 100).to_group(e, material: mw, name: 'Bed plinth', smooth: false)

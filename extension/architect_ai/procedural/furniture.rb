@@ -27,6 +27,32 @@ module ArchitectAI
 
       def top_z(g) = g.bounds.max.z.to_mm
 
+      # One image laid across a soft solid as one cloth. Left to itself SketchUp places an image on each small face
+      # separately and a creased pillow shows it in splinters; here every face carrying `mat` is placed by where it is:
+      # seen along `along` (:z a cloth lying flat, :y the face of a cushion standing up), a face edge-on to that view
+      # by its height instead. The image's own tile size is kept.
+      def lay_cloth!(grp, mat, along = :z)
+        return grp unless mat.respond_to?(:texture) && mat.texture
+
+        tile = [mat.texture.width.to_mm, mat.texture.height.to_mm]
+        return grp unless tile.all?(&:positive?)
+
+        flat = along == :z ? ->(q) { [q.x.to_mm, q.y.to_mm] } : ->(q) { [q.x.to_mm, q.z.to_mm] }
+        side = along == :z ? ->(q, n) { [(n.x.abs > n.y.abs ? q.y : q.x).to_mm, q.z.to_mm] } : ->(q, _n) { [q.y.to_mm, q.z.to_mm] }
+        grp.entities.grep(Sketchup::Face).each do |f|
+          next unless f.material == mat
+
+          pts = f.vertices.first(3).map(&:position)
+          n = f.normal
+          on = (along == :z ? n.z.abs : n.y.abs) < 0.3
+          uv = pts.map { |q| (on ? side.call(q, n) : flat.call(q)).zip(tile).map { |v, t| v / t } }
+          next if ((uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[2][0] - uv[0][0]) * (uv[1][1] - uv[0][1])).abs < 1e-9
+
+          f.position_material(mat, pts.zip(uv.map { |a, b| Geom::Point3d.new(a, b, 0) }).flatten, true)
+        end
+        grp
+      end
+
       # Dining table l x w x h: 25 mm top with eased edges, four legs tapering 60 -> 40 mm, 20 mm aprons 90 deep set
       # back 15 mm from the leg faces. Origin: the table's front-left corner on the floor.
       def dining_table(ents, x, y, l: 1800, w: 900, h: 750, materials: {})
@@ -315,6 +341,7 @@ module ArchitectAI
         prof = half + half.reverse.map { |yy, o| [y0 + y1 - yy, o] }
         body = part(g, 'Upholstered body', Shapes.skin(prof.map { |yy, o| section.call(o, yy) }), mf,
                     foam: 'HR foam 35 kg/m3 + fibre wrap on a ply deck', t: tp.round)
+        lay_cloth!(body, mf)
         if contrast # the frame material on the front and back faces and all round below the seat's rolled edge
           lim = zt - rb + 0.5
           body.entities.grep(Sketchup::Face).each do |f|

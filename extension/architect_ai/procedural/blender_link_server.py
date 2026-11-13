@@ -136,7 +136,7 @@ def lights(a):
 
 
 PBR_INPUTS = {"roughness": "Roughness", "metallic": "Metallic", "transmission": "Transmission Weight", "sheen": "Sheen Weight",
-              "coat": "Coat Weight", "ior": "IOR"}
+              "coat": "Coat Weight", "ior": "IOR", "alpha": "Alpha"}
 
 
 @command
@@ -157,7 +157,32 @@ def materials(a):
                     p.inputs[PBR_INPUTS[k]].default_value = float(v)
             n += 1
         hits[words[0]] = n
-    return {"matched": hits}
+    # each material's relief (normal) and roughness images, wired beside its colour image (the same UVs)
+    plain = lambda s: "".join(c for c in s.rsplit(".", 1)[0].lower() if c.isalnum()) if s.rsplit(".", 1)[-1].isdigit() else "".join(c for c in s.lower() if c.isalnum())
+    by = {plain(m.name): m for m in bpy.data.materials}
+    wired = 0
+    for rec in a.get("maps", []):
+        m = by.get(plain(rec.get("name", "")))
+        if m is None or not m.use_nodes:
+            continue
+        nt = m.node_tree
+        p = next((x for x in nt.nodes if x.type == "BSDF_PRINCIPLED"), None)
+        if p is None or not p.inputs["Base Color"].is_linked:
+            continue
+        for key in ("normal", "rough"):
+            if not rec.get(key):
+                continue
+            t = nt.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(inside(rec[key]), check_existing=True)
+            t.image.colorspace_settings.name = "Non-Color"
+            if key == "normal":
+                nm = nt.nodes.new("ShaderNodeNormalMap")
+                nt.links.new(t.outputs["Color"], nm.inputs["Color"])
+                nt.links.new(nm.outputs["Normal"], p.inputs["Normal"])
+            else:
+                nt.links.new(t.outputs["Color"], p.inputs["Roughness"])
+        wired += 1
+    return {"matched": hits, "relief": wired}
 
 
 @command
@@ -184,6 +209,11 @@ def render(a):
     sc.render.filepath = inside(a["path"])
     sc.cycles.use_denoising = bool(a.get("denoise", True))
     sc.view_settings.exposure = max(-5.0, min(5.0, float(a.get("exposure", 0.0))))  # stops; clamped
+    if a.get("view") in ("Standard", "Filmic", "AgX"):  # the display's tone curve: Standard keeps the materials' own colours
+        try:
+            sc.view_settings.view_transform = a["view"]
+        except TypeError:
+            pass
     t = time.time()
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(sc.render.filepath, check_existing=False)

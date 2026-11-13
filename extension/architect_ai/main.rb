@@ -103,6 +103,13 @@ module ArchitectAI
       vp = Sketchup.active_model.active_view
       VRayLights.render("#{base}_vray.png", width: 1600, height: (1600.0 * vp.vpheight / vp.vpwidth).round) { |ok, text| ok ? Sketchup.status_text = "ARCHITECT AI: V-Ray picture saved: #{text}" : UI.messagebox(text) }
     end
+    menu.add_item('Blender: Render This View by the Room\'s Lights') do # the same room in Cycles, with its images; the picture beside the model
+      base = Sketchup.active_model.path.empty? ? File.join(Dir.home, 'Pictures', 'architect_ai') : Sketchup.active_model.path.sub(/\.skp\z/i, '')
+      vp = Sketchup.active_model.active_view
+      Sketchup.status_text = 'ARCHITECT AI: Blender is rendering (SketchUp waits for it)...'
+      r = Procedural::BlenderLink.picture(Sketchup.active_model, "#{base}_blender.png", width: 1600, height: (1600.0 * vp.vpheight / vp.vpwidth).round)
+      r['ok'] ? Sketchup.status_text = "ARCHITECT AI: Blender picture saved: #{r['path']}" : UI.messagebox("Blender render: #{r['error']}")
+    end
     tries = 0
     vray_timer = UI.start_timer(8, true) { UI.stop_timer(vray_timer) if VRayLights.install || (tries += 1) > 8 } # V-Ray may load after this extension: tried for a minute
     menu.add_separator

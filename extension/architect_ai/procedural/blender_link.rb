@@ -8,6 +8,8 @@ require 'socket'
 require 'securerandom'
 require 'timeout'
 
+require 'fileutils'
+
 module ArchitectAI
   module Procedural
     module BlenderLink
@@ -78,9 +80,12 @@ module ArchitectAI
         { 'running' => true, 'pid' => state[:pid], 'answering' => r['ok'] }.merge(r['result'] || { 'error' => r['error'] })
       end
 
+      # With its images (a mural, a cloth's weave, a rug's pile), in inches, Z up: what the import expects.
+      OBJ = { units: 'inches', swap_yz: false, texture_maps: true, triangulated_faces: true, doublesided_faces: false, edges: false }.freeze
+
       # The SketchUp model as OBJ (every tag but annotation shown, as Exchange does), loaded into Blender.
       def send_model(model)
-        files = Exchange.export_all(model, workdir, 'sketchup_model', %w[obj])
+        files = Exchange.export_all(model, workdir, 'sketchup_model', %w[obj], 'obj' => OBJ)
         obj = files['obj']
         return { 'ok' => false, 'error' => 'OBJ export failed' } unless obj && obj['ok']
 
@@ -97,7 +102,8 @@ module ArchitectAI
              [%w[steel aluminium chrome], { 'metallic' => 1.0, 'roughness' => 0.2 }], [%w[linen boucle fabric velvet sage], { 'roughness' => 0.9, 'sheen' => 0.5 }],
              [%w[glass], { 'transmission' => 1.0, 'roughness' => 0.02, 'ior' => 1.5 }], [%w[travertine stone marble], { 'roughness' => 0.35 }],
              [%w[white wall plaster paint], { 'roughness' => 0.75 }], [%w[laminate lacquer], { 'roughness' => 0.4 }],
-             [%w[ceramic tile], { 'roughness' => 0.15, 'coat' => 0.4 }], [%w[quartz porcelain], { 'roughness' => 0.3 }]].freeze
+             [%w[ceramic tile], { 'roughness' => 0.15, 'coat' => 0.4 }], [%w[quartz porcelain], { 'roughness' => 0.3 }],
+             [['spot wash', 'edge wash', 'spot_wash', 'edge_wash'], { 'alpha' => 0.0 }]].freeze # (the glows painted for SketchUp's own view: clear in a render, whose lights throw them)
 
       # The model's light fittings as Blender lights: recessed downlights -> spots aimed down (LED watts x 4 as Blender
       # watts, an artistic calibration, not photometric), table lamps -> warm points in the shade, window glass ->
@@ -132,7 +138,7 @@ module ArchitectAI
             { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z + Procedural.mm(20))), 'watts' => 12, 'kelvin' => 2200, 'radius_mm' => 12 }
           when 'Backlight strip' # a strip standing up behind a panel's edge: it shines the way its maker wrote on it (out past the edge, a little forward)
             shine = Geom::Vector3d.new(*(e.get_attribute('architect_ai', 'shine') || [1, 0, 0])).transform(t).normalize.to_a.map { |v| v.round(4) }
-            { 'kind' => 'AREA', 'location_mm' => mm.call(c), 'direction' => shine, 'watts' => (b.depth.to_mm / 1000.0 * 40).round(1), 'kelvin' => 2700,
+            { 'kind' => 'AREA', 'location_mm' => mm.call(c), 'direction' => shine, 'watts' => (b.depth.to_mm / 1000.0 * 14).round(1), 'kelvin' => 2700, # (a glow in a gap, not a wash: 40 W/m burnt the edge out in Cycles)
               'size_mm' => [20, b.depth.to_mm.round] }
           when 'LED strip' # 10 W/m tape x 4, as the downlights: a long thin area light facing down
             w, d = b.width.to_mm, b.height.to_mm
@@ -148,14 +154,75 @@ module ArchitectAI
         end
       end
 
-      def light_and_materials(model)
-        l = call('lights', { 'lights' => light_rig(model) })
-        m = call('materials', { 'presets' => PBR })
+      # An interior's soft lights, as the V-Ray look has them: one from above the camera into the room, one from under
+      # the ceiling where the camera looks (found by a ray; none without a ceiling). Blender watts, set by measuring
+      # the picture's zones against the owner's bedroom photo; daylight-white, so the lamps alone read warm.
+      def soft_lights(model)
+        cam = model.active_view.camera
+        mm = ->(p) { p.to_a.map { |v| v.to_mm.round(1) } }
+        from = cam.eye.offset(Z_AXIS, 1200.mm)
+        aim = cam.eye.offset(cam.direction, 4000.mm).offset(Z_AXIS, -800.mm)
+        out = [{ 'kind' => 'AREA', 'location_mm' => mm.call(from), 'direction' => (aim - from).normalize.to_a, 'watts' => 280, 'kelvin' => 6500, 'size_mm' => [4000, 4000], 'fitting' => 'soft light' }]
+        [1700, 3500, 5300, 7000].each do |ahead| # under the ceiling at steps into the view, so the far wall is lit as the near floor is (a Blender light falls off with distance); none where no ceiling is overhead
+          mid = cam.eye.offset(cam.direction, ahead.mm)
+          top = model.raytest([Geom::Point3d.new(mid.x, mid.y, cam.eye.z), Z_AXIS])
+          next unless top && (top[0].z - cam.eye.z).to_mm.between?(600, 6000)
+
+          out << { 'kind' => 'AREA', 'location_mm' => mm.call(top[0].offset(Z_AXIS, -15.mm)), 'direction' => [0, 0, -1], 'watts' => 80, 'kelvin' => 6500, 'size_mm' => [2400, 1500], 'fitting' => 'soft light' }
+        end
+        out
+      end
+
+      # The relief (normal) and roughness images of the model's materials, copied into the work folder for Blender: an
+      # OBJ carries a material's colour image only, and a cloth without its relief renders flat.
+      def relief_maps(model)
+        return [] unless Sketchup::Material.method_defined?(:normal_texture)
+
+        dir = File.join(workdir, 'maps')
+        Dir.mkdir(dir) unless Dir.exist?(dir)
+        model.materials.filter_map do |mat|
+          files = { 'normal' => mat.normal_texture, 'rough' => mat.roughness_texture }.filter_map do |k, tx|
+            src = tx&.filename.to_s
+            next unless File.file?(src)
+
+            dst = File.join(dir, File.basename(src))
+            FileUtils.cp(src, dst) unless File.file?(dst) && File.size(dst) == File.size(src)
+            [k, dst]
+          end.to_h
+          files.empty? ? nil : files.merge('name' => mat.display_name)
+        end
+      rescue StandardError => e
+        Procedural.log(:warn, "relief maps: #{e.message}")
+        []
+      end
+
+      def light_and_materials(model, interior: false)
+        rig = light_rig(model).reject { |l| interior && l['fitting'].to_s.start_with?('Window') }
+        l = call('lights', { 'lights' => rig + (interior ? soft_lights(model) : []), 'ambient' => interior ? 0.2 : 0.05 })
+        m = call('materials', { 'presets' => PBR, 'maps' => relief_maps(model) })
         { 'ok' => l['ok'] && m['ok'], 'lights' => l['result'] || l['error'], 'materials' => m['result'] || m['error'] }
       end
 
-      def render(name, samples: 16, width: 640, height: 360, exposure: 0.0)
-        call('render', { 'path' => File.join(workdir, name), 'samples' => samples, 'width' => width, 'height' => height, 'exposure' => exposure })
+      def render(name, samples: 16, width: 640, height: 360, exposure: 0.0, view: nil)
+        call('render', { 'path' => File.join(workdir, name), 'samples' => samples, 'width' => width, 'height' => height, 'exposure' => exposure, 'view' => view }.compact)
+      end
+
+      # The active view as one lit picture at `path`, rendered by Blender (Cycles) with the model's images and the
+      # room's own lights: Blender is started without a window if it is not running, and stopped again if this started it.
+      def picture(model, path, width: 1600, height: 1200, samples: 128, exposure: -0.9)
+        mine = !running?
+        r = start(File.dirname(path), window: false)
+        return r unless r['ok']
+
+        steps = [-> { send_model(model) }, -> { sync_camera(model.active_view.camera) }, -> { light_and_materials(model, interior: true) },
+                 -> { render(File.basename(path), samples: samples, width: width, height: height, exposure: exposure, view: 'Standard') }] # Standard: the materials' own colours (Blender's default view washes a pale room out)
+        steps.each do |step|
+          r = step.call
+          return r unless r['ok']
+        end
+        r.merge('path' => path)
+      ensure
+        stop if mine
       end
 
       def save(name) = call('save', { 'path' => File.join(workdir, name) })

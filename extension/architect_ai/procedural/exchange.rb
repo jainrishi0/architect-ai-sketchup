@@ -46,25 +46,26 @@ module ArchitectAI
 
       # Exporters write only what is visible, so every tag but the drawing annotation is shown and the active
       # section cut cleared for the export, then both are put back.
-      def export_all(model, dir, base, formats = FORMATS)
+      # options: {'obj' => {an export's own options}} for a format exported other than as SketchUp last did.
+      def export_all(model, dir, base, formats = FORMATS, options = {})
         Dir.mkdir(dir) unless Dir.exist?(dir)
         layers = model.layers.to_a
         was = layers.map(&:visible?)
         cut = model.entities.active_section_plane
         layers.each { |l| l.visible = true unless l.name.start_with?('DIM') }
         model.entities.active_section_plane = nil
-        export_each(model, dir, base, formats)
+        export_each(model, dir, base, formats, options)
       ensure
         layers&.zip(was)&.each { |l, v| l.visible = v if l.valid? }
         model.entities.active_section_plane = cut if cut&.valid?
       end
 
-      def export_each(model, dir, base, formats)
+      def export_each(model, dir, base, formats, options = {})
         formats.to_h do |ext|
           path = File.join(dir, "#{base}.#{ext}")
           File.delete(path) if File.exist?(path)
           ok = begin
-            model.export(path, false)
+            (options[ext] && model.export(path, options[ext])) || model.export(path, false)
           rescue StandardError => e
             Procedural.log(:warn, "export #{ext}: #{e.message}")
             false

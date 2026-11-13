@@ -11,7 +11,7 @@ module ArchitectAI
     LM_PER_W = 22.0 # the light rig's watts are LED watts x 4 (tuned for Blender); a LED gives about 90 lm per watt
     # An interior render's look, tuned against the owner's bedroom photo by measuring the same zones in both (not photometric):
     AMBIENT = 0.2   # the fill through an open side, in V-Ray's colour units
-    SHARE = { 'SPOT' => 0.5, 'POINT' => 0.35, 'Backlight strip' => 2.0 }.freeze # each lamp's share of its lumens beside the soft lights: a pool on a wall or a mural burns out at full; a strip hidden behind a panel needs more to show in the gap at its edge
+    SHARE = { 'SPOT' => 0.5, 'POINT' => 0.35, 'Backlight strip' => 5.7 }.freeze # each lamp's share of its lumens beside the soft lights: a pool on a wall or a mural burns out at full; a strip hidden behind a panel needs more to show in the gap at its edge
     FILL = { front: 0.4, top: 5.0, up: 2.0 }.freeze # the soft lights (V-Ray's default units, no fall-off): from above the camera, from under the ceiling, and a shadowless one from the floor up
     FILL_KELVIN = 3050
     GI_SATURATION = 0.45

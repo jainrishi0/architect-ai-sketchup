@@ -1,4 +1,15 @@
 # Test report
+## 2026-11-14, night: real cloth in every renderer, a Blender picture, the mural enlarged by a local upscaler
+
+**FurniMaker group 28 of 28; kitchen group 13 of 13** (it sends a model through the changed Blender link). The full suite was **not** re-run.
+
+- **The owner:** "no texture in bed pillow", the bench "seems bad", "should feel and look real even with ARCHITECT AI render, Claude render, Blender or V-Ray", "not like AI render or some cheap".
+- **Done:** bedding and bench in the library's scanned cloths (linen, knit, velvet) instead of generated images; one continuous cloth across each creased piece; pillow folds broad and soft (narrow creases rendered as veins); the mural's crop enlarged four times by Real-ESRGAN on this computer, then twice; a Blender command that carries images, relief maps and lights.
+- **Three pictures of build v64 against the photo** (`measure.py`, 17 zones, of 255): SketchUp's own view 18.7, V-Ray 17.5, Blender 23.4 (it was 47.6 before its lights and exposure were set).
+- **Found on the way:** a tinted library velvet renders its own colour in V-Ray once the picture is saved correctly (the coral bench of 13 November was the linear-save error, not the cloth); a generated crease image read as folded paper and was dropped.
+- **Still different from the photo:** the bedding's folds are the generator's, not the photo's; the enlarged mural's fine detail is invented from the crop; Blender's bed linen is about 36 lighter than the photo's and its foreground lighter than its back wall; the photo's light is moodier in all three.
+- **Not verified:** the two menu commands were not clicked (the same functions ran from start-up scripts); the upscaler inside the reader (`room_design.py`) was not run end to end, only `upscale.py` on the bedroom's crop; restaurant, living and residence groups, which also use the Blender link, were not re-run.
+
 ## 2026-11-14, later: the render's colours were wrong at the save; six open differences worked
 
 **FurniMaker group 28 of 28.** The full suite was **not** re-run.

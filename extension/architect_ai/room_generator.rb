@@ -567,13 +567,12 @@ module ArchitectAI
                          linen: finish(model, f['bedding_colour'] || [236, 232, 224], roughness: 0.9),
                          throw: finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.87).round }, roughness: 0.95) } # the bedding as the photo's
                 mats[:fabric] = finish(model, c, set: 'curly_teddy_natural', roughness: 0.97) if p['platform'] # a nubby pile: the boucle set reads as a plaid at this size
-                mats[:throw] = own_texture(model, 'Bedding quilted', 'linen_quilted.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.92).round }, 640) if f['bedding'].to_s.include?('quilt')
-                if p['platform'] && f['bedding'].to_s =~ /linen|quilt/ # a linen weave on the duvet and pillows (the extension's own image)
-                  mats[:linen] = own_texture(model, 'Bedding linen', 'linen_weave.jpg', f['bedding_colour'] || [236, 232, 224], 420)
-                  mats[:pillow] = own_texture(model, 'Pillow linen', 'linen_weave.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.78).round }, 420)
-                elsif p['platform']
-                  mats[:pillow] = finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, roughness: 0.95)
-                end # the pillows stand: SketchUp shows them lighter than the duvet lying flat
+                if p['platform'] # the bedding in real cloth from the texture library (a scanned weave with its relief), in the photo's colour: linen for the duvet and pillows, a knit for the band turned back over it
+                  bc = f['bedding_colour'] || [236, 232, 224]
+                  mats[:linen] = finish(model, bc, set: 'rough_linen', roughness: 0.9)
+                  mats[:pillow] = finish(model, bc.map { |v| (v * 0.88).round }, set: 'rough_linen', roughness: 0.9)
+                  mats[:throw] = finish(model, bc.map { |v| (v * 0.92).round }, set: 'cotton_jersey', roughness: 0.95)
+                end
                 put(Procedural::Sanitary.bed(pe, w: p['size'][0], l: p['size'][1], materials: mats, headboard: !p['platform']).first, x: p['x'], back: p['back'])
               when 'plinth'
                 px0, py0, px1, py1 = p['rect']
