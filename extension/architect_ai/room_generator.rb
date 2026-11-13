@@ -964,7 +964,7 @@ module ArchitectAI
             png = File.join(__dir__, 'textures', 'spot_wash.png')
             m.texture = png if File.file?(png)
           end
-          [118, 152].each do |a| # two small spots in the niche's soffit, as the photo, each with the pool of light it throws down the niche's back
+          [135].each do |a| # one spot in the middle of the niche's soffit (the owner: one in the centre, not two), with the pool of light it throws down the niche's back
             lx, ly = room.call(*polar.call(rc + 110, a))
             dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
             Procedural::Shapes.revolve([[26, 0], [38, 0], [38, 7], [26, 7], [26, 0]], segments: 20).translate(lx, ly, zt - 7).to_group(dl.entities, material: dark, name: 'Trim ring')
@@ -986,7 +986,7 @@ module ArchitectAI
             fc.edges.each { |e| e.hidden = true }
           end
           if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill
-            vx, vy = room.call(*polar.call(rc + 100, 135))
+            vx, vy = room.call(*polar.call(rc + 100, 156)) # beside the light, not under it
             bronze = finish(model, [92, 70, 48], metallic: 1.0, roughness: 0.3, label: 'bronze')
             vg = g.entities.add_group.tap { |x| x.name = 'Niche vase' }
             Procedural::Shapes.revolve([[0, 0], [16, 0], [20, 60], [12, 200], [9, 260], [0, 260]], segments: 16).translate(vx, vy, zb).to_group(vg.entities, material: bronze, name: 'Vase')
