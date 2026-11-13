@@ -63,6 +63,26 @@ block here is drawn from standard dimensions in `src/archcad/symbols.py`.
   and the stair; lift shafts are drawn without floor finishes.
 - The single-pair apartment core keeps two 2.2 m lifts and widens only the stair for a city's flight width.
 
-Still open (from the same review): the hub-plan house rooms are 26-46 % under their area targets on some plots;
-the stilt block's lift lobby is oversized on the upper floors; electrical plans show sockets but few switches;
-section and elevation dimension chains still crowd at small openings.
+## Review rounds 2-4 (2026-11-13)
+
+Four independent subagent reviews and one ChatGPT review of five generated sets (3BHK and 2BHK houses, a stilt + 4
+Mumbai block, a 40-room hotel, an office). Scores moved from 3-5.5 (round 1) to about 6.5 (round 3); a stricter
+round-4 reviewer sampling 21 sheets gave 4.7. Not 10/10.
+
+Fixed across the rounds: room tag groups placed clear of door swings; staggered grid bubbles; section bubbles beyond
+the chains, sections numbered 1-1 / 2-2; curved, chained switching circuits; sockets off door swings and dedicated 16A
+points with their own symbol; plumbing runs along walls with hot water; sliding doors where small-room swings clash;
+toilet and stair details drawn from the real geometry; site plan with compound wall, gate leaves, path and trees;
+entourage kept off windows; hub plans use the plot's depth; a common balcony replaces the oversized Mumbai lobby.
+
+Still open (largest first):
+- plumbing isometric: draw the fixtures and risers, not only runs and traps;
+- the hotel at 1:300-1:400 needs part plans on more sheets (1:100/1:200) to be legible;
+- interior elevations of kitchens and baths: truncated labels, small drawings;
+- structural framing: beam and column tags overlap, no schedules;
+- office toilets need cubicle partitions and urinals; reception and pantry furniture;
+- labels still crossed by grid lines in some rooms; a few door tags on porch steps;
+- some sheets leave much of the frame empty (toilet detail, structural, plumbing isometric).
+
+Older items still open: the hub-plan house rooms are under their area targets on some plots; section and elevation
+dimension chains still crowd at small openings.
