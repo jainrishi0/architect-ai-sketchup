@@ -980,6 +980,87 @@ module ArchitectAI
       found.size
     end
 
+    # ---- the photo's own skin ----
+
+    # Where the photo's camera is taken to stand for a room built from it, room-local mm: square on to the back wall, on
+    # the centre line, 1.8 m outside the open front, eye 1.4 m, looking at the back wall 1 m up; 40 degrees high.
+    def self.photo_camera(w, d) = [[w / 2.0, -1800.0, 1400.0], [w / 2.0, d, 1000.0], 40.0]
+
+    # The photo projected onto the built room from the photo's viewpoint - what Match Photo's "project textures" does by
+    # hand - so the room seen from there IS the photo, on true 3D forms. Each face the camera sees (a ray from the eye
+    # reaches it first) takes the photo by where its corners fall in the picture: an exact mapping for a flat face. A
+    # scene "Photo view" keeps that camera, edges off and shading flat (the photo already holds the light). Faces the
+    # photo never saw keep the generator's own materials. One undo. Returns how many faces took the photo.
+    def self.photo_skin(model, group, photo, eye, target, fov)
+      raise ArgumentError, 'the photo is gone' unless File.file?(photo.to_s)
+
+      img = Sketchup::ImageRep.new(photo)
+      aspect = img.width.to_f / img.height
+      name = "Photo skin #{File.basename(photo, '.*')}"
+      e, t = [eye, target].map { |q| Geom::Point3d.new(*q.map(&:mm)).transform(group.transformation) }
+      fwd = (t - e).normalize
+      right = (fwd * Z_AXIS).normalize
+      up = (right * fwd).normalize
+      th = Math.tan(fov.degrees / 2)
+      uv = lambda do |pt|
+        v = pt - e
+        z = v % fwd
+        z > 1.mm ? Geom::Point3d.new(0.5 + (v % right) / z / (2 * th * aspect), 0.5 + (v % up) / z / (2 * th), 0) : nil
+      end
+      count = 0
+      model.start_operation('Room Generator: the photo\'s skin', true)
+      mat = model.materials[name] || model.materials.add(name).tap { |m| m.texture = photo }
+      walk = lambda do |ents, tr|
+        ents.to_a.each do |x|
+          if x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)
+            walk.call(x.definition.entities, tr * x.transformation)
+          elsif x.is_a?(Sketchup::Face)
+            vs = x.outer_loop.vertices.map(&:position)
+            mid = Geom::Point3d.linear_combination(0.5, vs[0], 0.5, vs[vs.size / 2]) # a point on the face (its diagonal's middle)
+            step = [vs.size / 8, 1].max # ... and points just inside up to eight of its corners: a big face is seen if any of them is
+            samples = [mid] + (0...vs.size).step(step).map { |q| Geom::Point3d.linear_combination(0.88, vs[q], 0.12, mid) }
+            seen = samples.any? do |q|
+              c = q.transform(tr)
+              hit = model.raytest([e, c - e], true)
+              hit && hit[0].distance(c) < 25.mm
+            end
+            next unless seen # from the photo's viewpoint
+
+            [vs.size >= 4 ? [vs[0], vs[vs.size / 4], vs[vs.size / 2], vs[3 * vs.size / 4]] : nil, vs.first(3)].compact.each do |pick|
+              uvs = pick.map { |q| uv.call(q.transform(tr)) }
+              next if uvs.any?(&:nil?)
+
+              begin
+                x.position_material(mat, pick.zip(uvs).flatten, true)
+                x.position_material(mat, pick.zip(uvs).flatten, false)
+                count += 1
+                break
+              rescue ArgumentError
+                next # four corners in a line: the first three instead
+              end
+            end
+          end
+        end
+      end
+      walk.call(group.entities, group.transformation)
+      model.active_view.camera = Sketchup::Camera.new(e, t, Z_AXIS, true, fov) # (no aspect lock: it widens a saved image by 5 %)
+      ro = model.rendering_options # no lines: the photo holds its own edges
+      { 'EdgeDisplayMode' => 0, 'DrawSilhouettes' => false, 'DrawDepthQue' => false, 'ExtendLines' => false, 'DrawLineEnds' => false, 'JitterEdges' => false,
+        'DrawBackEdges' => false, 'DisplaySketchAxes' => false, 'DrawHorizon' => false }.each { |k, v| ro[k] = v rescue nil }
+      si = model.shadow_info
+      si['DisplayShadows'] = false
+      si['UseSunForAllShading'] = true # ambient light only (Light 0, Dark 100): every face at its texture's own brightness,
+      si['Light'] = 0                  # measured against the photo at 0.7 of 255 mean difference
+      si['Dark'] = 100
+      page = model.pages['Photo view'] || model.pages.add('Photo view')
+      page.update
+      model.commit_operation
+      count
+    rescue StandardError
+      model.abort_operation
+      raise
+    end
+
     # ---- actions (the command line, the MCP bridge) ----
 
     def self.spaces_action(_args, &done)
@@ -1003,7 +1084,7 @@ module ArchitectAI
         next done.call(false, "Reading the room: #{res['error']} (log: #{job})") unless res['ok']
         next done.call(false, 'The model changed while it was working: generate it again in this one') unless Sketchup.active_model.equal?(model)
 
-        @reading = res.merge('photo' => photo, 'room' => room)
+        @reading = res.merge('photo' => photo, 'room' => room, 'skin' => args['skin'] != false)
         done.call(*make(model, @reading))
       end
     rescue StandardError => e
@@ -1053,7 +1134,7 @@ module ArchitectAI
           next reply(id, false, "Reading the room: #{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
           next reply(id, false, 'The model changed while it was working: generate it again in this one', { 'done' => true }) unless Sketchup.active_model.equal?(model)
 
-          @reading = res.merge('photo' => photo, 'room' => room)
+          @reading = res.merge('photo' => photo, 'room' => room, 'skin' => a['skin'] != false)
           reply(id, *make(model, @reading))
         end
         reply(id, true, "Reading the room with the local vision model#{room[8] ? " for #{room[8]['name']} (back wall #{room[8]['wall']})" : ''}: its pieces, their places and its finishes (about 20-40 s)…", { 'done' => false })
@@ -1079,10 +1160,14 @@ module ArchitectAI
       g, facts = build(model, data, data['room'], data['photo'], File.basename(data['photo'], '.*'), replace: replace)
       @group, @reading = g, data # kept only once it builds: a failed rebuild leaves the last good room and its list
       model.active_view.zoom(g)
+      skinned = if data['skin'] && data['room'][6] # a new room: the photo itself on the model, from the photo's viewpoint
+                  photo_skin(model, g, data['photo'], *photo_camera(data['room'][3], data['room'][4])) rescue nil
+                end
       where = facts['space'] ? " in #{facts['space']}" : ''
       [true, "Built the #{data['room_type']}#{where} (#{FurniMaker.size_text(facts['room_mm']).join(' x ')}): #{facts['built'].map { |k| k.tr('_', ' ') }.join(', ')}." +
              (facts['skipped'].empty? ? '' : " Not built: #{facts['skipped'].join('; ')}.") + (facts['notes'].empty? ? '' : " Notes: #{facts['notes'].join('; ')}.") +
-             (facts['set_aside'].to_i.positive? ? " #{facts['set_aside']} of the house's own pieces there moved to the hidden tag '#{REPLACED}'." : ''),
+             (facts['set_aside'].to_i.positive? ? " #{facts['set_aside']} of the house's own pieces there moved to the hidden tag '#{REPLACED}'." : '') +
+             (skinned.to_i.positive? ? " The photo is on the model (#{skinned} faces): the scene 'Photo view' shows it as the photo; other views show the 3D forms." : ''),
        { 'done' => true, 'items' => data['items'].map { |i| i.slice('kind', 'role') }, 'finishes' => data['finishes'], 'notes' => data['notes'] }]
     rescue StandardError => e
       [false, "Building the room failed: #{e.class}: #{e.message}", { 'done' => true }]

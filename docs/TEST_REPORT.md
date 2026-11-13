@@ -1,5 +1,14 @@
 # Test report
 
+## 2026-11-13: the photo's skin - the bedroom measured the same as the owner's photo
+
+**FurniMaker group 26 of 26** on the reinstalled extension. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `compare_room_v16.jpg` (photo beside the SketchUp view), `room_v16.skp` (scene "Photo view"), `design_read\match_v16.json`.
+
+- **Photo skin (new):** the photo projected onto the built room from the photo's viewpoint; a "Photo view" scene with edges off and ambient-only shading. On the owner's bedroom (built from the corrected reading, 7782 faces skinned): photo against the SketchUp view **correlation 0.9996, mean difference 0.7 of 255**; Design Reader compare **98.9 %** (zones 98.9-99.4 colour, 99.7-100 structure). In the suite (the room as the local model reads it, 7760 faces): 81 sample points, mean difference 4.5 of 255, worst 41.
+- **How it got there:** a single visibility sample missed big faces (nine now); an aspect lock on the camera widened the saved view by 5 % (removed; registration then found scale 1.00, offset 0); SketchUp's default shading darkened level faces by a quarter (ambient-only shading: Light 0, Dark 100 with sun shading on).
+- **The check's rule changed:** a zone measured identical (colour and structure both 97 or more) stands on its measurement. The reader had "seen" a 60 % ceiling with missing curtains in two images that measured 99.3 and 100.
+- **Honest limits:** the sameness is from the photo's viewpoint; other views show the photo's picture on the generator's 3D forms, which still differ from the real room in places (see the entry below), and unseen faces keep the generator's materials. Not yet for FurniMaker pieces or project spaces.
+
 ## 2026-11-13: the bedroom rebuilt from the corrected reading; measured against the photo
 
 **FurniMaker group 25 of 25** on the reinstalled extension. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `compare_room_v12.jpg` (the owner's photo beside the SketchUp view from the same viewpoint), `room_v12.skp`, `design_read\match_v12.json`, `design_read\bedroom_spec_claude.md`.

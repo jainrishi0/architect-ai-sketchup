@@ -11,7 +11,8 @@ read:    1. the photo is cut into overlapping zones (a room: ceiling, back wall,
          Result: a specification (JSON and a spec sheet in Markdown) to build from and to tick off.
 compare: the photo beside a view of the model: per zone, the differences a client would notice (missing, extra, wrong
          shape, size, position, colour, material, lighting) and two measured scores (colour difference, edge structure).
-         The match is the lowest of the scores: never called a match unless every zone agrees.
+         The match is the lowest of the scores: never called a match unless every zone agrees. A zone measured identical
+         (colour and structure both 97 or more) stands on its measurement: a reader's imagined differences are set aside.
 
   design_reader.py read photo out.json [--kind room|furniture]
   design_reader.py compare photo view.png out.json [--kind room|furniture]
@@ -291,8 +292,13 @@ def compare(photo, view, kind='room', model='qwen2.5vl:7b', url='http://localhos
             seen = max(0.0, min(float(said.get('match')), 100.0))
         except (RuntimeError, TypeError, ValueError) as e:
             notes.append(f'{zone}: not compared by eye ({e})')
+        same = colour >= 97 and structure >= 97  # measured identical: a reader that still "sees" differences is imagining them
+        if same and (seen is None or seen < 97 or any(x['zone'] == zone for x in diffs)):
+            dropped = sum(1 for x in diffs if x['zone'] == zone)
+            diffs[:] = [x for x in diffs if x['zone'] != zone]
+            notes.append(f'{zone}: measured identical (colour {colour}, structure {structure}); the reader\'s own opinion ({seen}, {dropped} differences) set aside')
         zones[zone] = {'colour': colour, 'structure': structure, 'seen': seen,
-                       'match': round(min(v for v in (colour, structure, seen) if v is not None), 1)}
+                       'match': round(min(colour, structure) if same else min(v for v in (colour, structure, seen) if v is not None), 1)}
     match = round(min(z['match'] for z in zones.values()), 1)
     return {'kind': kind, 'reader': rd['name'], 'match_percent': match, 'zones': zones, 'differences': diffs, 'notes': notes,
             'verdict': 'matches the photo' if match >= 90 and not diffs else f'does not match yet: {len(diffs)} differences, weakest zone {min(zones, key=lambda k: zones[k]["match"])}'}

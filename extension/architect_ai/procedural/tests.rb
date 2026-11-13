@@ -1513,6 +1513,14 @@ module ArchitectAI
         model.active_view.camera = Sketchup::Camera.new(Procedural.pt([room[0] + w / 2, -4200, 1700]), Procedural.pt([room[0] + w / 2, d * 0.62, 900]), Z_AXIS, true, 50)
         model.active_view.write_image(filename: File.join(out_dir, 'room_generator_view.png'), width: 1600, height: 1000, antialias: true)
         model.save(File.join(out_dir, 'room_generator.skp'))
+        faces = rg.photo_skin(model, g, photo, *rg.photo_camera(w, d))
+        ir = Sketchup::ImageRep.new(photo)
+        pv = File.join(out_dir, 'room_generator_photo_view.png')
+        model.active_view.write_image(filename: pv, width: ir.width, height: ir.height, antialias: true)
+        vr = Sketchup::ImageRep.new(pv)
+        diff = (1..9).flat_map { |i| (1..9).map { |j| ir.color_at_uv(i / 10.0, j / 10.0).to_a.first(3).zip(vr.color_at_uv(i / 10.0, j / 10.0).to_a.first(3)).sum { |p, q| (p - q).abs } / 3.0 } }
+        check('room generator: the photo\'s skin - the photo projected onto the built room; seen from the photo\'s viewpoint (scene "Photo view") the model is the photo (81 points, mean difference under 8 of 255)',
+              faces > 500 && model.pages['Photo view'] && diff.sum / diff.size < 8, "#{faces} faces, mean difference #{(diff.sum / diff.size).round(1)} of 255, worst #{diff.max.round}")
         # the owner drops the rug and rebuilds: the room is replaced, not doubled
         keep = data['items'].map { |i| { 'keep' => i['kind'] != 'rug', 'kind' => i['kind'], 'role' => i['role'] } }
         g2, f2 = rg.build(model, rg.edited(data.merge('photo' => photo), keep), room, nil, 'test bedroom', replace: g)
