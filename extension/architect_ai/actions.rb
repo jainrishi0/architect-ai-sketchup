@@ -689,6 +689,22 @@ module ArchitectAI
       end
     end
 
+    # FurniMaker (a furniture photo to a model at its real size) opens in its own window, from the panel's step 12.
+    def self.furnimaker_open(_args, &done)
+      guard(done) do
+        FurniMaker.show
+        done.call(true, 'FurniMaker is open in its own window')
+      end
+    end
+
+    # The Room Generator (a photo of a whole room to that room, furnished) opens in its own window, from step 13.
+    def self.room_generator_open(_args, &done)
+      guard(done) do
+        RoomGenerator.show
+        done.call(true, 'The Room Generator is open in its own window')
+      end
+    end
+
     # The owner's model library (.skp files by kind): where it is and what it holds; open: show the folder.
     def self.models_status(args, &done)
       guard(done) do
@@ -851,7 +867,7 @@ module ArchitectAI
                 furniture_schedule furniture_schedule_export import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
-                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
+                house_reference house_instruct house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
                 ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze

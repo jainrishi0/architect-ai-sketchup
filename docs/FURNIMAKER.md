@@ -58,6 +58,17 @@ It is a clean-room take on the photo-to-SketchUp loop of FurniMesh and SUAPP AIM
 
 Set `ARCHITECT_AI_FURNIMAKER` to use another folder.
 
+## Room Generator
+
+**Extensions > ARCHITECT AI > Room Generator**, or step 13 of the panel. A photo of a whole room becomes that room in SketchUp, furnished to the plan the photo shows. Everything runs on this computer.
+
+1. **Read.** The local vision model (`furnimaker/room_design.py`, qwen2.5vl) lists every piece it sees as a kind from a fixed list (bed, bench, side table, bedside, lamps, pendant, rug, sofa, armchair, tables, chairs, desk, wardrobe, decor...), with its place in the room (left or right of the main piece, at its foot, on the ceiling, against a wall...) and its box in the photo. It names the finishes: the floor (herringbone or plank wood, marble, tile, carpet, concrete), the walls, the feature wall behind the bed or sofa, and the rug's shape. The photo's pixels give every colour, as in FurniMaker.
+2. **Plan.** The pieces are laid out by role round the main piece (bed, sofa, dining table or desk), in the size you give (any unit; the back wall where the photo's is) or inside the room you select. A bedroom, for example: the bed centred on the back wall in front of the feature wall, a bedside each side with its lamp, the bench at the foot, the C table beside it, the round rug under the foot, the pendants above.
+3. **Build.** Floor and walls in the photo's finishes (a new room only), the feature wall, and each piece from the engine's own generators: the bed, bedsides, lamps, floor lamp, rug, pendants, sofa, armchairs, coffee and dining tables, chairs; the bench and side tables through FurniMaker's design route, read from their boxes in the photo. A kind with no generator comes from the model library (step 6) when it holds one, else it is listed as not built: nothing is stood in for. One undo.
+4. **Edit.** The list comes back as a table: keep or drop a piece, change its kind or its place, and rebuild; the rebuild replaces the room.
+
+Limits: the small vision model's boxes are approximate and it can miss pieces (in the test photo it first called the pendants "lighting"); the plan follows roles, not the photo's exact positions; a piece's style is read in detail only for benches and side tables (the rest use the generators' own designs, in the photo's colours).
+
 ## Tested (procedural self-test `furnimaker_checks`)
 
 **Design route** (`furnimaker_design_checks`), on the owner's room photo (kept on A:, never in Git):

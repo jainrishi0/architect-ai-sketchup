@@ -57,10 +57,13 @@ module ArchitectAI
     end
 
     # Width, depth, height as numbers (mm) or as typed in any unit ("5' 3\"", "1600 mm", "160 cm", a bare number in the
-    # project's unit): [w, d, h] in mm, each 50 mm to 4 m.
-    def self.size_mm(size)
+    # project's unit): [w, d, h] in mm, each within range (a piece of furniture: 50 mm to 4 m).
+    def self.size_mm(size, range: 50..4000)
       mm = Array(size).each_with_index.map { |v, i| v.is_a?(String) ? Units.parse(v, %w[Width Depth Height][i] || 'Size').to_mm : v.to_f }
-      raise ArgumentError, 'sizes: width, depth and height, each 50 mm to 4 m' unless mm.size == 3 && mm.all? { |v| v.finite? && v.between?(50, 4000) }
+      unless mm.size == 3 && mm.all? { |v| v.finite? && range.cover?(v) }
+        raise ArgumentError, "sizes: width, depth and height, each #{size_text([range.min]).first} to #{size_text([range.max]).first}"
+      end
+
 
       mm
     end

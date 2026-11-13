@@ -1,5 +1,17 @@
 # Test report
 
+## 2026-11-13: Room Generator; one ARCHITECT AI menu; FurniMaker and Room Generator in the panel (steps 12 and 13)
+
+**Full suite 142 of 142 (1164.4 s)** on the reinstalled extension (the merged menu and the new panel steps load), then, after the second-agent review fixes and the reader's hardening, **FurniMaker and Room Generator 10 of 10**. Evidence in `A:\SKETCHUP\ProceduralEngine\`: `room_generator_view.png`, `room_generator.skp`.
+
+- **Room Generator (new):** a photo of a whole room becomes that room. The local vision model lists the pieces (kind, place in the room, box) and the finishes; the pixels give the colours; the pieces are laid out by role round the main piece and built by the engine's generators (the bench and side tables through FurniMaker's design route), a kind with no generator from the model library, else listed as not built. On the owner's bedroom photo: a bedroom read with the bed, the bench at its foot, a bedside table each side, a lamp, a vase and a decor piece on them, a round rug, a pendant, a herringbone floor and a mural feature wall; built in a 4800 x 4500 x 3000 mm room with every piece inside it and none standing in another; the owner's edit (the rug dropped) rebuilds in place of the first room; unknown kinds and places refused.
+- **Reading hardened:** a cut-off answer is salvaged up to its last whole item and retried once with another seed; repeats of one piece over the same box are merged (the model once listed one pendant 47 times); each kind is capped to what a room holds; kinds and places match whole words ("bedroom rug" is a rug, "left of the bed" is left of the main piece).
+- **One menu:** the procedural engine's commands are a submenu of ARCHITECT AI; FurniMaker and the Room Generator are menu items, toolbar buttons and panel steps 12 and 13.
+- **FurniMaker:** sizes now accept rooms as well (the size check takes a range); **Change its size** checked by hand in SketchUp 2026: a bench made from the photo at 6' 3" x 1' 6" x 1' 10", then changed to 5' 6", the placed copy updated.
+- **Installed:** the extension in SketchUp's Plugins folder was from 12 Nov and had neither FurniMaker nor the procedural engine; reinstalled with `py tools/build_rbz.py --install`.
+- **Reviews:** a second-agent code review of the Room Generator (13 findings: 12 fixed, 1 not a bug). GPT and Gemini not reachable.
+- **Not claimed:** the photo's exact positions (the plan follows roles); the vision model can miss pieces (it read one pendant of two, and not the C table); only benches and side tables are read in style detail.
+
 ## 2026-11-13: FurniMaker, second round: the bench and C table made like the photo; size editing
 
 **Full suite 139 of 139 (1187.6 s)**, then, after three last styling changes (a 10 mm tray lip, decanters a fifth smaller, the smoked glass a little lighter), **FurniMaker 7 of 7 (112.9 s)**. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `compare_front_v4.jpg` (the photo and the model at the photo's angle), `enscape_bench_v4.png`, `vray_bench_v4.png`, `enscape_bench_v5.png` (Enscape 4.16, V-Ray 7.40 at default settings); `A:\SKETCHUP\ProceduralEngine\furnimaker_design.skp` and `_view.png`.

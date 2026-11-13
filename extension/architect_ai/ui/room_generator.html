@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Room Generator</title>
+<link rel="stylesheet" href="panel.css">
+<style>
+  body { overflow: auto; }
+  main { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 680px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+  h2 { font-size: 13px; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  #photo-preview { display: block; max-width: 100%; max-height: 260px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  label.inline { flex-direction: row; align-items: center; gap: 6px; }
+  input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised); color: var(--text); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  #items-card[hidden] { display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  td select { width: 100%; }
+  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #log li.err { color: var(--err); }
+  #log li.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>ROOM GENERATOR</h1>
+    <div class="muted">A photo of a whole room becomes that room in SketchUp, furnished to the plan the photo shows. Everything runs on this computer.</div>
+    <div class="muted" id="state">Checking…</div>
+  </div>
+
+  <section class="card">
+    <h2>1. The room photo</h2>
+    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span></div>
+    <div id="photo-wrap"></div>
+    <p class="muted">Best: the whole room from its open side, in even light, the main piece (bed, sofa or dining table) in view.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. The room to build it in</h2>
+    <div class="grid3">
+      <label>Width<input id="w" type="text" autocomplete="off" placeholder="e.g. 15' 9&quot; or 4800 mm"></label>
+      <label>Depth<input id="d" type="text" autocomplete="off" placeholder="e.g. 14' 9&quot; or 4500 mm"></label>
+      <label>Height<input id="h" type="text" autocomplete="off" placeholder="e.g. 9' 10&quot; or 3000 mm"></label>
+    </div>
+    <label class="inline" style="margin-top:8px"><input id="sel" type="checkbox"> Furnish the room I have selected instead (its footprint, inside its walls)</label>
+    <p class="muted">A new room is built beside the model, its floor and walls in the photo's finishes, the back wall where the photo's
+      back wall is. Width runs across the photo, depth into it.</p>
+  </section>
+
+  <section class="card">
+    <h2>3. Generate</h2>
+    <div class="actions"><button class="primary" id="go" disabled>Generate the room</button></div>
+    <ul id="log"></ul>
+  </section>
+
+  <section class="card" id="items-card" hidden>
+    <h2>What it read (change anything, then rebuild)</h2>
+    <table><thead><tr><th>Keep</th><th>Piece</th><th>Where</th></tr></thead><tbody id="items"></tbody></table>
+    <p class="muted" id="finishes"></p>
+    <div class="actions" style="margin-top:8px"><button class="primary" id="rebuild">Rebuild with these</button></div>
+    <p class="muted" id="notes"></p>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const RG = {
+  seq: 0, handlers: {}, photo: null, kinds: [], roles: [],
+  call(action, args, onReply) {
+    const id = ++this.seq;
+    this.handlers[id] = onReply || (() => {});
+    sketchup.rg(JSON.stringify({ id, action, args: args || {} }));
+  },
+  reply(msg) { // a long job answers twice: "working…" (done false), then its result
+    const h = this.handlers[msg.id];
+    if (!h) return;
+    if (!msg.data || msg.data.done !== false) delete this.handlers[msg.id];
+    h(msg);
+  },
+};
+function log(ok, text) {
+  const li = document.createElement("li");
+  li.className = ok ? "ok" : "err";
+  li.textContent = text;
+  $("#log").prepend(li);
+}
+const label = (k) => String(k).replace(/_/g, " ");
+const options = (list, value) => list.map((o) => `<option value="${o}"${o === value ? " selected" : ""}>${label(o)}</option>`).join("");
+RG.call("state", {}, (r) => {
+  $("#state").textContent = r.text;
+  RG.kinds = r.data.kinds || [];
+  RG.roles = r.data.roles || [];
+  [$("#w").value, $("#d").value, $("#h").value] = r.data.size || ["", "", ""];
+});
+$("#pick").addEventListener("click", () => RG.call("photo", {}, (r) => {
+  if (!r.ok) return log(false, r.text);
+  RG.photo = r.data.path;
+  $("#photo-name").textContent = r.text;
+  const img = document.createElement("img");
+  img.id = "photo-preview";
+  img.alt = "The chosen room photo";
+  img.src = r.data.url;
+  $("#photo-wrap").replaceChildren(img);
+  $("#go").disabled = false;
+}));
+function done(r) {
+  log(r.ok, r.text);
+  if (r.data && r.data.done === false) return;
+  $("#go").disabled = !RG.photo;
+  $("#rebuild").disabled = false;
+  if (!r.ok || !r.data || !r.data.items) return;
+  $("#items").replaceChildren(...r.data.items.map((it, i) => {
+    const tr = document.createElement("tr");
+    tr.dataset.i = i;
+    tr.innerHTML = `<td><input type="checkbox" checked aria-label="Keep"></td><td><select aria-label="Piece">${options(RG.kinds, it.kind)}</select></td>` +
+                   `<td><select aria-label="Where">${options(RG.roles, it.role)}</select></td>`;
+    return tr;
+  }));
+  const f = r.data.finishes || {};
+  $("#finishes").textContent = `Floor: ${f.floor || "?"}; walls: ${f.walls || "?"}; feature wall: ${f.feature_wall || "none"}; rug: ${f.rug_shape || "?"}.`;
+  $("#notes").textContent = (r.data.notes || []).join(" · ");
+  $("#items-card").hidden = false;
+}
+$("#go").addEventListener("click", () => {
+  $("#go").disabled = true;
+  $("#items-card").hidden = true;
+  RG.call("generate", { photo: RG.photo, size: [$("#w").value.trim(), $("#d").value.trim(), $("#h").value.trim()], selection: $("#sel").checked }, done);
+});
+$("#rebuild").addEventListener("click", () => {
+  $("#rebuild").disabled = true;
+  const items = [...document.querySelectorAll("#items tr")].map((tr) => {
+    const [keep, kind, role] = tr.querySelectorAll("input, select");
+    return { keep: keep.checked, kind: kind.value, role: role.value };
+  });
+  RG.call("rebuild", { items }, done);
+});
+</script>
+</body>
+</html>

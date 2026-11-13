@@ -1478,11 +1478,58 @@ module ArchitectAI
         check('furnimaker design: render', false, "#{e.class}: #{e.message}")
       end
 
+      # Room Generator (extension/architect_ai/room_generator.rb): the owner's bedroom photo read as a whole room and built
+      # in a 4800 x 4500 x 3000 mm room: its pieces placed by the plan, inside the room and apart; its finishes; a rebuild
+      # replaces it.
+      def room_generator_checks(model, out_dir)
+        load File.expand_path('../room_generator.rb', __dir__)
+        rg, fm = ArchitectAI::RoomGenerator, ArchitectAI::FurniMaker
+        photo = File.join(fm::HOME, 'test', 'bench', 'bedroom_ref.jpg')
+        return check('room generator (not installed here: skipped)', true, "ready #{rg.ready?}, photo #{File.file?(photo)}") unless rg.ready? && File.file?(photo)
+
+        fresh_model!(model)
+        data = rg.run(photo)
+        kinds = (data['items'] || []).map { |i| i['kind'] }
+        check('room generator: the bedroom photo read whole - a bed, a bench, the bedside tables, a rug; herringbone wood, a feature wall behind the bed',
+              data['ok'] && kinds.include?('bed') && kinds.include?('bench') && kinds.count { |k| %w[bedside side_table].include?(k) } >= 2 &&
+                kinds.include?('rug') && data.dig('finishes', 'floor') == 'herringbone wood' && data.dig('finishes', 'feature_wall') != 'none',
+              "#{data['room_type']} #{kinds.tally} #{data['finishes']&.slice('floor', 'walls', 'feature_wall', 'rug_shape')} #{data['error']} (#{data.dig('stats', 'seconds')} s)")
+        room = rg.target(model, [4800, 4500, 3000], false)
+        g, facts = rg.build(model, data.merge('photo' => photo), room, photo, 'test bedroom')
+        w, d = 4800.0, 4500.0
+        boxes = g.entities.to_a.select { |e| e.respond_to?(:bounds) && !e.is_a?(Sketchup::Edge) && !e.is_a?(Sketchup::Face) }.to_h do |e|
+          nm = e.is_a?(Sketchup::ComponentInstance) ? e.definition.name : e.name
+          b = e.bounds
+          [e, [nm, b.min.x.to_mm, b.min.y.to_mm, b.max.x.to_mm, b.max.y.to_mm]]
+        end
+        pieces = boxes.values.reject { |nm, *| nm =~ /\A(Floor|Back wall|Left wall|Right wall)\z|Feature wall/ }
+        outside = pieces.reject { |_, x0, y0, x1, y1| x0 >= -1 && y0 >= -1 && x1 <= w + 1 && y1 <= d + 1 }.map(&:first)
+        standing = pieces.select { |nm, *| nm =~ /\ABed |\ASide table|bench\z|Floor lamp/ }
+        clash = standing.combination(2).select { |(_, a0, b0, a1, b1), (_, c0, d0, c1, d1)| [a1, c1].min - [a0, c0].max > 1 && [b1, d1].min - [b0, d0].max > 1 }.map { |a, b| "#{a[0]} / #{b[0]}" }
+        need = %w[bed bedside bench rug feature\ wall floor walls]
+        check('room generator: built in a 4800 x 4500 x 3000 mm room - its floor and walls in the photo\'s finishes, the feature wall, the bed against the back wall with a bedside each side, the bench at its foot, the rug; every piece inside the room, none standing in another',
+              need.all? { |k| facts['built'].include?(k) } && outside.empty? && clash.empty? && facts['built'].count('bedside') == 2,
+              "built #{facts['built'].tally}, not built #{facts['skipped']}, outside #{outside}, clashes #{clash}")
+        model.active_view.camera = Sketchup::Camera.new(Procedural.pt([room[0] + w / 2, -4200, 1700]), Procedural.pt([room[0] + w / 2, d * 0.62, 900]), Z_AXIS, true, 50)
+        model.active_view.write_image(filename: File.join(out_dir, 'room_generator_view.png'), width: 1600, height: 1000, antialias: true)
+        model.save(File.join(out_dir, 'room_generator.skp'))
+        # the owner drops the rug and rebuilds: the room is replaced, not doubled
+        keep = data['items'].map { |i| { 'keep' => i['kind'] != 'rug', 'kind' => i['kind'], 'role' => i['role'] } }
+        g2, f2 = rg.build(model, rg.edited(data.merge('photo' => photo), keep), room, nil, 'test bedroom', replace: g)
+        rooms = model.entities.grep(Sketchup::Group).count { |e| e.name.start_with?('Room Generator') }
+        refused = [[{ 'kind' => 'spaceship' }], [{ 'role' => 'on the moon' }], 'x'].count { |c| (rg.edited(data, c.is_a?(Array) ? c * data['items'].size : c) && false) rescue true }
+        check('room generator: the owner\'s edit rebuilds (the rug dropped) in place of the first room; a kind or place it does not know is refused',
+              !g.valid? && g2.valid? && rooms == 1 && !f2['built'].include?('rug') && refused == 3, "rooms #{rooms}, built #{f2['built'].tally}, refused #{refused}")
+      rescue StandardError => e
+        check('room generator', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
+      end
+
       def furnimaker_checks(model, out_dir)
         load File.expand_path('../models.rb', __dir__)
         load File.expand_path('../furnimaker.rb', __dir__)
         fm, lib = ArchitectAI::FurniMaker, ArchitectAI::Models
         furnimaker_design_checks(model, out_dir)
+        room_generator_checks(model, out_dir)
         photo = File.join(fm::HOME, 'test', 'modern_arm_chair_01.png')
         unless fm.mesh_ready? && File.file?(photo)
           return check('furnimaker: mesh route (not installed here: skipped)', true, "ready #{fm.mesh_ready?}, photo #{File.file?(photo)}")

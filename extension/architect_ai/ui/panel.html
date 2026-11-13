@@ -29,6 +29,8 @@
       <button data-tab="drawings" title="Drawings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M4 20h6M4 20v-6M14 4h6v6M8 8l2 2M12 12l2 2"/></svg><span>Drawings</span></button>
       <button data-tab="boq" title="Quantities"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h3"/></svg><span>Quantities</span></button>
       <button data-tab="render" title="Render"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><span>Render</span></button>
+      <button data-tab="furnimaker" title="FurniMaker: a furniture photo to a model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h9v7H3zM5 10l2-2 2 2 1.5-1.5L12 10M15 14v-3a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v3M14 14h8v3h-8zM15 17v3M21 17v3"/></svg><span>FurniMaker</span></button>
+      <button data-tab="roomgen" title="Room Generator: a room photo to that room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h9v7H3zM5 10l2-2 2 2 1.5-1.5L12 10M13 21V12l4.5-3 4.5 3v9zM15 21v-3h5v3"/></svg><span>Room Generator</span></button>
     </nav>
 
     <main>
@@ -91,6 +93,31 @@
         <p class="hint">Select an ARCHITECT AI room, choose its use, and the engine lays out Furniture Studio furniture (real construction, editable with Edit / Update selected) against the walls with walkway clearances, and applies floor and wall finishes. Every piece is real Furniture Studio construction; rugs and curtains are added too. Running it again replaces the previous layout; one Ctrl+Z undoes it.</p>
         <label>Room type<select id="room_type"></select></label>
         <button class="primary" data-action="furnish_room" data-needs-engine>Furnish selected room</button>
+      </section>
+
+      <section id="tab-furnimaker" class="tab">
+        <h2>FurniMaker</h2>
+        <p class="hint">A furniture photo becomes a SketchUp model at its real size, then joins your model library. In a room
+          photo, drag a box round the piece. Benches and side tables are read into a design and built from clean parts with real
+          materials (velvet, lacquer, bronze, smoked glass, decanters); sofas, armchairs, lamps and decor come as one smooth
+          shape from the local GPU; casework is built with editable parts. Everything runs on this computer.</p>
+        <button class="primary" data-action="furnimaker_open">Open FurniMaker</button>
+        <p class="hint">Sizes in any unit (6' 3", 1900 mm, 160 cm). After making, <strong>Change its size</strong> rebuilds the
+          piece at a new width, depth and height, and every copy already placed changes with it. Change any choice or colour
+          and rebuild; save the result to the model library (step 6).</p>
+      </section>
+
+      <section id="tab-roomgen" class="tab">
+        <h2>Room Generator</h2>
+        <p class="hint">A photo of a whole room becomes that room in SketchUp: the local vision model lists every piece it sees,
+          where it stands (beside the bed, at its foot, on the ceiling) and the floor, walls and feature wall; the photo gives
+          every colour. The room is built at the size you give (or inside the room you select) and each piece is made by the
+          engine's own generators - the bench and side tables read from the photo like FurniMaker's - and placed by the plan.
+          Everything runs on this computer.</p>
+        <button class="primary" data-action="room_generator_open">Open the Room Generator</button>
+        <p class="hint">Sizes in any unit (15' 9", 4800 mm). After it is built, keep or drop any piece, change its kind or place,
+          and rebuild without reading the photo again. A piece with no generator comes from the model library (step 6) when it
+          holds one; otherwise it is listed as not built.</p>
       </section>
 
       <section id="tab-library" class="tab">

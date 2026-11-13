@@ -4,16 +4,17 @@
 
 module ArchitectAI
   module Procedural
-    unless file_loaded?(__FILE__)
-      menu = UI.menu('Extensions').add_submenu('Architect AI Procedural Design Engine')
-      menu.add_item('Run engine tests (geometry check)') do
+    # The engine's commands, as a submenu of ARCHITECT AI's own menu (one menu for the whole extension; main.rb calls it).
+    def self.add_menu(menu)
+      sub = menu.add_submenu('Procedural engine')
+      sub.add_item('Run engine tests (geometry check)') do
         r = Tests.run(Sketchup.active_model, showcase: false)
         UI.messagebox("Procedural engine #{VERSION}: #{r['passed']}/#{r['total']} checks passed.\n\n" +
                       r['steps'].reject { |s| s['ok'] }.map { |s| "FAIL #{s['step']}: #{s['detail']}" }.first(10).join("\n"))
       end
-      menu.add_item('Build showcase') { Tests.run(Sketchup.active_model, showcase: true) }
-      menu.add_item('Blender window (separate application)...') { BlenderLink.panel }
-      file_loaded(__FILE__)
+      sub.add_item('Build showcase') { Tests.run(Sketchup.active_model, showcase: true) }
+      sub.add_item('Blender window (separate application)...') { BlenderLink.panel }
+      sub
     end
   end
 end
