@@ -87,10 +87,10 @@ module ArchitectAI
           Shapes.rounded_box(w + 300, l + 150, 220, r_plan: 60, r_top: 40).translate(0, -(l + 150) / 2.0, 30).to_group(e, material: mf, name: 'Bed base')
           Shapes.superellipsoid(w / 2.0 - 10, l / 2.0 - 30, 90, e1: 0.12, e2: 0.12).translate(0, -l / 2.0 - 60, 340).to_group(e, material: ml, name: 'Mattress')
           [-w / 4.0, w / 4.0].each do |px|
-            Shapes.superellipsoid(w / 4.0 - 70, 90, 165, e1: 0.45, e2: 0.4).translate(px, -120, 570).to_group(e, material: ml, name: 'Pillow') # a 650 square pillow against the wall, well below a headboard's height
-            Shapes.superellipsoid(w / 4.0 - 70, 100, 70, e1: 0.45, e2: 0.35).translate(px, -330, 490).to_group(e, material: ml, name: 'Pillow')
+            Shapes.superellipsoid(w / 4.0 - 25, 70, 150, e1: 0.3, e2: 0.25).translate(px, -100, 560).to_group(e, material: ml, name: 'Pillow') # a wide flat pillow standing against the wall
+            Shapes.superellipsoid(w / 4.0 - 45, 75, 115, e1: 0.3, e2: 0.25).transform! { |x, y, z| [x, y + z * 0.35, z] }.translate(px, -290, 530).to_group(e, material: ml, name: 'Pillow') # a second leaning on it
           end
-          Shapes.superellipsoid(w / 2.0 + 20, 420, 40, e1: 0.25, e2: 0.12).translate(0, -l + 520, 435).to_group(e, material: materials[:throw] || mf, name: 'Throw')
+          Shapes.superellipsoid(w / 2.0 + 35, l / 2.0 - 190, 50, e1: 0.2, e2: 0.1).translate(0, -l / 2.0 - 190, 415).to_group(e, material: materials[:throw] || mf, name: 'Duvet') # over the bed from the pillows to the foot, a little past its sides
           return [g, { 'mattress_mm' => [w, l], 'top_mm' => 430, 'footprint_mm' => [w + 300, l + 150] }]
         end
         Kitchen.blk(-w / 2.0 + 60, -l + 60, 0, w / 2.0 - 60, -100, 100).to_group(e, material: mw, name: 'Bed plinth', smooth: false)

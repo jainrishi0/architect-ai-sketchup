@@ -1544,6 +1544,8 @@ module ArchitectAI
           k.blk(xs.min, ys.min, 2700, xs.max, ys.max, 2720).to_group(house.entities, name: "Ceiling - Ground #{r['type']}")
         end
         k.blk(1550, -100, 0, 2450, 0, 2100).to_group(house.entities, name: 'Door D1')
+        k.blk(4000, 900, 900, 4100, 2100, 2100).to_group(house.entities, name: 'Window W1') # in the bedroom's east wall
+        k.blk(0, 1400, 2400, 4000, 1630, 2700).to_group(house.entities, name: 'Beam B1')
         old = k.blk(1000, 1000, 20, 2800, 3000, 500).to_group(house.entities, name: 'Bed (the house\'s own)')
         old.layer = model.layers['AI Furniture'] || model.layers.add('AI Furniture')
         list = rg.spaces(model)
@@ -1558,6 +1560,17 @@ module ArchitectAI
         room = rg.space_target(model, 'bedroom 3')
         check('room generator, project spaces: an L-shaped bedroom measured from the house - its largest rectangle inside the walls, floor level and clear height, the back wall across from its door',
               room[8]['wall'] == 'north' && room.first(8).map { |v| v.is_a?(Numeric) ? v.round : v } == [20, 20, 20, 3960, 2960, 2680, false, 0], "#{room.first(8)} #{room[8]}")
+        check('room generator, project spaces: the room is read before it is designed - its door, the window in its east wall and its beam found, none of them changed',
+              room[8]['analysis'].include?('1 door') && room[8]['analysis'].include?('1 window (east)') && room[8]['analysis'].include?('1 beam') &&
+                room[8]['windows'].size == 1 && house.entities.grep(Sketchup::Group).count { |x| x.name =~ /\A(Door|Window|Beam) / } == 3, room[8]['analysis'])
+        spec_dir = Dir.mktmpdir('aai_spec')
+        File.write(File.join(spec_dir, 'room.jpg'), 'x')
+        File.write(File.join(spec_dir, 'room.spec.json'), JSON.generate('room_type' => 'bedroom', 'room_size' => [5000, 4000, 2800], 'items' => [], 'finishes' => { 'floor' => 'marble' }))
+        sp_ok = rg.spec_for(File.join(spec_dir, 'room.jpg'))
+        File.write(File.join(spec_dir, 'bad.jpg'), 'x')
+        File.write(File.join(spec_dir, 'bad.spec.json'), '{"items": 3}')
+        check('room generator: a specification saved beside the photo is used as it stands (no new reading); a malformed one is ignored',
+              sp_ok && sp_ok['ok'] && sp_ok['finishes']['floor'] == 'marble' && sp_ok['room_size'] == [5000, 4000, 2800] && rg.spec_for(File.join(spec_dir, 'bad.jpg')).nil?, sp_ok.inspect[0, 160])
         bed = { 'ok' => true, 'room_type' => 'bedroom', 'notes' => [], 'finishes' => { 'floor' => 'plank wood', 'walls' => 'paint', 'feature_wall' => 'none', 'rug_shape' => 'none' },
                 'items' => [['bed', 'against the back wall'], ['bedside', 'left of the main piece'], ['bedside', 'right of the main piece'], ['wardrobe', 'against the left wall']]
                   .map { |kind, role| { 'kind' => kind, 'role' => role, 'box' => nil, 'colour' => [180, 160, 140] } } }

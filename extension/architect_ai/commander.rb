@@ -25,6 +25,7 @@ module ArchitectAI
                                     'type: bedroom|living room|dining room|study|kitchen|bathroom, optional)', true],
       'furnimaker_open' => ['Open FurniMaker (a furniture photo to an editable model)', false],
       'room_generator_open' => ['Open the Room Generator window', false],
+      'room_generator_change' => ['Change only the named things in the room last generated and rebuild it in place (args: finishes {floor, walls, rug_size mm, rug_shape, ceiling, bedding_colour [r,g,b], rug_colour [r,g,b], wall_colour [r,g,b], floor_colour [r,g,b] ...}; drop [piece kinds to leave out]; set [{kind, colour [r,g,b]}])', true],
       'design_reader_open' => ['Open the Design Reader window: read every detail of a photo before modelling it, then check the model against it', false]
     }.freeze
 

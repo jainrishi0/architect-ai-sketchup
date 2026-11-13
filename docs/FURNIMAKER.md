@@ -102,6 +102,21 @@ Limits, plainly: on the owner's bedroom photo the small qwen2.5vl 7B listed 40 e
 
 What is built from an image must be the same as the image **in the real 3D model**: every form, depth, line, material and light, until the owner asks for a change. A photo is never projected or pasted onto the model to look like a match; that was tried on 2026-11-13 (it measured 98.9 % from the photo's viewpoint and smeared from every other) and the owner rejected it, so it was removed. The photo may be used to read from, to measure from and to compare against, and for a surface that is itself a picture (a mural's artwork).
 
+### One command, the same room again: the saved specification (added 2026-11-13)
+
+A file `<photo name>.spec.json` beside a photo is that photo's **specification**: the reading (pieces, places, finishes, architecture, colours, the room's size) after a person or a stronger reader has checked it against the photo. When it is there, **Generate** (or the command line: "build the room from this photo") uses it as it stands, with no new reading: the same photo gives the same room at once, in a room of the specification's own size.
+
+- **Writing one:** generate once, correct what the reader got wrong (the list in the window, or the keys below), and save the reading as the spec; or have Claude write it with the `design-reader` skill. Keys the builders read: `room_type`, `room_size` [w, d, h mm], `items` [{kind, role, box, colour, design {…}, colours {…}}], and `finishes`: `floor`, `walls`, `feature_wall`, `back_wall` (curved panels like a folding screen), `feature_panels`, `feature_share` (of the back wall's width), `feature_image` (the mural's own artwork), `feature_image_from`, `pilasters`, `side_niches`, `niche_decor`, `ceiling` (dropped band / cove / slot lights), `pendants` (tilted pair at the ceiling), `floor_lamp` (glass column with a globe), `linear_light`, `vase_style`, `bed` (no headboard, low platform), `rug_shape`, `rug_size`, `rug_pile`, and the colours `floor_colour`, `wall_colour`, `ceiling_colour`, `feature_colour`, `rug_colour`, `bedding_colour`.
+- **The owner's bedroom:** `A:\SKETCHUP\FurniMaker\test\bench\bedroom_ref.spec.json` (with `bedroom_ref.mural.jpg`). Proved end to end in SketchUp: the Room Generator's own action with only the photo built the 5600 x 6500 x 3000 room with every element of the specification, nothing left out.
+
+### "Change this or that"
+
+After a room is generated, a change touches only what is named and the room is rebuilt in place: in words on the command line ("make the rug 3 m", "leave out the bench", "bedding a darker grey"), or the action `room_generator_change` (`finishes` {key: value}, `drop` [kinds], `set` [{kind, colour}]). Proved: rug 4200 to 3000 and back, one room in the model throughout, everything else as it was.
+
+### The room is read before a design goes into it
+
+For a space of the project the room is analysed first and told to the owner: its doors, its **windows** (and which walls they are in), its **beams**, its floor level and clear height. The back wall is then a wall with neither a door nor a window, across from the door when there is one; pieces along a side wall go past a window, never across it, and keep clear of a door's swing. **Nothing of the structure is ever changed**: no wall, window, door or beam is moved, resized or removed (the house's own loose furniture in the space is only moved to a hidden tag).
+
 ### The command line
 
 The panel's **Command** bar (above every step) and the Room Generator window's prompt line take plain words: "make bedroom 3 from this photo, then the kitchen from the second photo, then quantities". The AI turns them into steps from ARCHITECT AI's own list of actions (the same list the MCP bridge offers), shows them, and runs them in order when you click Run, or at once with **Autonomous** ticked. It stops at the first step that fails.

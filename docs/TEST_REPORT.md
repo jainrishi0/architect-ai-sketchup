@@ -7,6 +7,16 @@
 - Added to the real model since the 13.7 % measurement: the plinth run out to the side walls, stem vases in the niches, the branch bowl on the right side table, a clear glass globe with its lamp, smaller domes closer together. **Not re-measured**; the earlier real-model score (13.7 %, pass mark 90 %) stands until it is.
 - **Still different from the photo in the real model:** no fabric, rug or boucle textures; the bedding's quilting and pillows; the bench's leg frame; the niche's exact form and glow; the bronze troughs' bowed fronts; the domes' exact size and overlap; the room's lighting. The mural on the panels is the photo's own crop used as that wall's artwork.
 
+## 2026-11-13: one command from a saved specification; changes; the room analysed first; the real bedroom, measured
+
+**FurniMaker group 27 of 27** on the reinstalled extension. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `bedroom_final.skp`, `compare_room_v22.jpg`, `build_v23_log.txt`, `design_read\match_v23.json`.
+
+- **One command (new):** a specification saved beside the photo is used as it stands. In SketchUp, `room_generator_generate` with only the owner's photo built the whole bedroom from `bedroom_ref.spec.json`: nothing left out. Test: a saved spec is read, a malformed one ignored.
+- **Change this or that (new):** `room_generator_change` rug_size 3000: the rug measured 3000, one room in the model; back to 4200.
+- **The room read first (new):** in the test house the bedroom's door, the window in its east wall and its beam are found and reported, the back wall stays off the window, and the house keeps all three.
+- **Real model refined:** the screen's outer edges turn back to the wall; from the mural outward a reveal, one wide half-round column and two slim rods; the side walls flush planes with a niche cut into the outer end (rounded inner top corner, lit lining, ledge, stem vase); the bed with a duvet and flat pillows; slimmer bench legs; the C table dark smoked glass with its top over the seat; ceiling in the room's tone.
+- **The check still does not pass:** photo against the SketchUp view, **14.8 %** (whole view 34.8 %; colour about 60, edge structure 15-35; 49 differences listed). Pass mark 90 %. SketchUp's flat view of plain-coloured faces is being compared with a lit, textured render; the fabric and rug textures did not load in that run; the bench's frame, the bedding's quilting, the niche's exact sweep, the bronze troughs' bowed fronts and the light itself are still different.
+
 ## 2026-11-13: the photo's skin removed at the owner's instruction; the real 3D bedroom as it stands
 
 **FurniMaker group 25 of 25 after the removal.** The owner: "never ever do this fooling with photo... I want it in actual 3D model in SketchUp exact 100 % same... with depth and even every line". The projection (entry below) is deleted from the product; its measurements stay here as a record of what was tried. Delivered: `A:\SKETCHUP\FurniMaker\review\bedroom_final.skp`, the real model with its own materials (scenes "3D view" and "Photo's viewpoint"), and `compare_room_v19.jpg`.

@@ -56,7 +56,25 @@ module ArchitectAI
       [[FurniMaker.python, SCRIPT, photo, out] + (type ? ['--type', type] : []), FurniMaker::ENV_VARS, job, out]
     end
 
-    def self.start(photo, type = nil, &on_done) = FurniMaker.start_job(*command(photo, type), &on_done)
+    # A specification saved beside the photo (<photo name>.spec.json: a reading with its finishes and pieces checked by a
+    # person or a stronger reader) is used as it stands, with no new reading: the same photo gives the same room, at once.
+    def self.spec_for(photo)
+      path = File.join(File.dirname(photo), "#{File.basename(photo, '.*')}.spec.json")
+      return nil unless File.file?(path)
+
+      spec = JSON.parse(File.read(path, encoding: 'utf-8'))
+      spec.is_a?(Hash) && spec['items'].is_a?(Array) && spec['finishes'].is_a?(Hash) ? spec.merge('ok' => true, 'notes' => ["built from the saved specification #{File.basename(path)}"] + (spec['notes'] || [])) : nil
+    rescue StandardError
+      nil
+    end
+
+    def self.start(photo, type = nil, &on_done)
+      if (spec = spec_for(photo))
+        UI.start_timer(0, false) { on_done.call(type ? spec.merge('room_type' => type) : spec, File.dirname(photo)) }
+        return
+      end
+      FurniMaker.start_job(*command(photo, type), &on_done)
+    end
 
     def self.run(photo, type = nil) = FurniMaker.run_job(*command(photo, type))
 
@@ -127,9 +145,9 @@ module ArchitectAI
       type = data['room_type']
       anchors = ANCHORS.fetch(type, ANCHORS['bedroom'])
       anchor = items.find { |i| anchors.include?(i['kind']) } || items.find { |i| ANCHORS.values.flatten.include?(i['kind']) }
-      fp = feature?(data['finishes']) ? (data['finishes']['back_wall'].to_s.include?('curved') ? 100.0 : 40.0) : 0.0 # a curved panel bows 60
+      fp = feature?(data['finishes']) ? (data['finishes']['back_wall'].to_s.include?('curved') ? 230.0 : 40.0) : 0.0 # a curved screen stands 220 proud
       back = d - fp - 10 # the furniture's back line
-      deep = arch_depth(data['finishes']) # what the niches or pilasters beside the feature wall take off the back wall
+      deep = [arch_depth(data['finishes']) - fp + 10, 0.0].max # what the side walls or columns stand proud of the furniture's back line
       out = []
       used = []
       take = ->(it) { used << it.object_id; it }
@@ -200,7 +218,8 @@ module ArchitectAI
           if (ct = items.find { |i| (i['kind'] == 'side_table' || (i['kind'] == 'decor' && i['role'] =~ /foot|bench/)) && !used.include?(i.object_id) } || dec)
             dx = across(dec || ct, anchor, mw + 40) || bl * 0.22
             ctx = (cx + dx).clamp(cx - bl / 2 + 250, cx + bl / 2 - 250)
-            out << { 'kind' => 'c_table', 'item' => take.call(ct), 'x' => ctx, 'y' => bench_front - 120, 'rot' => 45, 'size' => [450.0, 450.0, 500.0],
+            out << { 'kind' => 'c_table', 'item' => take.call(ct), 'x' => ctx, 'y' => bench_front + 60, 'rot' => 45, 'size' => [450.0, 450.0, 500.0], # (its top over the seat, its upright in front)
+                    
                      'styling' => dec ? 'decanters' : nil }
             take.call(dec) if dec
           end
@@ -398,12 +417,15 @@ module ArchitectAI
         box = p.dig('item', 'box')
         crop = box && [[box[0] - 0.02, 0].max, [box[1] - 0.02, 0].max, [box[2] + 0.02, 1].min, [box[3] + 0.02, 1].min]
         crop = nil if crop && (crop[2] - crop[0] < 0.05 || crop[3] - crop[1] < 0.05)
-        key = [kind, crop, p['size'], p.dig('item', 'kind'), p['styling']].inspect
+        over = p.dig('item', 'design') # the reading's own word on this piece's design and colours wins over the close look
+        key = [kind, crop, p['size'], p.dig('item', 'kind'), p['styling'], over, p.dig('item', 'colours')].inspect
         next p['defn'] = cache[key] if cache[key]&.valid?
 
         res = FurniMaker.run_design(photo, kind, crop)
         next p['note'] = "#{kind}: #{res['error']}" unless res['ok']
 
+        res = res.merge('design' => res['design'].merge(over)) if over.is_a?(Hash)
+        res = res.merge('colours' => res['colours'].merge(p.dig('item', 'colours'))) if p.dig('item', 'colours').is_a?(Hash)
         res = res.merge('design' => res['design'].merge('styling' => 'decanters')) if kind == 'side_table' && (p['styling'] || p.dig('item', 'kind') == 'decor')
         p['defn'] = cache[key] = FurniMaker.build_design(model, res.merge('size' => p['size'], 'photo' => photo), p['size'], "#{name} #{p['kind'].tr('_', ' ')}")
       rescue StandardError => e
@@ -431,6 +453,7 @@ module ArchitectAI
       taken = [] # the footprints of the pieces standing on the floor
       runs = { -1 => 300.0, 1 => 300.0 } # along each side wall, from the front; past a door near that wall (its 900 swing kept clear)
       (space && space['doors'] || []).each { |dx, dy| [-1, 1].each { |sd| runs[sd] = [runs[sd], dy + 600.0].max if (sd.negative? ? dx : w - dx) < 1000 } }
+      glass = (space && space['windows'] || []).map { |wx0, wx1, wy0, wy1, _| [wx0 < 400 ? -1 : (wx1 > w - 400 ? 1 : 0), wy0, wy1] }.reject { |sd, *| sd.zero? } # windows in the side walls: [side, from, to]
       fl = finish(model, f['floor_colour'] || [150, 120, 90], set: FLOORS[f['floor']] || 'wood_floor', roughness: 0.5)
       wall = finish(model, f['wall_colour'] || [214, 206, 194], roughness: 0.9)
       if shell
@@ -439,7 +462,7 @@ module ArchitectAI
           Procedural::Furniture.part(g, nm, Procedural::Furniture.blk(ww, wd, h).translate(wx, wy, -20), wall, board: "Wall: #{f['walls']}", t: WALL)
         end
         Procedural::Furniture.part(g, 'Ceiling', Procedural::Furniture.blk(w + 2 * WALL, d + WALL, 20).translate(-WALL, 0, h - 40),
-                                   finish(model, [240, 237, 232], roughness: 0.9), board: 'Ceiling, plaster', t: 20)
+                                   finish(model, f['ceiling_colour'] || [240, 237, 232], roughness: 0.9), board: 'Ceiling, plaster', t: 20)
         built << 'floor' << 'walls' << 'ceiling'
       end
       if feature?(f)
@@ -474,6 +497,7 @@ module ArchitectAI
                   s = p['wall']
                   turned = (m['rot'].to_i % 180).positive?
                   mw, md = turned ? [m['d'], m['w']] : [m['w'], m['d']]
+                  glass.select { |sd, *| sd == s }.sort_by { |_, a0, _| a0 }.each { |_, a0, a1| runs[s] = a1 + 100 if runs[s] < a1 + 100 && runs[s] + mw > a0 - 100 } # past a window, never across it
                   centre = [s.negative? ? md / 2.0 + 20 : w - md / 2.0 - 20, runs[s] + mw / 2.0]
                   runs[s] += mw + 150
                   rot = m['rot'].to_i + (s.negative? ? 90 : -90)
@@ -500,12 +524,12 @@ module ArchitectAI
                 mats = { fabric: finish(model, c, roughness: 0.95), wood: finish(model, [40, 36, 34], roughness: 0.4),
                          linen: finish(model, f['bedding_colour'] || [236, 232, 224], roughness: 0.9),
                          throw: finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.87).round }, roughness: 0.95) } # the bedding as the photo's
-                mats[:fabric] = finish(model, c, roughness: 0.97, label: 'boucle') if p['platform'] # plain: the boucle texture reads as a plaid at this size
+                mats[:fabric] = finish(model, c, set: 'curly_teddy_natural', roughness: 0.97) if p['platform'] # a nubby pile: the boucle set reads as a plaid at this size
                 put(Procedural::Sanitary.bed(pe, w: p['size'][0], l: p['size'][1], materials: mats, headboard: !p['platform']).first, x: p['x'], back: p['back'])
               when 'plinth'
                 px0, py0, px1, py1 = p['rect']
                 Procedural::Furniture.part(g, 'Bedside plinth', Procedural::Kitchen.blk(px0, py0, 0, px1, py1, 250),
-                                           finish(model, c, roughness: 0.97, label: 'boucle'), board: 'Plinth, upholstered', t: 250)
+                                           finish(model, c, set: 'curly_teddy_natural', roughness: 0.97), board: 'Plinth, upholstered', t: 250)
               when 'bedside'
                 next put(Procedural::Shapes.rounded_box(p['size'][0], p['size'][1], p['size'][2], r_plan: 70, r_top: 12).to_group(pe, material: finish(model, c, metallic: 1.0, roughness: 0.22, label: 'bronze'), name: 'Bedside trough, bronze'),
                          x: p['x'], back: p['back']).then { built << 'bedside' } if p['bronze']
@@ -565,7 +589,7 @@ module ArchitectAI
                       else
                         Procedural::Shapes.extrude(Procedural::Shapes.circle(p['size'][0] / 2.0, 96), 12)
                       end
-                put(Procedural::Furniture.part(g, 'Rug', rug, finish(model, f['rug_colour'] || c, set: 'poly_wool_herringbone', roughness: 1.0), board: 'Rug, wool', t: 12), x: p['x'], y: p['y'])
+                put(Procedural::Furniture.part(g, 'Rug', rug, finish(model, f['rug_colour'] || c, set: f['rug_pile'].to_s.include?('shag') ? 'curly_teddy_natural' : 'poly_wool_herringbone', roughness: 1.0), board: 'Rug, wool', t: 12), x: p['x'], y: p['y'])
               when 'pendant'
                 pendant(pe, model, p['x'], p['y'], shell ? h - 40 : h, p['z'], p['size'][0], c, tilt: p['tilt'].to_f)
               when 'kitchen'
@@ -733,7 +757,7 @@ module ArchitectAI
     def self.arch_depth(f)
       return 0.0 unless feature?(f)
 
-      f['pilasters'].to_s.include?('pilaster') || f['side_niches'].to_s.include?('niche') ? 120.0 : 0.0 # the flutes stand 110 proud; curved corners stay in the corners
+      f['side_niches'].to_s.include?('niche') ? 200.0 : (f['pilasters'].to_s.include?('pilaster') ? 160.0 : 0.0) # the side wall panels 200 proud, the columns 150
     end
 
     # The feature wall as the photo shows it, centred on cx, fw wide, from the floor to the ceiling (or to a cove): its
@@ -754,7 +778,16 @@ module ArchitectAI
       z0 = ztop * f['feature_image_from'].to_f.clamp(0.0, 0.9)
       n.times do |i|
         a, b = x0 + i * pw + (n > 1 ? 3 : 0), x0 + (i + 1) * pw - (n > 1 ? 3 : 0)
-        front = (0..12).map { |k| t = k / 12.0; [a + (b - a) * t, d - 40 - (curved ? 60 * Math.sin(Math::PI * t) : 0)] }
+        # each panel bowed 30; the screen's two outer edges turn back to the wall in a quarter round (r 220), as a folding screen's ends do
+        front = (0..16).map do |k|
+          x = a + (b - a) * k / 16.0
+          off = curved ? 190 + 30 * Math.sin(Math::PI * k / 16.0) : 40
+          if curved
+            e_d = [x - x0, x0 + fw - x].min
+            off = [off, Math.sqrt([220**2 - (220 - e_d)**2, 0].max) + 10].min if e_d < 220
+          end
+          [x, d - off]
+        end
         grp = Procedural::Furniture.part(g, "Feature wall (#{f['feature_wall']}) panel #{i + 1}", Procedural::Shapes.extrude(front + [[b, d], [a, d]], ztop), colour,
                                          board: 'Feature wall panel', t: 40)
         Procedural::Furniture.soften!(grp) # a bowed panel, not a faceted one
@@ -770,40 +803,51 @@ module ArchitectAI
       end
       built << 'feature wall'
       edge = fw / 2.0
-      if f['pilasters'].to_s.include?('pilaster') # the photo's cluster: a wide half-round flute by the mural, two thin rods outside it
+      if f['pilasters'].to_s.include?('pilaster') # as the photo, from the mural outward: a shadow reveal, one wide half-round column, two slim rods
         [-1, 1].each do |sd|
-          e0 = cx + sd * (fw / 2.0 + 60) # a 60 mm reveal after the mural
-          [[110.0, 0.0], [30.0, 240.0], [30.0, 320.0]].each do |r, off|
+          e0 = cx + sd * (fw / 2.0 + 110)
+          [[150.0, 0.0], [18.0, 330.0], [18.0, 390.0]].each do |r, off|
             xc = e0 + sd * (off + r)
-            half = (0..16).map { |k| t = Math::PI * k / 16; [xc - r * Math.cos(t), d - r * Math.sin(t)] }
-            Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Pilaster flute', Procedural::Shapes.extrude(half, ztop), wall, board: 'Flute, plaster', t: r))
+            half = (0..20).map { |k| t = Math::PI * k / 20; [xc - r * Math.cos(t), d - r * Math.sin(t)] }
+            Procedural::Furniture.soften!(Procedural::Furniture.part(g, r > 50 ? 'Half-round column' : 'Rod', Procedural::Shapes.extrude(half, ztop), wall, board: 'Column, plaster', t: r))
           end
         end
-        edge += 60 + 380 + 20
+        edge += 110 + 426 + 20
         built << 'pilasters'
       end
-      if f['side_niches'].to_s.include?('niche') # each side, as the photo: a flat furred wall, a long shallow niche lit from above, a thin shelf ledge
+      if f['side_niches'].to_s.include?('niche') # each side, as the photo: one flush wall plane out to the side wall, a niche cut into it at its outer end
         k = Procedural::Kitchen
         led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
-        dn, dp, zb, zt = 200.0, 140.0, 900.0, [1450.0, ztop - 400].min
+        dn, zb, zt = 200.0, 800.0, [1390.0, ztop - 400].min
         [[0.0, cx - edge], [cx + edge, w]].each do |nx0, nx1|
           next if nx1 - nx0 < 500
 
-          outer = nx0.zero? ? nx0 + 40 : nx1 - 40 # the niche runs out to the side wall; its top sweeps down from there toward the columns
-          m0, m1 = nx0.zero? ? [outer, nx1 - 140] : [nx0 + 140, outer]
-          [[nx0, nx1, 0, zb], [nx0, nx1, zt, ztop], [nx0, m0, zb, zt], [m1, nx1, zb, zt]].each do |bx0, bx1, bz0, bz1|
-            Procedural::Furniture.part(g, 'Niche wall', k.blk(bx0, d - dn, bz0, bx1, d, bz1), wall, board: 'Niche wall, plaster', t: dn)
+          left = nx0.zero?
+          outer = left ? nx0 + 40 : nx1 - 40
+          inner = left ? nx0 + (nx1 - nx0) * 0.55 : nx1 - (nx1 - nx0) * 0.55 # the niche takes the outer 55 % of the wall
+          m0, m1 = [outer, inner].min, [outer, inner].max
+          fill = Procedural::Furniture.part(g, 'Side wall panel', k.blk(nx0, d - dn, 0, nx1, d, ztop), wall, board: 'Wall panel, plaster', t: dn)
+          r = [280.0, (zt - zb) - 40, (m1 - m0) - 40].min # the top corner toward the columns sweeps round
+          sx = left ? -1 : 1 # from the inner end back toward the outer one
+          arc = (0..10).map { |q| t = Math::PI / 2 * q / 10; [inner + sx * (r - r * Math.cos(t)), zt - r + r * Math.sin(t)] }
+          prof = left ? [[outer, zb], [inner, zb]] + arc + [[outer, zt]] : [[inner, zb], [outer, zb], [outer, zt]] + arc.reverse
+          glow = finish(model, wall.color.to_a.first(3).map { |v| [(v * 1.12).round, 255].min }, roughness: 0.9, label: 'lit plaster')
+          begin
+            cut = Procedural::Shapes.extrude(prof, dn - 40 + 20).transform! { |a, b, c| [a, d - 40 - c, b] }.to_group(g.entities, material: glow, name: 'cut', smooth: false) # its faces line the niche
+            fill = Procedural::Modify.boolean(:subtract, fill, cut)
+            fill.name = 'Side wall panel with niche'
+            Procedural::Furniture.soften!(fill)
+            Procedural::Furniture.part(g, 'Niche back', k.blk(m0, d - 40, zb, m1, d - 38, zt), glow, board: 'Niche back, plaster', t: 2)
+          rescue StandardError
+            cut.erase! if cut&.valid?
+            built << 'side wall (its niche could not be cut)'
+            next
           end
-          glow = finish(model, wall.color.to_a.first(3).map { |v| [(v * 1.12).round, 255].min }, roughness: 0.9, label: 'lit plaster') # washed by its spot
-          Procedural::Furniture.part(g, 'Niche back', k.blk(m0, d - dn + dp, zb, m1, d, zt), glow, board: 'Niche back, plaster', t: dn - dp)
-          arc = (0..12).map { |q| x = m0 + (m1 - m0) * q / 12.0; [x, zt - 280 * ((x - outer) / (m1 - m0))**2] }.reject { |_, z| z > zt - 1 }
-          soffit = Procedural::Shapes.extrude(arc + [[m1, zt], [m0, zt]].reject { |pt| arc.include?(pt) }, dp).transform! { |a, b, c| [a, d - dn + dp - c, b] }
-          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche soffit', soffit, wall, board: 'Niche soffit, plaster', t: dp))
-          Procedural::Furniture.part(g, 'Niche shelf ledge', k.blk(nx0 + 40, d - dn - 30, zb - 18, nx1 - 40, d - dn + dp, zb), wall, board: 'Shelf ledge', t: 18)
+          Procedural::Furniture.part(g, 'Niche ledge', k.blk(nx0 + 30, d - dn - 25, zb - 16, nx1 - 30, d - dn, zb), wall, board: 'Ledge', t: 16)
           dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
-          k.blk((m0 + m1) / 2 - 30, d - dn + 40, zt - 4, (m0 + m1) / 2 + 30, d - dn + 100, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
+          k.blk((m0 + m1) / 2 - 30, d - dn + 50, zt - 4, (m0 + m1) / 2 + 30, d - dn + 110, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
           if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill, toward the outer end
-            vx, vy = outer + (nx0.zero? ? 260 : -260), d - dn + dp / 2
+            vx, vy = outer + (left ? 220 : -220), d - dn + 80
             bronze = finish(model, [92, 70, 48], metallic: 1.0, roughness: 0.3, label: 'bronze')
             vg = g.entities.add_group.tap { |x| x.name = 'Niche vase' }
             Procedural::Shapes.revolve([[0, 0], [16, 0], [20, 60], [12, 200], [9, 260], [0, 260]], segments: 16).translate(vx, vy, zb).to_group(vg.entities, material: bronze, name: 'Vase')
@@ -824,7 +868,7 @@ module ArchitectAI
     def self.cove(g, model, f, w, d, top)
       return false unless %w[cove slot dropped\ band].any? { |k| f['ceiling'].to_s.include?(k) }
 
-      ceil = finish(model, [240, 237, 232], roughness: 0.9)
+      ceil = finish(model, f['ceiling_colour'] || [240, 237, 232], roughness: 0.9)
       if f['ceiling'].to_s.include?('dropped band') # a band 250 lower along the back wall, its front edge an S-curve (deeper at the left), four downlights in it
         edge = (0..24).map { |q| x = w * (24 - q) / 24.0; [x, d - (1050 + 350 * Math.cos(Math::PI * x / w))] }
         Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Ceiling band', Procedural::Shapes.extrude(edge.reverse + [[w, d], [0.0, d]], 250).translate(0, 0, top - 250), ceil,
@@ -966,22 +1010,44 @@ module ArchitectAI
         true
       end
       near = doors.select { |dx, dy, dz| dz.between?(z0 - 100, z0 + h) && dx.between?(x0 - 400, x1 + 400) && dy.between?(y0 - 400, y1 + 400) }
+      # the room as it stands, read before anything is designed into it: its windows and beams too (never changed)
+      windows, beams = [], []
+      each_piece(house.entities, house.transformation) do |e, tr|
+        kind = label_of(e)[/\A(Window|Beam)\b/, 1] or next false
+        pts = (0..7).map { |q| e.bounds.corner(q).transform(tr) }
+        bx, by, bz = [:x, :y, :z].map { |ax| pts.map { |q| q.send(ax).to_mm }.minmax }
+        hit = bz[1] > z0 + 100 && bz[0] < z0 + h + 300 && bx[1] > x0 - 400 && bx[0] < x1 + 400 && by[1] > y0 - 400 && by[0] < y1 + 400
+        (kind == 'Window' ? windows : beams) << [bx, by, bz] if hit
+        true
+      end
+      side_of = lambda do |bx, by| # the wall of the room an opening stands in
+        cxm, cym = (bx[0] + bx[1]) / 2, (by[0] + by[1]) / 2
+        { 'north' => (cym - y1).abs, 'south' => (cym - y0).abs, 'east' => (cxm - x1).abs, 'west' => (cxm - x0).abs }.min_by { |_, v| v }.first
+      end
+      glazed = windows.map { |bx, by, _| side_of.call(bx, by) }.uniq
       if wall.to_s == 'auto'
         has = { 'north' => near.any? { |dx, dy| (dy - y1).abs < 400 && dx.between?(x0, x1) }, 'south' => near.any? { |dx, dy| (dy - y0).abs < 400 && dx.between?(x0, x1) },
                 'east' => near.any? { |dx, dy| (dx - x1).abs < 400 && dy.between?(y0, y1) }, 'west' => near.any? { |dx, dy| (dx - x0).abs < 400 && dy.between?(y0, y1) } }
         across = { 'north' => 'south', 'south' => 'north', 'east' => 'west', 'west' => 'east' }
         free = has.reject { |_, v| v }.keys
+        solid = free - glazed # a wall with neither door nor window first: nothing is set against a window
         long = ->(k) { %w[north south].include?(k) ? x1 - x0 : y1 - y0 }
-        wall = free.find { |k| has[across[k]] } || free.max_by(&long) || 'north'
+        wall = solid.find { |k| has[across[k]] } || solid.max_by(&long) || free.find { |k| has[across[k]] } || free.max_by(&long) || 'north'
       end
       w, d = %w[north south].include?(wall) ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0]
       raise ArgumentError, "#{r['name'] || r['id']}: #{FurniMaker.size_text([w, d]).join(' x ')} inside is too small to furnish" if w < 1200 || d < 1200
 
       at, turn = { 'north' => [[x0, y0], 0], 'south' => [[x1, y1], 180], 'east' => [[x0, y1], -90], 'west' => [[x1, y0], 90] }.fetch(wall)
       a = -turn.degrees # the doors in the room's own frame (x across, y in from the front)
-      local = near.map { |dx, dy| [(dx - at[0]) * Math.cos(a) - (dy - at[1]) * Math.sin(a), (dx - at[0]) * Math.sin(a) + (dy - at[1]) * Math.cos(a)].map { |v| v.round } }
+      to_local = ->(px, py) { [(px - at[0]) * Math.cos(a) - (py - at[1]) * Math.sin(a), (px - at[0]) * Math.sin(a) + (py - at[1]) * Math.cos(a)].map(&:round) }
+      local = near.map { |dx, dy| to_local.call(dx, dy) }
+      win_local = windows.map { |bx, by, bz| [to_local.call(bx[0], by[0]), to_local.call(bx[1], by[1])].transpose.map(&:minmax).flatten + [(bz[0] - z0).round] } # [x0, x1, y0, y1, sill]
+      beam_local = beams.map { |bx, by, bz| [to_local.call(bx[0], by[0]), to_local.call(bx[1], by[1])].transpose.map(&:minmax).flatten + [(bz[0] - z0).round] } # [x0, x1, y0, y1, underside]
+      report = "#{near.size} door#{'s' unless near.size == 1}, #{windows.size} window#{'s' unless windows.size == 1}" \
+               "#{glazed.empty? ? '' : " (#{glazed.join(', ')})"}, #{beams.size} beam#{'s' unless beams.size == 1}; back wall #{wall}; nothing of the structure is changed"
       [at[0], at[1], z0, w, d, [h, 2100.0].max, false, turn,
-       { 'id' => r['id'], 'name' => r['name'], 'storey' => r['storey'], 'type' => gen_type(r), 'wall' => wall, 'rect' => [x0, y0, x1, y1], 'doors' => local }]
+       { 'id' => r['id'], 'name' => r['name'], 'storey' => r['storey'], 'type' => gen_type(r), 'wall' => wall, 'rect' => [x0, y0, x1, y1], 'doors' => local,
+         'windows' => win_local, 'beams' => beam_local, 'analysis' => report }]
     end
 
     # The house's own loose pieces standing in the space (furniture and styling; a kitchen's joinery, a bathroom's
@@ -1016,11 +1082,12 @@ module ArchitectAI
       return done.call(false, 'Already reading a room: wait for it to finish') if @busy
 
       model = Sketchup.active_model
-      room = args['space'].to_s.empty? ? target(model, args['size'] || SIZE, false) : space_target(model, args['space'], args['wall'] || 'auto')
+      photo, = FurniMaker.checked(args['photo'], [1000, 1000, 1000])
+      saved = spec_for(photo)
+      room = args['space'].to_s.empty? ? target(model, args['size'] || (saved && saved['room_size']) || SIZE, false) : space_target(model, args['space'], args['wall'] || 'auto')
       type = args['type'] || room[8]&.dig('type')
       raise ArgumentError, "type: one of #{(ANCHORS.keys).join(', ')}" if type && !ANCHORS.key?(type)
 
-      photo, = FurniMaker.checked(args['photo'], [1000, 1000, 1000])
       @busy = true
       start(photo, type) do |res, job|
         @busy = false
@@ -1032,6 +1099,38 @@ module ArchitectAI
       end
     rescue StandardError => e
       @busy = false
+      done.call(false, "#{e.class}: #{e.message}")
+    end
+
+    # "Change this or that": only the named finishes and pieces of the last room change, and it is rebuilt in place.
+    # args: finishes {key => value} (any finish the reading holds: floor, rug_size, ceiling, bedding_colour ...);
+    # drop [kinds to leave out]; set [{kind:, colour: [r, g, b]}] (a piece's colour).
+    def self.change_action(args, &done)
+      return done.call(false, 'Generate a room first') unless @reading
+      return done.call(false, 'Already working: wait for it to finish') if @busy
+
+      data = Marshal.load(Marshal.dump(@reading.reject { |k, _| k == 'designs' })).merge('designs' => @reading['designs'])
+      changed = []
+      (args['finishes'] || {}).each do |k, v|
+        raise ArgumentError, "#{k}: not a finish of this room (#{data['finishes'].keys.join(', ')})" unless data['finishes'].key?(k.to_s) || %w[rug_size rug_pile ceiling_colour bedding_colour pendants niche_decor vase_style linear_light].include?(k.to_s)
+
+        data['finishes'][k.to_s] = v
+        changed << "#{k} = #{v}"
+      end
+      Array(args['drop']).each do |kind|
+        n = data['items'].size
+        data['items'].reject! { |i| i['kind'] == kind.to_s }
+        changed << "#{kind} left out" if data['items'].size < n
+      end
+      Array(args['set']).each do |c|
+        data['items'].select { |i| i['kind'] == c['kind'].to_s }.each { |i| i['colour'] = c['colour'].map(&:to_i).first(3) } if c.is_a?(Hash) && c['colour'].is_a?(Array) && c['colour'].size == 3
+        changed << "#{c['kind']} colour" if c.is_a?(Hash)
+      end
+      return done.call(false, 'Nothing to change: give finishes, drop or set') if changed.empty?
+
+      ok, text, extra = make(Sketchup.active_model, data, replace: @group)
+      done.call(ok, ok ? "Changed only #{changed.join('; ')}. #{text}" : text, extra)
+    rescue StandardError => e
       done.call(false, "#{e.class}: #{e.message}")
     end
 
@@ -1069,8 +1168,10 @@ module ArchitectAI
         return reply(id, false, 'Already reading a room: wait for it to finish') if @busy
 
         model = Sketchup.active_model
-        room = a['space'].to_s.empty? ? target(model, a['size'], a['selection'] == true) : space_target(model, a['space'], a['wall'] || 'auto')
         photo, = FurniMaker.checked(a['photo'], [1000, 1000, 1000])
+        saved = spec_for(photo)
+        size = saved && saved['room_size'] && a['size'].to_a.map(&:to_s) == FurniMaker.size_text(SIZE) ? saved['room_size'] : a['size'] # the specification's own room, unless a size was typed
+        room = a['space'].to_s.empty? ? target(model, size, a['selection'] == true) : space_target(model, a['space'], a['wall'] || 'auto')
         @busy = true
         start(photo, room[8]&.dig('type')) do |res, job|
           @busy = false
@@ -1104,6 +1205,7 @@ module ArchitectAI
       @group, @reading = g, data # kept only once it builds: a failed rebuild leaves the last good room and its list
       model.active_view.zoom(g)
       where = facts['space'] ? " in #{facts['space']}" : ''
+      where += " (the room read first: #{data['room'][8]['analysis']})" if data['room'][8] && data['room'][8]['analysis']
       [true, "Built the #{data['room_type']}#{where} (#{FurniMaker.size_text(facts['room_mm']).join(' x ')}): #{facts['built'].map { |k| k.tr('_', ' ') }.join(', ')}." +
              (facts['skipped'].empty? ? '' : " Not built: #{facts['skipped'].join('; ')}.") + (facts['notes'].empty? ? '' : " Notes: #{facts['notes'].join('; ')}.") +
              (facts['set_aside'].to_i.positive? ? " #{facts['set_aside']} of the house's own pieces there moved to the hidden tag '#{REPLACED}'." : ''),

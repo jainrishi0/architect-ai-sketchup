@@ -330,7 +330,7 @@ module ArchitectAI
             part(g, "Bolster #{i + 1}", roll, mf, foam: 'Fibre-filled bolster', t: (2 * rr).round)
           end
         end
-        wl = (l * 0.055).clamp(50.0, 120.0)
+        wl = (l * 0.032).clamp(40.0, 80.0) # a slim panel leg (it read as a block at 100)
         foot = case arms # each end's leg line: under the roll, under the arm, else in from the end
                when 'scroll' then arm[:xc]
                when 'square' then inset + arm[:aw] / 2.0
