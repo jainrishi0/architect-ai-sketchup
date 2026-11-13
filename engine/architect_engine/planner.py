@@ -88,7 +88,7 @@ def _spec(prog):
                     leaf(pre + k, q)
                     s["dress" if pre == "DR" else "bath"] = pre + k
             if not s["dress"]:
-                wa = 3.6e6 if k == "M" else 3.0e6  # reviewers: a 2.1-2.4 m wardrobe run with a 900 mm aisle in front
+                wa = 4.0e6 if k == "M" else 3.6e6  # reviewers: a 2.4 m (1.8 m) wardrobe run with a 900 mm aisle in front
                 leaves["WR" + k] = {"name": f"{nm} wardrobe", "kind": "wardrobe", "zone": "private", "net": wa,
                                     "area": (math.sqrt(wa) + WALL) ** 2, "min": 1450, "alcove": True}
                 s["dress"] = "WR" + k
@@ -626,7 +626,7 @@ def _cost(spec, rects, W, D, rules):
         hard += 1  # a WC with 600 mm clear in front of it
         notes.append("PWD tight")
     if "UTL" in rects and _outer(rects["UTL"], "SNWE", W, D) < 900:
-        soft += 1000  # reviewers: a utility needs its window (washing, drying)
+        soft += 3000  # reviewers: a utility needs its window (washing, drying)
     for s_ in spec["suites"]:  # reviewers (2026-11-12): a bedroom entered through its walk-in is a defect; only when no
         b_ = s_["bed"]  # plan gives it its own passage door
         if max(_shared(rects[lb], rects[b_]) for lb in ("LOB", "LOB2") if lb in rects) < 1350:
@@ -687,7 +687,7 @@ def _door(p, a, b, w=None):
     off = 100 + w / 2 + 25
     cands = [g(lo + off + 24), g(hi - off - 24), g((lo + hi) / 2), int((lo + hi) / 2)]
     if a.startswith("LOB"):  # reviewers: passage doors never face each other (900 mm stagger), none within 1 m of a
-        def ok(t, facing=True):  # way in, so no bedroom or toilet door is seen from the living room
+        def ok(t, facing=True, clear_=1000):  # way in, so no bedroom or toilet door is seen from the living room
             for d in p.doors:
                 if facing and a in d[1:3] and p.door_horiz(d[3], d[4]) == hz and abs((d[3] if hz else d[4]) - t) < 900 + w / 2:
                     return False
@@ -696,14 +696,14 @@ def _door(p, a, b, w=None):
                 if a in q[:2]:  # the door's near jamb at least 1 m from the opening, in plan
                     qx = min(max(px, min(q[2], q[4])), max(q[2], q[4]))
                     qy = min(max(py, min(q[3], q[5])), max(q[3], q[5]))
-                    if math.dist((px, py), (qx, qy)) < 1000 + w / 2:
+                    if math.dist((px, py), (qx, qy)) < clear_ + w / 2:
                         return False
                     q0, q1 = (q[2], q[4]) if hz else (q[3], q[5])
-                    if (q[3] == q[5]) == hz and min(q0, q1) - 1000 - w / 2 < t < max(q0, q1) + 1000 + w / 2:
+                    if (q[3] == q[5]) == hz and min(q0, q1) - clear_ - w / 2 < t < max(q0, q1) + clear_ + w / 2:
                         return False  # facing the opening across the passage
             return True
         sweep = [g(lo + off + 24 + i * 50) for i in range(int((hi - lo) / 50))]
-        cands = [t for t in cands + sweep if ok(t)] + [t for t in cands + sweep if ok(t, False)] + cands
+        cands = [t for t in cands + sweep if ok(t)] + [t for t in cands + sweep if ok(t, True, 800)] +             [t for t in cands + sweep if ok(t, False)] + cands  # a small lobby: 0.8 m from the opening keeps the stagger
         # the opening's 1 m comes before the stagger: a door seen from the living room is the worse fault
     leaves = [_leaf_box(p, d) for d in p.doors if d[1] != "OUT" and d[5] < 1200]
     for t in cands:
@@ -919,13 +919,17 @@ def _furnish_bed(p, room):
     short = min(b[2] - b[0], b[3] - b[1])
     big = "bed king" if p.rooms[room][0].lower().startswith("master") and short >= 3300 else "bed queen"
     # reviewers: a double bed wherever one fits head-on to the long wall with 700 mm at its foot; a single only if not
-    for blk in ((big, "bed double", "bed single") if short >= 2700 else ("bed single",)):
-        if _furnish_bed_with(p, room, b, blk):
-            return True
+    sizes = (big, "bed double", "bed single") if short >= 2700 else ("bed single",)
+    for strict in (True, False):  # reviewers: a smaller bed on a good wall before a bigger one under a window, on the
+        for blk in sizes:  # TV wall or back to back with another bed
+            if strict and blk == "bed single" and len(sizes) > 1:
+                continue
+            if _furnish_bed_with(p, room, b, blk, strict):
+                return True
     return _place_any(p, room, [(blk, *SIZES[blk], 0, 0)])
 
 
-def _furnish_bed_with(p, room, b, blk):
+def _furnish_bed_with(p, room, b, blk, strict=False):
     w, d = SIZES[blk]
     group = [(blk, w, d, 0, 0)] + ([("bedside", 500, 450, -550, 0), ("bedside", 500, 450, w + 50, 0)] if blk != "bed single" else [])
     # the head on a solid wall that leaves the most floor at the foot (>= 0.9 m) and 600 mm either side: a 4.5 x 3.3 m
@@ -943,6 +947,8 @@ def _furnish_bed_with(p, room, b, blk):
         if across - d < 700 and blk != "bed single":
             continue  # no 700 mm walk at the foot
         pub = _backs_public(p, room, side)  # reviewers: a bed head never backs the living room's TV wall
+        if strict and (pub or side in _glazed_sides(p, room)):
+            continue
         cands.append((side in _glazed_sides(p, room), pub, opened, across - d < 900, -(across - d), side))  # never under a window
     for *_, side in sorted(cands):
         mid = ((b[0] + b[2]) / 2) if side in "SN" else ((b[1] + b[3]) / 2)
@@ -1149,12 +1155,15 @@ def _shafts(p):
         if r in lit and not alone:
             continue
         b = p.inner_box(r)
-        corners = [(b[0], b[1]), (b[2] - 400, b[1]), (b[0], b[3] - 400), (b[2] - 400, b[3] - 400)]
-        free = [c for c in corners if not any(_hit((*c, c[0] + 400, c[1] + 400), f[1:5]) for f in p.furniture)]
-        best = sorted(free, key=lambda c: any(_hit((*c, c[0] + 400, c[1] + 400), z) for z in _zones(p, r)))
-        if best:
-            cx, cy = best[0]
-            p.shafts.append((r, int(cx), int(cy), int(cx + 400), int(cy + 400)))
+        for sx, sy in ((800, 600), (600, 800), (400, 400)):  # reviewers: a ventilation shaft, not a pipe duct, where it fits
+            corners = [(b[0], b[1]), (b[2] - sx, b[1]), (b[0], b[3] - sy), (b[2] - sx, b[3] - sy)]
+            free = [c for c in corners if not any(_hit((*c, c[0] + sx, c[1] + sy), f[1:5]) for f in p.furniture)
+                    and (sx == 400 or not any(_hit((*c, c[0] + sx, c[1] + sy), z) for z in _zones(p, r)))]
+            best = sorted(free, key=lambda c: any(_hit((*c, c[0] + sx, c[1] + sy), z) for z in _zones(p, r)))
+            if best:
+                cx, cy = best[0]
+                p.shafts.append((r, int(cx), int(cy), int(cx + sx), int(cy + sy)))
+                break
 
 
 def _wall_lines(p):
@@ -1209,7 +1218,17 @@ def _columns(p):
             cand = [q[ax] for q in pts if q[1 - ax] == c and a + 1200 <= q[ax] <= b - 1200]
             t = min(cand, key=lambda v: abs(v - mid)) if cand else g(mid)
             keep.append((t, c) if ax == 0 else (c, t))
-    return sorted(set(keep))
+    # reviewers: never a column in a window or a balcony door: move it to the opening's nearer jamb
+    spans = [(w[1] - w[3] / 2, w[1] + w[3] / 2, w[2], True) for w in p.windows if w[2] in (0, p.D)] +             [(w[2] - w[3] / 2, w[2] + w[3] / 2, w[1], False) for w in p.windows if w[1] in (0, p.W)]
+    fixed = []
+    for q in keep:
+        for a, b_, line, horiz in spans:
+            v, c = (q[0], q[1]) if horiz else (q[1], q[0])
+            if c == line and a - 150 < v < b_ + 150:
+                v = a - 150 if v - a < b_ - v else b_ + 150
+                q = (g(v), c) if horiz else (c, g(v))
+        fixed.append(q)
+    return sorted(set(fixed))
 
 
 def _edges(r):
@@ -1423,7 +1442,9 @@ def draw(spec, tree, geom, name="Plan"):
                         lo, hi = (b_[0], b_[2]) if side in "SN" else (b_[1], b_[3])
                         for along in sorted(range(int(lo) + 300, int(hi) - 299, 150), key=lambda t: abs(t - (lo + hi) / 2)):
                             if _place(p, r, [("wardrobe", w_, 600, 0, 0)], side, along=along):
-                                if not _hit(p.furniture[-1][1:5], first) and _aisle(p, r) >= 850:
+                                f2 = p.furniture[-1][1:5]
+                                perp = ((first[2] - first[0]) >= (first[3] - first[1])) != ((f2[2] - f2[0]) >= (f2[3] - f2[1]))
+                                if perp and not _hit(f2, first) and _aisle(p, r) >= 850:  # an L, never two facing runs
                                     done = True
                                     break
                                 del p.furniture[n0:]

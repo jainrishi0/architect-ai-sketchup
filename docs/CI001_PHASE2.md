@@ -298,3 +298,37 @@ These need a grid layer and room subdivision (stores, sound-lock vestibules, lin
   - doors facing across small lobbies;
   - 1.2-1.5 m wardrobes;
   - the utility windows in the 2BHK and 4BHK.
+
+## Milestone 12 (2026-11-13): reviewer pass after the grid
+
+**Fixes:**
+- **Frame:** columns never stand in a window or balcony door; they move to the jamb.
+- **Beds:** a bed takes a smaller size on a solid wall before a bigger size under a window, on the TV wall or back to back with another bed.
+- **Wardrobes:**
+  - a second wardrobe run only as an L, never facing the first;
+  - walk-in alcoves of 4.0 m² (master) and 3.6 m², so most runs are 2.4-2.7 m.
+- **Services and passages:**
+  - a utility without a window costs more;
+  - windowless baths get an 800 x 600 mm ventilation shaft where a corner allows (400 mm only as a last resort);
+  - passage doors keep 0.8-1 m from openings before they give up the stagger.
+
+**Scores:**
+
+| | 1BHK | 2BHK | 3BHK | 4BHK |
+|---|---|---|---|---|
+| Critic 1 | 8 | 8.5 | 8.5 | 8.5 |
+| Critic 2 | 8.5 | 8.75 | 8.5 | 8.75 |
+
+Both critics verified that the structure is resolved in all four: every wall line has columns at most 6 m apart, and no column stands in an opening.
+
+**Still below 9:**
+- **1BHK:** its 1.2 m passage cannot stagger two doors; the bed head sits on the dining wall because no other wall is long enough for a double with 600 mm each side.
+- **2BHK:** the foyer is 1:3.4.
+- **3BHK:**
+  - the living room is 4.1 m clear, so the sofa is 1.8 m from the TV;
+  - Bedroom 3's wardrobe is 1.2 m.
+- **4BHK:**
+  - the theatre door opens straight onto the passage;
+  - the study is 1:2.2;
+  - the utility is a 1.5 m strip;
+  - the living slab is 7.5 x 7 m with no intermediate beam.
