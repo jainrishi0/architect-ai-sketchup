@@ -865,7 +865,7 @@ module ArchitectAI
         led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
         dn, zb, zt = 300.0, 980.0, [1640.0, ztop - 400].min
         yf = d - dn
-        rc = (f['corner_radius'] || 305).to_f.clamp(100.0, 600.0) # the room's corner: 6 in (152) to 1 ft (305) as the owner gave it; 1 ft unless the reading says
+        rc = (f['corner_radius'] || 560).to_f.clamp(100.0, 900.0) # the corner's curve: 560 measured from the owner's photo (the curve leaves the flat face that far from the side wall); `corner_radius` sets another (the owner offered 152 to 305)
         dark = finish(model, [58, 46, 36], metallic: 0.6, roughness: 0.35, label: 'bronze')
         [[0.0, cx - edge], [cx + edge, w]].each do |nx0, nx1|
           next if nx1 - nx0 < 900
@@ -882,6 +882,7 @@ module ArchitectAI
           xe = (left ? nx1 : nx0) - sg * 20 # the scoop ends just short of the mural's edge
           zone = (xe - side).abs - (2 * bead_r + slot_near + slot_far + fin_w + scoop_w) # the flat face
           next if zone < 400
+          rc = [rc, zone - 150].min # a little flat face always left before the bead
 
           s0 = zone + 2 * bead_r
           s1, s2, s3 = s0 + slot_near, s0 + slot_near + fin_w, s0 + slot_near + fin_w + slot_far
@@ -901,41 +902,46 @@ module ArchitectAI
           arc = (1..12).map { |q| t = (180.0 - 90.0 * q / 12).degrees; [rc + rc * Math.cos(t), yf - rc + rc * Math.sin(t)] }
           corner = Procedural::Furniture.part(g, 'Rounded corner', Procedural::Shapes.extrude(place.call([[0.0, yf], [0.0, yf - rc]] + arc), ztop), wall, board: 'Corner, plaster', t: rc)
           surf = ->(u) { u < rc ? yf - rc + Math.sqrt([rc**2 - (u - rc)**2, 0].max) : yf } # the wall's face along u: the curve, then the flat
-          n0, n1 = 60.0, [zone * 0.55, rc + 250].max # the niche: from just off the side wall, through the curve, into the flat face
-          m0, m1 = [at.call(n0), at.call(n1)].minmax
-          glow = finish(model, wall.color.to_a.first(3).map { |v| (v * 0.9).round }, roughness: 0.9, label: 'niche plaster') # a shade deeper than the wall: its spot lights it
-          # One wall: the corner and the face joined, so no seam runs up it; then the niche cut once - full depth from the
-          # side wall, its back coming forward in a quarter sweep over the last 280 so the recess fades into the face.
+          polar = ->(r, deg) { [rc + r * Math.cos(deg.degrees), yf - rc + r * Math.sin(deg.degrees)] } # (u, y) about the curve's centre: 90 where it leaves the flat, 180 at the side wall
+          room = ->(u, y) { [left ? u : w - u, y] }
+          glow = finish(model, wall.color.to_a.first(3).map { |v| (v * 0.9).round }, roughness: 0.9, label: 'niche plaster') # a shade deeper than the wall: its spots light it
+          # One wall: the corner and the face joined, so no seam runs up it. Then the niche cut INTO THE CURVE, as the photo:
+          # a recess that follows the curved corner from where the curve leaves the flat face round toward the side wall,
+          # 220 deep where the wall has the depth and shallower as the side wall nears, so it fades out there.
           cut_ok = true
           begin
             fill = Procedural::Modify.boolean(:union, fill, corner)
           rescue StandardError
             cut_ok = false
           end
-          a_t = [280.0, (n1 - n0) * 0.5].min
-          back = (0..12).map { |q| u = n1 - a_t * q / 12.0; [u, yf + (dn - 40) * Math.sqrt([1 - ((u - (n1 - a_t)) / a_t)**2, 0].max)] } # from the face at n1 back to full depth
-          niche = [[n0, yf - rc - 20], [n1, yf - rc - 20]] + back + [[n0, d - 40]]
+          reach = ->(deg) { [rc + 220, (rc - 30) / -Math.cos(deg.degrees), (rc + dn - 40) / Math.sin(deg.degrees)].min } # how far back the recess can go at an angle
+          angs = (0..22).map { |q| 92 + 66.0 * q / 22 }
+          niche = angs.map { |a| polar.call(reach.call(a), a) } + angs.reverse.map { |a| polar.call(rc - 40, a) }
           cut = Procedural::Shapes.extrude(place.call(niche), zt - zb).translate(0, 0, zb).to_group(g.entities, material: glow, name: 'cut', smooth: false) # its faces line the niche
           begin
             fill = Procedural::Modify.boolean(:subtract, fill, cut)
-            fill.name = 'Side wall with niche'
+            fill.name = 'Side wall with corner niche'
           rescue StandardError
             cut.erase! if cut&.valid?
             cut_ok = false
           end
           Procedural::Furniture.soften!(fill) if fill.valid?
           built << 'side wall (its niche could not be cut)' unless cut_ok
-          us = (0..24).map { |q| 20 + (zone - 40) * q / 24.0 }
-          strip = lambda do |proud, bow| # a thin band following the wall's face (curve and flat), `proud` of it, bowed out a further `bow` at its middle
-            us.each_with_index.map { |u, q| [u, surf.call(u) - proud - bow * Math.sin(Math::PI * q / 24.0)] } + us.reverse.map { |u| [u, surf.call(u) + 5] }
+          band = lambda do |u_end, proud| # a thin band on the wall's face from beside the side wall to u_end, standing `proud.(u)` of it
+            us = (0..28).map { |q| 20 + (u_end - 20) * q / 28.0 }
+            us.map { |u| [u, surf.call(u) - proud.call(u)] } + us.reverse.map { |u| [u, surf.call(u) + 5] }
           end
-          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche ledge', Procedural::Shapes.extrude(place.call(strip.call(16, 0)), 8).translate(0, 0, zb - 8), wall, board: 'Ledge', t: 8))
-          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche hood', Procedural::Shapes.extrude(place.call(strip.call(10, 45)), 8).translate(0, 0, zt), wall,
-                                                                   board: 'Hood, plaster', t: 8))
-          dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
-          k.blk((m0 + m1) / 2 - 30, yf + 50, zt - 4, (m0 + m1) / 2 + 30, yf + 110, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
-          if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill, at the recess's outer end
-            vx, vy = at.call(n1 - 160), yf + 80
+          ledge = band.call(rc + 240, ->(_) { 14.0 })
+          hood = band.call(rc + 200, ->(u) { 12 + 50 * (1 - (u - 20) / (rc + 180)) }) # thicker toward the corner, thinning out onto the flat
+          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche ledge', Procedural::Shapes.extrude(place.call(ledge), 8).translate(0, 0, zb - 8), wall, board: 'Ledge', t: 8))
+          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche hood', Procedural::Shapes.extrude(place.call(hood), 8).translate(0, 0, zt), wall, board: 'Hood, plaster', t: 8))
+          [115, 140].each do |a| # two small spots under the hood
+            lx, ly = room.call(*polar.call(rc + 90, a))
+            dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
+            Procedural::Shapes.extrude(Procedural::Shapes.circle(22, 12), 4).translate(lx, ly, zt - 4).to_group(dl.entities, material: led, name: 'Lamp')
+          end
+          if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill
+            vx, vy = room.call(*polar.call(rc + 100, 124))
             bronze = finish(model, [92, 70, 48], metallic: 1.0, roughness: 0.3, label: 'bronze')
             vg = g.entities.add_group.tap { |x| x.name = 'Niche vase' }
             Procedural::Shapes.revolve([[0, 0], [16, 0], [20, 60], [12, 200], [9, 260], [0, 260]], segments: 16).translate(vx, vy, zb).to_group(vg.entities, material: bronze, name: 'Vase')
