@@ -9,12 +9,15 @@
 module ArchitectAI
   module VRayLights
     LM_PER_W = 22.0 # the light rig's watts are LED watts x 4 (tuned for Blender); a LED gives about 90 lm per watt
-    AMBIENT = 0.8   # an interior render's fill, in V-Ray's colour units (tuned by eye against the owner's photo, not measured)
-    SHARE = { 'SPOT' => 0.8, 'Backlight strip' => 2.0 }.freeze # a downlight's pool on a wall burns out at its full lumens beside that fill; a strip hidden behind a panel needs more to show in the gap at its edge
-    FILL = 4.0      # an interior render's soft light from the camera's side (V-Ray's default units, no decay): the even light a studio picture of a room has
-    FILL_KELVIN = 3700
+    # An interior render's look, tuned against the owner's bedroom photo by measuring the same zones in both (not photometric):
+    AMBIENT = 0.8   # the fill through an open side, in V-Ray's colour units
+    SHARE = { 'SPOT' => 0.5, 'POINT' => 0.35, 'Backlight strip' => 2.0 }.freeze # each lamp's share of its lumens beside the soft lights: a pool on a wall or a mural burns out at full; a strip hidden behind a panel needs more to show in the gap at its edge
+    FILL = { front: 1.5, top: 4.0, up: 2.5 }.freeze # the soft lights (V-Ray's default units, no fall-off): from above the camera, from under the ceiling, and a shadowless one from the floor up
+    FILL_KELVIN = 2800
+    GI_SATURATION = 0.45
+    TOP_BEAM = 0.2
     PAINTED = /Room (spot|edge) wash/.freeze
-    WHITE_BALANCE = 3400 # kelvin: an interior render's camera, against lamps of 2700-3000 K
+    WHITE_BALANCE = 2800 # kelvin: an interior render's camera, so lamps of 2700-3000 K read neutral as the photo's light does
 
     def self.available? = defined?(::VRay::Context) ? true : false
 
@@ -124,18 +127,45 @@ module ArchitectAI
         up = [over ? (over[0].z - view.eye.z).to_mm - 150 : 1200.0, 1200.0].min.clamp(0.0, 1200.0)
         from = view.eye.offset(Z_AXIS, up.mm)
         aim = view.eye.offset(view.direction, 4000.mm).offset(Z_AXIS, -800.mm)
-        r.delete('/ArchitectAI Fill') if r['/ArchitectAI Fill']
-        fill = r.create(:LightRectangle, '/ArchitectAI Fill')
-        { u_size: 2000 / 25.4, v_size: 2000 / 25.4, noDecay: 1, invisible: 1, affectSpecular: 0, affectReflections: 0, units: 0, intensity: FILL }.each do |k, v|
-          fill[k] = v
-        rescue StandardError => e
-          last["fill #{k}"] = e.message
+        soft = lambda do |name, at, toward, half, power, shadows, k = FILL_KELVIN, beam = 0.0| # a wide soft light with no fall-off, unseen and without glints; beam: 0 spreads all ways, 1 shines straight ahead
+          r.delete(name) if r[name]
+          f = r.create(:LightRectangle, name)
+          { u_size: half / 25.4, v_size: half / 25.4, noDecay: 1, invisible: 1, affectSpecular: 0, affectReflections: 0, units: 0, intensity: power, shadows: shadows ? 1 : 0, directional: beam }.each do |k, v|
+            f[k] = v
+          rescue StandardError => e
+            last["#{name} #{k}"] = e.message
+          end
+          f[:color] = ::VRay::AColor.new(*kelvin(k), 1.0)
+          f[:transform] = ::VRay::Transform.new(*axes(toward).flatten, *at.to_a.map(&:to_f))
         end
-        fill[:color] = ::VRay::AColor.new(*kelvin(FILL_KELVIN), 1.0)
-        fill[:transform] = ::VRay::Transform.new(*axes((aim - from).to_a).flatten, *from.to_a.map(&:to_f))
+        soft.call('/ArchitectAI Fill', from, (aim - from).to_a, 2000.0, FILL[:front], true)
+        # Where the camera looks, if a ceiling is over it and a floor under: a soft light from just under the ceiling (the
+        # even light of the photo, with soft shadows under the furniture), and a shadowless one from the floor up, which
+        # lights the ceiling as a bright room's floor does.
+        mid = view.eye.offset(view.direction, 4500.mm)
+        mid = Geom::Point3d.new(mid.x, mid.y, view.eye.z)
+        top, bottom = model.raytest([mid, Z_AXIS]), model.raytest([mid, Z_AXIS.reverse])
+        if top && bottom
+          soft.call('/ArchitectAI Top', top[0].offset(Z_AXIS, -100.mm), [0, 0, -1], 1500.0, FILL[:top], true, FILL_KELVIN, TOP_BEAM) # mostly downward: the floor, rug and bed as bright beside the walls as the photo has them
+          soft.call('/ArchitectAI Up', bottom[0].offset(Z_AXIS, 30.mm), [0, 0, 1], 1500.0, FILL[:up], false, FILL_KELVIN - 300) # a little warmer: a ceiling lit only by it read violet
+        end
+        if (gi = r['/SettingsGI']) # less of each surface's colour carried onto its neighbours: a red mural and a warm floor tint a pale room pink
+          begin
+            gi[:saturation] = GI_SATURATION
+          rescue StandardError => e
+            last['gi saturation'] = e.message
+          end
+        end
+        if (dn = r['/RenderChannelDenoiser']) # a short render's grain smoothed
+          begin
+            dn[:enabled] = 1
+          rescue StandardError => e
+            last['denoiser'] = e.message
+          end
+        end
         if (env = r['/SettingsEnvironment'])
           t = r['/ArchitectAI Ambient'] || r.create(:TexAColor, '/ArchitectAI Ambient')
-          t[:texture] = ::VRay::AColor.new(0.9 * AMBIENT, 0.84 * AMBIENT, 0.76 * AMBIENT, 1.0)
+          t[:texture] = ::VRay::AColor.new(*kelvin(FILL_KELVIN).map { |v| v * AMBIENT }, 1.0) # the soft lights' own colour: neutral to the camera (a fixed warm white read blue on the ceiling)
           %i[gi_tex bg_tex reflect_tex refract_tex].each { |k| env[k] = t }
         end
       end
@@ -143,8 +173,8 @@ module ArchitectAI
       n
     end
 
-    # The active view as one lit picture at `path` (production render, at most `minutes`). interior: no sun, a low warm
-    # fill, automatic exposure - a room by its own lamps. done.call(ok, text) when it is saved.
+    # The active view as one lit picture at `path` (production render, at most `minutes`). interior: no sun, soft even
+    # light, the camera balanced for the lamps, automatic exposure - a room by its own lamps. done.call(ok, text) when it is saved.
     def self.render(path, width: 1600, height: 1200, minutes: 4.0, interior: true, &done)
       return done&.call(false, 'V-Ray for SketchUp is not installed') unless install
 

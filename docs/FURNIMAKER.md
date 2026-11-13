@@ -115,7 +115,8 @@ Sizes taken from the photo through its camera (eye 1400 high, 40 degrees, 1800 i
 
 - **Bed:** a 2000 mattress on a boucle platform 2584 wide and 80 longer than the mattress, 250 high; two soft square pillows a side (830 wide, 310 over the mattress); the duvet down the mattress's sides to the platform, its top turned back.
 - **Bedsides:** from the bed outward a plinth (380), the bronze trough (660) and a plinth (100) to the side wall, all 700 deep and 250 high. The trough is a dark mirror-polished top with a bowl of bronze hanging under it.
-- **Domes:** two half spheres 680 across, turned 28 degrees apart, touching each other and the ceiling (no stem), over the bed's foot.
+- **Ceiling:** one flat plane at 2700 (read again at 4x: there is no dropped band - the curve that looked like a band's edge is the ceiling meeting the curved wall); one small unlit downlight each side, 380 from the back wall; two dark slots 1115 and 1250 from the left wall, stopping 1300 short of the back wall.
+- **Domes:** two half spheres 570 across, turned 28 degrees apart, touching each other and the ceiling (no stem), in front of the bench.
 - **Bar light:** two bars 860 long, 120 apart, the lower 760 over the floor, a small lamp head under the upper bar's end nearest the bed.
 - **Glass lamp:** a clear cone 640 high (276 across at its foot) with three wires up inside, a black collar, a smoky globe 266 across.
 - **Bench:** 2100 long; its rolls and legs 15 % in from the ends; one rail from leg to leg.
@@ -127,8 +128,9 @@ Sizes taken from the photo through its camera (eye 1400 high, 40 degrees, 1800 i
 
 `vray_lights.rb` uses V-Ray for SketchUp's own Ruby API. When V-Ray renders (its own buttons, or **Extensions > ARCHITECT AI > V-Ray: Render This View by the Room's Lights**), the fittings the generators name become V-Ray lights as the model is exported: recessed downlights (spots), LED strips and backlight strips (rectangles), pendant shades and lamp globes (spheres), in lumens. Nothing is added to the model. The glows drawn for SketchUp's own view (a spot's pool, the backlight's halo) are made clear in the render, because the real lights throw them.
 
-- **The menu command** renders the current view as a room by its own lamps: no sun, a soft light from above the camera, a low warm fill in place of the sky, the camera balanced for warm lamps (3400 K), automatic exposure. The picture is saved beside the model (`<model>_vray.png`).
-- **Tuned by eye, not measured:** the fill, the lamps' shares and the white balance are constants in `vray_lights.rb`, set against the owner's bedroom photo.
+- **The menu command** renders the current view as a room by its own lamps: no sun; three soft lights with no fall-off (from above the camera, a mostly downward one from under the ceiling, a shadowless one from the floor up for the ceiling); the camera balanced for the lamps (2800 K); less colour carried between surfaces (GI saturation 0.45); the denoiser on; automatic exposure. The picture is saved beside the model (`<model>_vray.png`).
+- **Tuned by measurement against the owner's bedroom photo:** `review/measure.py` takes the mean colour of 17 zones (ceiling, walls, mural, bedding, rug, floor, niche) in the photo and in the render. The first render differed by 37.5 of 255 on average; the constants in `vray_lights.rb` as they stand give 13.0. They are a look, not photometry.
+- **A piece's `shift`** [across, toward the back wall] in a reading moves a C table, bench, vase, lamp, bar light or pendant a little from where the plan puts it.
 - **Limits:** needs V-Ray for SketchUp (7.x here) with its licence. V-Ray's sun is put out in the renderer at export; changing it through V-Ray's scene from Ruby froze SketchUp on this machine. A render started from V-Ray's own buttons gets the fittings' lights but keeps the owner's sun, sky and exposure.
 
 ### "Change this or that"

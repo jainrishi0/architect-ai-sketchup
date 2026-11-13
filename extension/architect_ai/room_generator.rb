@@ -226,7 +226,7 @@ module ArchitectAI
           if (ct = items.find { |i| (i['kind'] == 'side_table' || (i['kind'] == 'decor' && i['role'] =~ /foot|bench/)) && !used.include?(i.object_id) } || dec)
             dx = across(dec || ct, anchor, mw + 40) || bl * 0.22
             ctx = (cx + dx).clamp(cx - bl / 2 + 250, cx + bl / 2 - 250)
-            out << { 'kind' => 'c_table', 'item' => take.call(ct), 'x' => ctx, 'y' => bench_front + 60, 'rot' => 45, 'size' => [450.0, 450.0, 500.0], # (its top over the seat, its upright in front)
+            out << { 'kind' => 'c_table', 'item' => take.call(ct), 'x' => ctx, 'y' => bench_front + 60, 'rot' => 45, 'size' => [450.0, 450.0, 440.0], # (its top over the seat, its upright in front)
                     
                      'styling' => dec ? 'decanters' : nil }
             take.call(dec) if dec
@@ -320,6 +320,13 @@ module ArchitectAI
         next if fp.positive? && %w[decor art].include?(it['kind']) && it['role'] == 'on the back wall' # that is the feature wall
 
         out << { 'kind' => it['kind'], 'item' => it, 'library' => true, 'wall' => it['role'].to_s.include?('left') ? -1 : 1 }
+      end
+      out.each do |q| # a piece the reading moves a little from where the plan puts it: its `shift` [across, toward the back wall] in mm
+        sh = q.dig('item', 'shift')
+        next unless sh.is_a?(Array) && sh.size == 2 && %w[c_table bench vase floor_lamp linear_light pendant].include?(q['kind'])
+
+        q['x'] += sh[0].to_f if q['x']
+        q['y'] ? q['y'] += sh[1].to_f : (q['back'] += sh[1].to_f if q['back'])
       end
       design_check(out, data, w, d, h)
     end
@@ -563,7 +570,7 @@ module ArchitectAI
                 mats[:throw] = own_texture(model, 'Bedding quilted', 'linen_quilted.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.92).round }, 640) if f['bedding'].to_s.include?('quilt')
                 if p['platform'] && f['bedding'].to_s =~ /linen|quilt/ # a linen weave on the duvet and pillows (the extension's own image)
                   mats[:linen] = own_texture(model, 'Bedding linen', 'linen_weave.jpg', f['bedding_colour'] || [236, 232, 224], 420)
-                  mats[:pillow] = own_texture(model, 'Pillow linen', 'linen_weave.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, 420)
+                  mats[:pillow] = own_texture(model, 'Pillow linen', 'linen_weave.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.74).round }, 420)
                 elsif p['platform']
                   mats[:pillow] = finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.82).round }, roughness: 0.95)
                 end # the pillows stand: SketchUp shows them lighter than the duvet lying flat
@@ -579,11 +586,11 @@ module ArchitectAI
                   shade = ->(k) { c.map { |v| (v * k).round } }
                   # (read again at zoom: a closed bronze box set 55 back from the plinth's face, its front bowed out like a bowl's side - nothing shows under it)
                   Procedural::Kitchen.blk(0, 55, bh - 36, bl, bd, bh).to_group(tg.entities, material: finish(model, shade.call(0.6), metallic: 1.0, roughness: 0.12, label: 'bronze'), name: 'Top', smooth: false)
-                  Procedural::Kitchen.blk(0, 55, 0, bl, 67, bh - 36).to_group(tg.entities, material: finish(model, shade.call(0.55), metallic: 1.0, roughness: 0.25, label: 'bronze'), name: 'Front', smooth: false)
+                  Procedural::Kitchen.blk(0, 55, 0, bl, 67, bh - 36).to_group(tg.entities, material: finish(model, shade.call(0.8), metallic: 1.0, roughness: 0.25, label: 'bronze'), name: 'Front', smooth: false)
                   ba, bb, bc = bl / 2.0 - 14, 48.0, bh - 36 - 8 # the bow's half width, how far it stands out, and its drop
                   bowl = Procedural::Shapes.revolve((0..12).map { |q| t = (-90 + 90.0 * q / 12).degrees; [100 * Math.cos(t), 100 * Math.sin(t)] } + [[0.0, 0.0]], segments: 40)
                                            .transform! { |a, b, cc| [a * ba / 100, b * bb / 100, cc * bc / 100] }.translate(bl / 2.0, 58, bh - 36)
-                  Procedural::Furniture.soften!(bowl.to_group(tg.entities, material: finish(model, shade.call(1.3), metallic: 1.0, roughness: 0.18, label: 'bronze'), name: 'Bowl'))
+                  Procedural::Furniture.soften!(bowl.to_group(tg.entities, material: finish(model, shade.call(1.55), metallic: 1.0, roughness: 0.18, label: 'bronze'), name: 'Bowl'))
                   next put(tg, x: p['x'], back: p['back']).then { built << 'bedside' }
                 end
 
@@ -972,6 +979,7 @@ module ArchitectAI
         yf = d - dn
         rc = (f['corner_radius'] || 305).to_f.clamp(100.0, 900.0) # the corner's curve: 1 ft, as the owner gave it and as the photo measures once the side walls stand where they do (6 in to 1 ft; `corner_radius` sets it)
         dark = finish(model, [58, 46, 36], metallic: 0.6, roughness: 0.35, label: 'bronze')
+        groove = finish(model, wall.color.to_a.first(3).map { |v| (v * 0.62).round }, roughness: 0.9, label: 'groove') # the pockets read as soft grooves in the wall, as the photo's
         [[0.0, cx - edge], [cx + edge, w]].each do |nx0, nx1|
           next if nx1 - nx0 < 900
 
@@ -1000,7 +1008,7 @@ module ArchitectAI
           [[s0, s1], [s2, s3]].each do |a, b|
             xs = [at.call(a), at.call(b)].minmax
             [[xs[0], yf + slot_d - 3, xs[1], yf + slot_d], [xs[0], yf + 2, xs[0] + 3, yf + slot_d], [xs[1] - 3, yf + 2, xs[1], yf + slot_d]].each do |lx0, ly0, lx1, ly1| # its back and both sides
-              Procedural::Furniture.part(g, 'Slot lining', k.blk(lx0, ly0, 0, lx1, ly1, ztop), dark, board: 'Slot lining, bronze', t: 3)
+              Procedural::Furniture.part(g, 'Slot lining', k.blk(lx0, ly0, 0, lx1, ly1, ztop), groove, board: 'Slot lining, plaster', t: 3)
             end
           end
           fill = Procedural::Furniture.part(g, 'Side wall panel', Procedural::Shapes.extrude(place.call(face), ztop), wall, board: 'Wall panel, plaster', t: dn)
@@ -1017,7 +1025,8 @@ module ArchitectAI
           polar = ->(r, deg) { [cc[0] + r * Math.cos(deg.degrees), cc[1] + r * Math.sin(deg.degrees)] } # 90: where the curve leaves the back face; 180: where it meets the side wall
           room = ->(u, y) { [left ? u : w - u, y] }
           path = lambda do |off| # the wall's face from the back face round the corner and along the side wall, `off` into the wall (negative: into the room)
-            [[lin + rc + lead, yf + off]] + (0..14).map { |q| polar.call(rc + off, 90 + 90.0 * q / 14) } + [[lin - off, yf - rc - run]]
+            ramp = off.positive? ? [lead, 160.0].min : 0.0 # the recess runs out to nothing at its inner end, over 160 (the owner: it fades into the face)
+            [[lin + rc + lead, yf + (ramp.positive? ? 2 : off)], [lin + rc + lead - ramp, yf + off]].uniq + (0..14).map { |q| polar.call(rc + off, 90 + 90.0 * q / 14) } + [[lin - off, yf - rc - run]]
           end
           glow = finish(model, wall.color.to_a.first(3).map { |v| (v * 0.9).round }, roughness: 0.9, label: 'niche plaster') # a shade deeper than the wall: its spots light it
           cut_ok = true
@@ -1046,7 +1055,7 @@ module ArchitectAI
           if fill.valid? # the recess read as depth, as the photo: its soffit in shadow, its back and ends darker than the wall, its sill catching the light
             base = wall.color.to_a.first(3)
             tone = ->(k, label) { finish(model, base.map { |v| [(v * k).round, 255].min }, roughness: 0.9, label: label) }
-            soffit, deep, sill = tone.call(0.52, 'niche soffit'), tone.call(0.7, 'niche back'), tone.call(1.06, 'niche sill')
+            soffit, deep, sill = tone.call(0.6, 'niche soffit'), tone.call(0.84, 'niche back'), tone.call(1.06, 'niche sill')
             fill.entities.grep(Sketchup::Face).each do |fc|
               next unless fc.material == glow
 
@@ -1106,14 +1115,14 @@ module ArchitectAI
     # A curved cove where the ceiling meets the back wall (radius 450), and two slot lights running into the room
     # beside the left wall, as the photo's ceiling; only when the photo has one. Returns whether it built.
     def self.cove(g, model, f, w, d, top)
-      return false unless %w[cove slot dropped\ band].any? { |k| f['ceiling'].to_s.include?(k) }
+      return false unless %w[cove slot dropped\ band downlight].any? { |k| f['ceiling'].to_s.include?(k) }
 
       ceil = finish(model, f['ceiling_colour'] || [240, 237, 232], roughness: 0.9)
       if f['ceiling'].to_s.include?('dropped band') # a band 250 lower along the back wall, its front edge an S-curve (deeper at the left), four downlights in it
         edge = (0..24).map { |q| x = w * (24 - q) / 24.0; [x, d - (1050 + 350 * Math.cos(Math::PI * x / w))] }
         band = Procedural::Furniture.part(g, 'Ceiling band', Procedural::Shapes.extrude(edge.reverse + [[w, d], [0.0, d]], 250).translate(0, 0, top - 250), ceil, board: 'Dropped ceiling, plaster', t: 250)
         Procedural::Furniture.soften!(band)
-        riser = finish(model, ceil.color.to_a.first(3).map { |v| (v * 0.72).round }, roughness: 0.9, label: 'ceiling band face') # its face in the ceiling's own tone: SketchUp shows an upright face lighter than the ceiling over it
+        riser = finish(model, ceil.color.to_a.first(3).map { |v| (v * 0.86).round }, roughness: 0.9, label: 'ceiling band face') # its face in the ceiling's own tone: SketchUp shows an upright face lighter than the ceiling over it
         band.definition.entities.grep(Sketchup::Face).each { |fc| fc.material = riser if fc.normal.z.abs < 0.3 }
         led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
         [0.1, 0.3, 0.7, 0.9].each do |fx|
@@ -1128,9 +1137,16 @@ module ArchitectAI
         cv = Procedural::Shapes.extrude(prof, w).transform! { |a, b, s| [s, d - a, top - b] }
         Procedural::Furniture.part(g, 'Ceiling cove', cv, ceil, board: 'Cove, plaster', t: r)
       end
+      if f['ceiling'].to_s.include?('downlights by the back wall') # a flat ceiling with one small recessed fitting each side, 380 from the back wall: the owner's photo, read again at 4x (it has no dropped band). The owner had their pools of light removed: fittings without light.
+        [0.104, 0.896].each do |fx|
+          dl = g.entities.add_group.tap { |x| x.name = 'Downlight, unlit' }
+          Procedural::Shapes.extrude(Procedural::Shapes.circle(40, 16), 4).translate(w * fx, d - 380, top - 4)
+                            .to_group(dl.entities, material: finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser'), name: 'Lamp')
+        end
+      end
       slot = finish(model, [24, 24, 24], roughness: 0.5, label: 'slot diffuser')
-      [w * 0.12, w * 0.12 + 160].each do |sx|
-        Procedural::Kitchen.blk(sx - 20, 300, top - 15, sx + 20, d - 600, top).to_group(g.entities, material: slot, name: 'Ceiling slot', smooth: false) # dark, as the photo's: not lit (a renderer hangs no light here)
+      [w * 0.21, w * 0.21 + 135].each do |sx| # as the photo measures: 1115 and 1250 from the left wall in a 5350 room, stopping 1300 short of the back wall
+        Procedural::Kitchen.blk(sx - 20, 300, top - 15, sx + 20, d - 1300, top).to_group(g.entities, material: slot, name: 'Ceiling slot', smooth: false) # dark, as the photo's: not lit (a renderer hangs no light here)
       end
       true
     end

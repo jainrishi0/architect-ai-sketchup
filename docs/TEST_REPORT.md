@@ -1,4 +1,14 @@
 # Test report
+## 2026-11-14: the bedroom's ceiling corrected, every open item worked, the render tuned by measurement
+
+**FurniMaker group 28 of 28.** The full suite was **not** re-run (last full run 157 of 157, before the 13 November evening changes).
+
+- **A misreading corrected:** the photo has one flat ceiling at about 2700, not a dropped band (the curve taken for a band's edge is the ceiling meeting the curved wall; the band's 250 face showed as a stripe in the render and nowhere in the photo). The room is now 2700 high with a flat ceiling, two unlit downlights by the back wall and the slots where the photo has them; the domes are 570 across, in front of the bench.
+- **Worked in this round:** creases across the pillows and folds down the duvet (geometry) with a linen weave; the mural's own crop enlarged 5x and sharpened; the pockets beside the mural as soft grooves, not dark lines; the niche fading into the wall at its inner end and lighter inside; brighter bronze; the C table 60 lower and 260 to the left.
+- **The render against the photo, measured** (`A:\SKETCHUP\FurniMakereview\measure.py`, mean colour of 17 zones): 37.5 of 255 apart at the start of the round, **13.0** at its end (`room_v56_vray.png`). Largest left: the left wall 38 darker than the photo's, the bench seat 18 darker and redder, the mural 12 to 18 darker. One zone ("right wall") lies on a shadowed part of the photo and is not a fair comparison (30 apart).
+- **Still different from the photo:** the bedding's folds are regular ripples, not the photo's creases; the mural is still the photo's crop (303 x 178 pixels enlarged); the velvet renders darker and redder than the photo's dusty pink; the bronze bedsides do not mirror the room as the photo's do; SketchUp's own view has no light.
+- **Not verified:** the menu command was not clicked (the same `VRayLights.render` ran from start-up scripts); V-Ray's interactive render was not run; the Design Reader's whole-frame match was not re-run.
+
 ## 2026-11-13, late: the bedroom re-measured, a backlight behind the screen, V-Ray by the room's own lights
 
 **FurniMaker group 28 of 28** (one new check: a platform bedroom from a written reading - the 2000 mattress on its 2584 platform, a backlight strip behind each edge of the screen read by the light rig as two lights shining apart, the two domes touching at the ceiling, the lobed rug, the V-Ray light axes). The full suite was **not** re-run after these changes (last full run 157 of 157, before them).
