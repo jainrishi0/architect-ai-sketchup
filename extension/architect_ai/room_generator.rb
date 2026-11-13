@@ -145,7 +145,7 @@ module ArchitectAI
       type = data['room_type']
       anchors = ANCHORS.fetch(type, ANCHORS['bedroom'])
       anchor = items.find { |i| anchors.include?(i['kind']) } || items.find { |i| ANCHORS.values.flatten.include?(i['kind']) }
-      fp = feature?(data['finishes']) ? (data['finishes']['back_wall'].to_s.include?('curved') ? 230.0 : 40.0) : 0.0 # a curved screen stands 220 proud
+      fp = feature?(data['finishes']) ? (data['finishes']['back_wall'].to_s.include?('curved') ? 370.0 : 40.0) : 0.0 # a dished screen's wings stand 360 proud
       back = d - fp - 10 # the furniture's back line
       deep = [arch_depth(data['finishes']) - fp + 10, 0.0].max # what the side walls or columns stand proud of the furniture's back line
       out = []
@@ -809,46 +809,50 @@ module ArchitectAI
                 model.materials[name] || model.materials.add(name).tap { |m| m.texture = img }
               end
       curved = f['back_wall'].to_s.include?('curved')
-      n = curved ? [[f['feature_panels'].to_i, 2].max, 6].min : 1
-      x0, pw = cx - fw / 2.0, fw / n
+      x0 = cx - fw / 2.0
       z0 = ztop * f['feature_image_from'].to_f.clamp(0.0, 0.9)
-      n.times do |i|
-        a, b = x0 + i * pw + (n > 1 ? 3 : 0), x0 + (i + 1) * pw - (n > 1 ? 3 : 0)
-        # each panel bowed 30; the screen's two outer edges turn back to the wall in a quarter round (r 220), as a folding screen's ends do
-        front = (0..16).map do |k|
-          x = a + (b - a) * k / 16.0
-          off = curved ? 190 + 30 * Math.sin(Math::PI * k / 16.0) : 40
-          if curved
-            e_d = [x - x0, x0 + fw - x].min
-            off = [off, Math.sqrt([220**2 - (220 - e_d)**2, 0].max) + 10].min if e_d < 220
-          end
-          [x, d - off]
-        end
-        grp = Procedural::Furniture.part(g, "Feature wall (#{f['feature_wall']}) panel #{i + 1}", Procedural::Shapes.extrude(front + [[b, d], [a, d]], ztop), colour,
+      # Curved, as the photo read at 3x: a screen of dished units side by side (two for an even panel count), each flat
+      # at the back with BOTH ends sweeping forward into the room (a quarter sweep 300 wide, 280 deep), so the units
+      # meet in a point at the middle and the screen's outer edges stand forward. Else one flat panel.
+      units = curved ? [[f['feature_panels'].to_i / 2, 1].max, 3].min : 1
+      unit = fw / units
+      wing, reach, thick = [300.0, unit * 0.3].min, (curved ? 280.0 : 0.0), 40.0
+      off = lambda do |u| # how far forward of its flat a unit stands, u along it
+        e = [u, unit - u].min
+        curved && e < wing ? reach * (1 - Math.sqrt([1 - ((wing - e) / wing)**2, 0].max)) : 0.0
+      end
+      units.times do |i|
+        ux = x0 + i * unit
+        us = (0..(curved ? 44 : 1)).map { |q| unit * q / (curved ? 44.0 : 1.0) }
+        flat = d - (curved ? 80 : 40) # the flat's front face
+        outline = us.map { |u| [ux + u, flat - off.call(u)] } + us.reverse.map { |u| [ux + u, curved ? flat - off.call(u) + thick : d] }
+        grp = Procedural::Furniture.part(g, "Feature wall (#{f['feature_wall']}) #{curved ? 'dished unit' : 'panel'} #{i + 1}", Procedural::Shapes.extrude(outline, ztop), colour,
                                          board: 'Feature wall panel', t: 40)
-        Procedural::Furniture.soften!(grp) # a bowed panel, not a faceted one
+        Procedural::Furniture.soften!(grp) # a swept panel, not a faceted one
         next unless mural
 
         built << 'mural from the photo' if i.zero?
         grp.entities.grep(Sketchup::Face).each do |fc| # the mural across the whole wall: each face placed by where it is
-          next unless fc.normal.y < -0.3
+          next unless fc.normal.y < -0.05
 
           pts = fc.vertices.first(3).map(&:position)
           fc.position_material(mural, pts.flat_map { |q| [q, Geom::Point3d.new((q.x.to_mm - x0) / fw, (q.z.to_mm - z0) / (ztop - z0), 0)] }, true)
         end
       end
+
       built << 'feature wall'
       edge = fw / 2.0
       if f['pilasters'].to_s.include?('pilaster') # as the photo, from the mural outward: a shadow reveal, one wide half-round column, two slim rods
         [-1, 1].each do |sd|
-          e0 = cx + sd * (fw / 2.0 + 110)
-          [[150.0, 0.0], [18.0, 330.0], [18.0, 390.0]].each do |r, off|
+          e0 = cx + sd * (fw / 2.0 + 250) # a plain strip of wall after the mural
+          # the same group both sides, not a mirror: two slim rods then the wide half-round, read left to right
+          (sd.negative? ? [[105.0, 0.0], [13.0, 230.0], [13.0, 264.0]] : [[13.0, 0.0], [13.0, 34.0], [105.0, 80.0]]).each do |r, off|
             xc = e0 + sd * (off + r)
             half = (0..20).map { |k| t = Math::PI * k / 20; [xc - r * Math.cos(t), d - r * Math.sin(t)] }
             Procedural::Furniture.soften!(Procedural::Furniture.part(g, r > 50 ? 'Half-round column' : 'Rod', Procedural::Shapes.extrude(half, ztop), wall, board: 'Column, plaster', t: r))
           end
         end
-        edge += 110 + 426 + 20
+        edge += 250 + 290 + 20
         built << 'pilasters'
       end
       if f['side_niches'].to_s.include?('niche') # each side, as the photo: a flush wall plane; a niche recessed in its inner part; a thin curved hood and a ledge across it; a rounded corner into the side wall
