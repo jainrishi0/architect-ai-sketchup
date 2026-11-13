@@ -125,8 +125,27 @@ Room names sit under the ceiling, above the tallest thing beyond. The clear-heig
 
 **Scores:** reviewer re-scored isometric 6/10 and sections 7.5/10. That was before the numbered tags, the stair label fix and the denser poche.
 
+**Round 9 (2026-11-14): the isometric uses shaped blocks, not boxes.** The hidden-line engine draws any vertical solid on a convex plan outline (`solid`). It draws:
+- the top;
+- the sides facing the viewer;
+- upright edges only at the silhouette and at sharp turns, so curved forms read smooth.
+
+The block library (`_iso_blocks`) builds each item from rounded and round parts:
+- **Bed:** a base on its plinth, a rounded mattress, the headboard, two soft pillows and the duvet over the foot.
+- **Sofa:** a plinth, rounded arms, and a seat and back cushion per place.
+- **Tables and chairs:** tables on round legs; chairs with legs, seat pad and back.
+- **WC:** an elongated bowl on its pedestal, a seat lid and the cistern.
+- **Basin:** an oval bowl on a round pedestal, with a pillar tap.
+- **Kitchen:** a hob with four round burners; a sink with its rounded rim and tap.
+- **Fridge and units:** a fridge with freezer door and handles; units and wardrobes as 600 shutters with bar handles; base units on a set-back plinth.
+- **Living room:** a TV unit with shutters and the screen.
+
+The isometric also adds:
+- door swing arcs on the floor;
+- two flat scale figures standing on clear visible floor, hiding what is behind them.
+
+The speck filter now drops only short fragments of longer cut lines, so the short facets of curves survive.
+
 **Still open:**
-- isometric furniture is box-built;
-- no scale figures or door swing arcs in the isometric;
 - the riser note touches the flight at 1:200;
 - no roof build-up layer in sections.
