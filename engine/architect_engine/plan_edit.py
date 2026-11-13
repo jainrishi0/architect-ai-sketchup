@@ -1510,6 +1510,34 @@ def _spread(a, b, step):
     return [a + i * (b - a) / n for i in range(n + 1)]
 
 
+def _stair_svg(p, r, sx, sy, s):
+    """A U dogleg drawn as architects draw it: two flights side by side along the room's long side, 280 mm goings, a
+    landing at the far end, the cut line and an UP arrow on the first flight."""
+    x0, y0, x1, y1 = p.inner_box(r)
+    long_x = x1 - x0 >= y1 - y0
+    L, Wd = (x1 - x0, y1 - y0) if long_x else (y1 - y0, x1 - x0)
+    land = min(Wd / 2, 1200)
+    n = max(3, int((L - land) / 280))
+    out = []
+
+    def seg(u0, v0, u1, v1, w=0.5, dash=""):
+        a, b, c, d = (x0 + u0, y0 + v0, x0 + u1, y0 + v1) if long_x else (x0 + v0, y0 + u0, x0 + v1, y0 + u1)
+        out.append(f'<line x1="{sx(a):.1f}" y1="{sy(b):.1f}" x2="{sx(c):.1f}" y2="{sy(d):.1f}" stroke="{INK}" stroke-width="{w}"{dash}/>')
+    seg(0, Wd / 2, L - land, Wd / 2, 0.8)  # the spine wall between the flights
+    for i in range(n + 1):
+        u = i * 280
+        seg(u, 0, u, Wd / 2 - 50)
+        seg(u, Wd / 2 + 50, u, Wd)
+    seg(L - land, 0, L - land, Wd, 0.6)  # the landing edge
+    seg(n * 140, 0, n * 140 + 300, Wd / 2, 0.5, ' stroke-dasharray="3,2"')  # the cut line
+    seg(140, Wd / 4, L - land - 200, Wd / 4, 0.6)  # the UP arrow along the first flight
+    a, b = (x0 + L - land - 200, y0 + Wd / 4) if long_x else (x0 + Wd / 4, y0 + L - land - 200)
+    out.append(f'<text x="{sx(x0 + (300 if long_x else Wd / 4)):.1f}" y="{sy(y0 + (Wd / 4 if long_x else 300)) - 2:.1f}" '
+               f'font-size="5" fill="{INK}" font-family="Helvetica">UP</text>')
+    out.append(f'<circle cx="{sx(a):.1f}" cy="{sy(b):.1f}" r="1.2" fill="{INK}"/>')
+    return "".join(out)
+
+
 def svg(plans, names=None, highlight=(), scale=0.05, mode="plan"):
     """A plan drawing as an architect's drawing: solid wall poche, door leaves with their swings, glazing in the window
     openings, furniture and sanitary symbols, tile grids in wet rooms, room names with clear sizes, dimension chains,
@@ -1549,6 +1577,8 @@ def svg(plans, names=None, highlight=(), scale=0.05, mode="plan"):
         for r in p.rooms if not rcp else ():
             if p.kind(r) == "kitchen":
                 g.append(_kitchen_svg(p, r, sx, sy, s))
+            elif p.kind(r) == "stair":
+                g.append(_stair_svg(p, r, sx, sy, s))
         for blk, x0, y0, x1, y1, rot in p.furniture if not rcp else ():
             g.append(_furn_svg(blk, x0, y0, x1, y1, rot, sx, sy, s))
         for x0, y0, x1, y1, t in p.walls():  # solid poche

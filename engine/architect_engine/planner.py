@@ -54,9 +54,11 @@ SERVICE = ("UTL", "PAN", "STF", "SWC")
 
 
 def _spec(prog):
-    if int(prog.get("floors") or 1) > 1:
-        raise Unsupported("a multi-storey programme")
+    floors = int(prog.get("floors") or 1)
+    if floors > 2:
+        raise Unsupported("more than two storeys")
     leaves, suites, extras, lob_extras, svc = {}, [], [], [], []
+    lounge = "Family lounge"
     names = {r["name"] for r in prog["rooms"]}
 
     def leaf(key, r, kind=None, zone=None):
@@ -67,8 +69,15 @@ def _spec(prog):
     n = 1
     for r in prog["rooms"]:
         nm, t = r["name"], r["type"]
-        if t in ("stair", "lift") or nm == "Family lounge":
-            raise Unsupported(f"a {nm.lower()}")
+        if t in ("stair", "lift"):  # G+1: the stair (and lift) by the foyer, stacked floor to floor
+            leaf("STR" if t == "stair" else "LFT", r, zone="service")  # circulation: not a public room for the privacy depth
+            if t == "lift":  # reviewers: a 1.6 x 1.6 m home-lift shaft, not a 6.5 m2 room
+                leaves["LFT"].update(net=1.8e6 * 1.8, area=(1800 + WALL) ** 2, min=1500)
+            extras.append("STR" if t == "stair" else "LFT")
+            continue
+        if nm == "Family lounge":  # upstairs, over the living room
+            lounge = nm
+            continue
         if t == "bedroom":
             k = "M" if nm.startswith("Master") else (nm.split()[-1] if nm.split()[-1].isdigit() else str(n := n + 1))
             leaf("BR" + k, r)
@@ -100,12 +109,31 @@ def _spec(prog):
         if k not in leaves:
             raise Unsupported(f"no {k}")
     suites.sort(key=lambda s: s["bed"] != "BRM")
+    upper = []
+    if floors == 2:  # a stacked G+1: the master and half the suites upstairs on the ground floor's walls, the rest below
+        upper, suites = suites[:len(suites) // 2], suites[len(suites) // 2:]
+        upper = [{"bed": leaves.pop(u["bed"])["name"], "dress": leaves.pop(u["dress"])["name"] if u["dress"] else None,
+                  "bath": leaves.pop(u["bath"])["name"] if u["bath"] else None} for u in upper]
+        if "STR" not in leaves:
+            raise Unsupported("two storeys with no stair")
+        stair_a = 2700 * 3600  # a U dogleg: two 1.2 m flights, 280 mm goings, a landing (reviewers: no 15 m2 stair hall)
+        leaves["STR"].update(net=stair_a, area=(math.sqrt(stair_a) + WALL) ** 2)
+        # stacked floors have one footprint: each floor takes half the brief's carpet, the ground rooms scaled to fit
+        if prog.get("carpet_m2"):
+            half = prog["carpet_m2"] * 1e6 / 2
+            fixed = sum(leaves[k]["net"] for k in ("STR", "LFT") if k in leaves)
+            rest = sum(v["net"] for k, v in leaves.items() if k not in ("STR", "LFT"))
+            f_ = max(0.6, min(1.0, (half * 0.92 - fixed) / rest))
+            for k, v in leaves.items():
+                if k not in ("STR", "LFT"):
+                    v.update(net=v["net"] * f_, area=(math.sqrt(v["net"] * f_) + WALL) ** 2)
     fm = Q._median("hall", max(1, min(4, len(suites))))[2] * 1e6 * 1.4  # an entrance foyer: shoe cabinet, a turn, no more
     if leaves["FOY"]["net"] > fm:
         leaves["FOY"].update(net=fm, area=(math.sqrt(fm) + WALL) ** 2)
     leaves["LOB"] = {"name": "Bedroom lobby", "kind": "hall", "zone": "semi-private", "net": 0, "area": LOB_W * 3000, "min": 1050}
     return {"leaves": leaves, "suites": suites, "extras": extras, "lob": lob_extras, "svc": svc,
-            "carpet": prog.get("carpet_m2"), "bhk": len(suites)}
+            "carpet": prog.get("carpet_m2") and prog["carpet_m2"] / floors,  # G+1: each stacked floor half the carpet
+            "bhk": len(suites), "floors": floors, "upper": upper, "lounge": lounge}
 
 
 def _rules(spec, split):
@@ -130,8 +158,8 @@ def _rules(spec, split):
         m = 1150 if k in ("PWD",) or k.startswith("CB") else 1300
         req.append([(lb, k, m) for lb in ("LOB", "LOB2")[:2 if split else 1]] +
                    ([("LIV", k, 1400), ("DIN", k, 1400)] if k in ("STU", "THR") else []))
-    for k in spec["extras"]:  # the pooja: an open niche off the foyer or the living-dining space
-        req.append([("FOY", k, 1000), ("LIV", k, 1000), ("DIN", k, 1000)])
+    for k in spec["extras"]:  # the pooja: an open niche off the foyer or the living-dining space; the stair off the foyer
+        req.append([("LIV", k, 1100)] if k == "LFT" else [("FOY", k, 1000), ("LIV", k, 1000)] + ([("DIN", k, 1000)] if k == "POO" else []))
     if "UTL" in spec["svc"]:
         req.append([("KIT", "UTL", 1200)])
     if "PAN" in spec["svc"]:
@@ -881,7 +909,7 @@ def _backs_public(p, room, side):
     if any(_hit(line, f[1:5]) for f in beds):
         return True  # reviewers: never two bed heads back to back on one party wall
     for o in p.rooms:  # reviewers: living, dining, kitchen, theatre (sound) and wet walls (plumbing noise)
-        if o != room and p.kind(o) in ("living", "dining", "kitchen", "theatre", "bathroom", "utility"):
+        if o != room and p.kind(o) in ("living", "dining", "kitchen", "theatre", "bathroom", "utility", "lift", "stair"):
             a0, b0, a1, b1 = p.rect(o)
             if (side == "S" and b1 == y0 or side == "N" and b0 == y1) and min(x1, a1) - max(x0, a0) > 600:
                 return True
@@ -990,6 +1018,8 @@ def _windows(p):
             sill, head = (1050, 2100) if kind == "kitchen" else (900, 2400)
         elif kind in ("bathroom", "utility", "pantry"):
             use, sill, head = sorted(sides, key=lambda t: -t[1])[:1], 1500, 2100
+        elif kind == "stair":  # reviewers: a stair on a facade is lit
+            use, sill, head = sorted(sides, key=lambda t: -t[1])[:1], 900, 2100
         elif r.startswith("LOB"):  # reviewers: every passage end on a facade gets a window
             use, sill, head = [t for t in sides if t[1] < 2000], 900, 2100
         else:
@@ -1132,8 +1162,8 @@ def draw(spec, tree, geom, name="Plan"):
             dy = (g(y0 + WALL / 2 + 650) if far_lo else g(y1 - WALL / 2 - 650)) if turn else g((y0 + y1) / 2)
             p.doors.append(("D-ENT", "OUT", "FOY", 0 if s == "W" else W, dy, 1000))
     # open ways: the foyer to the living, dining, pooja and lobbies; living to dining
-    for a, b in (("FOY", "LIV"), ("LIV", "DIN"), ("FOY", "POO"), ("LIV", "POO"), ("DIN", "POO")):
-        if a in rects and b in rects and _shared(rects[a], rects[b]) >= 1000 and not (b == "POO" and any("POO" in q[:2] for q in p.passages)):
+    for a, b in (("FOY", "LIV"), ("LIV", "DIN"), ("FOY", "POO"), ("LIV", "POO"), ("DIN", "POO"), ("FOY", "STR"), ("LIV", "STR")):
+        if a in rects and b in rects and _shared(rects[a], rects[b]) >= 1000 and not (b in ("POO", "STR") and any(b in q[:2] for q in p.passages)):
             _open(p, a, b)
     ent_d = next((d for d in p.doors if d[0] == "D-ENT"), None)
     if ent_d and any(q[:2] == ("FOY", "LIV") for q in p.passages):  # owner/reviewers: no straight view from the front
@@ -1173,6 +1203,9 @@ def draw(spec, tree, geom, name="Plan"):
         lb = max((x for x in ("LOB", "LOB2") if x in rects), key=lambda x: _shared(rects[x], rects[k]))
         links.append((lb if _shared(rects[lb], rects[k]) >= 1050 else "LIV", k))
     links.append(("DIN", "KIT"))
+    if "LFT" in rects:  # the lift opens on the stair hall or the foyer
+        links.append((next((x for x in ("LIV", "STR") if x in rects and _shared(rects[x], rects["LFT"]) >= 1100), "LIV"), "LFT"))
+        # on the living room / lounge, step-free on both floors (a dogleg's far wall is its half-landing); never off the foyer
     for k, srcs in (("UTL", ("KIT",)), ("PAN", ("KIT", "DIN")), ("STF", ("UTL", "KIT", "PAN")), ("SWC", ("STF", "UTL"))):
         if k in rects:
             links.append((next((x for x in srcs if x in rects and _shared(rects[x], rects[k]) >= 1000), srcs[0]), k))
@@ -1294,6 +1327,53 @@ def _spans(p):
     return {"columns": len(p.columns), "max_mm": worst}
 
 
+UPPER = {"LIV": ("{lounge}", "living", "public"), "FOY": ("Reading nook", "room", "public"), "DIN": ("Library", "study", "semi-private"),
+         "KIT": ("Home office", "study", "semi-private"), "UTL": ("Laundry", "utility", "service"),
+         "POO": ("Store", "pantry", "semi-private"), "STF": ("Store", "pantry", "service")}
+KEEP_FURN = ("bedroom", "wardrobe", "bathroom", "living", "theatre")
+
+
+def _area_of(p, s):
+    return sum((p.rect(k)[2] - p.rect(k)[0]) * (p.rect(k)[3] - p.rect(k)[1]) for k in (s["bed"], s["dress"], s["bath"]) if k)
+
+
+def _stack_upper(p, spec):
+    """The first floor of a stacked G+1 on the ground floor's own walls: every suite position carries up (the master and
+    the upper suites take them, a spare one becomes a study with a store and a common bath); the living room becomes the
+    family lounge, the space over the foyer a reading nook, the dining a library, the kitchen a pantry; stair, lift,
+    passages and wet rooms stack. Entered from the stair."""
+    ups = list(spec["upper"])
+    names = {}
+    for s in sorted(spec["suites"], key=lambda s: -_area_of(p, s)):  # the master takes the biggest suite position
+        u = ups.pop(0) if ups else None
+        if u:
+            names[s["bed"]] = (u["bed"], "bedroom", "private")
+            if s["dress"]:
+                names[s["dress"]] = (u["dress"] or u["bed"] + " wardrobe", "wardrobe", "private")
+            if s["bath"]:
+                names[s["bath"]] = (u["bath"] or u["bed"] + " bath", "bathroom", "private")
+        else:
+            names[s["bed"]] = ("Study", "study", "private")  # a study suite: its wardrobe and bath stay its own
+            if s["dress"]:
+                names[s["dress"]] = ("Study wardrobe", "wardrobe", "private")
+            if s["bath"]:
+                names[s["bath"]] = ("Study bath", "bathroom", "private")
+    q = p.copy()
+    q.name = p.name + " - first floor"
+    for r, v in p.rooms.items():
+        nk = names.get(r) or UPPER.get(r)
+        if nk:
+            q.rooms[r] = (nk[0].format(lounge=spec["lounge"]),) + tuple(nk[1:]) + tuple(v[3:])
+    q.doors = [d for d in p.doors if "OUT" not in d[1:3]]
+    q.furniture = [f_ for f_ in p.furniture if (own := next((r for r in q.rooms if q.rect(r)[0] <= (f_[1] + f_[3]) / 2 <= q.rect(r)[2]
+                                                            and q.rect(r)[1] <= (f_[2] + f_[4]) / 2 <= q.rect(r)[3]), None))
+                   and q.kind(own) in KEEP_FURN and q.kind(own) == p.kind(own)]  # the lounge keeps the living room's seating
+    for r in q.rooms:
+        if q.kind(r) == "study":
+            _place_any(q, r, [("desk", *SIZES["desk"], 0, 0)])
+    return q
+
+
 def alternatives(prog, seed=1, per=6):
     """Each arrangement's best variants drawn in full and measured; the best of each, best first: [(report, plan)].
     A plan that fails a gate is still returned, last, with the gates it fails named (never shown as good)."""
@@ -1307,6 +1387,12 @@ def alternatives(prog, seed=1, per=6):
             labels.add(v["label"] + str(geom[:2]))
             p, dn = draw(spec, tree, geom, name=prog.get("name") or "Plan")
             rep_ = _measure(p, spec, tree, dn, top)
+            if spec["floors"] == 2:  # the first floor stacked on these walls, its checks in the gates
+                up = _stack_upper(p, spec)
+                bad = [n for n, ok, _ in up.checks("STR") if not ok]  # arrival: the stair head
+                rep_["upper"], rep_["gates"]["first floor checks pass"] = up, not bad
+                rep_["gates_passed"] = rep_["gates_passed"] and not bad
+                rep_["upper_failing"] = bad
             rep_["variant"], rep_["soft_cost"] = v["label"], round(soft)
             rep_["score"] = round(rep_["score"] + soft, 1)
             drawn.append((rep_, p))
@@ -1347,9 +1433,18 @@ def options(prog, facing="S", seed=1):
         a = S.assess(q, "FOY", facing, prog.get("carpet_m2"))
         a["quality"] = {"carpet_ratio": rep["quality"]["carpet_ratio"], "rooms_in_range": rep["quality"]["rooms_in_range"],
                         "findings": [f["detail"] for f in rep["quality"]["findings"]]}
+        up = rep.pop("upper", None)
+        floors = [{"name": "Ground" if up else "Apartment", "entry": "FOY", "plan": q, "origin": (0, 0)}]
+        stair = None
+        if up:  # the stacked first floor, turned with the ground floor; the stair rect in the solver's frame
+            floors.append({"name": "First", "entry": "STR", "plan": up.transformed(t), "origin": (0, 0)})
+            stair = {"rect": list(p.inner_box("STR")), "turn": t, "W0": p.W, "D0": p.D}
+            a2 = floors[1]["plan"].checks("STR")
+            a["checks"] += len(a2)
+            a["checks_passed"] += sum(ok for _, ok, _ in a2)
+            a["failing"] += [f"First: {n}" for n, ok, _ in a2 if not ok]
         out.append({"key": key, "title": rep["title"].capitalize(), "plan": q, "entry": "FOY", "report": rep,
-                    "floors": [{"name": "Apartment", "entry": "FOY", "plan": q, "origin": (0, 0)}], "stair": None, "terraces": [],
-                    "assess": a})
+                    "floors": floors, "stair": stair, "terraces": [], "assess": a})
     return out
 
 

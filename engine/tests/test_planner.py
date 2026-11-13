@@ -71,9 +71,24 @@ class ReferenceTypology(unittest.TestCase):
 
     def test_a_programme_it_cannot_draw_falls_back_visibly(self):
         from tests.test_project import DUPLEX
-        opts = N.options(P.from_brief(DUPLEX), "S")  # two storeys: not drawn by the new planner yet
+        opts = N.options(P.from_brief(dict(DUPLEX, floors=3)), "S")  # three storeys: not drawn by the new planner yet
         self.assertTrue(opts)
         self.assertTrue(all(o["title"].startswith("Fallback (old solver)") and "fallback" in o["assess"] for o in opts))
+
+
+class StackedDuplex(unittest.TestCase):
+    def test_a_g_plus_1_is_drawn_on_stacked_walls_with_its_stair(self):
+        from tests.test_project import DUPLEX
+        opts = N.options(P.from_brief(DUPLEX), "S")
+        o = opts[0]
+        self.assertFalse(o["title"].startswith("Fallback"))
+        self.assertEqual([f["name"] for f in o["floors"]], ["Ground", "First"])
+        self.assertEqual(o["assess"]["failing"], [])
+        g, f1 = o["floors"][0]["plan"], o["floors"][1]["plan"]
+        self.assertEqual(g.rect("STR"), f1.rect("STR"))  # the stair stacks
+        self.assertEqual({r: g.rect(r) for r in g.rooms}, {r: f1.rect(r) for r in f1.rooms})  # every wall stacks
+        self.assertIn("Master bedroom", {v[0] for v in f1.rooms.values()})  # the master upstairs
+        self.assertTrue(o["stair"] and o["stair"]["rect"])
 
 
 class EntryView(unittest.TestCase):

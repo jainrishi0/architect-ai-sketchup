@@ -226,3 +226,20 @@ The owner asked for at least 9/10. Two AI critics re-scored all four plans each 
   - two doors facing each other across the 1BHK passage.
 
 These need a grid layer and room subdivision (stores, sound-lock vestibules, linen cupboards) that the planner does not have yet.
+
+## Milestone 9 (2026-11-13): G+1 stacked duplex on the new planner (checklist item 2e, part 1)
+
+- **Two-storey programmes now draw on the new planner** (the duplex brief: 3BHK, 2,600 sq ft, lift). Each floor stands on the same walls.
+  - **Ground floor:** the foyer, a U-dogleg stair (2.7 x 3.6 m, with a facade window) and a 1.8 m home-lift shaft beside the foyer, the living, dining room and kitchen, the utility and half the suites.
+  - **First floor:** the master suite takes the largest suite position. The living room becomes the family lounge, with the lift door off it, so the lift is step-free on both floors. The space over the foyer is a reading nook, the dining room a library, the kitchen a home office, the utility a laundry. A spare suite becomes a study suite with its own wardrobe and bath.
+  - **Rules:** each floor takes half the brief's carpet, and the ground rooms are scaled to fit. Every gate and check passes on both floors. The first floor is checked from its stair head.
+- **The sheet draws the stair** as two flights with 280 mm goings, a spine wall, a landing, a cut line and an UP arrow (`plan_edit._stair_svg`).
+- **Reviews:**
+  - first try: 6.5/10 and 6.5/10 (oversized, empty upper rooms, lift off the half-landing, a 15 m² stair hall);
+  - round 2: 7.5/10.
+- **Still open:**
+  - the bedroom lobby is small and its doors face each other;
+  - wardrobe runs are 0.9 m;
+  - the upper floor is a relabelled ground floor rather than a plan of its own;
+  - the living room is the only route through the ground floor.
+- **Not yet:** three or more storeys (they fall back, labelled, to the old solver), narrow-plot houses with a setback, and multi-flat floors round a stair and lift core.
