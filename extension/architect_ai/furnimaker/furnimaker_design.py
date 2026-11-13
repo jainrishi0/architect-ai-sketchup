@@ -35,9 +35,9 @@ QUESTIONS = {
                            'leather': 'leather'},
             'sides': {'contrast': 'the front and back faces of the seat are a different, darker frame material',
                       'upholstered': 'the front and back faces are covered in the same upholstery'},
-            'frame_material': {'lacquer': 'smooth painted or lacquered', 'wood': 'visible wood', 'metal': 'metal',
-                               'leather': 'leather'},
-            'accent': {'none': 'no metal trim', 'brass': 'brass or gold trim lines', 'bronze': 'bronze trim lines',
+            'frame_material': {'lacquer': 'a smooth solid colour (painted, lacquered or black) with no wood grain',
+                               'wood': 'natural wood with clearly visible grain lines', 'metal': 'metal', 'leather': 'leather'},
+            'accent': {'none': 'no metal trim', 'brass': 'bright brass or gold trim lines', 'bronze': 'bronze, champagne or dark gold trim lines',
                        'chrome': 'silver or chrome trim lines', 'black': 'black metal trim lines'},
         },
         'colours': {'upholstery': 'the upholstery (seat and arms)', 'frame': 'the frame, legs and side faces'},
@@ -52,6 +52,7 @@ QUESTIONS = {
             'frame_material': {'metal': 'metal', 'wood': 'wood', 'glass': 'glass'},
             'accent': {'none': 'no metal trim', 'brass': 'brass or gold edges', 'bronze': 'bronze edges',
                        'chrome': 'silver or chrome edges', 'black': 'black metal edges'},
+            'styling': {'none': 'nothing standing on the top', 'decanters': 'decanters, bottles or drinking glasses standing on the top'},
         },
         'colours': {'top': 'the table top', 'frame': 'the frame or base'},
     },
@@ -248,6 +249,10 @@ def design(photo, kind, crop=None, model='qwen2.5vl:7b', url='http://localhost:1
             want = NAMES['grey']
         colours[part], how[part] = part_colour(lab, labels, centres, want)
         how[part]['word'] = word
+    # wood grain cannot show on a near-black frame: a small model calls any dark frame "wood"; built as black lacquer
+    if chosen.get('frame_material') == 'wood' and 'frame' in colours and to_lab(np.array([colours['frame']], float))[0][0] < 18:
+        chosen['frame_material'] = 'lacquer'
+        notes.append('frame: read as wood, but it is near black with no grain to see: built as black lacquer (choose wood to change)')
     if gain > 1.05:
         notes.append(f'exposure x{gain:.2f}: the brightest areas of the photo taken as near white')
     options = {key: list(opts) for key, opts in q['choices'].items()}

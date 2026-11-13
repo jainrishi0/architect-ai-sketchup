@@ -1368,45 +1368,69 @@ module ArchitectAI
           bad << "#{arms}/#{pos}/#{len}x#{ht}: #{open.join(', ')}" if open.any? || (g.bounds.depth.to_mm - ht).abs > 0.5 || (g.bounds.width.to_mm - len).abs > 0.5
           g.erase!
         end
+        piece = ->(grp) { b = Geom::BoundingBox.new; grp.entities.grep(Sketchup::Group).reject { |p| p.name.start_with?('Styling') }.each { |p| b.add(p.bounds) }; b }
         %w[c_table pedestal four_legs block].product(%w[square round], [true, false]).each do |style, shape, glass|
-          g, = Furniture.occasional_table(model.entities, 0, 0, w: 450, d: 420, h: 600, style: style, shape: shape, glass: glass)
+          g, f = Furniture.occasional_table(model.entities, 0, 0, w: 450, d: 420, h: 600, style: style, shape: shape, glass: glass, framed: glass, styling: 'decanters')
           n += 1
-          open = g.entities.grep(Sketchup::Group).reject(&:manifold?).map(&:name)
-          bad << "table #{style}/#{shape}/#{glass}: #{open.join(', ')}" if open.any? || (g.bounds.depth.to_mm - 600).abs > 0.5
+          set = g.entities.grep(Sketchup::Group).find { |p| p.name == 'Styling' }
+          open = (g.entities.grep(Sketchup::Group) - [set] + (set ? set.entities.grep(Sketchup::Group) : [])).reject(&:manifold?).map(&:name)
+          styled = set ? set.entities.grep(Sketchup::Group).size : 0
+          # a round top 450 wide holds the set in its inscribed square (318 mm): too small, so none
+          want = style == 'block' || shape == 'round' ? 0 : 10
+          inside = set.nil? || (set.bounds.min.x >= g.bounds.min.x && set.bounds.max.x <= piece.call(g).max.x && set.bounds.max.y <= piece.call(g).max.y)
+          bad << "table #{style}/#{shape}/#{glass}: #{open.join(', ')} styling #{styled}" if open.any? || (piece.call(g).depth.to_mm - 600).abs > 0.5 ||
+                                                                                           styled != want || f['styling'] != (want.zero? ? 'none' : 'decanters') || !inside
           g.erase!
         end
-        check("furnimaker design: every bench (arms x position x base x sides x trim) and side table variant builds to its size from closed parts (#{n} variants)",
+        # a round top big enough holds the decanter set within its disc
+        g, f = Furniture.occasional_table(model.entities, 0, 0, w: 800, d: 600, h: 550, style: 'c_table', shape: 'round', styling: 'decanters')
+        n += 1
+        set = g.entities.grep(Sketchup::Group).find { |p| p.name == 'Styling' }
+        far = set ? set.entities.grep(Sketchup::Group).map { |p| c = p.bounds.center; Math.hypot(c.x.to_mm + set.transformation.origin.x.to_mm - 400, c.y.to_mm + set.transformation.origin.y.to_mm - 300) + p.bounds.width.to_mm / 2 }.max : 0
+        bad << "table round 800x600 styling #{f['styling']}, reach #{far.round} of 300" unless f['styling'] == 'decanters' && far <= 300
+        g.erase!
+        check("furnimaker design: every bench (arms x position x base x sides x trim) and side table variant builds to its size from closed parts, a decanter set where the top holds one (#{n} variants)",
               bad.empty?, bad.first(6).join(' | '))
 
         bench = fm.run_design(photo, 'bench', [0.204, 0.633, 0.803, 0.827])
         table = fm.run_design(photo, 'side_table', [0.5, 0.66, 0.68, 0.84])
         bd, td = bench['design'] || {}, table['design'] || {}
         rose = bench.dig('colours', 'upholstery') || [0, 0, 0]
-        check('furnimaker design: the photo read by the local vision model and its pixels - the bench: scroll arms set in, slab legs, contrasting sides, a rose upholstery; the table: a C table in smoked glass',
+        check('furnimaker design: the photo read by the local vision model and its pixels - the bench: scroll arms set in, slab legs, contrasting sides, a smooth (not wood-grain) frame, a rose upholstery; the table: a C table in smoked glass with decanters on it',
               bench['ok'] && table['ok'] && bd['arms'] == 'scroll' && bd['arm_position'] == 'set_in' && bd['base'] == 'slab_legs' && bd['sides'] == 'contrast' &&
-                rose[0] > rose[1] + 25 && rose[0] > rose[2] + 25 && td['style'] == 'c_table' && td['top'] == 'smoked_glass',
-              "bench #{bench['ok'] ? bd : bench['error']} #{bench['colours']} (#{bench.dig('stats', 'seconds')} s); table #{table['ok'] ? td : table['error']} #{table['colours']}")
+                bd['frame_material'] != 'wood' && rose[0] > rose[1] + 25 && rose[0] > rose[2] + 25 && td['style'] == 'c_table' && td['top'] == 'smoked_glass' &&
+                td['styling'] == 'decanters',
+              "bench #{bench['ok'] ? bd : bench['error']} #{bench['colours']} #{bench['notes']} (#{bench.dig('stats', 'seconds')} s); table #{table['ok'] ? td : table['error']} #{table['colours']}")
 
-        bsize, tsize = [1600, 460, 540], [400, 380, 480]
+        # the bench at the foot of a king bed (its width), its rolls 1' 10" high on a 1' 3 1/2" seat as in the photo; the table's
+        # tray over the seat. In feet: 6' 2 3/4" x 1' 6 1/8" x 1' 10", and 1' 5 3/4" square x 1' 7 3/4"
+        bsize, tsize = [1900, 460, 560], [450, 450, 500]
         bdata = bench.merge('size' => bsize, 'photo' => photo)
         tdata = table.merge('size' => tsize, 'photo' => photo)
         bdef = fm.build_design(model, bdata, bsize, 'FurniMaker test bench')
         tdef = fm.build_design(model, tdata, tsize, 'FurniMaker test side table')
-        # the picture: the bench as read, with its trim switched to bronze in the editor (the vision model read the photo's
-        # bronze lines as black), as the owner would
+        # the picture: the bench as read, with its trim switched to bronze in the editor (the vision model reads the photo's
+        # thin bronze lines as black), as the owner would; the table set as in the photo: turned 45 degrees, its upright in
+        # front of the bench, its tray over the seat beside the right roll, its base on the rug sliding under the seat
         shown = fm.build_design(model, fm.edited(bdata, 'design' => { 'accent' => 'bronze' }), bsize, 'FurniMaker test bench shown')
         model.entities.add_instance(shown, IDENTITY)
-        model.entities.add_instance(tdef, Geom::Transformation.translation(Procedural.pt([230, -130, 0]))) # between the rolls, its base under the seat
-        dims = ->(dfn) { b = dfn.bounds; [b.width, b.height, b.depth].map { |v| v.to_mm.round(1) } }
+        tshown = fm.build_design(model, fm.edited(tdata, 'design' => { 'styling' => 'decanters' }), tsize, 'FurniMaker test side table shown')
+        model.entities.add_instance(tshown, Geom::Transformation.translation(Procedural.pt([170, -242, 0])) * Geom::Transformation.rotation(ORIGIN, Z_AXIS, 45.degrees))
+        dims = ->(dfn) { b = Geom::BoundingBox.new; dfn.entities.grep(Sketchup::Group).reject { |p| p.name.start_with?('Styling') }.each { |p| b.add(p.bounds) }; [b.width, b.height, b.depth].map { |v| v.to_mm.round(1) } }
         parts = bdef.entities.grep(Sketchup::Group)
-        fabric = parts.find { |g| g.name == 'Upholstered body' }&.material
+        body = parts.find { |g| g.name == 'Upholstered body' }
+        fabric = body&.material
+        frame_faces = body ? body.entities.grep(Sketchup::Face).count { |f| f.material && f.material != fabric } : 0
+        frame = body&.entities&.grep(Sketchup::Face)&.map(&:material)&.find { |m| m && m != fabric }
         glass = tdef.entities.grep(Sketchup::Group).find { |g| g.name == 'Top' }&.material
         centred = (bdef.bounds.center.x.to_mm.abs < 0.5) && (bdef.bounds.center.y.to_mm.abs < 0.5) && bdef.bounds.min.z.to_mm.abs < 0.5
-        check('furnimaker design: built at the confirmed sizes to 0.5 mm, centred on the floor, from named parts (cheeks, crowned upholstery, end caps, legs, trims); the velvet textured and tinted to the photo; the table top glass',
+        check('furnimaker design: built at the confirmed sizes to 0.5 mm, centred on the floor, from named parts (one upholstered body rolled over on every edge, the faces and underside in the frame colour, slab legs, inlaid rails); the velvet textured and tinted to the photo; the frame smooth lacquer, not wood grain; the table a glass C',
               dims.call(bdef).zip(bsize).all? { |a, w| (a - w).abs <= 0.5 } && dims.call(tdef).zip(tsize).all? { |a, w| (a - w).abs <= 0.5 } && centred &&
-                parts.all?(&:manifold?) && %w[Cheek\ front Cheek\ back Upholstered\ body End\ cap\ 1 Leg\ 1 Leg\ 2].all? { |nm| parts.any? { |g| g.name == nm } } &&
-                fabric&.texture && fabric.colorize_type == Sketchup::Material::COLORIZE_TINT && glass && glass.alpha < 1,
-              "bench #{dims.call(bdef)} #{parts.size} parts (#{parts.map(&:name).uniq.join(', ')}), fabric #{fabric&.name} texture #{!fabric&.texture.nil?}; table #{dims.call(tdef)}, top alpha #{glass&.alpha}")
+                parts.all?(&:manifold?) && ['Upholstered body', 'Leg 1', 'Leg 2'].all? { |nm| parts.any? { |g| g.name == nm } } && frame_faces > 20 &&
+                fabric&.texture && fabric.colorize_type == Sketchup::Material::COLORIZE_TINT && frame && frame.texture.nil? && glass && glass.alpha < 1 &&
+                %w[Top Base Upright].all? { |nm| tdef.entities.grep(Sketchup::Group).any? { |g| g.name == nm } },
+              "bench #{dims.call(bdef)} #{parts.size} parts (#{parts.map(&:name).uniq.join(', ')}), fabric #{fabric&.name} texture #{!fabric&.texture.nil?}, " \
+              "#{frame_faces} faces in #{frame&.name}; table #{dims.call(tdef)}, top #{glass&.name} alpha #{glass&.alpha}")
 
         # the owner's corrections rebuild without reading the photo again; wrong choices and colours are refused
         ed = fm.edited(bdata, 'design' => { 'arms' => 'square', 'base' => 'four_legs' }, 'colours' => { 'upholstery' => '#335577' })
@@ -1418,16 +1442,20 @@ module ArchitectAI
         check('furnimaker design: the owner edits the design (square arms, four legs, a blue) and it rebuilds; a choice outside its options, a colour name, an unknown part, sizes out of range or too small for the design, a malformed edit and malformed or tiny crop boxes are refused',
               ed['design']['arms'] == 'square' && edef.entities.grep(Sketchup::Group).count { |g| g.name.start_with?('Leg') } == 4 && efab&.color&.to_a&.first(3) == [51, 85, 119] && refused == 6 && bad_crop == 4,
               "#{ed['design']}, legs #{edef.entities.grep(Sketchup::Group).count { |g| g.name.start_with?('Leg') }}, colour #{efab&.color&.to_a}, refused #{refused}, bad crops #{bad_crop}")
-        # a plain room corner to see them in: an oak floor and a plaster wall behind (only for the pictures)
+        # a room like the photo's to see them in (only for the pictures): a herringbone oak floor, a round grey wool rug,
+        # a warm plaster wall behind
         room = model.entities.add_group
-        Furniture.part(room, 'Floor', Furniture.blk(5000, 4000, 10).translate(-2500, -2600, -10), Benchmark.mat(model, 'FM oak floor', [176, 140, 104]), board: 'Floor', t: 10)
-        Furniture.part(room, 'Wall', Furniture.blk(5000, 100, 2800).translate(-2500, 600, -10), Benchmark.mat(model, 'FM white plaster wall', [226, 220, 210]), board: 'Wall', t: 100)
-        cam = Sketchup::Camera.new(Procedural.pt([-120, -2150, 950]), Procedural.pt([90, 0, 300]), Z_AXIS) # near the photo's own view
-        cam.fov = 34
+        Furniture.part(room, 'Floor', Furniture.blk(6000, 5000, 10).translate(-3000, -3400, -10), fm.finish(model, 'FM review', [186, 160, 132], roughness: 0.5, set: 'herringbone_parquet'), board: 'Floor', t: 10)
+        Furniture.part(room, 'Rug', Shapes.extrude(Shapes.circle(1350, 96), 12).translate(0, -150, 0), fm.finish(model, 'FM review rug', [150, 147, 142], roughness: 1.0, set: 'poly_wool_herringbone'), board: 'Rug', t: 12)
+        Furniture.part(room, 'Wall', Furniture.blk(6000, 100, 2800).translate(-3000, 900, -10), fm.finish(model, 'FM review wall', [200, 194, 186], roughness: 0.9), board: 'Wall', t: 100)
+        model.entities.each { |e| e.transform!(Geom::Transformation.translation(Procedural.pt([0, 0, 12]))) unless e == room } # on the rug
+        cam = Sketchup::Camera.new(Procedural.pt([100, -3400, 1350]), Procedural.pt([100, 0, 330]), Z_AXIS) # the photo's own view: square on, from above
+        cam.fov = 30
         view = model.active_view
         view.camera = cam
         view.write_image(filename: File.join(out_dir, 'furnimaker_design_view.png'), width: 1600, height: 1000, antialias: true)
-        model.save(File.join(out_dir, 'furnimaker_design.skp'))
+        skp = File.join(out_dir, 'furnimaker_design.skp')
+        check('furnimaker design: the scene saved for review (not held open elsewhere)', model.save(skp) && File.mtime(skp) > Time.now - 120, skp)
         furnimaker_render(model, out_dir, cam) if Exchange.blender
       rescue StandardError => e
         check('furnimaker: design route', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")

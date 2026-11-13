@@ -1,6 +1,6 @@
 # FurniMaker: a furniture photo to a SketchUp model
 
-**Extensions > ARCHITECT AI > FurniMaker** (also on the toolbar). Choose a photo, say what the piece is and give its real size. FurniMaker makes a SketchUp model and places it; then **Save to the model library** puts it under its kind, so every house build can use it.
+**Extensions > ARCHITECT AI > FurniMaker** (also on the toolbar). Choose a photo, say what the piece is and give its real size, in any unit (5' 3", 63 in, 1600 mm, 160 cm, or a bare number in the project's unit). FurniMaker makes a SketchUp model and places it. **Change its size** then takes a new width, depth and height; **Save to the model library** puts it under its kind, so every house build can use it.
 
 It is a clean-room take on the photo-to-SketchUp loop of FurniMesh and SUAPP AIM. The study is in `replica/recon.md` and `replica/features.csv`, made from public pages only. Everything runs on this computer: no photo or model leaves it.
 
@@ -19,13 +19,17 @@ It is a clean-room take on the photo-to-SketchUp loop of FurniMesh and SUAPP AIM
 ### The design route
 
 1. **Style.** The vision model answers multiple-choice questions for the kind. It can only pick listed options; anything else falls back to the first option, with a note.
-   - Bench: arms (rolled hump, square, bolster, none), set in or at the ends, base (slab legs, four legs, metal frame, plinth), sides (contrasting cheeks or upholstered), upholstery (velvet, linen, boucle, leather), frame material, metal trim.
-   - Side table: style (C table, pedestal, four legs, block), square or round, top (smoked glass, clear glass, marble, wood, metal), frame, trim.
+   - Bench: arms (rolled scroll, square, bolster, none), set in or at the ends, base (slab legs, four legs, metal frame, plinth), sides (two-tone or upholstered all round), upholstery (velvet, linen, boucle, leather), frame material (smooth lacquer, wood with visible grain, metal, leather), metal trim.
+   - Side table: style (C table, pedestal, four legs, block), square or round, top (smoked glass, clear glass, marble, wood, metal), frame, trim, and what stands on it (nothing, or decanters and glasses).
+   - A near-black frame read as wood is built as black lacquer, with a note: wood grain cannot show on it, and the small model calls any dark frame wood.
 2. **Colours.** The model names each part's colour family from a fixed list; the photo's own pixels give the shade. The pixels are clustered in Lab, the cluster nearest the family wins, and its median colour is used. A dim photo is lifted a little (up to x1.15) and its haze countered (chroma x1.1). Nothing darker than a real dark finish (Lab L 14).
 3. **Build.** `Procedural::Furniture.bench` / `occasional_table` build the piece at the confirmed size from named parts:
-   - a bench: front and back cheeks cut to its outline, the upholstered body lofted between them with a 9 mm crown and eased edges, end caps, legs and an optional metal line (rails under the seat, a post at each leg);
+   - a bench: one upholstered body lofted front to back through its side outline, so every edge (front, back, ends, underside) rolls over on a bullnose and the seat and arm tops crown 9 mm. Two-tone: the front and back faces and everything below the rolled seat edge take the frame material, the upholstery stays on top, as on a two-tone upholstered bench. The scroll arm is a round roll whose inner side sweeps down into the seat on a long concave curve and its outer side on a short one, every arc tangent to the next (no undercut); a roll set high above the seat stands on a neck. Slab legs under the rolls, flush with the faces. The metal line is inlaid in the faces: a rail along their foot, a post up each leg's outer edge and on up the roll's end;
+   - a C table: three thin panels meeting edge to edge (a top, one upright at the front, a base plate that slides under the seat), no frame bars; a 10 mm lip of the frame material makes the top a tray. Smoked glass read as a neutral colour (its reflections) is built as bronze smoke;
+   - a decanter set, when the photo shows one: a round and a cut octagonal decanter in hollow crystal with whisky in and faceted stoppers, a coupe and a tumbler, standing on the tray (tops 380 mm and up);
    - every outline is checked for folds before building, every part is a closed solid.
-4. **Edit.** The choices and colours come back to the window as menus and colour pickers. **Rebuild with these** builds again without reading the photo; a wrong choice, colour or size is refused and the last good design is kept.
+4. **Edit.** The choices and colours come back to the window as menus and colour pickers. **Rebuild with these** builds again without reading the photo; a wrong choice, colour or size is refused and the last good design is kept. The copies already placed are replaced by the rebuild (one undo).
+5. **Size.** **Change its size** takes a new width, depth and height in any unit. A design is rebuilt at the new size, its arms, legs and rolls re-proportioned, never stretched; a mesh is stretched to it. Copies already placed change with it.
 
 ### The mesh route
 
@@ -57,10 +61,11 @@ Set `ARCHITECT_AI_FURNIMAKER` to use another folder.
 ## Tested (procedural self-test `furnimaker_checks`)
 
 **Design route** (`furnimaker_design_checks`), on the owner's room photo (kept on A:, never in Git):
-- 162 bench and side-table variants (every arms, position, base, sides and trim combination, plus extreme sizes) build to their size from closed parts;
-- the bench at the foot of the bed is read as rolled arms set in, slab legs, contrasting sides, a rose upholstery; the table as a smoked-glass C table (about 5 s each);
-- built at 1600 x 460 x 540 and 400 x 380 x 480 mm to 0.5 mm, centred, velvet textured and tinted, glass translucent;
+- 163 bench and side-table variants (every arms, position, base, sides and trim combination, extreme sizes, every table with a decanter set where its top holds one, a round top keeping the set within its disc) build to their size from closed parts;
+- the bench at the foot of the bed is read as scroll arms set in, slab legs, two-tone sides, a smooth (not wood-grain) black frame and a rose upholstery; the table as a smoked-glass C table with decanters on it (about 5 s each);
+- built at 1900 x 460 x 560 mm (6' 2 3/4" x 1' 6 1/8" x 1' 10") and 450 x 450 x 500 mm to 0.5 mm, centred: one upholstered body with its faces and underside in the frame lacquer (over 250 faces), velvet textured and tinted, the frame untextured lacquer, the glass a C of three panels;
 - the owner's edits rebuild (square arms, four legs, a blue); bad choices, colours, parts, sizes, edits and crop boxes are refused (6 + 4);
+- the scene is saved for review (and the check fails if the file is held open elsewhere);
 - a Cycles render through the Blender link: `A:\SKETCHUP\ProceduralEngine\blender_link\furnimaker_design_render.png`.
 
 **Mesh route:**
@@ -113,6 +118,13 @@ The run takes about 18 s on the GPU.
   - Still missing for 10: bevels and soft edges on the panels, leather or velvet grain and a matte finish, a true open C table with a tray top and mirror glass, decanters; on the mesh route, clean part boundaries and flat wooden arms.
 - GPT and Gemini could not be asked: their signed-out modes do not accept images, and FurniMaker never signs in.
 - The vision model read the photo's bronze trim lines as black; the picture shows them switched to bronze in the editor.
+
+**Design route, second round, 2026-11-13** (the owner compared the first build with the photo and asked for it to be made exactly):
+- **What changed:** the bench is now one upholstered body rolled over on every edge, two-tone (black faces and underside, rose on top) instead of wood-grain cheeks round a tray of upholstery; its ends are rounded; the scroll arm is a round roll on a short neck with small fillets, measured from the photo (about 5 % of the length in radius, lifted 0.8 of its radius); the frame reads as smooth black lacquer; the bronze line is inlaid, a rail along the foot of each face and a post up each leg's outer edge and on up the roll's end; the C table is three thin smoked-glass panels with a tray lip, no frame bars; a decanter set when the photo shows one; sizes in any unit, and **Change its size** after making.
+- **Checked against the photo at its own angle** (`A:\SKETCHUP\FurniMaker\review\compare_front_v4.jpg`) and rendered in Enscape 4.16 and V-Ray 7.40 (`enscape_bench_v4.png`, `vray_bench_v4.png`, same folder; V-Ray at its default settings).
+- **Code review (second agent):** 9 findings, all fixed: a size shown rounded to the project's precision and sent back changed the piece by a few mm (the size is now sent only when edited); the copies' swap and the mesh resize could leave an undo operation open; a decanter set could hang off a round top; the set raised the piece's height unseen (it is now one 'Styling' group, said in the reply); a failed resize disabled Place and Save; a moved photo blocked a resize; a locked copy or an open edit stopped the swap; a resize reset unapplied edits; no unit hint.
+- **Visual scores, independent reviewer agents** (GPT and Gemini unreachable, as above): first build bench 5, table 3; third build 6.5 and 4.5; fourth build 6.5 and 5. The reviewers disagree with the photo on some points (a closed base under the bench, arms at the very ends, 3 cm legs, a table top below the seat); those were checked against the photo and not followed.
+- **Not 10 yet:** the glass is a tinted transparent material, not a true mirror (SketchUp has none; Enscape and V-Ray read it as glass); the velvet has no sheen in SketchUp itself; the review scene has no bed behind the bench, and V-Ray runs at its default lighting.
 
 ## Limits
 

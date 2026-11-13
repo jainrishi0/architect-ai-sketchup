@@ -53,10 +53,16 @@ module ArchitectAI
     def self.checked(photo, size)
       raise ArgumentError, 'choose a photo (JPG, PNG, WebP, BMP)' unless File.file?(photo.to_s) && photo.to_s =~ PHOTO
 
-      size = Array(size).map(&:to_f)
-      raise ArgumentError, 'sizes: width, depth, height in mm (50-4000)' unless size.size == 3 && size.all? { |v| v.finite? && v.between?(50, 4000) }
+      [File.expand_path(photo.to_s), size_mm(size)]
+    end
 
-      [File.expand_path(photo.to_s), size]
+    # Width, depth, height as numbers (mm) or as typed in any unit ("5' 3\"", "1600 mm", "160 cm", a bare number in the
+    # project's unit): [w, d, h] in mm, each 50 mm to 4 m.
+    def self.size_mm(size)
+      mm = Array(size).each_with_index.map { |v, i| v.is_a?(String) ? Units.parse(v, %w[Width Depth Height][i] || 'Size').to_mm : v.to_f }
+      raise ArgumentError, 'sizes: width, depth and height, each 50 mm to 4 m' unless mm.size == 3 && mm.all? { |v| v.finite? && v.between?(50, 4000) }
+
+      mm
     end
 
     # The piece's box in a room photo (fractions x0 y0 x1 y1, at least 5 % each way) as script arguments.
@@ -216,8 +222,10 @@ module ArchitectAI
                 end
         { fabric: finish(model, name, c['upholstery'], roughness: rough, set: set), frame: frame, accent: trim }
       when 'side_table'
+        # a smoked glass reads in a photo as its reflections: a neutral reading is taken as bronze smoke, a tinted one kept
+        smoke = c['top'].max - c['top'].min < 18 ? [60, 54, 48] : c['top'].map { |v| v.clamp(60, 255) }
         top = case d['top']
-              when 'smoked_glass' then finish(model, name, c['top'].map { |v| (v * 0.6).round }, roughness: 0.04, alpha: 0.7, label: 'glass')
+              when 'smoked_glass' then finish(model, name, smoke, roughness: 0.02, alpha: 0.8, label: 'glass') # dark, mirror-like, a little see-through
               when 'clear_glass' then finish(model, name, [214, 226, 224], roughness: 0.03, alpha: 0.3)
               when 'marble' then finish(model, name, c['top'], roughness: 0.2, set: 'marble_01')
               when 'wood' then wood.call(c['top'])
@@ -228,7 +236,9 @@ module ArchitectAI
                 when 'wood' then wood.call(c['frame'])
                 else trim || finish(model, name, c['frame'], roughness: 0.4, metallic: 1.0, label: 'steel')
                 end
-        { top: top, frame: frame }
+        styled = d['styling'] == 'decanters' ? { crystal: finish(model, name, [232, 236, 236], roughness: 0.02, alpha: 0.22, label: 'crystal glass'),
+                                                 liquid: finish(model, name, [156, 84, 26], roughness: 0.05, alpha: 0.7, label: 'whisky glass') } : {}
+        { top: top, frame: frame }.merge(styled)
       else raise ArgumentError, "no design for #{data['kind']}"
       end
     end
@@ -249,7 +259,8 @@ module ArchitectAI
                                                                      sides: d['sides'], accent: d['accent'] != 'none', materials: mats)
                  else
                    Procedural::Furniture.occasional_table(model.entities, 0, 0, w: w, d: dp, h: h, style: d['style'], shape: d['shape'],
-                                                                                glass: d['top'].to_s.end_with?('glass'), framed: d['frame_material'] != 'glass', materials: mats)
+                                                                                glass: d['top'].to_s.end_with?('glass'), framed: d['frame_material'] != 'glass',
+                                                                                styling: d['styling'] || 'none', materials: mats)
                  end
       inst = g.to_component
       defn = inst.definition
@@ -280,7 +291,7 @@ module ArchitectAI
 
         c[k] = v[1..].scan(/../).map { |x| x.to_i(16) }
       end
-      size = a['size'] ? checked(design['photo'], a['size'])[1] : design['size']
+      size = a['size'] ? size_mm(a['size']) : design['size'] # the photo is not read again: it may have moved
       fits!(design['kind'], d, size)
       design.merge('design' => d, 'colours' => c, 'size' => size)
     end
@@ -295,6 +306,48 @@ module ArchitectAI
         raise ArgumentError, 'a side table: 200 x 200 x 250 mm at least'
       end
     end
+
+    # A mesh-route model to a new size: its definition stretched axis by axis about its centre on the floor, so every
+    # placed copy changes with it. (A design is rebuilt at the new size instead: its parts keep their proportions.)
+    def self.resize_mesh(model, defn, size)
+      b = defn.bounds
+      now = [b.width, b.height, b.depth].map(&:to_mm)
+      raise ArgumentError, 'this model has no size to change' unless now.all?(&:positive?)
+
+      model.start_operation('FurniMaker: change size', true)
+      open_op = true
+      t = Geom::Transformation.scaling(Geom::Point3d.new(b.center.x, b.center.y, b.min.z), *size.zip(now).map { |want, got| want / got })
+      defn.entities.transform_entities(t, defn.entities.to_a)
+      model.commit_operation
+    rescue StandardError
+      model.abort_operation if open_op
+      raise
+    end
+
+    # The placed copies of an earlier build switched to its rebuild (the old definition then removed), so a change of size,
+    # choice or colour shows where the piece already stands; one undo with the rebuild. Returns how many copies.
+    def self.swap(model, old, new)
+      copies = old.instances.to_a
+      return 0 if copies.empty?
+
+      model.start_operation('FurniMaker: update placed copies', true, false, true)
+      open_op = true
+      moved = copies.count do |i|
+        i.definition = new
+        true
+      rescue StandardError # a locked or otherwise unchangeable copy keeps the old build
+        false
+      end
+      editing = (model.active_path || []).any? { |e| e.respond_to?(:definition) && e.definition == old }
+      model.definitions.remove(old) if old.instances.empty? && !editing
+      model.commit_operation
+      moved
+    rescue StandardError
+      model.abort_operation if open_op
+      raise
+    end
+
+    def self.size_text(size) = size.map { |mm| Units.length(mm) }
 
     # Hand a made model to SketchUp's place tool; save it into the library under its kind.
     def self.place(model, defn) = model.place_component(defn)
@@ -327,7 +380,8 @@ module ArchitectAI
       case msg['action']
       when 'state'
         reply(id, true, mesh_ready? ? 'Mesh route ready (local GPU)' : 'Mesh route not installed: parametric only',
-              { 'kinds' => Models::KINDS, 'sizes' => SIZES, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?, 'design' => design_ready?, 'design_kinds' => DESIGN_KINDS })
+              { 'kinds' => Models::KINDS, 'sizes' => SIZES.transform_values { |s| size_text(s) }, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?,
+                'design' => design_ready?, 'design_kinds' => DESIGN_KINDS })
       when 'photo'
         path = UI.openpanel('Furniture photo', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
         url = path && "file:///#{URI::DEFAULT_PARSER.escape(path.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"
@@ -336,7 +390,19 @@ module ArchitectAI
       when 'rebuild'
         return reply(id, false, 'Make a model from a design first') unless @design
 
-        make_design(id, Sketchup.active_model, edited(@design, a))
+        make_design(id, Sketchup.active_model, edited(@design, a), update: true)
+      when 'resize' # the last model made, to a new width, depth and height
+        model = Sketchup.active_model
+        return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(model)
+
+        size = size_mm(a['size'])
+        if @last_route == 'design' # rebuilt at the new size: arms, legs and rolls re-proportioned, never stretched
+          make_design(id, model, edited(@design, 'size' => size), update: true, controls: false)
+        else
+          resize_mesh(model, @last, size)
+          reply(id, true, "Changed its size to #{size_text(size).join(' x ')}: every placed copy changed with it.",
+                { 'route' => @last_route, 'done' => true, 'size_text' => size_text(size) })
+        end
       when 'place'
         return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(Sketchup.active_model)
 
@@ -385,28 +451,38 @@ module ArchitectAI
         begin
           name = "FurniMaker #{kind.tr('_', ' ')} #{File.basename(photo, '.*')}"
           @last = build(model, res, name)
+          @last_route = 'mesh'
           place(model, @last)
         rescue StandardError => e
           next reply(id, false, "Building it in SketchUp failed: #{e.class}: #{e.message}", { 'done' => true })
         end
         s = res['stats']
-        reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['mats'].size} colours, #{size.map(&:round).join(' x ')} mm, " \
-                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}. Click to place it, then save it to the library.",
-              { 'route' => 'mesh', 'done' => true, 'stats' => s })
+        reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['mats'].size} colours, #{size_text(size).join(' x ')}, " \
+                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}. Click to place it; change its size below, then save it to the library.",
+              { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
       reply(id, true, 'Working on the GPU: background off, shape from the photo, then a light SketchUp model (about a minute)…', { 'route' => 'mesh', 'done' => false })
     end
 
-    # Build (or rebuild after the owner's changes) the current design and hand it to the place tool.
-    def self.make_design(id, model, d)
-      @last = build_design(model, d, d['size'], "FurniMaker #{d['kind'].tr('_', ' ')} #{File.basename(d['photo'], '.*')}")
+    # Build the current design and hand it to the place tool; a rebuild (update: the owner's new choices, colours or size)
+    # replaces the copies already placed instead.
+    def self.make_design(id, model, d, update: false, controls: true)
+      old = @last if update && @last_route == 'design' && @last&.valid?
+      defn = build_design(model, d, d['size'], "FurniMaker #{d['kind'].tr('_', ' ')} #{File.basename(d['photo'], '.*')}")
+      moved = old ? swap(model, old, defn) : 0
+      @last, @last_route = defn, 'design'
       @design = d # kept only once it builds: a failed rebuild leaves the last good design
-      place(model, @last)
+      place(model, defn) if moved.zero?
       read = d['design'].map { |k, v| "#{k.tr('_', ' ')} #{v.tr('_', ' ')}" }.join(', ')
-      reply(id, true, "Made a #{d['kind'].tr('_', ' ')} from its design (#{read}), #{d['size'].map(&:round).join(' x ')} mm. Click to place it; " \
-                      'change any choice or colour below and rebuild, then save it to the library.',
-            { 'route' => 'design', 'done' => true, 'design' => d['design'], 'options' => d['options'], 'notes' => d['notes'],
-              'colours' => d['colours'].transform_values { |rgb| format('#%02x%02x%02x', *rgb) } })
+      where = moved.positive? ? "The #{moved == 1 ? 'placed copy is' : "#{moved} placed copies are"} updated" : 'Click to place it'
+      extra = d['design']['styling'] == 'decanters' ? ' The decanters stand on the top, above its height (group "Styling": hide or delete it in one click).' : ''
+      out = { 'route' => 'design', 'done' => true, 'size_text' => size_text(d['size']) }
+      if controls # a size change leaves the choice and colour controls as the owner has them
+        out.merge!('design' => d['design'], 'options' => d['options'], 'notes' => d['notes'],
+                   'colours' => d['colours'].transform_values { |rgb| format('#%02x%02x%02x', *rgb) })
+      end
+      reply(id, true, "Made a #{d['kind'].tr('_', ' ')} from its design (#{read}), #{size_text(d['size']).join(' x ')}. #{where}; " \
+                      "change its size, any choice or colour below and rebuild, then save it to the library.#{extra}", out)
     rescue StandardError => e
       reply(id, false, "Building it in SketchUp failed: #{e.class}: #{e.message}", { 'done' => true })
     end

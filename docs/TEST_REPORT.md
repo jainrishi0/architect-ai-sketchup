@@ -1,5 +1,17 @@
 # Test report
 
+## 2026-11-13: FurniMaker, second round: the bench and C table made like the photo; size editing
+
+**Full suite 139 of 139 (1187.6 s)**, then, after three last styling changes (a 10 mm tray lip, decanters a fifth smaller, the smoked glass a little lighter), **FurniMaker 7 of 7 (112.9 s)**. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `compare_front_v4.jpg` (the photo and the model at the photo's angle), `enscape_bench_v4.png`, `vray_bench_v4.png`, `enscape_bench_v5.png` (Enscape 4.16, V-Ray 7.40 at default settings); `A:\SKETCHUP\ProceduralEngine\furnimaker_design.skp` and `_view.png`.
+
+- **Bench (rebuilt):** one upholstered body lofted front to back, every edge rolled; two-tone (black lacquer faces and underside, rose velvet on top); rounded ends; the scroll a round roll on a short neck with small fillets (sized from the photo: about 5 % of the length in radius, lifted 0.8 of it); slab legs under the rolls; a bronze line inlaid (a rail along each face's foot, a post up each leg's outer edge and on up the roll's end). Built to 1900 x 460 x 560 mm to 0.5 mm.
+- **C table (rebuilt):** three thin smoked-glass panels and a 10 mm tray lip, no frame bars; a decanter set (two hollow crystal decanters with whisky, a coupe, a tumbler) when the photo shows one, kept within a round top.
+- **Reading the photo:** a near-black frame read as wood is built as lacquer (no grain can show); the vision model now reads the decanters; the frame and trim choices are described more exactly.
+- **Size editing:** sizes in any unit (5' 3", 1600 mm, 160 cm); **Change its size** after making rebuilds a design at the new size (re-proportioned) or stretches a mesh, and updates the copies already placed (one undo).
+- **Checks:** 163 variants close and to size; the photo read (scroll arms set in, slab legs, two-tone, lacquer, rose; a smoked-glass C table with decanters); sizes, parts and materials; edits and refusals; the scene saved for review (a new check: the save failed silently while the file was open in another SketchUp); the Cycles render; the mesh route unchanged.
+- **Reviews:** a second-agent code review (9 findings, all fixed). Visual scores by independent reviewer agents: bench 5 -> 6.5 -> 6.5 / 10, table 3 -> 4.5 -> 5 / 10. Reviewer points that contradict the photo (a closed base, arms at the very ends, 3 cm legs) were checked against it and not followed. GPT and Gemini not reachable (signed-out modes refuse images).
+- **Not claimed:** 10 / 10 or library-equal. No true mirror material in SketchUp (Enscape and V-Ray read it as tinted glass), no velvet sheen in SketchUp itself, no bed in the review scene, V-Ray at default lighting. One run hung while a second SketchUp with V-Ray was open; re-run clean.
+
 ## 2026-11-13: FurniMaker design route and cleaner mesh route
 
 **FurniMaker 6 of 6 checks pass** (`ARCHITECT_AI_PROCEDURAL_ONLY=furnimaker`). The full suite passed 138 of 138 (1165.5 s) before the final bench reshaping; the later changes touch only the new bench and side-table builders, re-checked by the FurniMaker run. Evidence in `A:\SKETCHUP\ProceduralEngine\`: `furnimaker_design_view.png`, `blender_link\furnimaker_design_render.png`, `furnimaker_photo_vs_model.jpg`, `furnimaker_design.skp`, `furnimaker_view.png`.
