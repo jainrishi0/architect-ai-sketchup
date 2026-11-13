@@ -1,5 +1,12 @@
 # Test report
 
+## 2026-11-13: the bedroom rebuilt from the corrected reading; measured against the photo
+
+**FurniMaker group 25 of 25** on the reinstalled extension. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `compare_room_v12.jpg` (the owner's photo beside the SketchUp view from the same viewpoint), `room_v12.skp`, `design_read\match_v12.json`, `design_read\bedroom_spec_claude.md`.
+
+- **Built from the specification's finishes** (the local reading's pieces, the finishes corrected by hand to the written specification): four bowed mural panels carrying the photo's own mural at its share of the back wall, the fluted column groups, side niches with a swept top and a lit back, a dropped ceiling band with an S-curved edge and downlights, two domes flush to the ceiling leaning apart, a lower platform bed (top 430, under the C table's 520), bronze troughs 900 wide beside the bed on the plinth, the glass cone lamp with its globe on the left trough, the linear pendant on wires on the right, a 4.2 m rug, the bedding's colour.
+- **The check does not pass.** Design Reader compare (qwen3-vl 8B instruct), photo against the SketchUp view: **match 13.7 %** (the weakest zone, the floor; whole view 36.1 %; version 11 was 8.8 %), 50 differences listed. The pass mark is 90 % with none. Most of the gap is that a lit, textured photograph is being compared with SketchUp's flat view (structure scores 14-40, colour 28-58); the real differences still open: no boucle, linen or rug texture; plain glass and bronze; no niche vases or branches; the bench's leg frame; the room's lighting. A photoreal render from the same camera (Enscape or V-Ray with the materials) is what the check needs next; the Blender link cannot carry the mural texture.
+
 ## 2026-11-13: Design Reader; the bedroom's architecture from the photo; a design check
 
 **FurniMaker, Room Generator, spaces, command line and Design Reader: 25 of 25** on the reinstalled extension (full suite 157 of 157, 1227.8 s). Evidence: `A:\SKETCHUP\ProceduralEngine\room_generator_view.png`, `A:\SKETCHUP\FurniMaker\review\compare_room_v7.jpg` (the owner's photo beside a Cycles render), `A:\SKETCHUP\FurniMaker\review\design_read\`.

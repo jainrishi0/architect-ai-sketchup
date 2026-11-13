@@ -150,8 +150,8 @@ module ArchitectAI
         bedsides.each do |it|
           s = side(it, 0.5)
           s = -s if tops.key?(s)
-          bw = platform ? 700.0 : 520.0
-          x = cx + s * (half + 60 + bw / 2)
+          bw = platform ? 900.0 : 520.0
+          x = cx + s * (half + (platform ? 20 : 60) + bw / 2)
           next unless (x - bw / 2).positive? && x + bw / 2 < w
 
           if platform # as in the photo: a polished bronze trough flush with the bed's boucle plinth, the plinth carried out past it
@@ -159,8 +159,8 @@ module ArchitectAI
             [s.negative? ? [bx1, cx - half + 20] : [cx + half - 20, bx0], s.negative? ? [bx0 - 150, bx0] : [bx1, bx1 + 150]].each do |a, b|
               out << { 'kind' => 'plinth', 'rect' => [[a, b].min, back - deep - 700, [a, b].max, back - deep], 'item' => anchor } if (b - a).abs > 5
             end
-            out << { 'kind' => 'bedside', 'item' => take.call(it), 'x' => x, 'back' => back - deep - 140, 'size' => [bw, 420.0, 280.0], 'bronze' => true }
-            tops[s] = [x, back - deep - 350, 280.0]
+            out << { 'kind' => 'bedside', 'item' => take.call(it), 'x' => x, 'back' => back - deep - 140, 'size' => [bw, 450.0, 250.0], 'bronze' => true }
+            tops[s] = [x, back - deep - 365, 250.0]
           else
             out << { 'kind' => 'bedside', 'item' => take.call(it), 'x' => x, 'back' => back - deep, 'size' => [bw, 420.0, 520.0] }
             tops[s] = [x, back - deep - 210, 520.0]
@@ -181,7 +181,7 @@ module ArchitectAI
           stood << s
           if data['finishes']['floor_lamp'].to_s.include?('glass') && tops[s] && !lit.include?(s) # as in the photo: on the bedside
             lit << s
-            next out << { 'kind' => 'floor_lamp', 'item' => take.call(it), 'x' => tops[s][0] - s * 120, 'y' => tops[s][1], 'z' => tops[s][2] }
+            next out << { 'kind' => 'floor_lamp', 'item' => take.call(it), 'x' => tops[s][0], 'y' => tops[s][1], 'z' => tops[s][2] }
           end
           x = cx + s * (half + 60 + 520 + 60 + 160)
           next unless x - 160 > 0 && x + 160 < w
@@ -218,6 +218,7 @@ module ArchitectAI
         end
         if data.dig('finishes', 'rug_shape') != 'none' && (rug = items.find { |i| i['kind'] == 'rug' && !used.include?(i.object_id) })
           dia = [[w, d].min * 0.85, 3000.0, [w, d].min - 200].min
+          dia = [data['finishes']['rug_size'].to_f, [w, d].min - 200].min if data['finishes']['rug_size'].to_f >= 1000 # the size the owner or the reading gives
           y = foot.clamp(dia / 2 + 50, d - dia / 2 - 50)
           out << { 'kind' => 'rug', 'item' => take.call(rug), 'x' => cx, 'y' => y, 'size' => [dia, dia] }
         end
@@ -232,6 +233,13 @@ module ArchitectAI
         if spots.size == 2 && spots.all? { |_, dx| dx } && (spots[0][1] - spots[1][1]).abs < dia + 60 # never touching
           mid = (spots[0][1] + spots[1][1]) / 2.0
           spots = [[spots[0][0], mid - (dia + 60) / 2.0], [spots[1][0], mid + (dia + 60) / 2.0]].sort_by { |_, dx| dx }
+        end
+        if data['finishes']['pendants'].to_s.include?('tilted') && spots.any? # as the photo: two domes close under the ceiling, leaning apart, touching
+          dia = 800.0
+          it = take.call(spots[0][0])
+          spots.drop(1).each { |o, _| take.call(o) }
+          [[-1, 30.0], [1, -30.0]].each { |sd, tl| out << { 'kind' => 'pendant', 'item' => it, 'x' => cx + sd * dia * 0.37, 'y' => foot + 500, 'z' => h - 600, 'size' => [dia], 'tilt' => tl } }
+          spots = []
         end
         spots.each_with_index do |(it, dx), i|
           dx ||= spots.size == 2 ? (i.zero? ? -1 : 1) * (dia + 60) / 2.0 : 0.0
@@ -354,7 +362,9 @@ module ArchitectAI
     # A dome pendant hanging from the ceiling (z_top) to z: a deep shade of radius d / 2 in the photo's colour, 5 mm thick,
     # lined white inside (2 mm) and open below, as the photo's glowing domes; a cord. A group named 'Pendant shade' so the
     # Blender link hangs its lamp inside.
-    def self.pendant(ents, model, x, y, z_top, z, d, rgb)
+    # tilt (degrees, + opens toward -x): the dome fixed close under the ceiling on a short stem and turned, as a pair
+    # of ceiling domes leaning away from each other.
+    def self.pendant(ents, model, x, y, z_top, z, d, rgb, tilt: 0)
       g = ents.add_group
       g.name = 'Pendant shade'
       r = d / 2.0
@@ -365,11 +375,16 @@ module ArchitectAI
       shell = lambda do |a, b|
         out = curve.map { |px, pz| [px - a, pz - a] }.select { |px, pz| px > 30 && pz > 0 }
         inn = curve.reverse.map { |px, pz| [px - b, pz - b] }.select { |px, pz| px > 20 && pz > 0 }
-        Procedural::Shapes.revolve([[r - a, 0]] + out + [[14, depth - a], [14, depth - b]] + inn + [[r - b, 0], [r - a, 0]], segments: 48).translate(x, y, z)
+        m = Procedural::Shapes.revolve([[r - a, 0]] + out + [[14, depth - a], [14, depth - b]] + inn + [[r - b, 0], [r - a, 0]], segments: 48)
+        next m.translate(x, y, z) if tilt.zero?
+
+        ca, sa = Math.cos(tilt.degrees), Math.sin(tilt.degrees) # turned about its crown
+        m.transform! { |px, py, pz| [px * ca + (pz - depth) * sa, py, -px * sa + (pz - depth) * ca + depth] }.translate(x, y, z_top - 30 - depth)
       end
       shell.call(0, 5).to_group(g.entities, material: finish(model, rgb, roughness: 0.5), name: 'Shade')
       shell.call(5, 7).to_group(g.entities, material: finish(model, [250, 248, 242], roughness: 0.6, label: 'shade lining'), name: 'Shade lining')
-      Procedural::Shapes.sweep(Procedural::Shapes.circle(3, 8), [[x, y, z_top], [x, y, z + depth]], up: [1, 0, 0]).to_group(g.entities, material: finish(model, [30, 30, 30], roughness: 0.5), name: 'Cord')
+      Procedural::Shapes.sweep(Procedural::Shapes.circle(tilt.zero? ? 3 : 40, tilt.zero? ? 8 : 16), [[x, y, z_top], [x, y, tilt.zero? ? z + depth : z_top - 45]], up: [1, 0, 0]) # a tilted dome: a ceiling rose only
+                        .to_group(g.entities, material: finish(model, [30, 30, 30], roughness: 0.5), name: tilt.zero? ? 'Cord' : 'Stem')
       g
     end
 
@@ -483,12 +498,13 @@ module ArchitectAI
               case p['kind']
               when 'bed', 'bed_single'
                 mats = { fabric: finish(model, c, roughness: 0.95), wood: finish(model, [40, 36, 34], roughness: 0.4),
-                         linen: finish(model, [236, 232, 224], roughness: 0.9), throw: finish(model, [205, 200, 192], roughness: 0.95) }
+                         linen: finish(model, f['bedding_colour'] || [236, 232, 224], roughness: 0.9),
+                         throw: finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.87).round }, roughness: 0.95) } # the bedding as the photo's
                 mats[:fabric] = finish(model, c, roughness: 0.97, label: 'boucle') if p['platform'] # plain: the boucle texture reads as a plaid at this size
                 put(Procedural::Sanitary.bed(pe, w: p['size'][0], l: p['size'][1], materials: mats, headboard: !p['platform']).first, x: p['x'], back: p['back'])
               when 'plinth'
                 px0, py0, px1, py1 = p['rect']
-                Procedural::Furniture.part(g, 'Bedside plinth', Procedural::Kitchen.blk(px0, py0, 0, px1, py1, 280),
+                Procedural::Furniture.part(g, 'Bedside plinth', Procedural::Kitchen.blk(px0, py0, 0, px1, py1, 250),
                                            finish(model, c, roughness: 0.97, label: 'boucle'), board: 'Plinth, upholstered', t: 250)
               when 'bedside'
                 next put(Procedural::Shapes.rounded_box(p['size'][0], p['size'][1], p['size'][2], r_plan: 70, r_top: 12).to_group(pe, material: finish(model, c, metallic: 1.0, roughness: 0.22, label: 'bronze'), name: 'Bedside trough, bronze'),
@@ -505,10 +521,11 @@ module ArchitectAI
               when 'floor_lamp'
                 fg = pe.add_group.tap { |x| x.name = 'Floor lamp' }
                 if f['floor_lamp'].to_s.include?('glass') # a glass column on a dark foot, a globe on top (its lamp inside)
-                  Procedural::Shapes.revolve([[0, 0], [150, 0], [150, 25], [0, 25]], segments: 32).to_group(fg.entities, material: finish(model, [40, 38, 36], roughness: 0.4), name: 'Foot')
-                  Procedural::Shapes.revolve([[0, 25], [95, 25], [95, 1250], [0, 1250]], segments: 32).to_group(fg.entities, material: finish(model, [226, 232, 230], roughness: 0.05, alpha: 0.3, label: 'glass'), name: 'Glass column')
+                  glass = finish(model, [226, 232, 230], roughness: 0.05, alpha: 0.3, label: 'glass') # as the photo: a tapered glass cone, a black collar, a clear globe
+                  Procedural::Shapes.revolve([[0, 0], [125, 0], [60, 620], [0, 620]], segments: 32).to_group(fg.entities, material: glass, name: 'Glass cone')
+                  Procedural::Shapes.revolve([[0, 620], [62, 620], [62, 665], [0, 665]], segments: 24).to_group(fg.entities, material: finish(model, [30, 28, 26], roughness: 0.4), name: 'Collar')
                   globe = fg.entities.add_group.tap { |x| x.name = 'Table lamp globe' }
-                  Procedural::Shapes.revolve((0..16).map { |k| t = Math::PI * k / 16 - Math::PI / 2; [130 * Math.cos(t), 1390 + 130 * Math.sin(t)] }, segments: 32)
+                  Procedural::Shapes.revolve((0..16).map { |k| t = Math::PI * k / 16 - Math::PI / 2; [140 * Math.cos(t), 800 + 140 * Math.sin(t)] }, segments: 32)
                                     .to_group(globe.entities, material: finish(model, [246, 240, 228], roughness: 0.2, alpha: 0.6, label: 'glass'), name: 'Globe')
                 else
                   Procedural::Shapes.revolve([[0, 0], [160, 0], [160, 20], [12, 30], [12, 1500], [0, 1500]], segments: 32).to_group(fg.entities, material: finish(model, [181, 148, 82], metallic: 1.0, roughness: 0.3, label: 'brass'), name: 'Stand')
@@ -537,7 +554,7 @@ module ArchitectAI
                       end
                 put(Procedural::Furniture.part(g, 'Rug', rug, finish(model, f['rug_colour'] || c, set: 'poly_wool_herringbone', roughness: 1.0), board: 'Rug, wool', t: 12), x: p['x'], y: p['y'])
               when 'pendant'
-                pendant(pe, model, p['x'], p['y'], h, p['z'], p['size'][0], c)
+                pendant(pe, model, p['x'], p['y'], shell ? h - 40 : h, p['z'], p['size'][0], c, tilt: p['tilt'].to_f)
               when 'kitchen'
                 next unless p['plan']
 
@@ -712,7 +729,7 @@ module ArchitectAI
     # pilasters either side; lit niches with a shelf in the zones out to the side walls. Returns what it built.
     def self.feature_wall(g, model, f, cx, fw, w, d, top, colour, wall)
       built = []
-      ztop = f['ceiling'].to_s.include?('cove') ? top - 450 : top
+      ztop = f['ceiling'].to_s.include?('cove') ? top - 450 : (f['ceiling'].to_s.include?('dropped band') ? top - 250 : top)
       img = f['feature_image']
       mural = if img.is_a?(String) && File.file?(img)
                 name = "Room mural #{File.basename(File.dirname(img))}"
@@ -727,6 +744,7 @@ module ArchitectAI
         front = (0..12).map { |k| t = k / 12.0; [a + (b - a) * t, d - 40 - (curved ? 60 * Math.sin(Math::PI * t) : 0)] }
         grp = Procedural::Furniture.part(g, "Feature wall (#{f['feature_wall']}) panel #{i + 1}", Procedural::Shapes.extrude(front + [[b, d], [a, d]], ztop), colour,
                                          board: 'Feature wall panel', t: 40)
+        Procedural::Furniture.soften!(grp) # a bowed panel, not a faceted one
         next unless mural
 
         built << 'mural from the photo' if i.zero?
@@ -745,7 +763,7 @@ module ArchitectAI
           [[110.0, 0.0], [30.0, 240.0], [30.0, 320.0]].each do |r, off|
             xc = e0 + sd * (off + r)
             half = (0..16).map { |k| t = Math::PI * k / 16; [xc - r * Math.cos(t), d - r * Math.sin(t)] }
-            Procedural::Furniture.part(g, 'Pilaster flute', Procedural::Shapes.extrude(half, ztop), wall, board: 'Flute, plaster', t: r)
+            Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Pilaster flute', Procedural::Shapes.extrude(half, ztop), wall, board: 'Flute, plaster', t: r))
           end
         end
         edge += 60 + 380 + 20
@@ -758,11 +776,16 @@ module ArchitectAI
         [[0.0, cx - edge], [cx + edge, w]].each do |nx0, nx1|
           next if nx1 - nx0 < 500
 
-          m0, m1 = nx0 + 120, nx1 - 120
+          outer = nx0.zero? ? nx0 + 40 : nx1 - 40 # the niche runs out to the side wall; its top sweeps down from there toward the columns
+          m0, m1 = nx0.zero? ? [outer, nx1 - 140] : [nx0 + 140, outer]
           [[nx0, nx1, 0, zb], [nx0, nx1, zt, ztop], [nx0, m0, zb, zt], [m1, nx1, zb, zt]].each do |bx0, bx1, bz0, bz1|
             Procedural::Furniture.part(g, 'Niche wall', k.blk(bx0, d - dn, bz0, bx1, d, bz1), wall, board: 'Niche wall, plaster', t: dn)
           end
-          Procedural::Furniture.part(g, 'Niche back', k.blk(m0, d - dn + dp, zb, m1, d, zt), wall, board: 'Niche back, plaster', t: dn - dp)
+          glow = finish(model, wall.color.to_a.first(3).map { |v| [(v * 1.12).round, 255].min }, roughness: 0.9, label: 'lit plaster') # washed by its spot
+          Procedural::Furniture.part(g, 'Niche back', k.blk(m0, d - dn + dp, zb, m1, d, zt), glow, board: 'Niche back, plaster', t: dn - dp)
+          arc = (0..12).map { |q| x = m0 + (m1 - m0) * q / 12.0; [x, zt - 280 * ((x - outer) / (m1 - m0))**2] }.reject { |_, z| z > zt - 1 }
+          soffit = Procedural::Shapes.extrude(arc + [[m1, zt], [m0, zt]].reject { |pt| arc.include?(pt) }, dp).transform! { |a, b, c| [a, d - dn + dp - c, b] }
+          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche soffit', soffit, wall, board: 'Niche soffit, plaster', t: dp))
           Procedural::Furniture.part(g, 'Niche shelf ledge', k.blk(nx0 + 40, d - dn - 30, zb - 18, nx1 - 40, d - dn + dp, zb), wall, board: 'Shelf ledge', t: 18)
           dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
           k.blk((m0 + m1) / 2 - 30, d - dn + 40, zt - 4, (m0 + m1) / 2 + 30, d - dn + 100, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
@@ -775,9 +798,19 @@ module ArchitectAI
     # A curved cove where the ceiling meets the back wall (radius 450), and two slot lights running into the room
     # beside the left wall, as the photo's ceiling; only when the photo has one. Returns whether it built.
     def self.cove(g, model, f, w, d, top)
-      return false unless f['ceiling'].to_s.include?('cove') || f['ceiling'].to_s.include?('slot')
+      return false unless %w[cove slot dropped\ band].any? { |k| f['ceiling'].to_s.include?(k) }
 
       ceil = finish(model, [240, 237, 232], roughness: 0.9)
+      if f['ceiling'].to_s.include?('dropped band') # a band 250 lower along the back wall, its front edge an S-curve (deeper at the left), four downlights in it
+        edge = (0..24).map { |q| x = w * (24 - q) / 24.0; [x, d - (1050 + 350 * Math.cos(Math::PI * x / w))] }
+        Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Ceiling band', Procedural::Shapes.extrude(edge.reverse + [[w, d], [0.0, d]], 250).translate(0, 0, top - 250), ceil,
+                                                                 board: 'Dropped ceiling, plaster', t: 250))
+        led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
+        [0.1, 0.3, 0.7, 0.9].each do |fx|
+          dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
+          Procedural::Shapes.extrude(Procedural::Shapes.circle(40, 16), 4).translate(w * fx, d - 380, top - 254).to_group(dl.entities, material: led, name: 'Lamp')
+        end
+      end
       if f['ceiling'].to_s.include?('cove')
         r, n = 450.0, 12
         prof = [[0.0, 0.0]] + (0..n).map { |k| t = Math::PI / 2 * (n - k) / n; [r - r * Math.cos(t), r - r * Math.sin(t)] }

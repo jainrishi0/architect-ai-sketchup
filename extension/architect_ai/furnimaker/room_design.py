@@ -356,6 +356,11 @@ def read_room(photo, model='qwen2.5vl:7b', url='http://localhost:11434', room_ty
                 if 1 <= len(folds) <= 5 and finishes['feature_panels'] == '1':
                     finishes['feature_panels'] = str(len(folds) + 1)
                 finishes['feature_image_from'] = round(max(0.0, 1 - (bottom - top) / max(fb[3] / h - top, 1e-3)), 2)  # height fraction it starts at
+    if main and main['kind'] != 'sofa':  # the bedding: the middle of the bed's upper half (its foot is behind a bench)
+        bx0, by0, bx1, by1 = main['box']
+        a = np.asarray(small)[round((by0 + (by1 - by0) * 0.15) * sh):round((by0 + (by1 - by0) * 0.5) * sh), round((bx0 + (bx1 - bx0) * 0.3) * sw):round((bx1 - (bx1 - bx0) * 0.3) * sw)]
+        if a.size >= 48:
+            finishes['bedding_colour'] = to_rgb(np.median(to_lab(from_linear(linear(a.reshape(-1, 3)) * gain)), axis=0)[None, :])[0].tolist()
     if main and finishes['feature_wall'] != 'none':  # the feature wall is what stands above the bed or sofa: measured there
         x0, y0, x1, y1 = main['box']
         top = max(0.0, y0 - (y1 - y0) * 1.5)
