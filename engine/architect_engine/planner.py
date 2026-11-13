@@ -719,11 +719,13 @@ def _door(p, a, b, w=None):
 OPEN_W = {frozenset(("LIV", "DIN")): 1800, frozenset(("FOY", "LIV")): 1500, frozenset(("FOY", "DIN")): 1200}
 
 
-def _open(p, a, b):
+def _open(p, a, b, w_max=None):
     """An open way (an arch, not a missing wall): at most OPEN_W wide, centred on the shared wall's clear part, so the
     walls either side stay usable for furniture."""
     hz, c, lo, hi = _seg(p, a, b)
     w = hi - lo if p.kind(b) == "wardrobe" else min(hi - lo, OPEN_W.get(frozenset((a, b)), 1200))  # an alcove: open full width
+    if w_max:
+        w = min(w, w_max)
     m = (lo + hi) / 2
     s0, s1 = g(m - w / 2), g(m - w / 2) + g(w)
     p.passages.append((a, b, s0, c, s1, c) if hz else (a, b, c, s0, c, s1))
@@ -1324,7 +1326,9 @@ def draw(spec, tree, geom, name="Plan"):
             links.append((lob, dr))
         if dr:
             if spec["leaves"][dr].get("alcove") or _shared(rects[bd], rects[dr]) >= 1100:
-                _open(p, bd, dr)  # owner: bedroom -> open walk-in -> one door to the toilet
+                # owner: bedroom -> open walk-in -> one door to the toilet; a walk-in that is also the way in keeps a wall
+                # for its wardrobe (a 1.2 m arch, not open its whole width)
+                _open(p, bd, dr, 1200 if (lob, dr) in links else None)
             else:
                 links.append((bd, dr))
         if ba:
@@ -1399,6 +1403,17 @@ def draw(spec, tree, geom, name="Plan"):
             b_ = p.inner_box(r)
             L_ = max(b_[2] - b_[0], b_[3] - b_[1]) - 100
             ok = any(_place_any(p, r, [("wardrobe", w_, d_, 0, 0)]) for d_ in (600, 550, 450) for w_ in (3000, 2700, 2400, 2100, 1800, 1500, 1200, 900) if w_ <= L_)
+            if not ok and "BR" + r[2:] in p.rooms:  # a walk-in that is also the way in, too open for a wardrobe: the
+                bed_r = "BR" + r[2:]  # wardrobe on a bedroom wall, clear of the bed and its bedsides
+                bb = p.inner_box(bed_r)
+                inside = lambda f_: bb[0] <= (f_[1] + f_[3]) / 2 <= bb[2] and bb[1] <= (f_[2] + f_[4]) / 2 <= bb[3]  # noqa: E731
+                for w_ in (2400, 1800, 1500, 1200):
+                    others = [f_[1:5] for f_ in p.furniture if inside(f_)]
+                    if _place_any(p, bed_r, [("wardrobe", w_, 600, 0, 0)]):
+                        if not any(_hit(p.furniture[-1][1:5], o) for o in others):
+                            ok = True
+                            break
+                        p.furniture.pop()
             if ok and p.furniture[-1][3] - p.furniture[-1][1] < 2100 and p.furniture[-1][4] - p.furniture[-1][2] < 2100:
                 # reviewers: a run under 2.1 m: a second run on another wall (an L), if a 900 mm aisle stays clear
                 n0, first = len(p.furniture), p.furniture[-1][1:5]
