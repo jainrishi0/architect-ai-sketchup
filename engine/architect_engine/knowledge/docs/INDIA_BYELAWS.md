@@ -10,8 +10,8 @@ Merged from two research passes (A: Mumbai, Delhi, Bengaluru, Chennai; B: Hydera
 - Editions actually read:
   - Delhi: UBBL 2016 DDA compendium to 12 Feb 2020; FAR and coverage from MPD-2021 only via a DDA handbook excerpt.
   - Chennai: TNCDBR 2019 base Gazette text (2020, 2022, 2024 amendments not read).
-  - Bengaluru: the DRAFT Revised Master Plan 2031 zoning text. It is not in force. RMP 2015 and BBMP Bye-laws 2003 were not read.
-  - Mumbai: DCPR 2034 was NOT read (scanned Marathi PDF, English PDF too large). Only low-confidence secondary summaries exist.
+  - Bengaluru: RMP 2015 Zoning Regulations (the in-force plan), read from a published copy, not verified against the official text (IndiaCode and OpenCity were unreachable). The 2025 and 2026 amendments are known from press only. The DRAFT RMP 2031 text is kept for reference only.
+  - Mumbai: DCPR 2034 sanctioned English text (MCGM portal, notified 8 May 2018), read 2026-11-13. Later amendments not read.
   - Hyderabad: G.O.Ms.168 of 2012 original text. The March 2026 changes (G.O.Ms.95) come from press only.
   - Kolkata: KMC Building Rules 2009 consolidated copy (2025 Table 3 notification not read).
   - Pune: Maharashtra UDCPR, Dec 2020 sanctioned text (later amendments not read).
@@ -46,25 +46,25 @@ Pan-India patterns seen across the primary texts (not national law): stilt min 2
 
 ---
 
-## Mumbai (DCPR 2034, MCGM). Primary text NOT read.
+## Mumbai (DCPR 2034, MCGM): sanctioned text read 2026-11-13
 
-Everything below is a secondary summary (studiomatrx FSI page, Knight Frank note, a DCPR blog). None is usable as a planning value without confirmation.
+Source: the sanctioned DCPR 2034 on the MCGM portal (Chief Engineer (Development Plan), Sanctioned DP2034), notified 8 May 2018, English text layer extracted from the PDF. Later amendments and corrigenda were not read. Redevelopment schemes under reg. 33 have their own parking and margins.
 
 | Item | Value | Clause/Table | Source | Confidence |
 |---|---|---|---|---|
-| FSI/FAR | About 1.33 Island City, about 1.00 suburbs; premium by road width (under 9 m about 0.2, 9-12 about 0.5, 12-18 about 0.75, over 18 about 1.0); TDR, ancillary and fungible FSI extra | DCPR FSI tables (not read) | Agg | low |
-| Ground coverage | Not confirmed | n/a | n/a | unverified |
-| Setbacks | Side/rear one-quarter of height up to 32 m, min 3.6 m, on plots over 1,000 m2 with road/depth over 20 m | Reg. 41 (per summary) | Agg | low |
-| High-rise threshold | Above 32 m; fire lift above 24 m | per blog | Agg | low |
-| Stilt | Not confirmed | n/a | n/a | unverified |
-| Parking | By carpet area (Reg. 44); visitors 25%; car bay 2.5 x 5.5 m; scooter 3 m2 | Reg. 44 (per blog) | Agg | low |
-| Car aisle, ramp | Not found | n/a | n/a | unverified |
-| Stairs | Not confirmed | n/a | n/a | unverified |
-| Lift, fire lift, refuge | Refuge about 4% of habitable floor area, first at 24 m then every 7th floor (blog) | per blog | Agg | low |
-| Fire tender access | Access road 9 / 12 / 18 m by height band (blog) | per blog | Agg | low |
-| Rooms, ceiling | Clear height 2.75 m habitable, 2.2 m bath/WC, 3.6 m hotel/assembly. No room area minimum read | per blog | Agg | low |
-| Balcony | Not confirmed | n/a | n/a | unverified |
-| Open space | Recreation ground 15% (1,001-2,500 m2), 20% (2,501-10,000), 25% above | Reg. 27 (per blog) | Agg | low |
+| High-rise threshold | More than 32 m above the average surrounding ground. A technical committee reviews buildings above 120 m | reg. 2(75); committee clause not numbered here | P | high |
+| Stairs: width | Residential general 1.5 m up to 70 m, 2.0 m above 70 m; row house or duplex internal stair 0.9 m (max 1.2 m). Hotels 1.5 / 2.0 m. Max 12 risers per flight; riser 17.5 cm; tread 25 cm | reg. 37(15), Table 16 | P | high |
+| Stairs: number | High-rise residential up to 70 m needs an additional stair, unless travel distance is within reg. 47(3) and no floor exceeds 500 m2. Above 70 m: two enclosed stairs of at least 2.0 m. Two stairs end at ground, as far apart as possible | reg. 47(5)(A) | P | high |
+| Corridor | Common corridor widths as stairs (Table 16) | reg. 37(13) | P | high |
+| Doors | 0.9 m (bath, WC, store 0.7 m); height 2.0 m | reg. 37(14) | P | high |
+| Rooms | Table 14 sets no minimum area for a habitable room; least width 2.4 m; kitchen width 1.8 m (2.1 m in one-room-kitchen flats); multipurpose room 12.5 m2 | reg. 37, Table 14 | P | high |
+| Ceiling | Habitable 2.75 m, bath/WC 2.2 m, air-conditioned 2.4 m, measured floor to lowest point of ceiling; max 4.2 m (beyond counts 50% extra FSI); hotels and assembly 3.6 m | reg. 37, Table 15 | P | high |
+| Parking floors | Upper parking floors at most 2.4 m below beam soffit; reached by ramp or at least two car lifts up to 200 cars | reg. 37(30) | P | high |
+| Car bay | 2.5 x 5.5 m (up to half may be 2.3 x 4.5 m); scooter 3 m2 (least side 1.2 m); transport vehicle 3.75 x 7.5 m | reg. 44(1)(ii) | P | high |
+| Parking: count | Per flat by carpet: to 45 m2 1 per 4 flats (or 1 each at the owner's option); 45-60 m2 1 per 2; 60-90 m2 1; above 90 m2 2. Visitors 25%, at least one. A fraction above a half rounds up | reg. 44(2), Table 21 | P | high |
+| Refuge | Buildings above 32 m: first at 24 m or the first habitable floor, whichever is higher, then every 7th habitable floor; 4% of the floor area it serves; FSI-free | reg. 48(8) | P | high |
+| Podium | Plots of 1,000 m2 or more; podium with ramp up to 32 m total height | reg. 37(31) | P | high |
+| FSI/FAR, setbacks, open space | Tables not extracted in this pass | DCPR Parts IV-VI | n/a | unverified |
 
 ---
 
@@ -91,7 +91,22 @@ Everything below is a secondary summary (studiomatrx FSI page, Knight Frank note
 
 ---
 
-## Bengaluru (DRAFT RMP 2031 zoning text; RMP 2015 and BBMP Bye-laws 2003 not read)
+## Bengaluru (RMP 2015 Zoning Regulations, published copy): read 2026-11-13
+
+Source: BDA Revised Master Plan 2015, Zoning of Land Use and Regulations (G.O. UDD 540 BEM AA SE 2004, 22 June 2007), read from a published copy because the IndiaCode original and OpenCity both returned gateway errors. The 2025 amendment regulations and the BBMP Building Bye-laws were not read. The generator uses these values (medium confidence). A GPT cross-check (2026-11-13) agreed on stairs, bays and parking, and pointed to the 2025 and 2026 amendments, which press reports confirm in outline.
+
+| Item | Value | Clause/Table | Source | Confidence |
+|---|---|---|---|---|
+| High-rise threshold | 2007 text: 24 m or more above average ground. Later amendments (press only): 15 m or G+4 (2014), then 21 m or more (Gazette 17 Oct 2026). The generator uses 21 m | definitions, item 25; amendments | P (copy) / Agg | medium |
+| Stairs: width | Residential dwellings 1.2 m; row housing (2 storeys) 0.75 m; hotels 1.5 m; educational above 24 m 2.0 m | 9.2, Table 24 | P (copy) | medium |
+| Stairs: number | High-rise and special buildings: at least two enclosed stairs, one opening to the outside or an open place of safety. Travel distance 22.5 m residential | 9.2 | P (copy) | medium |
+| Stilt | 2007 text: at most 2.4 m, counted in building height; open on all sides; FAR-free. The Aug 2025 amendment raised it (reports differ: 3 m floor to floor and excluded from height, or 4.5 m); no cap applied until the gazette is read | 8.1(a); 2025 amendment | P (copy) / Agg | medium (2007), unverified (2025) |
+| Parking in setbacks | Not allowed; if provided, 3.0 m kept free from the building (G+3) or 6.0 m (G+4 and above) | 8.1(b)(ii) | P (copy) | medium |
+| Car bay | 2.5 x 5.5 m; lorry 3.5 x 7.5 m | Table 23 | P (copy) | medium |
+| Parking: count | Multi-dwelling units by floor area per flat: under 50 m2 1 car per 2 flats; 50-150 m2 1 car; 1 more per 150 m2 when the part exceeds half. Visitors 10% | Table 23 item 13 | P (copy) | medium |
+| Earthquake design | G+4 or 15 m and above: NBC and IS 1893 | 9.3 | P (copy) | medium |
+
+## Bengaluru (DRAFT RMP 2031 zoning text, not in force; kept for reference)
 
 Do not use these as RMP 2015 values. Check against the in-force RMP 2015 / current bye-laws before use.
 
@@ -238,17 +253,17 @@ Method: GPT and Gemini answers were assumed for a 1,000-2,000 m2 plot on 12-18 m
 | Delhi: setbacks | Deferred to MPD; values not extracted | Not sure | Front 6 m; side/rear H/3 max 16 m | None; Gemini unverified |
 | Delhi: ECS areas for Ahmedabad | n/a (Delhi UBBL 8.3b-c gives open 23, basement 32, stilt 28, podium 28, stacked 16, multilevel 30 m2) | Assigns the same ECS areas (32/28/23/30/16) to Ahmedabad CGDCR | Not given | Research. GPT misattributes Delhi UBBL numbers to Ahmedabad |
 | Delhi: group housing for 1,000-2,000 m2 | FAR 200 needs plots of 3,000 m2+ | "Not applicable to this plot size" | Base FAR 200 | Research and GPT agree; Gemini ignores the plot-size condition |
-| Mumbai: FSI | Base about 1.33 / 1.00 (low); premium by road | 1.00 suburbs, 2.20 permissible, 2.97 with fungible; island 1.33 / 1.70 / 2.30 | Base 1.0, max up to 2.7 | None read. GPT and Gemini agree with research on base only; maxima differ among all three. All low |
-| Mumbai: high-rise 32 m | Above 32 m (low) | Above 32 m | > 32 m | None read. All three agree; stays low, not promoted |
-| Mumbai: setback | H/4, min 3.6 m on large plots (low) | H/5 min 3.6 (smaller plot) or H/4 (larger) | H/4, min 3.6 m | None read. Nearly consistent; stays low |
-| Mumbai: car bay | 2.5 x 5.5 m (blog) | Not sure | 2.5 x 5.5 m | None read. Research and Gemini agree; stays low |
-| Mumbai: stilt, stairs, room | Unverified | Not sure | Stilt 2.4 m FSI-free; stairs 1.5 m (2 if above 24 m); room 9.5 m2 / 2.4 / 2.75 | None read. Gemini values unverified |
+| Mumbai: FSI | Base about 1.33 / 1.00 (low); premium by road | 1.00 suburbs, 2.20 permissible, 2.97 with fungible; island 1.33 / 1.70 / 2.30 | Base 1.0, max up to 2.7 | Not yet extracted from the DCPR text; still low |
+| Mumbai: high-rise 32 m | Above 32 m (low) | Above 32 m | > 32 m | SUPERSEDED 2026-11-13: DCPR 2034 primary text now read; see the Mumbai section |
+| Mumbai: setback | H/4, min 3.6 m on large plots (low) | H/5 min 3.6 (smaller plot) or H/4 (larger) | H/4, min 3.6 m | Not yet extracted from the DCPR text; still low |
+| Mumbai: car bay | 2.5 x 5.5 m (blog) | Not sure | 2.5 x 5.5 m | SUPERSEDED 2026-11-13: DCPR 2034 primary text now read; see the Mumbai section |
+| Mumbai: stilt, stairs, room | Unverified | Not sure | Stilt 2.4 m FSI-free; stairs 1.5 m (2 if above 24 m); room 9.5 m2 / 2.4 / 2.75 | SUPERSEDED 2026-11-13: DCPR 2034 primary text now read; see the Mumbai section |
 | Bengaluru: ground coverage | 65% to 750 m2, 60% to 2,000 m2, 50% to 4,000 m2 (draft 2031, medium) | 65% up to 1,000 m2; 60% for 1,000-2,000 m2 (cites RMP 2015) | 50% | Research read a draft only. GPT bands differ (1,000 vs 750 m2); Gemini 50% matches the draft's 2,000-4,000 m2 band, not this plot band. No in-force text read |
 | Bengaluru: FAR | Range 1.50-2.70 by road; cell mapping garbled | 2.25 as a road-band; max not sure | Base 2.25 (15 m road); max not sure | None confirmed. GPT and Gemini agree on 2.25 but no primary text was read; not promoted |
-| Bengaluru: high-rise | 15 m break in setback table (low) | Not sure | > 15 m | Draft only (low). Gemini unverified |
-| Bengaluru: car bay | 2.75 x 5.5 m (draft) | Not sure | 2.5 x 5.5 m | Research (draft, medium) |
+| Bengaluru: high-rise | 15 m break in setback table (low) | Not sure | > 15 m | SUPERSEDED 2026-11-13: RMP 2015 text now read (with 2025/2026 amendments from press); see the Bengaluru section |
+| Bengaluru: car bay | 2.75 x 5.5 m (draft) | Not sure | 2.5 x 5.5 m | SUPERSEDED 2026-11-13: RMP 2015 text now read (with 2025/2026 amendments from press); see the Bengaluru section |
 | Bengaluru: room | Not read | 8 m2 for small-plot category (BBMP 2003 rule 20.1), 2.4 m, 2.75 m | 9.5 m2 / 2.4 / 2.75 | None read for these. GPT cites 2003 bye-laws; 8 m2 vs 9.5 m2 conflict unresolved |
-| Bengaluru: stilt height | Max 2.7 m (draft) | Not sure | Max 2.4 m | Research (draft) |
+| Bengaluru: stilt height | Max 2.7 m (draft) | Not sure | Max 2.4 m | SUPERSEDED 2026-11-13: RMP 2015 text now read (with 2025/2026 amendments from press); see the Bengaluru section |
 | Bengaluru: high-rise road/site | Not read | 12 m road, 21 m site width (BBMP 2003) | Not given | None read; stays unverified |
 | Chennai: FSI | Base 2.0 (high); premium +30/40/50% by road | Not sure | Base 2.0; max "premium applicable" | Research (Rules 35, 49). Gemini base matches |
 | Chennai: setbacks | Front 3.0 m (road 9-18 m); side/rear 1.0-3.0 m by height | Front 3 m; sides about 2 m | Front 3-5 m; side/rear min 3 m | Research. Gemini side min 3 m is wrong for low heights |
@@ -293,8 +308,8 @@ Method: GPT and Gemini answers were assumed for a 1,000-2,000 m2 plot on 12-18 m
 
 ### Both AIs agree with each other, no primary text read (not promoted)
 
-- Mumbai: high-rise above 32 m; side margin min 3.6 m; suburb base FSI 1.0; Island City 1.33. These also match low-confidence blog values. Stay low.
-- Bengaluru: 2.25 as the FAR for the 15 m road band. In the draft the FAR table was garbled and the in-force RMP 2015 was not read. Stay unverified.
+- Mumbai: high-rise above 32 m; side margin min 3.6 m; suburb base FSI 1.0; Island City 1.33. These also match low-confidence blog values. Stay low. (Superseded 2026-11-13 for the high-rise line: DCPR 2034 reg. 2(75) read.)
+- Bengaluru: 2.25 as the FAR for the 15 m road band. In the draft the FAR table was garbled and the in-force RMP 2015 was not read. Stay unverified. (2026-11-13: RMP 2015 text read for parking, stairs, stilt and high-rise; its FAR table not yet extracted.)
 - Gemini's generic 9.5 m2 / 2.4 m / 2.75 m row repeats for nearly every city; it matches only the national MBBL value, Delhi's larger-flat row and nothing else.
 
 ### General judgement
@@ -321,15 +336,15 @@ ChatGPT was asked to agree, disagree or say "not sure" for each value the genera
   - Pune "special building above 24 m". The regulation defines a special building by a list of categories, so 24 m is kept only as a working line, at medium confidence.
 - Not sure:
   - The Ahmedabad 2.0 m stair above 25 m.
-  - Every Bengaluru value (draft, not in force).
+  - Bengaluru values from the published RMP 2015 copy (the official file was unreachable; 2025 amendments not read).
   - Kolkata Table 6. A 2025 proposed amendment may replace it, so it is lowered to medium confidence.
 
 ---
 
 ## Gaps
 
-- Mumbai: whole city. DCPR 2034 English text needs a download that fits the fetch limit (or an OCR of the Marathi scan).
-- Bengaluru: in-force RMP 2015 zoning and BBMP Bye-laws 2003/2020 (stairs, lifts, refuge, fire driveway, rooms, balconies, ramp). All current values are from a non-binding draft.
+- Mumbai: FSI, setbacks and open space tables of DCPR 2034 (text now on file), and amendments after 2018.
+- Bengaluru: the 2025 amendment to the RMP 2015 regulations, and BBMP Bye-laws (lifts, refuge, fire driveway, rooms, balconies, ramp).
 - Delhi: MPD-2021 text itself for group housing and hotel FAR/coverage; Table 7.1 cell mapping; plotted setback values; visitor parking; bay and aisle; open space.
 - Chennai: 2020 to 2024 amendments (the 19.5 m threshold); car bay, ramp slope, stilt height; balcony FSI treatment; non-high-rise coverage.
 - Hyderabad: any Telangana amendment 2013 to 2025; text of G.O.Ms.95 (2026) and the 21 m threshold; current Table-V; FSI practice; ground coverage; bay size.
