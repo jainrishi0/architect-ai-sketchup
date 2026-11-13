@@ -64,7 +64,9 @@ Source: the sanctioned DCPR 2034 on the MCGM portal (Chief Engineer (Development
 | Parking: count | Per flat by carpet: to 45 m2 1 per 4 flats (or 1 each at the owner's option); 45-60 m2 1 per 2; 60-90 m2 1; above 90 m2 2. Visitors 25%, at least one. A fraction above a half rounds up | reg. 44(2), Table 21 | P | high |
 | Refuge | Buildings above 32 m: first at 24 m or the first habitable floor, whichever is higher, then every 7th habitable floor; 4% of the floor area it serves; FSI-free | reg. 48(8) | P | high |
 | Podium | Plots of 1,000 m2 or more; podium with ramp up to 32 m total height | reg. 37(31) | P | high |
-| FSI/FAR, setbacks, open space | Tables not extracted in this pass | DCPR Parts IV-VI | n/a | unverified |
+| FSI/FAR | Zonal (basic) FSI: Island City 1.33, suburbs 1.0. Permissible total by road width (basic + premium + TDR): Island City under 9 m 1.33; 9-12 m 2.0; 12-18 m 2.4; 18-27 m 2.7; 27 m+ 3.0. Suburbs under 9 m 1.0; 9-12 m 2.0; 12-18 m 2.2; 18-27 m 2.4; 27 m+ 2.5. Fungible compensatory area extra (reg. 31(3), not read) | reg. 30, Table 12 | P | high |
+| Side and rear margins | Up to 32 m: 3.6 m minimum (residential; 4.5 m commercial), and H/5 on plots up to 1,000 m2 or under 20 m average width or depth, H/4 on larger plots. 32-70 m: H/5 or H/4, at least 6 m, at most 12 m. Above 70 m to 120 m: larger values (up to 16-20 m) in the same table, partly garbled in the text layer | reg. 41(2), Table A | P | high (to 70 m), medium (above) |
+| Layout open space | 15% for 1,001-2,500 m2, 20% for 2,501-10,000 m2, 25% above; at least 125 m2; in one place where possible; redevelopment schemes may go to 10% | reg. 27(1) | P | high |
 
 ---
 
@@ -343,7 +345,7 @@ ChatGPT was asked to agree, disagree or say "not sure" for each value the genera
 
 ## Gaps
 
-- Mumbai: FSI, setbacks and open space tables of DCPR 2034 (text now on file), and amendments after 2018.
+- Mumbai: front setbacks, fungible FSI (reg. 31(3)), and amendments after 2018.
 - Bengaluru: the 2025 amendment to the RMP 2015 regulations, and BBMP Bye-laws (lifts, refuge, fire driveway, rooms, balconies, ramp).
 - Delhi: MPD-2021 text itself for group housing and hotel FAR/coverage; Table 7.1 cell mapping; plotted setback values; visitor parking; bay and aisle; open space.
 - Chennai: 2020 to 2024 amendments (the 19.5 m threshold); car bay, ramp slope, stilt height; balcony FSI treatment; non-high-rise coverage.
