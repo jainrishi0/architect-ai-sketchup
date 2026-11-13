@@ -351,6 +351,11 @@ module ArchitectAI
           end
         when 'plinth'
           part(g, 'Plinth', blk(l - 80, d - 60, zb).translate(40, 30, 0), mfr, board: 'Birch ply 18 box, lacquered', t: 18)
+        when 'cross_legs' # a slim panel under each end crossed by a short bar: a cruciform leg
+          [foot, l - foot].each_with_index do |fx, i|
+            part(g, "Leg #{i + 1}", blk(40, d - 2 * off, zb + rb).translate(fx - 20, off, 0), mfr, board: 'Solid ash 40, lacquered', t: 40)
+            part(g, "Leg bar #{i + 1}", blk(300, d - 2 * off - 60, 28).translate(fx - 150, off + 30, zb * 0.5), mfr, board: 'Solid ash 28, lacquered', t: 28)
+          end
         else # a slab under each end, flush with the faces, up to the faces' rolled lower edge
           [foot, l - foot].each_with_index do |fx, i|
             part(g, "Leg #{i + 1}", blk(wl, d - 2 * off, zb + rb).translate(fx - wl / 2.0, off, 0), mfr, board: "Solid ash #{wl.round}, lacquered", t: wl.round)

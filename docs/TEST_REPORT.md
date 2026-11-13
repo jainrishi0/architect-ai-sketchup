@@ -7,6 +7,17 @@
 - Added to the real model since the 13.7 % measurement: the plinth run out to the side walls, stem vases in the niches, the branch bowl on the right side table, a clear glass globe with its lamp, smaller domes closer together. **Not re-measured**; the earlier real-model score (13.7 %, pass mark 90 %) stands until it is.
 - **Still different from the photo in the real model:** no fabric, rug or boucle textures; the bedding's quilting and pillows; the bench's leg frame; the niche's exact form and glow; the bronze troughs' bowed fronts; the domes' exact size and overlap; the room's lighting. The mural on the panels is the photo's own crop used as that wall's artwork.
 
+## 2026-11-13: the owner's open list worked through in the real model
+
+**FurniMaker group 27 of 27.** Built with the single command from `bedroom_ref.spec.json`; evidence `A:\SKETCHUP\FurniMaker\review\compare_room_v25.jpg`, `bedroom_final.skp`, `design_read\match_v25.json`.
+
+- **White side panels (re-read from the photo):** a flush wall plane each side; the niche recessed in its inner part (30 % to 81 % of the wall from the side wall, sill 980, top 1640) with a lit lining; a thin hood bowed out across the whole wall above it and a thin ledge across at the sill; a rounded corner (r 320) into the side wall; the stem vase at the recess's outer end.
+- **Textures:** the rug wears one drift of light and dark across its whole face (a generated image in the rug's colour, laid corner to corner so no seam crosses it); the duvet a quilted linen; the plinth a nubby pile.
+- **Bench:** a slim panel leg crossed by a short bar under each end (`cross_legs`), asked for in the specification.
+- **Side tables:** the bronze trough's front bows under like a bowl (its section a rectangle with the lower front corner rounded away).
+- **Lighting: not done.** SketchUp's own view cannot show the photo's light; the room's lamps are there as geometry (and named so a renderer lights them), but no render was made this round.
+- **Measured:** photo against the SketchUp view **12.1 %** (whole view 36.0 %; colour 56-64, edge structure 12-36; 47 differences). Pass mark 90 %. The score does not move with these form corrections (14.8 % before): it is dominated by a lit photograph being compared with an unlit view.
+
 ## 2026-11-13: one command from a saved specification; changes; the room analysed first; the real bedroom, measured
 
 **FurniMaker group 27 of 27** on the reinstalled extension. Evidence in `A:\SKETCHUP\FurniMaker\review\`: `bedroom_final.skp`, `compare_room_v22.jpg`, `build_v23_log.txt`, `design_read\match_v23.json`.

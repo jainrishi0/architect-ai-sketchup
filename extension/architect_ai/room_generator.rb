@@ -407,6 +407,20 @@ module ArchitectAI
       g
     end
 
+    # A material from one of the extension's own texture images (extension/architect_ai/textures), in a colour, one tile
+    # `size` mm across.
+    def self.own_texture(model, name, file, rgb, size)
+      path = File.join(__dir__, 'textures', file)
+      return finish(model, rgb, roughness: 1.0) unless File.file?(path)
+
+      id = "Room #{name} ##{format('%02x%02x%02x', *rgb.map(&:to_i))} #{size.round}"
+      model.materials[id] || model.materials.add(id).tap do |m|
+        m.texture = path
+        m.texture.size = size.mm
+        m.color = Sketchup::Color.new(*rgb.map(&:to_i)) # the image in this colour
+      end
+    end
+
     def self.colour(it, fallback) = (it && it['colour'].is_a?(Array) && it['colour'].size == 3 ? it['colour'] : fallback)
 
     # The pieces read by the design route (bench, side tables): each from its box in the photo, padded, as FurniMaker
@@ -525,14 +539,22 @@ module ArchitectAI
                          linen: finish(model, f['bedding_colour'] || [236, 232, 224], roughness: 0.9),
                          throw: finish(model, (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.87).round }, roughness: 0.95) } # the bedding as the photo's
                 mats[:fabric] = finish(model, c, set: 'curly_teddy_natural', roughness: 0.97) if p['platform'] # a nubby pile: the boucle set reads as a plaid at this size
+                mats[:throw] = own_texture(model, 'Bedding quilted', 'linen_quilted.jpg', (f['bedding_colour'] || [236, 232, 224]).map { |v| (v * 0.92).round }, 640) if f['bedding'].to_s.include?('quilt')
                 put(Procedural::Sanitary.bed(pe, w: p['size'][0], l: p['size'][1], materials: mats, headboard: !p['platform']).first, x: p['x'], back: p['back'])
               when 'plinth'
                 px0, py0, px1, py1 = p['rect']
                 Procedural::Furniture.part(g, 'Bedside plinth', Procedural::Kitchen.blk(px0, py0, 0, px1, py1, 250),
                                            finish(model, c, set: 'curly_teddy_natural', roughness: 0.97), board: 'Plinth, upholstered', t: 250)
               when 'bedside'
-                next put(Procedural::Shapes.rounded_box(p['size'][0], p['size'][1], p['size'][2], r_plan: 70, r_top: 12).to_group(pe, material: finish(model, c, metallic: 1.0, roughness: 0.22, label: 'bronze'), name: 'Bedside trough, bronze'),
-                         x: p['x'], back: p['back']).then { built << 'bedside' } if p['bronze']
+                if p['bronze'] # a polished block whose front bows under like a bowl: its section a rectangle with the lower front corner rounded away
+                  bl, bd, bh = p['size']
+                  rr = [bh * 0.8, bd * 0.6].min
+                  sec = [[rr, 0.0], [bd, 0.0], [bd, bh], [0.0, bh]] + (0..12).map { |q| t = (180 + 90.0 * q / 12).degrees; [rr + rr * Math.cos(t), rr + rr * Math.sin(t)] }[0..-2]
+                  tr = Procedural::Shapes.extrude(sec, bl).transform! { |a, b, cc| [cc, a, b] }
+                  tg = tr.to_group(pe, material: finish(model, c, metallic: 1.0, roughness: 0.18, label: 'bronze'), name: 'Bedside trough, bronze')
+                  Procedural::Furniture.soften!(tg)
+                  next put(tg, x: p['x'], back: p['back']).then { built << 'bedside' }
+                end
 
                 put(Procedural::Furniture.occasional_table(pe, 0, 0, w: p['size'][0], d: p['size'][1], h: p['size'][2], style: 'block', glass: false, framed: false,
                                                            materials: { top: finish(model, c, roughness: 0.6) }).first, x: p['x'], back: p['back'], z: p['z'].to_f)
@@ -589,7 +611,21 @@ module ArchitectAI
                       else
                         Procedural::Shapes.extrude(Procedural::Shapes.circle(p['size'][0] / 2.0, 96), 12)
                       end
-                put(Procedural::Furniture.part(g, 'Rug', rug, finish(model, f['rug_colour'] || c, set: f['rug_pile'].to_s.include?('shag') ? 'curly_teddy_natural' : 'poly_wool_herringbone', roughness: 1.0), board: 'Rug, wool', t: 12), x: p['x'], y: p['y'])
+                rm = if f['rug_pile'].to_s =~ /shag|distress/ # one drift of light and dark across the whole rug, in its colour
+                       own_texture(model, 'Rug distressed', 'rug_distressed.jpg', f['rug_colour'] || c, p['size'][0])
+                     else
+                       finish(model, f['rug_colour'] || c, set: 'poly_wool_herringbone', roughness: 1.0)
+                     end
+                rgp = put(Procedural::Furniture.part(g, 'Rug', rug, rm, board: 'Rug, wool', t: 12), x: p['x'], y: p['y'])
+                if f['rug_pile'].to_s =~ /shag|distress/ # the one image laid once across the rug, corner to corner (no seam through its middle)
+                  lb = rgp.definition.bounds
+                  o = Geom::Point3d.new(lb.min.x, lb.min.y, lb.max.z)
+                  rgp.definition.entities.grep(Sketchup::Face).select { |fc| fc.normal.z > 0.5 }.each do |fc|
+                    fc.position_material(rm, [o, Geom::Point3d.new(0, 0, 0), o + Geom::Vector3d.new(lb.width, 0, 0), Geom::Point3d.new(1, 0, 0),
+                                              o + Geom::Vector3d.new(0, lb.height, 0), Geom::Point3d.new(0, 1, 0)], true)
+                  end
+                end
+                rgp
               when 'pendant'
                 pendant(pe, model, p['x'], p['y'], shell ? h - 40 : h, p['z'], p['size'][0], c, tilt: p['tilt'].to_f)
               when 'kitchen'
@@ -815,39 +851,40 @@ module ArchitectAI
         edge += 110 + 426 + 20
         built << 'pilasters'
       end
-      if f['side_niches'].to_s.include?('niche') # each side, as the photo: one flush wall plane out to the side wall, a niche cut into it at its outer end
+      if f['side_niches'].to_s.include?('niche') # each side, as the photo: a flush wall plane; a niche recessed in its inner part; a thin curved hood and a ledge across it; a rounded corner into the side wall
         k = Procedural::Kitchen
         led = finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser')
-        dn, zb, zt = 200.0, 800.0, [1390.0, ztop - 400].min
+        dn, zb, zt = 200.0, 980.0, [1640.0, ztop - 400].min
+        yf = d - dn
         [[0.0, cx - edge], [cx + edge, w]].each do |nx0, nx1|
           next if nx1 - nx0 < 500
 
           left = nx0.zero?
-          outer = left ? nx0 + 40 : nx1 - 40
-          inner = left ? nx0 + (nx1 - nx0) * 0.55 : nx1 - (nx1 - nx0) * 0.55 # the niche takes the outer 55 % of the wall
-          m0, m1 = [outer, inner].min, [outer, inner].max
-          fill = Procedural::Furniture.part(g, 'Side wall panel', k.blk(nx0, d - dn, 0, nx1, d, ztop), wall, board: 'Wall panel, plaster', t: dn)
-          r = [280.0, (zt - zb) - 40, (m1 - m0) - 40].min # the top corner toward the columns sweeps round
-          sx = left ? -1 : 1 # from the inner end back toward the outer one
-          arc = (0..10).map { |q| t = Math::PI / 2 * q / 10; [inner + sx * (r - r * Math.cos(t)), zt - r + r * Math.sin(t)] }
-          prof = left ? [[outer, zb], [inner, zb]] + arc + [[outer, zt]] : [[inner, zb], [outer, zb], [outer, zt]] + arc.reverse
+          zone, side, sg = nx1 - nx0, (left ? nx0 : nx1), (left ? 1 : -1)
+          m0, m1 = [side + sg * zone * 0.30, side + sg * zone * 0.81].minmax # the recess: from 30 % to 81 % of the wall, measured from the side wall
+          fill = Procedural::Furniture.part(g, 'Side wall panel', k.blk(nx0, yf, 0, nx1, d, ztop), wall, board: 'Wall panel, plaster', t: dn)
           glow = finish(model, wall.color.to_a.first(3).map { |v| [(v * 1.12).round, 255].min }, roughness: 0.9, label: 'lit plaster')
           begin
-            cut = Procedural::Shapes.extrude(prof, dn - 40 + 20).transform! { |a, b, c| [a, d - 40 - c, b] }.to_group(g.entities, material: glow, name: 'cut', smooth: false) # its faces line the niche
+            cut = k.blk(m0, yf - 20, zb, m1, d - 40, zt).to_group(g.entities, material: glow, name: 'cut', smooth: false) # its faces line the niche
             fill = Procedural::Modify.boolean(:subtract, fill, cut)
             fill.name = 'Side wall panel with niche'
-            Procedural::Furniture.soften!(fill)
-            Procedural::Furniture.part(g, 'Niche back', k.blk(m0, d - 40, zb, m1, d - 38, zt), glow, board: 'Niche back, plaster', t: 2)
           rescue StandardError
             cut.erase! if cut&.valid?
             built << 'side wall (its niche could not be cut)'
             next
           end
-          Procedural::Furniture.part(g, 'Niche ledge', k.blk(nx0 + 30, d - dn - 25, zb - 16, nx1 - 30, d - dn, zb), wall, board: 'Ledge', t: 16)
+          Procedural::Furniture.part(g, 'Niche ledge', k.blk(nx0 + 20, yf - 30, zb - 18, nx1 - 20, yf, zb), wall, board: 'Ledge', t: 18)
+          hood = (0..16).map { |q| [nx0 + 20 + (zone - 40) * q / 16.0, yf - 20 - 120 * Math.sin(Math::PI * q / 16.0)] } # a thin canopy bowed out over the niche
+          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Niche hood', Procedural::Shapes.extrude(hood + [[nx1 - 20, yf], [nx0 + 20, yf]], 26).translate(0, 0, zt), wall,
+                                                                   board: 'Hood, plaster', t: 26))
+          r = [320.0, zone * 0.3].min # the wall turns into the side wall in a rounded corner
+          arc = (1..12).map { |q| t = ((left ? 180.0 : 90.0) - 90.0 * q / 12).degrees; [(left ? r : w - r) + r * Math.cos(t), yf - r + r * Math.sin(t)] }
+          corner = left ? [[0.0, yf], [0.0, yf - r]] + arc : [[w, yf], [w - r, yf]] + arc
+          Procedural::Furniture.soften!(Procedural::Furniture.part(g, 'Rounded corner', Procedural::Shapes.extrude(corner, ztop), wall, board: 'Corner, plaster', t: r))
           dl = g.entities.add_group.tap { |x| x.name = 'Recessed downlight' }
-          k.blk((m0 + m1) / 2 - 30, d - dn + 50, zt - 4, (m0 + m1) / 2 + 30, d - dn + 110, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
-          if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill, toward the outer end
-            vx, vy = outer + (left ? 220 : -220), d - dn + 80
+          k.blk((m0 + m1) / 2 - 30, yf + 50, zt - 4, (m0 + m1) / 2 + 30, yf + 110, zt).to_group(dl.entities, material: led, name: 'Lamp', smooth: false)
+          if f['niche_decor'].to_s.include?('vase') # a slim bronze stem vase with a few dried stems on the sill, at the recess's outer end
+            vx, vy = side + sg * zone * 0.37, yf + 80
             bronze = finish(model, [92, 70, 48], metallic: 1.0, roughness: 0.3, label: 'bronze')
             vg = g.entities.add_group.tap { |x| x.name = 'Niche vase' }
             Procedural::Shapes.revolve([[0, 0], [16, 0], [20, 60], [12, 200], [9, 260], [0, 260]], segments: 16).translate(vx, vy, zb).to_group(vg.entities, material: bronze, name: 'Vase')
