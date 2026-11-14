@@ -759,8 +759,8 @@ module ArchitectAI
         kind = args['kind'].to_s
         items = Models.catalog(model).select { |m| kind.empty? || m['kind'] == kind }
                       .map { |m| m.slice('kind', 'path', 'w', 'd', 'h', 'faces', 'rot').merge('name' => File.basename(m['path'], '.skp')) }
-        done.call(true, "#{items.size} #{kind.empty? ? '' : "#{kind.tr('_', ' ')} "}models in the library", { 'kind' => kind, 'kinds' => Models::KINDS, 'items' => items,
-                                                                                                           'sources' => Models::SOURCES.map { |id, s| { 'id' => id, 'name' => s['name'], 'note' => s['note'] } } })
+        done.call(true, "#{items.size} #{kind.empty? ? '' : "#{kind.tr('_', ' ')} "}models in the library", { 'kind' => kind, 'kinds' => Models::KINDS, 'items' => items, 'advice' => Models::ADVICE,
+                                                                                                           'sources' => Models::SOURCES.map { |id, s| { 'id' => id, 'name' => s['name'], 'note' => s['note'], 'what' => s['what'] || 'models' } } })
       end
     end
 

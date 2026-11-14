@@ -138,6 +138,20 @@ Sizes taken from the photo through its camera (eye 1400 high, 40 degrees, 1800 i
 - **A sharper mural:** `furnimaker/upscale.py` enlarges a small crop four times with Real-ESRGAN on this computer, when its weights are installed (`<FurniMaker home>/upscale/weights/RealESRGAN_x4plus.pth`, 64 MB, BSD 3-Clause, downloaded on 14 November with the owner's approval; checksum checked against the release). The Room Generator's reader uses it for a mural it crops. Its fine detail is the network's invention from the crop, not more of the original artwork.
 - **Limits:** needs V-Ray for SketchUp (7.x here) with its licence. V-Ray's sun is put out in the renderer at export; changing it through V-Ray's scene from Ruby froze SketchUp on this machine. A render started from V-Ray's own buttons gets the fittings' lights but keeps the owner's sun, sky and exposure.
 
+### Better models and textures: the asset sources (added 2026-11-14)
+
+The owner's choice of sources better than 3D Warehouse, built into the panel's Library step, the Room Generator and FurniMaker ("Better models and textures"), and offered to any AI that plans with ARCHITECT AI: the Command bar's local model, Claude or another AI through the MCP bridge, using `models_library` (sources plus advice), `models_source` and `models_add`.
+
+- **Chaos Cosmos** (free with V-Ray: 30,000+ render-ready, correctly scaled models with their own materials). It opens in V-Ray's own Cosmos window by V-Ray's own command (`Models.command('Chaos Cosmos')`), signed in with the owner's Chaos account. V-Ray's Cosmos link can fetch packages only by their id, and searching happens in its window, so a model is placed by hand from there.
+- **Architextures (ARTX)**: seamless textures whose size, pattern and colour can be adjusted, through its SketchUp extension if installed, else its site. **AmbientCG**: free CC0 PBR textures.
+- **identic.ai**: a model from one photo; it does not come at real size, so set its size first. FurniMaker builds a piece at its real size and is tried first.
+- **Using them:** select a placed model and click "Add the selected model to the library": the Room Generator then uses it for that kind. A material from a source, named in a room's reading as `floor_material`, `wall_material` or `feature_material`, is used for that surface.
+- **The advice** (`Models::ADVICE`): Cosmos first for anything rendered, then FurniMesh, then 3D Warehouse; Architextures or AmbientCG for materials; FurniMaker for a piece from a photo.
+
+### Island kitchens (added 2026-11-14)
+
+A kitchen read as an island is built as the run along the back wall plus a free-standing island before it (`RoomGenerator.island_plan`). The island has walnut drawer units facing the run, a stone top with waterfall ends and an overhang on the room side, and bar stools. It is placed with 1050 clear to the run and 900 in front, in 600 bays from 1200 to 3000 long. A room too small for that gets the L, and the owner is told. Its doors and drawers open by click, as all casework does (Dynamic Components).
+
 ### Render and compare with the photo (added 2026-11-14)
 
 Step 4 in the Room Generator and in FurniMaker. **Render and compare** renders the model with its own lights (V-Ray or Blender) and measures the picture against the photo. The Room Generator renders from the scene "Photo's viewpoint", which every generated room now gets; FurniMaker renders the current view against the photo or the box drawn on it. It shows the photo beside the render, and a light map: red where the render is brighter, blue where it is darker. It also reports the difference, contrast, saturation and warmth, with advice in words (`photo_match.rb`, `furnimaker/photo_match.py`). It measures light and colour, never shape, and changes nothing. The whole method is in `docs/PHOTO_MATCH.md`.

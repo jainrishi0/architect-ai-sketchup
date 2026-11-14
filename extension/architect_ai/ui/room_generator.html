@@ -83,6 +83,19 @@
     <p class="muted" id="notes"></p>
   </section>
 
+
+  <section class="card" id="assets-card">
+    <h2>Better models and textures</h2>
+    <p class="muted">Place a model from a source, select it, and add it to the model library under its kind: the Room Generator then uses it in place of the piece it would build. A texture from a source goes into the model's materials; name it in the room's reading as <code>floor_material</code>, <code>wall_material</code> or <code>feature_material</code> and the room is built with it.</p>
+    <div class="actions"><select id="asset-kind" aria-label="Kind"></select>
+      <button data-asset="cosmos" title="Free with V-Ray: render-ready models, correctly scaled (V-Ray's own window)">Chaos Cosmos</button>
+      <button data-asset="furnimesh">FurniMesh</button><button data-asset="3dwarehouse">3D Warehouse</button>
+      <button data-asset="architextures" title="Seamless textures, size, pattern and colour adjustable">Architextures (textures)</button>
+      <button data-asset="ambientcg" title="Free CC0 PBR textures">AmbientCG (textures)</button>
+      <button data-asset="identic" title="A model from one photo: set its real size before use">identic.ai</button>
+      <button id="asset-add">Add the selected model to the library</button></div>
+    <p class="muted" id="asset-text"></p>
+  </section>
   <section class="card" id="match-card">
     <h2>4. Render and compare with the photo</h2>
     <p class="muted">The room, from the photo's own viewpoint (the scene "Photo's viewpoint"), rendered with the room's own lights, then measured against the photo: how far apart, where, and what to change.</p>
@@ -278,6 +291,11 @@ CMD.ask("ai_providers", {}).then((r) => {
   const opts = r.data.providers.filter((p) => p.configured);
   $("#cmd-ai").innerHTML = opts.map((p) => `<option value="${p.kind}">${p.kind === "local" ? "Local AI" : p.label + (p.internet ? " (uses the internet, your key)" : " (this computer)")}</option>`).join("");
 });
+
+RG.call("asset_kinds", {}, (r) => { if (r.ok) $("#asset-kind").replaceChildren(...r.data.kinds.map((k) => new Option(k.replace(/_/g, " "), k))); });
+document.querySelectorAll("[data-asset]").forEach((b) => b.addEventListener("click", () =>
+  RG.call("asset_source", { source: b.dataset.asset, kind: $("#asset-kind").value }, (r) => { $("#asset-text").textContent = r.text; })));
+$("#asset-add").addEventListener("click", () => RG.call("asset_add", { kind: $("#asset-kind").value }, (r) => { $("#asset-text").textContent = r.text; }));
 </script>
 </body>
 </html>

@@ -112,8 +112,25 @@ module ArchitectAI
       '3dwarehouse' => { 'name' => '3D Warehouse', 'note' => "SketchUp's own window; each model has its own terms",
                          'url' => 'https://3dwarehouse.sketchup.com/search/models?q=%s' },
       'furnimesh' => { 'name' => 'FurniMesh free library', 'note' => 'free, commercial use, no attribution; .skp needs a free account',
-                       'url' => 'https://furnimesh.com/library/%s/' }
+                       'url' => 'https://furnimesh.com/library/%s/' },
+      # Added 2026-11-14 at the owner's request: three sources better than 3D Warehouse for rendered work.
+      'cosmos' => { 'name' => 'Chaos Cosmos', 'note' => "free with V-Ray: 30,000+ render-ready models, correctly scaled, its own materials; opens V-Ray's own Cosmos window (your Chaos sign-in)",
+                    'url' => 'https://www.chaos.com/cosmos', 'command' => 'Chaos Cosmos', 'what' => 'models' },
+      'architextures' => { 'name' => 'Architextures (ARTX)', 'note' => '8,000+ seamless textures, size, pattern and colour adjustable; its SketchUp extension adds them to the materials',
+                           'url' => 'https://architextures.org/textures?search=%s', 'command' => 'Architextures', 'what' => 'textures' },
+      'ambientcg' => { 'name' => 'AmbientCG', 'note' => 'free CC0 PBR textures (colour, roughness, relief): the kind the texture library is built from',
+                       'url' => 'https://ambientcg.com/list?q=%s', 'what' => 'textures' },
+      'identic' => { 'name' => 'identic.ai', 'note' => 'a model from one product photo; it does not come at real size: set its size with FurniMaker or the library before use',
+                     'url' => 'https://www.identic.ai/', 'what' => 'models' }
     }.freeze
+    # What each source is best for, for the owner and for any AI planning with ARCHITECT AI (Claude, the local model,
+    # another): render-ready furniture and decor - Cosmos first, then FurniMesh, then 3D Warehouse; a material's pattern
+    # and colour - Architextures, AmbientCG; a piece from a photo at its real size - FurniMaker (identic.ai only when
+    # FurniMaker cannot, then resized).
+    ADVICE = 'For a piece of furniture or decor that will be rendered, use Chaos Cosmos first (render-ready, to scale, its own materials), ' \
+             'then the FurniMesh library, then 3D Warehouse. For a material, use Architextures or AmbientCG. For a piece from a photo, use FurniMaker ' \
+             '(real size); identic.ai only when FurniMaker cannot, then set its size. Whatever is placed from a source can be added to the model ' \
+             'library under its kind (models_add from: selection), and the Room Generator then uses it in place of a piece it would build.'
     # FurniMesh pages per kind: its SketchUp format pages where it has one, else the category.
     FURNIMESH = { 'sofa' => 'format/skp/sofa', 'armchair' => 'format/skp/armchair', 'bed' => 'format/skp/bed', 'bed_single' => 'format/skp/bed',
                   'dining_table' => 'format/skp/dining-table', 'dining_chair' => 'format/skp/chair', 'office_chair' => 'format/skp/chair',
@@ -125,11 +142,19 @@ module ArchitectAI
     DOWNLOADS = ['A:/SKETCHUP/Downloads', 'A:/SKETCHUP', File.join(Dir.home, 'Downloads')].freeze
 
     def self.source_url(source, kind)
-      raise ArgumentError, "unknown kind #{kind}" unless KINDS.include?(kind)
-
       s = SOURCES.fetch(source) { raise ArgumentError, "unknown source #{source}" }
-      arg = source == 'furnimesh' ? FURNIMESH.fetch(kind, 'decor') : URI.encode_www_form_component(kind.tr('_', ' '))
-      format(s['url'], arg)
+      raise ArgumentError, "unknown kind #{kind}" unless KINDS.include?(kind) || s['what'] == 'textures' || !s['url'].include?('%s')
+
+      arg = source == 'furnimesh' ? FURNIMESH.fetch(kind, 'decor') : URI.encode_www_form_component(kind.to_s.tr('_', ' '))
+      s['url'].include?('%s') ? format(s['url'], arg) : s['url']
+    end
+
+    # Another extension's own command (its menu or toolbar item), found by its menu text: how Chaos Cosmos opens in
+    # V-Ray's own window. nil when that extension is not loaded.
+    def self.command(text)
+      found = nil
+      ObjectSpace.each_object(UI::Command) { |c| found ||= c if c.menu_text == text && c.proc }
+      found
     end
 
     # Open a source for a kind. 3D Warehouse: SketchUp's own window where this SketchUp takes the action (the owner is
@@ -137,6 +162,12 @@ module ArchitectAI
     def self.open_source(source, kind)
       url = source_url(source, kind)
       return "SketchUp's 3D Warehouse window (if it did not open: Window > 3D Warehouse)" if source == '3dwarehouse' && (Sketchup.send_action('getModels:') rescue false)
+
+      own = SOURCES[source]['command']
+      if own && (cmd = command(own)) # the source's own SketchUp window (V-Ray's Cosmos, the Architextures extension)
+        cmd.proc.call
+        return "#{SOURCES[source]['name']} (its own window in SketchUp)"
+      end
 
       UI.openURL(url)
       url

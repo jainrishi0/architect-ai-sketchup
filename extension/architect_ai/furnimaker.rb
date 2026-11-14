@@ -392,6 +392,12 @@ module ArchitectAI
       when 'design_reader'
         DesignReader.show
         reply(id, true, 'Design Reader opened')
+      when 'asset_kinds'
+        reply(id, true, '', { 'kinds' => Models::KINDS, 'advice' => Models::ADVICE })
+      when 'asset_source' # Chaos Cosmos (V-Ray's own window), FurniMesh, 3D Warehouse, Architextures, AmbientCG, identic.ai
+        reply(id, true, "Opened #{Models.open_source(a['source'].to_s, a['kind'].to_s)}")
+      when 'asset_add' # the selected component (a Cosmos or Warehouse model) into the library under its kind
+        Actions::PUBLIC.fetch('models_add').call('from' => 'selection', 'kind' => a['kind'].to_s) { |ok, text, data = nil| reply(id, ok, text, data || {}) }
       when 'render_compare' # the current view (framed like the photo) rendered and measured against the photo, or the box drawn on it
         crop = a['crop'].is_a?(Array) && a['crop'].size == 4 ? a['crop'].map(&:to_f) : nil
         PhotoMatch.run(Sketchup.active_model, a['photo'], renderer: a['renderer'].to_s, crop: crop) { |ok, text, data| reply(id, ok, text, data) }

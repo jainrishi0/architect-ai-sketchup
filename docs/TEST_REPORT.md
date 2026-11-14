@@ -1,4 +1,12 @@
 # Test report
+## 2026-11-14, early afternoon: asset sources, island kitchens, the AI command bar on the Dashboard only
+
+**FurniMaker group 31 of 31** (new: an island kitchen built from its reading - the run, an island with 15 drawers and 4 stools, 936 clear between them; the asset sources each with a page, and V-Ray's own "Chaos Cosmos" command found). The full suite was not re-run.
+
+- **Learned from the owner's references:** 4 Pinterest posts (a cabinet-animation plugin, a long walnut and marble kitchen, a room-modelling course, websites for architects) and the three sources Chaos Cosmos, Architextures and identic.ai.
+- **Not verified by a click:** the new buttons (Chaos Cosmos opens through V-Ray's command, which the test only found, not ran); the panel's command bar change was checked in code only.
+- **Limits:** Chaos Cosmos cannot be searched from Ruby (its link fetches packages by id only), so its models are placed by hand from V-Ray's window. Architextures' extension is not installed here; its button opens its site.
+
 ## 2026-11-14, afternoon: Render and compare in the Room Generator and FurniMaker; the method saved
 
 **FurniMaker group 29 of 29** (new: "photo match" - a generated room gets the scene "Photo's viewpoint" in front of it, a picture measured against itself is 0 apart and the advice says they agree, no photo is refused). `photo_match.py --selftest` passes (identical, brighter and cooler pictures each get the right advice).

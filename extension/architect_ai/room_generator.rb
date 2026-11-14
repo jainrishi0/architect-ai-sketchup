@@ -498,6 +498,9 @@ module ArchitectAI
         fl.texture.size = base.map { |v| v * f['floor_scale'].to_f }
       end
       wall = finish(model, f['wall_colour'] || [214, 206, 194], roughness: 0.9)
+      own = ->(key) { (n = f[key]).is_a?(String) && !n.empty? ? model.materials[n] : nil } # a material already in the model (from Architextures, AmbientCG, Cosmos) named in the reading
+      fl = own.call('floor_material') || fl
+      wall = own.call('wall_material') || wall
       if shell
         Procedural::Furniture.part(g, 'Floor', Procedural::Furniture.blk(w, d, 20).translate(0, 0, -20), fl, board: "Floor: #{f['floor']}", t: 20)
         [['Back wall', [-WALL, d, 0, w + 2 * WALL, WALL]], ['Left wall', [-WALL, 0, 0, WALL, d]], ['Right wall', [w, 0, 0, WALL, d]]].each do |nm, (wx, wy, _, ww, wd)|
@@ -514,7 +517,7 @@ module ArchitectAI
         fw = f['feature_share'] ? w * f['feature_share'].to_f : (f['feature_width'] ? aw * f['feature_width'].to_f : aw + 1600)
         fw = [[fw, w - 200].min, 1200].max # as wide as the photo shows it: its share of the back wall, else against the bed
         top = shell ? h - 40 : h
-        built.concat(feature_wall(g, model, f, anchor ? anchor['x'] : w / 2.0, fw, w, d, top, finish(model, f['feature_colour'] || [120, 90, 80], set: set, roughness: rough),
+        built.concat(feature_wall(g, model, f, anchor ? anchor['x'] : w / 2.0, fw, w, d, top, own.call('feature_material') || finish(model, f['feature_colour'] || [120, 90, 80], set: set, roughness: rough),
                                   wall))
         built << 'ceiling cove' if cove(g, model, f, w, d, top)
       end
@@ -714,6 +717,27 @@ module ArchitectAI
                 kg.name = "Kitchen (#{p['layout'].tr('_', ' ')})"
                 Procedural::Kitchen.build(kg.entities, p['plan'], m, corner: [0, d], ceiling: h)
                 kg
+              when 'island' # drawers to the working side, a stone top with waterfall ends and an overhang to the room side, stools under it
+                k = p['fit'] || {}
+                il, idp = p['size']
+                ig = pe.add_group.tap { |x| x.name = "Kitchen island #{il.round} x #{idp.round}" }
+                mats = { carcass: finish(model, [238, 236, 230], roughness: 0.6, label: 'carcass laminate'), front: finish(model, k['base_unit_colour'] || [116, 84, 60], set: 'walnut_veneer_02', roughness: 0.45),
+                         hardware: finish(model, [184, 150, 96], metallic: 1.0, roughness: 0.3, label: 'brass') }
+                bays = Array.new((il / 600).round) { { drawers: [200.0, 270.0, 350.0] } }
+                Procedural::Casework.cabinet(ig.entities, 20, 0, il - 40, 820, idp - 20, bays: bays, materials: mats, name: 'Island units')
+                stone = finish(model, k['worktop_colour'] || [232, 228, 222], set: 'marble_01', roughness: 0.15)
+                Procedural::Casework.part(ig.entities, 'Island top', [0, -18, 820, il, idp + 300, 860], board: 'Stone 40', t: 40, len: il, wid: idp + 318, material: stone)
+                [[0, 20], [il - 20, il]].each { |a, b| Procedural::Casework.part(ig.entities, 'Waterfall end', [a, -18, 0, b, idp + 300, 820], board: 'Stone 20', t: 20, len: 820, wid: idp + 318, material: stone) }
+                seat = finish(model, [60, 50, 44], roughness: 0.6, label: 'leather')
+                brass = mats[:hardware]
+                p['stools'].to_i.times do |q| # 680 seats, 600 apart, tucked half under the overhang (the room side is +y here, turned below)
+                  sx = il / 2.0 + (q - (p['stools'] - 1) / 2.0) * 600
+                  sy = idp + 300 - 60
+                  sg = ig.entities.add_group.tap { |x| x.name = 'Bar stool' }
+                  Procedural::Shapes.revolve([[0, 630], [190, 630], [190, 680], [0, 680]], segments: 32).translate(sx, sy, 0).to_group(sg.entities, material: seat, name: 'Seat')
+                  Procedural::Shapes.revolve([[0, 0], [170, 0], [170, 12], [16, 20], [16, 630], [0, 630]], segments: 32).translate(sx, sy, 0).to_group(sg.entities, material: brass, name: 'Base')
+                end
+                put(ig, x: p['x'], y: p['y'], rot: 180) # its drawers face the run along the back wall, its stools the room
               when 'shower'
                 next unless p['rect']
 
@@ -768,12 +792,15 @@ module ArchitectAI
     # ---- kitchens and bathrooms: their fittings, planned along the walls (room-local mm, the back wall at y = d) ----
 
     # A kitchen in the photo's layout, planned by the casework engine: run a along the back wall from the left corner, an
-    # L's run b down the left wall leaving 900 at the front for the way in. U-shaped, galley and island kitchens are built
-    # as an L (noted). A room too small for the photo's units drops the tall unit, then the fridge space, then the L.
+    # L's run b down the left wall leaving 900 at the front for the way in. An island kitchen: the run along the back wall
+    # and a free-standing island before it (island_plan). U-shaped and galley kitchens are built as an L (noted). A room
+    # too small for the photo's units drops the tall unit, then the fridge space, then the L.
     def self.kitchen_plan(data, w, d)
       k = data['kitchen'] || {}
-      want = k['layout'] == 'straight' ? 'straight' : 'l_shape'
-      notes = %w[U-shaped galley island].include?(k['layout']) ? ["a #{k['layout']} kitchen is built as an L-shaped one"] : []
+      island = k['layout'].to_s.start_with?('island') && island_plan(w, d)
+      want = k['layout'] == 'straight' || island ? 'straight' : 'l_shape'
+      notes = %w[U-shaped galley].include?(k['layout']) ? ["a #{k['layout']} kitchen is built as an L-shaped one"] : []
+      notes << 'no room for an island (1050 to walk round it, 900 in front of it): built as an L' if k['layout'].to_s.start_with?('island') && !island
       full = { tall: k['tall_unit'] != 'no', fridge: k['fridge'] != 'none seen', wall_units: k['wall_units'] != 'no' }
       why = nil
       [want, 'straight'].uniq.each do |lay|
@@ -783,12 +810,24 @@ module ArchitectAI
           notes << "no room for an L: built straight" if lay != want
           notes << "no room for #{dropped.join(' and ')}" if dropped.any?
           notes << "the hood's duct goes out through the back wall: make sure it is an outside wall" if opts[:wall_units]
-          return [{ 'kind' => 'kitchen', 'layout' => lay, 'plan' => pl, 'fit' => k, 'x' => w / 2.0, 'y' => d, 'note' => "kitchen: #{notes.join('; ')}" }]
+          return [{ 'kind' => 'kitchen', 'layout' => lay, 'plan' => pl, 'fit' => k, 'x' => w / 2.0, 'y' => d, 'note' => "kitchen: #{notes.join('; ')}" }] +
+                 (island && lay == 'straight' ? [island.merge('fit' => k)] : [])
         rescue ArgumentError => e
           why = e.message
         end
       end
       [{ 'kind' => 'kitchen', 'skip' => "kitchen: #{why}" }]
+    end
+
+    # An island before the run along the back wall: 1050 clear between the run's front (600 deep) and the island's
+    # working side, the island 900 deep plus a 300 overhang for stools on the room side, 900 kept clear in front of it,
+    # 900 clear at each end. Its length in 600 bays, 1200 to 3000. nil when the room is too small.
+    def self.island_plan(w, d)
+      len = [((w - 1800) / 600).floor * 600.0, 3000.0].min
+      y_work = d - 600 - 1050 # the island's working face, toward the run
+      return nil if len < 1200 || y_work - 900 - 300 - 900 < 0
+
+      { 'kind' => 'island', 'x' => w / 2.0, 'y' => y_work - 450 - 150, 'size' => [len, 900.0], 'stools' => (len / 600).floor - 1 }
     end
 
     # A bathroom: the shower in the back-left corner, a bathtub along the right wall, then the vanity, the WC (400 clear
@@ -1445,6 +1484,12 @@ module ArchitectAI
       when 'design_reader'
         DesignReader.show
         reply(id, true, 'Design Reader opened')
+      when 'asset_kinds'
+        reply(id, true, '', { 'kinds' => Models::KINDS, 'advice' => Models::ADVICE })
+      when 'asset_source' # Chaos Cosmos (V-Ray's own window), FurniMesh, 3D Warehouse, Architextures, AmbientCG, identic.ai
+        reply(id, true, "Opened #{Models.open_source(a['source'].to_s, a['kind'].to_s)}")
+      when 'asset_add' # the selected component (a Cosmos or Warehouse model) into the library under its kind
+        Actions::PUBLIC.fetch('models_add').call('from' => 'selection', 'kind' => a['kind'].to_s) { |ok, text, data = nil| reply(id, ok, text, data || {}) }
       when 'render_compare' # the room rendered from the photo's viewpoint and measured against the photo
         PhotoMatch.run(Sketchup.active_model, a['photo'] || @reading&.dig('photo'), renderer: a['renderer'].to_s) { |ok, text, data| reply(id, ok, text, data) }
       when 'command_plan', 'command_run', 'command_attach', 'ai_providers' # the window's prompt line: the Command bar's own actions

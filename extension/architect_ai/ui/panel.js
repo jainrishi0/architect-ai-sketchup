@@ -97,6 +97,7 @@ const App = {
   openTab(name) {
     $$("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+    $("#cmd").hidden = name !== "dashboard"; // the AI command line belongs to the Dashboard, not to every step
   },
 
   // Project measurement system from Ruby. state "new" = must choose before anything is built.
@@ -708,7 +709,8 @@ const Library = {
     if (!sel.options.length) {
       sel.innerHTML = d.kinds.map((k) => `<option value="${esc(k)}">${esc(k.replace(/_/g, " "))}</option>`).join("");
       $("#lib-sources").innerHTML = d.sources.map((s) =>
-        `<button data-source="${esc(s.id)}" title="${esc(s.note)}">${esc(s.name)}</button>`).join("");
+        `<button data-source="${esc(s.id)}" title="${esc(s.note)}">${esc(s.name)}${s.what === "textures" ? " (textures)" : ""}</button>`).join("") +
+        (d.advice ? `<p class="hint">${esc(d.advice)}</p>` : "");
       $$("#lib-sources button").forEach((b) => b.addEventListener("click", () => Library.source(b.dataset.source)));
     }
     if (d.kind) sel.value = d.kind;

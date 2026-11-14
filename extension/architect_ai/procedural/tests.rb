@@ -1592,6 +1592,17 @@ module ArchitectAI
         out = inside.call(kit, kr[8]['rect'], kg.transformation * kit.transformation, /Exhaust duct/) # the duct goes out through the wall
         check('room generator, project spaces: the kitchen built in its space as the photo\'s L - the casework engine\'s runs on the back and left walls, inside the space',
               kf['built'] == ['kitchen'] && out.empty? && kf['skipped'].empty?, "#{kr.first(8).map { |v| v.is_a?(Numeric) ? v.round : v }}, built #{kf['built']}, not built #{kf['skipped']}, notes #{kf['notes']}, outside #{out}")
+        ir = rg.target(model, [5000, 5400, 2700], false)
+        ig, ifc = rg.build(model, fit.merge('room_type' => 'kitchen', 'kitchen' => { 'layout' => 'island (a free-standing island in the middle)', 'wall_units' => 'yes', 'tall_unit' => 'no', 'fridge' => 'none seen' }),
+                           ir, nil, 'test island kitchen')
+        isl = ig.entities.grep(Sketchup::Group).find { |x| x.name.start_with?('Kitchen island') }
+        run = ig.entities.grep(Sketchup::Group).find { |x| x.name.start_with?('Kitchen (') }
+        gap = isl && run ? (run.bounds.min.y - isl.bounds.max.y).to_mm : nil # (the run's base units stand 600 from the back wall)
+        stools = isl ? isl.entities.grep(Sketchup::Group).count { |x| x.name == 'Bar stool' } : 0
+        drawers = isl ? Casework.parts(isl, isl.transformation).count { |g2, _| g2.get_attribute(Casework::PART, 'part').to_s =~ /drawer \d+ front$/ } : 0
+        check('room generator, kitchen: an island kitchen from its reading - the run along the back wall, an island before it with drawers to the run, a stone top with waterfall ends and stools on the room side, the walkway between them clear',
+              ifc['built'].include?('island') && ifc['built'].include?('kitchen') && isl && stools >= 2 && drawers >= 6 && isl.bounds.min.y.to_mm > 900 - 1 && gap && gap > 900,
+              "built #{ifc['built']}, not built #{ifc['skipped']}, stools #{stools}, drawers #{drawers}, walkway #{gap&.round}, island front y #{isl && isl.bounds.min.y.to_mm.round}")
         br = rg.space_target(model, 'Bath 2')
         bg, bf = rg.build(model, fit.merge('room_type' => 'bathroom', 'bathroom' => { 'shower' => 'shower with tray', 'bathtub' => 'no', 'wc' => 'close-coupled', 'vanity' => 'single basin',
                                                                                'washer' => 'no', 'vanity_colour' => [90, 70, 50], 'stone_colour' => [230, 228, 224], 'tile_colour' => [220, 220, 216] }),
@@ -1645,6 +1656,13 @@ module ArchitectAI
         check('photo match: the generated room gets the scene a render is compared with the photo from (in front of the room, looking at its back wall); a picture measured against itself is 0 apart and the advice says they agree; no photo is refused',
               view && view.camera.eye.y < pg.bounds.min.y && same['ok'] && same['difference'].to_f.zero? && same['advice'].first.to_s =~ /agree|not here/ && bad == false,
               "scene #{view&.name}, eye y #{view && view.camera.eye.y.to_mm.round} (room from #{pg.bounds.min.y.to_mm.round}), same #{same.slice('ok', 'difference', 'error')}")
+        src = ArchitectAI::Models::SOURCES
+        urls = %w[architextures ambientcg identic cosmos].to_h { |k| [k, (ArchitectAI::Models.source_url(k, 'sofa') rescue $!.message)] }
+        cosmos = defined?(::VRay) ? ArchitectAI::Models.command('Chaos Cosmos') : :no_vray
+        check("asset sources: Chaos Cosmos, Architextures, AmbientCG and identic.ai beside FurniMesh and 3D Warehouse, each with a page; Chaos Cosmos opens through V-Ray's own command when V-Ray is here; the advice names Cosmos first",
+              %w[cosmos architextures ambientcg identic furnimesh 3dwarehouse].all? { |k| src.key?(k) } && urls.values.all? { |u| u.start_with?('https://') } &&
+                cosmos && ArchitectAI::Models::ADVICE.start_with?('For a piece of furniture') && ArchitectAI::Models::ADVICE.include?('Chaos Cosmos first'),
+              "urls #{urls}, cosmos command #{cosmos == :no_vray ? 'V-Ray not loaded' : cosmos&.menu_text.inspect}")
       rescue StandardError => e
         check('room generator, project spaces', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end
