@@ -1300,7 +1300,7 @@ def save(bundle, folder):
         with open(paths[key], "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1 if key in ("bundle", "checks") else None)
     with open(paths["svg"], "w", encoding="utf-8") as f:
-        f.write(svg(plans, [fl["name"] for fl in bundle["floors"]]))
+        f.write(svg(plans, [fl["name"] for fl in bundle["floors"]], stair=bundle.get("stair")))
     paths["rcp_svg"] = os.path.join(folder, "plan.rcp.svg")  # the reflected ceiling and lighting plan beside it
     with open(paths["rcp_svg"], "w", encoding="utf-8") as f:
         f.write(svg(plans, [fl["name"] for fl in bundle["floors"]], mode="rcp"))
@@ -1539,9 +1539,15 @@ def _spread(a, b, step):
     return [a + i * (b - a) / n for i in range(n + 1)]
 
 
-def _stair_svg(p, r, sx, sy, s):
+def _stair_svg(p, r, sx, sy, s, kind="U"):
     """A U dogleg drawn as architects draw it: two flights side by side along the room's long side, 280 mm goings, a
-    landing at the far end, the cut line and an UP arrow on the first flight."""
+    landing at the far end, the cut line and an UP arrow on the first flight. A straight, L or spiral stair (the
+    bundle's stair type) is drawn from its own layout (stairs.plan), so the sheet shows the stair that is built."""
+    if kind in ("straight", "L", "spiral"):
+        try:
+            return _stair_kind_svg(p, r, sx, sy, kind)
+        except ValueError:
+            pass  # a stair room the kind does not fit: op_stair refuses those; draw the dogleg the builder falls back to
     x0, y0, x1, y1 = p.inner_box(r)
     long_x = x1 - x0 >= y1 - y0
     L, Wd = (x1 - x0, y1 - y0) if long_x else (y1 - y0, x1 - x0)
@@ -1567,11 +1573,63 @@ def _stair_svg(p, r, sx, sy, s):
     return "".join(out)
 
 
-def svg(plans, names=None, highlight=(), scale=0.05, mode="plan"):
+def _stair_kind_svg(p, r, sx, sy, kind):
+    """Treads, landings and the UP walk line of a straight, L or spiral stair, from the same layout the builder uses."""
+    from . import stairs as ST
+    lay = ST.plan(kind, p.inner_box(r), (getattr(p, "ceiling", None) or 3000) + 150)
+    out = []
+
+    def line(a, b, c, d, w=0.5):
+        out.append(f'<line x1="{sx(a):.1f}" y1="{sy(b):.1f}" x2="{sx(c):.1f}" y2="{sy(d):.1f}" stroke="{INK}" stroke-width="{w}"/>')
+    walk = []
+    if kind == "spiral":
+        cx, cy = lay["centre"]
+        R, rc, step, n = lay["radius"], lay["column_r"], lay["step_rad"], lay["risers"]
+        out.append(f'<circle cx="{sx(cx):.1f}" cy="{sy(cy):.1f}" r="{abs(sx(cx + R) - sx(cx)):.1f}" fill="none" stroke="{INK}" stroke-width="0.6"/>'
+                   f'<circle cx="{sx(cx):.1f}" cy="{sy(cy):.1f}" r="{abs(sx(cx + rc) - sx(cx)):.1f}" fill="{INK}"/>')
+        for k in range(n):  # n - 1 winder treads: n radial edges
+            a = k * step
+            line(cx + rc * math.cos(a), cy + rc * math.sin(a), cx + R * math.cos(a), cy + R * math.sin(a))
+        rw = lay["walk_r"]
+        walk = [(cx + rw * math.cos(step * (k + 0.5)), cy + rw * math.sin(step * (k + 0.5))) for k in range(n - 1)]
+    else:
+        G = lay["going"]
+        for f in lay["flights"]:
+            (fx, fy), w, n = f["start"], f["w"], f["n"]
+            for i in range(n):  # n risers: the tread edges of n - 1 goings
+                if f["axis"] == "y":
+                    line(fx, fy + f["dir"] * i * G, fx + w, fy + f["dir"] * i * G)
+                else:
+                    line(fx + f["dir"] * i * G, fy, fx + f["dir"] * i * G, fy + w)
+            run = (n - 1) * G
+            if f["axis"] == "y":
+                line(fx, fy, fx, fy - run if f["dir"] < 0 else fy + run, 0.6)
+                line(fx + w, fy, fx + w, fy - run if f["dir"] < 0 else fy + run, 0.6)
+                walk += [(fx + w / 2, fy + f["dir"] * (i + 0.5) * G) for i in range(n - 1)]
+            else:
+                line(fx, fy, fx + f["dir"] * run, fy, 0.6)
+                line(fx, fy + w, fx + f["dir"] * run, fy + w, 0.6)
+                walk += [(fx + f["dir"] * (i + 0.5) * G, fy + w / 2) for i in range(n - 1)]
+        for a, b, c, d, _z in lay["landings"]:
+            out.append(f'<rect x="{sx(a):.1f}" y="{sy(d):.1f}" width="{sx(c) - sx(a):.1f}" height="{sy(b) - sy(d):.1f}" fill="none" stroke="{INK}" stroke-width="0.6"/>')
+    if len(walk) >= 2:  # the walk line from the foot, a dot at the start, the arrow head at the top, UP at the foot
+        out.append('<polyline points="' + " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in walk) + f'" fill="none" stroke="{INK}" stroke-width="0.6"/>')
+        out.append(f'<circle cx="{sx(walk[0][0]):.1f}" cy="{sy(walk[0][1]):.1f}" r="1.2" fill="{INK}"/>')
+        (ax, ay), (bx, by) = (sx(walk[-2][0]), sy(walk[-2][1])), (sx(walk[-1][0]), sy(walk[-1][1]))
+        d = math.hypot(bx - ax, by - ay) or 1
+        ux, uy = (bx - ax) / d, (by - ay) / d
+        out.append(f'<polygon points="{bx:.1f},{by:.1f} {bx - 4 * ux + 2 * uy:.1f},{by - 4 * uy - 2 * ux:.1f} '
+                   f'{bx - 4 * ux - 2 * uy:.1f},{by - 4 * uy + 2 * ux:.1f}" fill="{INK}"/>')
+        out.append(f'<text x="{sx(walk[0][0]) + 2:.1f}" y="{sy(walk[0][1]) - 2:.1f}" font-size="5" fill="{INK}" font-family="Helvetica">UP</text>')
+    return f'<g class="stair-{kind}">' + "".join(out) + "</g>"
+
+
+def svg(plans, names=None, highlight=(), scale=0.05, mode="plan", stair=None):
     """A plan drawing as an architect's drawing: solid wall poche, door leaves with their swings, glazing in the window
     openings, furniture and sanitary symbols, tile grids in wet rooms, room names with clear sizes, dimension chains,
     scale bar and north point. One floor beside the next. `highlight`: room ids outlined (what an edit changed).
-    mode="rcp": the reflected ceiling and lighting plan instead (ceiling designs, coves, downlights, fans, pendants)."""
+    mode="rcp": the reflected ceiling and lighting plan instead (ceiling designs, coves, downlights, fans, pendants).
+    `stair`: the bundle's stair ({"type": "U" | "straight" | "L" | "spiral", ...}); the stair room is drawn as that type."""
     rcp = mode == "rcp"
     parts, x_off = [], 70
     H = max(p.D + max([b[4] for b in p.balconies] + [0]) for p in plans) * scale + 150
@@ -1607,7 +1665,7 @@ def svg(plans, names=None, highlight=(), scale=0.05, mode="plan"):
             if p.kind(r) == "kitchen":
                 g.append(_kitchen_svg(p, r, sx, sy, s))
             elif p.kind(r) == "stair":
-                g.append(_stair_svg(p, r, sx, sy, s))
+                g.append(_stair_svg(p, r, sx, sy, s, (stair or {}).get("type") or "U"))
         for blk, x0, y0, x1, y1, rot in p.furniture if not rcp else ():
             g.append(_furn_svg(blk, x0, y0, x1, y1, rot, sx, sy, s))
         for x0, y0, x1, y1, t in p.walls():  # solid poche
@@ -1765,9 +1823,9 @@ def run(folder, text, ai=False, selected=None, out_dir=None, model=None, floor=0
     paths = save(nb, out_dir)
     before_svg = os.path.join(out_dir, "before.svg")
     with open(before_svg, "w", encoding="utf-8") as f:
-        f.write(svg([Plan.from_dict(fl["plan"]) for fl in bundle["floors"]], [fl["name"] for fl in bundle["floors"]], highlight=r["changed"]))
+        f.write(svg([Plan.from_dict(fl["plan"]) for fl in bundle["floors"]], [fl["name"] for fl in bundle["floors"]], highlight=r["changed"], stair=bundle.get("stair")))
     with open(paths["svg"], "w", encoding="utf-8") as f:
-        f.write(svg([Plan.from_dict(fl["plan"]) for fl in nb["floors"]], [fl["name"] for fl in nb["floors"]], highlight=r["changed"]))
+        f.write(svg([Plan.from_dict(fl["plan"]) for fl in nb["floors"]], [fl["name"] for fl in nb["floors"]], highlight=r["changed"], stair=nb.get("stair")))
     with open(before_svg, encoding="utf-8") as f:
         b_txt = f.read()
     with open(paths["svg"], encoding="utf-8") as f:

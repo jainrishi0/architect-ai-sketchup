@@ -240,6 +240,15 @@ def _clr2(ctx):
     return _fail([f"{x['door']}: {', '.join(x['by'])}" for x in b]) if b else _pass()
 
 
+@rule("CLR-003", "clearances", "warn", "Furniture shutters and drawers open through their full travel", "no item at their height or wall in the swept area (> 50 x 50 mm)",
+      "add a filler beside the wall, change the shutter hand, or move the item (positions are never moved automatically)")
+def _clr3(ctx):
+    """engine: report.circulation.fronts_blocked"""
+    c = ctx["report"].get("circulation", {})
+    b = c.get("fronts_blocked", [])
+    return _fail([f"{x['item']} / {x['front']}: {', '.join(x['by'])}" for x in b]) if b else _pass(f"{c.get('furniture_fronts', 0)} fronts")
+
+
 # ---- lighting ------------------------------------------------------------------------------------------------------
 @rule("LGT-001", "lighting", "warn", "Designed ambient light reaches at least 80 % of the room-type target", "design_lux >= 0.8 x target (cove rooms: 0.7 x 0.8)",
       "add fittings or raise the lumen output", human_review=True, source="lux targets: SP 72 / EN 12464-1 residential practice", params=("light_ratio",))

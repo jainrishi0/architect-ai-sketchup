@@ -4,6 +4,7 @@ Coordinates: front at y = 0 (shutters / drawer fronts in 0..t_sh), carcass behin
 
 import math
 
+from . import boards as BD
 from . import geom as g
 from . import parts as P
 from .finishes import FINISHES, resolve
@@ -88,8 +89,8 @@ def _backs(add, spec, b, W, H, D, t, bt, pz, inner, fixed):
 
 
 def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawers=False, plinth=True,
-            handle_style="bar", handle_len=None, carcass_mat=None, front_mat=None, name="Cabinet", z0=0.0):
-    b, c = std["boards"], std["casework"]
+            handle_style="bar", handle_len=None, carcass_mat=None, front_mat=None, name="Cabinet", z0=0.0, wet=False):
+    b, c = BD.select(spec, std, wet), std["casework"]  # AI8: the board for each role, checked against its stock sizes
     t, bt, st = b["carcass_mm"], b["back_mm"], b["shutter_mm"]
     gap = c["shutter_gap_mm"]
     carcass = carcass_mat or resolve(spec, "carcass", "laminate_white")
@@ -335,7 +336,7 @@ def kitchen_base(spec, std, lod):
     drawers = int(spec.number("drawers", design=0, lo=0, hi=6))
     std = {**std, "casework": {**std["casework"], "plinth_mm": k["toe_kick_mm"]}}
     sec = {"type": "drawers", "drawers": drawers} if drawers else {"type": "shelves", "shelves": 1}
-    cab = cabinet(spec, std, lod, W, total - counter, D, sections=[sec], shutters=not drawers, external_drawers=bool(drawers),
+    cab = cabinet(spec, std, lod, W, total - counter, D, sections=[sec], shutters=not drawers, external_drawers=bool(drawers), wet=True,
                   handle_style=spec.choice("handle_style", P.HANDLE_STYLES, design="profile"), name="Base cabinet")
     stone = resolve(spec, "counter", "quartz_white")
     ov = k["counter_overhang_mm"]

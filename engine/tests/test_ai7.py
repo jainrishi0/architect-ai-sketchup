@@ -464,5 +464,44 @@ class Stairs(unittest.TestCase):  # AI7-M6
         self.assertEqual(len(st), 2)
         self.assertEqual(sorted(o["at"][2] for o in st)[1] - sorted(o["at"][2] for o in st)[0], out["storeys"][1]["z"] - out["storeys"][0]["z"])
 
+
+class PlinthBeams(unittest.TestCase):
+    """AI7 structure: plinth beams under every ground-floor wall and opening, below the ground slab, none upstairs."""
+
+    def test_plinth_beams_follow_the_ground_floor_walls(self):
+        import json
+        import tempfile
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        from architect_engine import cad_house as C
+        from architect_engine import layout_solver as S
+        from tests.test_project import DUPLEX
+        r = S.from_brief(DUPLEX, tempfile.mkdtemp())
+        o = r.get("options", [r])[0]
+        with open(o["dump_path"]) as f1, open(o["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        ops = out["operations"]
+        beams = [x for x in ops if x["name"].startswith("Plinth beam")]
+        self.assertTrue(beams)
+        self.assertTrue(all(x["name"].startswith("Plinth beam - Ground") for x in beams))  # not on the first floor
+        ground = [x for x in ops if x["name"].startswith("Walls - Ground")]
+        self.assertEqual(sum(1 for x in beams if " under " not in x["name"]), len(ground))
+        gaps = [s_ for s_ in out["report"]["schedule"] if s_["storey"] == "Ground"]
+        self.assertEqual(sum(1 for x in beams if " under " in x["name"]), len(gaps))
+        slab = next(x for x in ops if x["name"].startswith("Floor slab - Ground"))
+        bottom = min(v[2] for v in slab["mesh"]["v"])
+        for b in beams:
+            zs = [v[2] for v in b["mesh"]["v"]]
+            self.assertAlmostEqual(max(zs), bottom, delta=0.5)  # directly under the slab
+            self.assertAlmostEqual(max(zs) - min(zs), C.PLINTH_BEAM_D, delta=0.5)
+            self.assertEqual(b.get("tag"), "AI Structure")
+
+        def plan(x):
+            v = x["mesh"]["v"]
+            return unary_union([Polygon([v[i][:2] for i in f]) for f in x["mesh"]["f"] if len(f) >= 3 and Polygon([v[i][:2] for i in f]).area > 0])
+        walls = unary_union([plan(x) for x in ground])
+        self.assertLess(walls.difference(unary_union([plan(b) for b in beams])).area, 0.01 * walls.area)  # every wall is carried
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -997,6 +997,10 @@ def build(dump, profile, lod=2, design=None):
         for i, wt in enumerate(walls, 1):
             ops.append(_solid(f"Walls - {name} W{i:02d}", "Wall - Masonry (plastered, painted)", prism(wt, z, z + H), "paint_warm_white",
                               "wall hatch of the plan extruded to the wall height, split into walls at their faces"))
+            if k == 0:  # AI7: the plinth beam the ground-floor wall stands on, under the ground slab (columns pass through it)
+                ops.append(_solid(f"Plinth beam - {name} B{i:02d}", "Beam (RCC plinth beam, visual - not structural design)",
+                                  prism(wt, z - SL - PLINTH_BEAM_D, z - SL), "rcc",
+                                  f"under the wall, {PLINTH_BEAM_D} mm deep below the slab; size is visual, not a structural design"))
         # slab under this storey: ground slab on grade, upper slabs the outline of the storey below (stair void cut)
         base = storeys[k - 1]["footprint"] if k else s["footprint"]
         if k and void:  # one slab with the stair well as a real hole (four clipped pieces left seams across the slab)
@@ -1030,6 +1034,9 @@ def build(dump, profile, lod=2, design=None):
             else:
                 head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("passage_head", 2400)
             ops.append(_solid(f"Lintel over {ref}", "Lintel (RCC, visual)", slab(q, z + head, z + H), "paint_warm_white"))
+            if k == 0:  # the plinth beam runs on under the opening's gap in the wall hatch
+                ops.append(_solid(f"Plinth beam - {name} under {ref}", "Beam (RCC plinth beam, visual - not structural design)",
+                                  slab(q, z - SL - PLINTH_BEAM_D, z - SL), "rcc"))
             # opening frame: x along the gap (dir), y across the wall (+90 deg of dir)
             n, w, t = o["dir"], o["width"], o["thickness"]
             yax = (-n[1], n[0])
@@ -1827,6 +1834,7 @@ def build(dump, profile, lod=2, design=None):
         if op:
             ops.append(op)
     report["circulation"] = _circulation(ops, obstacles)
+    report["circulation"].update(_fronts(ops))  # AI8: furniture shutters and drawers opened through their full travel
 
     # eye-level views, composed by interior-photography practice (L1, docs/mastery/KNOWLEDGE_BASE.md): one per main
     # room type, in the room of that type with the best view. Corner shot: the camera stands 0.25-1 m off a wall with
@@ -2662,6 +2670,108 @@ def _circulation(ops, obstacles):
             in_way.append({"door": op["name"], "by": stand})
     # furniture positions come from the drawing and are never moved: a conflict is reported for the designer to decide
     return {"door_swings": swings, "door_swings_blocked": blocked, "doorways_blocked": in_way}
+
+
+PLINTH_BEAM_D = 300  # visual depth of a plinth beam (a typical 230 x 300 section; not designed)
+
+
+def _movers(n, parent=None):
+    """(mover node, its parent's tree-frame transform) for every node with a motion, anywhere in the tree. A motion's
+    axis / direction is in the mover's parent frame (the mover itself sits at the origin of that frame, as every
+    casework and opening mover does; front_sweeps relies on it)."""
+    from .furniture.catalog import _matrix
+    r, t = _matrix(n)
+    if parent:
+        pr, pt = parent
+        r = [[sum(pr[i][k] * r[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+        t = [sum(pr[i][k] * t[k] for k in range(3)) + pt[i] for i in range(3)]
+    if n.get("motion"):
+        yield n, parent or ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0])
+    for c in n["children"]:
+        yield from _movers(c, (r, t))
+
+
+def front_sweeps(tree, steps=8):
+    """AI8: the plan area every moving front of a furniture tree sweeps through its full travel, in the tree frame:
+    [(name, kind, swept polygon, closed polygon, z_lo, z_hi)]. A shutter on a vertical hinge is rotated about its hinge line in `steps`
+    increments (the union of its plan outlines is the swept sector); a drawer or a sliding leaf is moved its full
+    travel. Hinges about a horizontal axis (flaps, lift-up lids) sweep upward and are not plan clearances; skipped."""
+    from shapely.geometry import MultiPoint
+    from shapely.ops import unary_union
+    from .furniture.catalog import world_meshes
+    out = []
+    for n, (r, t) in _movers(tree):
+        m = n["motion"]
+        pts = [p for _, vs, _ in world_meshes(n, (r, t)) for p in vs]
+        if not pts:
+            continue
+        zl, zh = min(p[2] for p in pts), max(p[2] for p in pts)
+        hull = MultiPoint([p[:2] for p in pts]).convex_hull
+
+        def tp(v):  # parent frame -> tree frame
+            return [sum(r[i][k] * v[k] for k in range(3)) + t[i] for i in range(3)]
+        if m["type"] == "hinge":
+            a, b = tp(m["axis"][0]), tp(m["axis"][1])
+            if math.hypot(b[0] - a[0], b[1] - a[1]) > 0.1 * abs(b[2] - a[2]) or abs(b[2] - a[2]) < 1:
+                continue  # not a vertical hinge
+            sgn = 1 if b[2] > a[2] else -1  # rotation about the axis direction (right hand)
+            polys = []
+            for k in range(steps + 1):
+                th = math.radians(m["max"] * k / steps) * sgn
+                c_, s_ = math.cos(th), math.sin(th)
+                polys.append(MultiPoint([(a[0] + (x - a[0]) * c_ - (y - a[1]) * s_, a[1] + (x - a[0]) * s_ + (y - a[1]) * c_)
+                                         for x, y in hull.exterior.coords]).convex_hull)
+            sweep = unary_union([a_.union(b_).convex_hull for a_, b_ in zip(polys, polys[1:])]).buffer(0)  # each step's hull closes the wedge between two positions
+        elif m["type"] == "slide":
+            d = [sum(r[i][k] * m["dir"][k] for k in range(3)) for i in range(3)]
+            if abs(d[2]) > 0.5:
+                continue  # a vertical slide (sash) moves in its own frame
+            dx, dy = d[0] * m["max"], d[1] * m["max"]
+            sweep = MultiPoint(list(hull.exterior.coords) + [(x + dx, y + dy) for x, y in hull.exterior.coords]).convex_hull
+        else:
+            continue
+        out.append((n["name"], m["type"], sweep, hull, zl, zh))
+    return out
+
+
+def _fronts(ops, min_area=2500):
+    """Every furniture front opened through its whole travel must not run into another item standing at its height,
+    or into a wall. Reported, never fixed by moving furniture (positions come from the design). min_area: overlaps
+    under 50 x 50 mm are fitting tolerances, not clashes."""
+    from shapely.affinity import rotate, translate
+    from shapely.geometry import MultiPoint, Polygon
+    from shapely.ops import unary_union
+    from .furniture.catalog import tree_bounds, world_meshes
+
+    def place(op, poly):
+        return translate(rotate(poly, op.get("rot") or 0, origin=(0, 0)), op["at"][0], op["at"][1])
+    items = []
+    for op in ops:
+        if op["op"] == "furniture" and op.get("tree") and (op.get("item") or {}).get("kind") not in ("lighting", "finish", "ceiling", "trim", "opening", "structure")                 and not op["name"].startswith(("Rug", "Curtains", "Door", "Window", "Wall finish", "Floor finish", "Ceiling", "Cove", "False ceiling")):
+            meshes = [vs for _, vs, _ in world_meshes(op["tree"]) if vs]
+            if meshes:  # the union of each part's hull: an L-shaped run or a corner sofa is not its overall hull
+                pts = [p for vs in meshes for p in vs]
+                items.append((op, place(op, unary_union([MultiPoint([p[:2] for p in vs]).convex_hull for vs in meshes]).buffer(0)),
+                              min(p[2] for p in pts) + op["at"][2], max(p[2] for p in pts) + op["at"][2]))
+        elif (op.get("category") or "").startswith("Wall - Masonry") and op.get("mesh"):
+            v = op["mesh"]["v"]
+            top = max(p[2] for p in v)
+            faces = [Polygon([v[i][:2] for i in f]) for f in op["mesh"]["f"] if len(f) >= 3 and all(abs(v[i][2] - top) < 0.01 for i in f)]
+            fp = unary_union([f for f in faces if f.is_valid and f.area > 0])
+            if not fp.is_empty:
+                items.append((op, place(op, fp), min(p[2] for p in v) + op["at"][2], top + op["at"][2]))
+    fronts, blocked = 0, []
+    for op, _, _, _ in items:
+        if op["op"] != "furniture":
+            continue
+        for name, kind, sweep, closed, zl, zh in front_sweeps(op["tree"]):
+            fronts += 1  # only the ground the front moves into: a clash of the closed unit is a placement fault, not this
+            sw, zl, zh = place(op, sweep.difference(closed)), zl + op["at"][2], zh + op["at"][2]
+            by = sorted({o2["name"] for o2, fp, l2, h2 in items if o2 is not op and l2 < zh - 10 and h2 > zl + 10
+                         and fp.intersection(sw).area > min_area})
+            if by:
+                blocked.append({"item": op["name"], "front": name, "kind": kind, "by": by})
+    return {"furniture_fronts": fronts, "fronts_blocked": blocked}
 
 
 def _floor_obstacles(ops):

@@ -2,7 +2,8 @@
 
     run(folder, brief, approve=None, design=None, furniture=(), instructions=None, cancel=None, retries=1) -> state
 
-Tasks (each: id, deps, status, inputs hash, outputs, validation, error, attempts, seconds, needs_approval):
+Tasks (each: id, deps, status, inputs hash, outputs, validation, error, attempts, seconds, rss_mb, peak_rss_mb,
+needs_approval; the memory figures are the engine process's working set after the task and its peak so far):
     brief -> options -> approve -> model -> interiors -> furniture -> validate -> documents -> delivery
 
 - **Approval is a real gate.** Without `approve` (an option key, or "best"), the run stops at "approve" with the
@@ -28,6 +29,37 @@ ORDER = ("brief", "options", "approve", "model", "interiors", "furniture", "vali
 DEPS = {"brief": (), "options": ("brief",), "approve": ("options",), "model": ("approve",), "interiors": ("model",),
         "furniture": ("model",), "validate": ("interiors",), "documents": ("validate",), "delivery": ("documents", "furniture")}
 
+
+
+def memory_mb():
+    """AI14: the engine process's memory: {rss_mb, peak_rss_mb} (Windows working set via psapi; elsewhere ru_maxrss).
+    {} where neither is available. Not VRAM: renders run in SketchUp or Blender, outside this process."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PMC(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+        c = PMC()
+        c.cb = ctypes.sizeof(PMC)
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        gpmi = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+        gpmi.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+        if gpmi(k32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+            return {"rss_mb": round(c.WorkingSetSize / 2 ** 20, 1), "peak_rss_mb": round(c.PeakWorkingSetSize / 2 ** 20, 1)}
+    except (AttributeError, OSError):
+        pass
+    try:
+        import resource
+        import sys
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (2 ** 20 if sys.platform == "darwin" else 1024)  # bytes on macOS, kB on Linux
+        return {"peak_rss_mb": round(peak, 1)}
+    except (ImportError, OSError):
+        return {}
 
 def _hash(x):
     return hashlib.sha1(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()[:12]
@@ -190,7 +222,7 @@ def run(folder, brief, approve=None, design=None, furniture=(), instructions=Non
             T["attempts"] = attempt + 1
             try:
                 out, note = do(t)
-                T.update(status="done", outputs=out, note=note, seconds=round(time.time() - t0, 2))
+                T.update(status="done", outputs=out, note=note, seconds=round(time.time() - t0, 2), **memory_mb())
                 break
             except _Wait as w:
                 T.update(status="awaiting approval", error=str(w), seconds=round(time.time() - t0, 2))

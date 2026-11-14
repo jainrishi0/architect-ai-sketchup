@@ -87,7 +87,7 @@ def main():
         rules = [f"{r['project']}: {r['validation']['pass']}/{r['validation']['rules']}" for r in b if r.get("validation")]
         lines.append(f"| Geometry and design rules | {rating(False, True)} | validation rules passing per benchmark: {'; '.join(rules)}. The failing "
                      "ones are listed with evidence in each project's defects.csv |")
-        perf = [f"{r['project']}: {r['total_s']} s" for r in b]
+        perf = [f"{r['project']}: {r['total_s']} s" + (f", peak {r['peak_mb']} MB" if r.get('peak_mb') else "") for r in b]
         lines.append(f"| Performance | {rating(all(r['total_s'] < 180 for r in b), True)} | whole pipeline per project (i9-12900H): {'; '.join(perf)} |")
     else:
         lines.append("| Reliability (end to end) | not measured | run tools/pipeline_benchmark.py |")

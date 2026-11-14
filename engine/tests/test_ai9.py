@@ -1,5 +1,7 @@
 """AI9-M1: schedules, BOQ with each quantity's basis, and validated exports (CSV, XLSX, DXF plans) from the model."""
 
+import collections
+import math
 import csv
 import itertools
 import json
@@ -14,6 +16,12 @@ from architect_engine import layout_solver as S
 
 from tests.test_layout_solver import BRIEFS
 from tests.test_project import DUPLEX
+
+
+def _nodes(n):
+    yield n
+    for k in n.get("children") or []:
+        yield from _nodes(k)
 
 
 def built(brief):
@@ -43,7 +51,7 @@ class Documents(unittest.TestCase):
         rows = D.boq(self.duplex)
         self.assertTrue(rows)
         for r in rows:
-            self.assertIn(r["basis"], ("measured", "calculated", "schedule", "estimated", "user"))
+            self.assertIn(r["basis"], ("measured", "calculated", "schedule", "estimated", "user", "rule"))
             self.assertIn(r["unit"], ("m2", "m3", "m", "no."))
             self.assertGreaterEqual(r["order_qty"], r["qty"])
         tiles = [r for r in rows if "Marble" in r["item"] or "Tile" in r["item"]]
@@ -62,12 +70,12 @@ class Documents(unittest.TestCase):
         folder = tempfile.mkdtemp()
         r = D.export(self.duplex, folder)
         self.assertTrue(all(c["ok"] for c in r["checks"]), r["checks"])
-        self.assertEqual(sorted(r["files"]), ["boq.csv", "defects.csv", "defects.json", "finishes.csv", "lighting.csv", "openings.csv",
+        self.assertEqual(sorted(r["files"]), ["boq.csv", "defects.csv", "defects.json", "electrical.csv", "finishes.csv", "hardware.csv", "lighting.csv", "openings.csv",
                                               "plan_First.dxf", "plan_Ground.dxf", "rooms.csv", "schedules.xlsx"])
         with open(r["files"]["boq.csv"], encoding="utf-8") as f:
             self.assertEqual(sum(1 for _ in csv.reader(f)) - 1, r["boq_rows"])
         with zipfile.ZipFile(r["files"]["schedules.xlsx"]) as z:
-            self.assertIn("xl/worksheets/sheet6.xml", z.namelist())
+            self.assertIn("xl/worksheets/sheet8.xml", z.namelist())
             self.assertIn("Herringbone", z.read("xl/worksheets/sheet2.xml").decode() + "Herringbone")
         for storey in ("Ground", "First"):
             doc = ezdxf.readfile(r["files"][f"plan_{storey}.dxf"])
@@ -77,9 +85,21 @@ class Documents(unittest.TestCase):
             self.assertEqual(len(msp.query('LWPOLYLINE[layer=="A-ROOM"]')), len(rooms))
             tags = [x for x in self.duplex["report"]["schedule"] if x["storey"] == storey]
             self.assertEqual(len(msp.query('TEXT[layer=="A-DOOR-TAG"]')), len(tags))
+            gx, gy = D._grid_lines(self.duplex, storey)
+            self.assertGreaterEqual(min(len(gx), len(gy)), 2)  # a structural grid both ways
             dims = msp.query("DIMENSION")
-            self.assertEqual(len(dims), 2)
-            self.assertTrue(all(abs(d.get_measurement() - round(d.get_measurement())) < 1 and d.get_measurement() > 5000 for d in dims))
+            self.assertEqual(len(dims), 2 + len(gx) - 1)  # overall x and y, then the grid chain
+            overall = [d for d in dims if d.get_measurement() > 5000]
+            self.assertGreaterEqual(len(overall), 2)
+            self.assertTrue(all(abs(d.get_measurement() - round(d.get_measurement())) < 1 for d in dims))
+            chain = sorted(d.get_measurement() for d in dims)[:len(gx) - 1]
+            self.assertAlmostEqual(sum(b - a for a, b in zip(gx, gx[1:])), sum(chain) if len(gx) > 2 else chain[0], delta=2)
+            self.assertEqual(len(msp.query('CIRCLE[layer=="S-GRID"]')), len(gx) + len(gy))  # a bubble per grid line
+            anno = [t.dxf.text for t in msp.query('TEXT[layer=="A-ANNO"]')]
+            level = next(st["z"] for st in self.duplex["storeys"] if st["name"] == storey)
+            self.assertIn(f"FFL +{level / 1000:.3f}", anno)
+            for word in ("N", "SCALE 1:100 (m)", "LEGEND"):
+                self.assertIn(word, anno)
             texts = [t for t in msp.query("TEXT")]
             boxes = []
             for t in texts:
@@ -89,11 +109,96 @@ class Documents(unittest.TestCase):
             overl = [1 for a, b in itertools.combinations(boxes, 2) if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
             self.assertEqual(overl, [])  # no label lies on another
 
+    def test_electrical_points_schedule_names_its_rule_and_basis(self):
+        from architect_engine import knowledge as K
+        for out in (self.flat, self.duplex):
+            el = D.schedules(out)["electrical"]
+            rooms = {r["id"]: r for r in out["report"]["rooms"]}
+            for r in el:
+                self.assertIn(r["basis"], ("schedule", "rule", "calculated", "estimated", "not designed"))
+                if r["basis"] == "rule":
+                    self.assertTrue(K.rule(r["rule"]), r)  # every rule-placed point cites a knowledge-base rule
+                if r["basis"] == "estimated":
+                    self.assertIn("assumption", r["note"])
+            pts = collections.Counter()
+            for o in out["operations"]:
+                if D._room(o) and any(o["name"].startswith(f) for f in D.FITTINGS if f not in D.LAMPS):
+                    pts[D._room(o)] += 1
+            self.assertEqual({r["room"]: r["qty"] for r in el if r["point"].startswith("Light point")}, dict(pts))
+            low = K.value("elec.sockets_per_room")[0]
+            for rid, r in rooms.items():
+                gen = [x["qty"] for x in el if x["room"] == rid and x["point"].startswith("General socket")]
+                self.assertEqual(gen, [low] if r["type"] in D.HABITABLE else [], rid)
+            self.assertEqual(el[-1]["basis"], "not designed")  # circuits are not claimed
+
+    def test_doors_switch_the_rooms_on_both_sides(self):
+        doors = D._doors_of({r["id"]: r for r in self.flat["report"]["rooms"]}, self.flat["report"]["schedule"])
+        per_door = collections.Counter(d for refs in doors.values() for d in refs)
+        n = sum(1 for o in self.flat["report"]["schedule"] if o["kind"] == "door")
+        self.assertEqual(len(per_door), n)  # every door found
+        self.assertTrue(all(1 <= v <= 2 for v in per_door.values()), per_door)
+
+    def test_hardware_schedule_sums_the_model_bills(self):
+        hw = D.schedules(self.flat)["hardware"]
+        hinges = sum(b["qty"] for o in self.flat["operations"] if o.get("tree") and o.get("tag") == "AI Doors"
+                     for n in _nodes(o["tree"]) for b in n.get("bom") or [] if b.get("type") == "hardware" and b["item"].startswith("Butt hinge"))
+        self.assertGreater(hinges, 0)
+        self.assertEqual(sum(h["qty"] for h in hw if h["category"] == "Doors" and h["item"].startswith("Butt hinge")), hinges)
+        self.assertFalse(any(h["category"] == "Lighting" for h in hw))
+        self.assertTrue(all(h["modelled"] in ("yes", "no (schedule only)") for h in hw))
+
     def test_unwritable_folder_fails_loudly(self):
         bad = os.path.join(tempfile.mkdtemp(), "file")
         open(bad, "w").close()
         with self.assertRaises(OSError):
             D.export(self.flat, os.path.join(bad, "sub"))
+
+
+
+class DrawingModelConsistency(unittest.TestCase):
+    """AI11: the written plan, read back, against the model; a tampered drawing fails."""
+
+    def test_written_plans_match_and_a_tampered_one_does_not(self):
+        import ezdxf
+        out = built(BRIEFS["2bhk"])
+        folder = tempfile.mkdtemp()
+        r = D.export(out, folder)
+        cons = [c for c in r["checks"] if c.get("check") == "drawing matches the model"]
+        self.assertEqual(len(cons), len(out["storeys"]))
+        self.assertTrue(all(c["ok"] for c in cons), cons)
+        self.assertTrue(next(c for c in r["checks"] if c.get("check", "").startswith("BOQ flooring"))["ok"])
+        st = out["storeys"][0]["name"]
+        doc = ezdxf.readfile(r["files"][f"plan_{st.replace(' ', '_')}.dxf"])
+        msp = doc.modelspace()
+        msp.delete_entity(msp.query('LWPOLYLINE[layer=="A-ROOM"]')[0])
+        tag = msp.query('TEXT[layer=="A-DOOR-TAG"]')[0]
+        tag.set_placement((tag.dxf.insert.x + 5000, tag.dxf.insert.y))
+        bad = D.drawing_matches_model(doc, out, st)
+        self.assertFalse(bad["ok"])
+        self.assertIn("room outlines drawn", bad["detail"])
+        self.assertIn("mm from its opening", bad["detail"])
+
+
+class ElectricalLayout(unittest.TestCase):
+    """AI9: the electrical layout on the plan: every scheduled switchboard and general socket drawn inside its room."""
+
+    def test_points_match_the_schedule_and_sit_in_their_rooms(self):
+        from shapely.geometry import Point, Polygon
+        out = built(BRIEFS["2bhk"])
+        sch = D.schedules(out)["electrical"]
+        rooms = {r["id"]: Polygon(r["outline"]) for r in out["report"]["rooms"]}
+        n_sb = n_so = 0
+        for st in out["storeys"]:
+            pts = D.electrical_points(out, st["name"], sch)
+            for p in pts:
+                self.assertTrue(rooms[p["room"]].contains(Point(p["x"], p["y"])), p)
+            n_sb += sum(1 for p in pts if p["kind"] == "switchboard")
+            n_so += sum(1 for p in pts if p["kind"] == "socket")
+        self.assertEqual(n_sb, sum(r["qty"] for r in sch if r["point"].startswith("Switchboard")))
+        self.assertEqual(n_so, sum(r["qty"] for r in sch if r["point"].startswith("General socket")))
+        doors = [o["centre"] for o in out["report"]["schedule"] if o["kind"] == "door"]
+        socks = [p for st in out["storeys"] for p in D.electrical_points(out, st["name"], sch) if p["kind"] == "socket"]
+        self.assertTrue(all(min(math.dist((p["x"], p["y"]), d[:2]) for d in doors) > 500 for p in socks))  # none behind a door
 
 
 if __name__ == "__main__":

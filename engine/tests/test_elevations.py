@@ -57,9 +57,6 @@ class Scores(unittest.TestCase):
         self.assertTrue(any("glazing" in f for f in s["daylight"]["facts"]))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class SpiralStair(unittest.TestCase):
     def test_a_spiral_in_a_2_2_m_stair_room_meets_every_stair_rule(self):

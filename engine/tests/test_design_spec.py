@@ -43,7 +43,7 @@ class DesignSpecTest(unittest.TestCase):
         # the hob and the base + wall units the fridge replaces (-3) = 252
         # real-house fixes: downlight grids may step down to 900 mm, so rooms reach their lux (+3) = 255
         # the upper slab is one solid with the stair well as a hole (was 4 clipped pieces): -3 = 252
-        self.assertEqual(len(self.base["operations"]), 250)  # P1 (2026-11-10): 2 fewer downlights under the lit cove (COVE_SHARE 0.5)
+        self.assertEqual(len(self.base["operations"]), 271)  # P1 (2026-11-10): 2 fewer downlights under the lit cove (COVE_SHARE 0.5); AI7 (2026-11-14): +21 plinth beams (ground walls and openings)
         self.assertEqual(sum(o["name"].startswith("Cove ceiling") for o in self.base["operations"]), 2)  # living: stair well (AI2a)
 
     def test_room_inventory(self):

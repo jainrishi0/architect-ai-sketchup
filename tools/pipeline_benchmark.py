@@ -29,12 +29,18 @@ READING = V.clean({"room_type": "living", "style": "contemporary", "floor": {"ma
                    "feature_wall": {"where": "tv_wall", "treatment": "fluted_panels"}, "furniture": [], "lighting": ["pendant", "downlights"]})
 
 
+VILLA = {"bhk": 4, "carpet_sqft": 4000, "floors": 2, "rooms": [], "must_have": [], "avoid": [], "unclear": []}
+NARROW = {"bhk": 2, "carpet_sqft": 1100, "plot_ft": [30, 80], "rooms": [], "must_have": [], "avoid": [], "unclear": []}
+# an irregular (non-rectangular) plot is not a benchmark yet: the planner takes a rectangular plot only
+
+
 def projects():
     ref = V.room_design(READING, None, "type:living")["design"]
     return [("1BHK apartment", BRIEFS["1bhk"], {}), ("2BHK apartment", BRIEFS["2bhk"], {}), ("3BHK apartment", BRIEFS["3bhk"], {}),
             ("4BHK apartment", BRIEFS["4bhk"], {}), ("Larger residence (premium 3BHK)", PREMIUM, {}),
             ("Multi-floor (duplex)", DUPLEX, {}), ("Reference-image project", BRIEFS["2bhk"], {"design": ref}),
-            ("Custom furniture project", BRIEFS["2bhk"], {"furniture": [WARDROBE]})]
+            ("Custom furniture project", BRIEFS["2bhk"], {"furniture": [WARDROBE]}),
+            ("Villa (4BHK, G+1)", VILLA, {}), ("Narrow-plot house (2BHK, 30 x 80 ft)", NARROW, {})]
 
 
 def main(out=None):
@@ -48,6 +54,7 @@ def main(out=None):
             st = PL.run(folder, brief, approve="best", **extra)
             tasks = st["tasks"]
             rec.update(status={k: v["status"] for k, v in tasks.items()}, seconds={k: v.get("seconds") for k, v in tasks.items()},
+                       peak_mb=max([v.get("peak_rss_mb") or 0 for v in tasks.values()]) or None,
                        errors={k: v["error"] for k, v in tasks.items() if v.get("error")})
             if tasks["validate"].get("outputs"):
                 rec["validation"] = tasks["validate"]["outputs"]["summary"]
@@ -67,15 +74,17 @@ def main(out=None):
              "(i9-12900H, 32 GB). Each project runs through the whole engine pipeline in a fresh folder: brief, options, "
              "approval ('best'), model, interiors, furniture, validation, documents and delivery. The SketchUp build of the "
              "approved plan is tested separately (flow step `ai12_pipeline`). Times are wall-clock seconds.", "",
-             "| Project | Delivered | Total s | Model s | Interiors s | Documents s | Rooms | Parts | Rules passing | Defects | Errors |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Project | Delivered | Total s | Model s | Interiors s | Documents s | Peak MB | Rooms | Parts | Rules passing | Defects | Errors |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in runs:
         s, m, v = r.get("seconds", {}), r.get("model", {}), r.get("validation", {})
         lines.append(f"| {r['project']} | {'yes' if r['delivered'] else 'NO'} | {r['total_s']} | {s.get('model', '-')} | {s.get('interiors', '-')} | "
-                     f"{s.get('documents', '-')} | {m.get('rooms', '-')} | {m.get('parts', '-')} | "
+                     f"{s.get('documents', '-')} | {r.get('peak_mb') or '-'} | {m.get('rooms', '-')} | {m.get('parts', '-')} | "
                      f"{v.get('pass', '-')}/{v.get('rules', '-')} | {r.get('defects', '-')} | {'; '.join(f'{k}: {e}' for k, e in r.get('errors', {}).items()) or r.get('crash', '-')} |")
     lines += ["", "The defects are the validation register's open items for each project; they are listed in its "
-              "`delivery/documents/defects.csv`."]
+              "`delivery/documents/defects.csv`. Peak MB is the engine process's peak working set (all projects run in one "
+              "process, so it only grows down the table). VRAM and SketchUp responsiveness are not measured here: renders "
+              "and the model build run in SketchUp or Blender."]
     with open(os.path.join(ROOT, "docs", "PIPELINE_RUNS.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return runs

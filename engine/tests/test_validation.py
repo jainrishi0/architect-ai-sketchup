@@ -67,6 +67,7 @@ class ValidationTest(unittest.TestCase):
             "BTH-001": lambda o: [o["operations"].remove(x) for x in list(ops(o)) if "vanity" in x["name"].lower()],
             "MAT-001": lambda o: first(o, "Walls - ").pop("material"),
             "MAT-002": lambda o: first(o, "Walls - ").update(material={"name": "AI Test", "texture": {"available": False}}),
+            "CLR-003": lambda o: o["report"]["circulation"]["fronts_blocked"].append({"item": "Wardrobe", "front": "S1 shutter 1", "kind": "hinge", "by": ["Bed"]}),
             "RUL-001": lambda o: next(r for r in o["report"]["rooms"] if r["type"] in ("bedroom", "kitchen", "bathroom")).update(area_m2=1.2),
         }
         for rid, fn in faults.items():

@@ -109,5 +109,86 @@ def _ov(a, b):
     return v
 
 
+
+class Boards(unittest.TestCase):
+    """AI8: board materials and stock thicknesses; the board for each casework role is chosen, checked and scheduled."""
+
+    def test_catalogue_covers_the_command_s_board_materials(self):
+        from architect_engine.furniture import boards as BD
+        for bid in ("ply_bwp", "ply_bwr", "mdf", "hdf", "particle", "solid_wood", "veneer", "laminate", "acrylic", "glass",
+                    "metal", "stone", "upholstery"):
+            b = BD.get(bid)
+            self.assertTrue(b["thicknesses"] and b["name"] and b["standard"], bid)
+        with self.assertRaisesRegex(ValueError, "choose one of"):
+            BD.get("cardboard")
+
+    def test_defaults_dry_and_wet(self):
+        wr = generate("wardrobe", {"width": 1200})
+        mats = {m["material"] for m in wr["schedule"]["materials"]}
+        self.assertTrue(any("BWR" in m for m in mats), mats)
+        self.assertEqual(wr["spec"]["params"]["board_carcass"]["value"], "ply_bwr")
+        kb = generate("kitchen_base", {"width": 600})
+        self.assertEqual(kb["spec"]["params"]["board_carcass"]["value"], "ply_bwp")  # a sink base is wet
+        self.assertTrue(any("BWP" in m["material"] for m in kb["schedule"]["materials"]))
+
+    def test_a_chosen_board_and_thickness_reach_the_cutting_list(self):
+        wr = generate("wardrobe", {"width": 1200, "board_carcass": "mdf_hmr", "carcass_thickness": 25})
+        sides = [b for b in wr["schedule"]["cutting_list"] if b["part"].startswith("Side")]
+        self.assertTrue(sides and all(b["thickness_mm"] == 25 and "HMR MDF" in b["material"] for b in sides), sides)
+        self.assertEqual(wr["spec"]["params"]["board_carcass"]["source"], "user")
+        self.assertAlmostEqual(wr["size_mm"][0], 1200, delta=1)  # still the asked width with thicker sides
+
+    def test_unstocked_thickness_and_interior_board_in_a_wet_place(self):
+        with self.assertRaisesRegex(ValueError, "stocked in"):
+            generate("wardrobe", {"board_carcass": "hdf", "carcass_thickness": 18})
+        kb = generate("kitchen_base", {"width": 600, "board_carcass": "particle"})
+        self.assertTrue(any("wet location" in a for a in kb["spec"]["assumptions"]))
+
+
+class FrontClearance(unittest.TestCase):
+    """AI8: a mechanism's swept area is checked against the room, not only inside its own unit."""
+
+    def _ops(self, template, gap):
+        from architect_engine.furniture import geom as G
+        tree = generate(template, {"width": 900} if template == "wardrobe" else {})["tree"]
+        wall = G.box(-2000, -gap - 150, 0, 3000, -gap, 2800)  # a wall facing the unit's front (front at y = 0)
+        return [{"op": "furniture", "name": template, "tree": tree, "at": [0, 0, 0], "rot": 0, "item": {"kind": "furniture"}},
+                {"op": "solid", "name": "Wall", "category": "Wall - Masonry", "mesh": {"v": wall.v, "f": wall.f}, "at": [0, 0, 0], "rot": 0}]
+
+    def test_a_shutter_swinging_into_a_wall_is_reported_and_a_clear_one_is_not(self):
+        from architect_engine import cad_house as C
+        near = C._fronts(self._ops("wardrobe", 300))
+        self.assertTrue(near["fronts_blocked"] and all(b["by"] == ["Wall"] for b in near["fronts_blocked"]), near)
+        self.assertIn("hinge", {b["kind"] for b in near["fronts_blocked"]})  # the shutters, and the drawers behind them
+        far = C._fronts(self._ops("wardrobe", 1000))  # wider than a 450 mm shutter leaf
+        self.assertEqual(far["fronts_blocked"], [])
+        self.assertEqual(far["furniture_fronts"], near["furniture_fronts"])
+
+    def test_a_hinged_sweep_is_the_whole_sector_not_spokes(self):
+        import math
+        from architect_engine import cad_house as C
+        hinged = [x for x in C.front_sweeps(generate("wardrobe", {"width": 900})["tree"]) if x[1] == "hinge"]
+        self.assertTrue(hinged)
+        for name, _, sw, closed, _, _ in hinged:
+            x0, y0, x1, y1 = closed.bounds
+            w = max(x1 - x0, y1 - y0)  # the leaf's width: the sector's radius
+            self.assertGreater(sw.difference(closed).area, 0.95 * math.pi * w * w * 90 / 360, name)
+
+    def test_a_drawer_is_checked_through_its_pull_out(self):
+        from architect_engine import cad_house as C
+        sweeps = C.front_sweeps(generate("dresser")["tree"])
+        self.assertTrue(sweeps and all(k == "slide" for _, k, *_ in sweeps))
+        travel = max(sw.bounds[3] - sw.bounds[1] - (cl.bounds[3] - cl.bounds[1]) for _, _, sw, cl, _, _ in sweeps)
+        self.assertGreater(travel, 300)  # pulled out most of its depth
+        self.assertTrue(C._fronts(self._ops("dresser", 200))["fronts_blocked"])
+        self.assertEqual(C._fronts(self._ops("dresser", 700))["fronts_blocked"], [])
+
+    def test_the_validation_rule_reads_the_report(self):
+        from architect_engine import validation as V
+        r = V._clr3({"report": {"circulation": {"furniture_fronts": 2, "fronts_blocked": [{"item": "W", "front": "S", "by": ["Wall"]}]}}})
+        self.assertFalse(r["ok"])
+        self.assertIn("W / S: Wall", r["evidence"])
+
+
 if __name__ == "__main__":
     unittest.main()

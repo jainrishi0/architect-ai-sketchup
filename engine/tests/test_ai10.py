@@ -66,5 +66,85 @@ class Views(unittest.TestCase):
         self.assertIn("living", w["rooms"])
 
 
+
+def _png(path, img, filters=(0,)):
+    """Write an 8-bit RGB PNG, row filters cycling through `filters` (encoder for the decoder test)."""
+    import struct
+    import zlib
+    import numpy as np
+    a = (np.clip(img, 0, 1) * 255 + 0.5).astype(np.int64)
+    h, w, ch = a.shape
+    rows, prev = [], np.zeros(w * ch, dtype=np.int64)
+    for y in range(h):
+        ft, line = filters[y % len(filters)], a[y].reshape(-1)
+        left = np.concatenate([np.zeros(ch, dtype=np.int64), line[:-ch]])
+        upleft = np.concatenate([np.zeros(ch, dtype=np.int64), prev[:-ch]])
+        if ft == 0:
+            pred = np.zeros_like(line)
+        elif ft == 1:
+            pred = left
+        elif ft == 2:
+            pred = prev
+        elif ft == 3:
+            pred = (left + prev) // 2
+        else:
+            pa, pb, pc = np.abs(prev - upleft), np.abs(left - upleft), np.abs(left + prev - 2 * upleft)
+            pred = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, prev, upleft))
+        rows.append(bytes([ft]) + ((line - pred) & 255).astype(np.uint8).tobytes())
+        prev = line
+
+    def chunk(k, b):
+        return struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b) & 0xffffffff)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
+
+
+class RenderQC(unittest.TestCase):
+    """AI10: renders are measured automatically: blank, size, exposure, clipped highlights, crushed shadows, grain."""
+
+    def setUp(self):
+        import numpy as np
+        self.np = np
+        y, x = np.mgrid[0:200, 0:320]
+        y, x = y / 200.0, x / 320.0
+        self.good = np.stack([0.25 + 0.4 * x, 0.25 + 0.4 * y, 0.35 + 0.2 * x * y], axis=2)  # smooth, mid-grey
+
+    def test_the_png_reader_undoes_every_row_filter(self):
+        import tempfile
+        from architect_engine import render_qc as Q
+        rng = self.np.random.default_rng(1)
+        img = rng.random((12, 17, 3))
+        p = tempfile.mkdtemp() + "/f.png"
+        _png(p, img, filters=(0, 1, 2, 3, 4))
+        self.assertTrue(self.np.allclose(Q.read_png(p), self.np.round(img * 255) / 255, atol=1e-9))
+
+    def test_a_sound_render_passes_and_each_fault_is_named(self):
+        from architect_engine import render_qc as Q
+        np = self.np
+        lim = {"min_long_side": 300}
+        self.assertEqual(Q.check(self.good, lim)["verdict"], "pass")
+        cases = {"blank": np.full_like(self.good, 0.5), "exposure": self.good * 0.3, "highlights": np.clip(self.good * 2.2, 0, 1),
+                 "shadows": np.where(self.good < 0.45, 0.0, self.good),
+                 "noise": np.clip(self.good + np.random.default_rng(2).normal(0, 0.05, self.good.shape), 0, 1)}
+        for want, img in cases.items():
+            r = Q.check(img, lim)
+            self.assertIn(want, [i["id"] for i in r["issues"]], (want, r["metrics"]))
+            self.assertFalse(r["ok"])
+        self.assertEqual(Q.check(cases["blank"], lim)["verdict"], "fail")
+        self.assertIn("size", [i["id"] for i in Q.check(self.good)["issues"]])  # 320 px is under the delivery size
+
+    def test_a_folder_report_and_an_unreadable_file(self):
+        import os
+        import tempfile
+        from architect_engine import render_qc as Q
+        d = tempfile.mkdtemp()
+        _png(os.path.join(d, "a.png"), self.good)
+        with open(os.path.join(d, "b.png"), "wb") as f:
+            f.write(b"\xff\xd8\xff not a png")
+        r = Q.folder(d, limits={"min_long_side": 300})
+        self.assertEqual([v["verdict"] for _, v in sorted(r.items())], ["pass", "unreadable"])
+
+
 if __name__ == "__main__":
     unittest.main()
