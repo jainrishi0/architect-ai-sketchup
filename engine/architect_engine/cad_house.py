@@ -1120,7 +1120,7 @@ def build(dump, profile, lod=2, design=None):
                                                    "guard_mm": GUARD_H, "note": "visual: slab, flat tile (lay to 1:100 fall on site), 1000 mm guard; not a structural or safety certification"})
     top = storeys[-1]
     ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["footprint"], top["z"] + H, top["z"] + H + SL), "rcc"))
-    # Q3: parapet (115 mm, 900 high) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
+    # Q3: parapet (115 mm, 1000 high: NBC guard height for an open terrace) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
     rz = top["z"] + H + SL
     pin, cout, cin = _offset(top["footprint"], 115), _offset(top["footprint"], -25), _offset(top["footprint"], 140)
     roof = profile.get("roof") or {}
@@ -1136,8 +1136,8 @@ def build(dump, profile, lod=2, design=None):
     if pin and cout and cin:
         ops.append({"op": "furniture", "name": "Parapet", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
                     "tree": P.node("Parapet", children=[P.node("Parapet wall", [(m, False)], role="structure", material=FINISHES["paint_warm_white"])
-                                                        for m in _band(top["footprint"], pin, rz, rz + 900)]
-                                   + [P.node("Coping", [(m, False)], role="structure", material=FINISHES["rcc"]) for m in _band(cout, cin, rz + 900, rz + 950)],
+                                                        for m in _band(top["footprint"], pin, rz, rz + 1000)]
+                                   + [P.node("Coping", [(m, False)], role="structure", material=FINISHES["rcc"]) for m in _band(cout, cin, rz + 1000, rz + 1050)],
                                    role="structure"),
                     "item": {"type": "part", "category": "Parapet and coping (visual)", "kind": "structure"}})
         ops.append(_solid("Roof screed (1:100 fall)", "Roof screed (visual)", _screed(pin, rz, 40, 0.01), "concrete",

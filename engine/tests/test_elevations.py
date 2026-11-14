@@ -120,3 +120,25 @@ class SlopedRoof(unittest.TestCase):
         self.assertEqual(E.parse(p, "give it a hip roof at 30 degrees"), {"op": "roof", "type": "hip", "pitch": 30})
         with self.assertRaisesRegex(E.Refuse, "22-45"):
             E.op_roof({}, "gable", 15, p)
+
+
+class ConstructionDetails(unittest.TestCase):
+    def test_the_details_carry_the_models_own_dimensions(self):
+        from architect_engine import cad_house as C
+        from architect_engine import details as DT
+        from architect_engine import rect_plan as RP
+        from architect_engine import stairs as ST
+        self.assertEqual((DT.EXT, DT.INT, DT.PLASTER_EXT, DT.PLASTER_IN), (RP.EXT, RP.INT, C.PLASTER_EXT, C.PLASTER_IN))
+        self.assertEqual((DT.TREAD, DT.NOSING, DT.WAIST), (ST.TREAD, ST.NOSING, ST.WAIST))
+        svg = DT.detail_sheet("Test")
+        for word in ("EXTERNAL WALL SECTION", "FLOOR AND SKIRTING", "BATHROOM FLOOR (TYPICAL)", "STAIR TREAD AND HANDRAIL",
+                     "230 mm brick wall", "RCC chajja 600 out", "Parapet 115 brick, 1000 high", "typical"):
+            self.assertIn(word, svg)
+        self.assertNotIn("EAVES", svg)  # a flat roof has a parapet, not eaves
+
+    def test_a_sloped_roof_adds_its_eaves_detail(self):
+        from architect_engine import details as DT
+        from architect_engine import roofs as RF
+        svg = DT.detail_sheet("Test", roof=RF.plan("gable", (0, 0, 10000, 9000), 30, 750))
+        self.assertIn("EAVES (SLOPED ROOF)", svg)
+        self.assertIn("30 deg pitch, 750 eaves", svg)

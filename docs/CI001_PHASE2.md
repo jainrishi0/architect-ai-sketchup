@@ -358,3 +358,17 @@ Both critics verified that the structure is resolved in all four: every wall lin
   - Pitch is checked at 22-45 deg and eaves at 450-900 mm; these are stated assumptions from tile practice, not a code.
   - `cad_house` builds the roof in place of the parapet and terrace screed, and the elevations draw its outline.
   - Asked for in words ("give it a hip roof at 30 degrees"); a 15 deg pitch is refused.
+
+## Milestone 14 (2026-11-14): construction details
+
+- **Sheet** (`details.detail_sheet(name, roof=None, stair=None)`): typical details drawn from the engine's own standards, one SVG sheet, printable through `pdf_export`.
+  - **D1 external wall section**, ground to coping: apron falling away at GL, foundation stub, plinth masonry and filling, RCC plinth beam 200, DPC at FFL -0.040, splayed plinth band, PCC 100 with anti-termite treatment, tile on a bed; sloped sill with a drip, window head and sill members, lintel 150 with 150 bearing, chajja with a sloped top and drip groove; roof slab, screed (coba) to a 1:100 fall, membrane on a 75 fillet turned 300 into a chase, protective screed and china mosaic, scupper; parapet 115 x 1000 flush with the wall face (stiffener posts noted), coping falling to the roof with drips. Levels GL to slab top.
+  - **D2 floor and skirting:** wall on the slab, plaster both faces, bed and tile stopping at the plaster.
+  - **D3 bathroom floor:** membrane on the slab, up 300 (1800 in the shower), corner fillet, 1:50 falls to the trap from the wall and the threshold, trap pipe in a sleeve, stone threshold on a bed with a true 20 drop, wall layer order.
+  - **D4 stair:** the given stair's riser and going, waist square to the pitch, oak treads with anti-slip nosings, rail 1000 above the nosing line, three balusters a tread.
+  - **D5 eaves** (sloped roof only): ring beam following the slope, sloped slab, membrane, counter-battens and battens, clay tiles oversailing the fascia into a gutter on brackets.
+  - Scale bars instead of ratios (the sheet is fitted to the paper), sheet number, date, revision, "not checked".
+- **Parapet:** `cad_house` now builds the terrace parapet 1000 high (was 900), matching the detail.
+- **Reviews** (two reviewer agents, four rounds): 5.5 and 6 at first; 8 and 8.5/10 now.
+- **Open, honestly:** the intermediate floor junction of a G+1 is not drawn; note text is about 1.5 mm at A3 (under 2.5); no break lines; hatch density is fixed per sheet; the stair module picks the fewest risers, so the duplex stair is 188/300 (2R+G 676, comfort 600-640). That is a `stairs.py` change with its own tests. Not a structural design; nothing here claims code compliance.
+
