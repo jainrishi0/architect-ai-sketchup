@@ -131,6 +131,9 @@ class SlopedRoof(unittest.TestCase):
         self.assertIn("Gable roof", names)
         self.assertNotIn("Parapet", names)
         self.assertTrue(all(c["pass"] for c in out["report"]["roof"]["checks"]))
+        self.assertIn("Roof drainage", names)  # eaves gutters to down pipes
+        self.assertIn("gutters", out["report"]["drainage"]["kind"])
+        self.assertTrue(all(c["pass"] for c in out["report"]["drainage"]["checks"]))
 
     def test_the_owner_asks_in_words_and_a_flat_pitch_is_refused(self):
         from architect_engine import plan_edit as E
@@ -148,19 +151,65 @@ class ConstructionDetails(unittest.TestCase):
         from architect_engine import stairs as ST
         self.assertEqual((DT.EXT, DT.INT, DT.PLASTER_EXT, DT.PLASTER_IN), (RP.EXT, RP.INT, C.PLASTER_EXT, C.PLASTER_IN))
         self.assertEqual((DT.TREAD, DT.NOSING, DT.WAIST), (ST.TREAD, ST.NOSING, ST.WAIST))
-        svg = DT.detail_sheet("Test")
+        svg = "".join(DT.detail_sheets("Test"))
         for word in ("EXTERNAL WALL SECTION", "FLOOR AND SKIRTING", "BATHROOM FLOOR (TYPICAL)", "STAIR TREAD AND HANDRAIL",
                      "230 mm brick wall", "RCC chajja 600 out", "Parapet 115 brick, 1000 high", "typical"):
             self.assertIn(word, svg)
         self.assertNotIn("EAVES", svg)  # a flat roof has a parapet, not eaves
         self.assertNotIn("INTERMEDIATE FLOOR", svg)
-        two = DT.detail_sheet("Test", floors=2)
+        two = "".join(DT.detail_sheets("Test", floors=2))
         self.assertIn("INTERMEDIATE FLOOR AT THE WALL", two)
         self.assertIn("RCC floor beam 230 x 450", two)
 
     def test_a_sloped_roof_adds_its_eaves_detail(self):
         from architect_engine import details as DT
         from architect_engine import roofs as RF
-        svg = DT.detail_sheet("Test", roof=RF.plan("gable", (0, 0, 10000, 9000), 30, 750))
+        svg = "".join(DT.detail_sheets("Test", roof=RF.plan("gable", (0, 0, 10000, 9000), 30, 750)))
         self.assertIn("EAVES (SLOPED ROOF)", svg)
         self.assertIn("30 deg pitch, 750 eaves", svg)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class RoofDrainage(unittest.TestCase):
+    def test_a_flat_terrace_drains_at_its_low_edge_by_area(self):
+        from architect_engine import drainage as DR
+        dr = DR.plan([(0, 0), (10000, 0), (10000, 12000), (0, 12000)])  # 120 m2, 10 m deep: one way
+        self.assertEqual(dr["pipes"], 3)
+        self.assertTrue(all(x == 0 and side == "W" for x, y, side in dr["outlets"]))  # the screed falls to the lowest x
+        self.assertEqual(sorted(round(y) for _, y, _ in dr["outlets"]), [2000, 6000, 10000])
+        self.assertTrue(all(c["pass"] for c in dr["checks"]))
+        self.assertFalse(dr["gutters"])
+        deep = [(0, 0), (16000, 0), (16000, 10000), (0, 10000)]  # 16 m deep: one way would be a 200 screed
+        self.assertTrue(DR.two_way(deep))
+        dd = DR.plan(deep)
+        self.assertEqual({side for _, _, side in dd["outlets"]}, {"W", "E"})
+        self.assertTrue(all(c["pass"] for c in dd["checks"]), dd["checks"])
+
+    def test_a_two_way_screed_is_a_closed_solid_rising_to_the_middle(self):
+        import collections
+        from architect_engine import cad_house as C
+        m = C._screed([(0, 0), (16000, 0), (16000, 4000), (8000, 4000), (8000, 10000), (0, 10000)], 0, 40, 0.01, True)
+        e = collections.Counter((a, b) for f in m.f for a, b in zip(f, f[1:] + f[:1]))
+        self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()))
+        self.assertAlmostEqual(max(v[2] for v in m.v), 120)
+
+    def test_a_sloped_roof_gets_gutters_and_pipes_and_every_mesh_is_closed(self):
+        import collections
+        from architect_engine import drainage as DR
+        from architect_engine import roofs as RF
+        from architect_engine.furniture import parts as PT
+        for kind, sides in (("gable", 2), ("hip", 4)):
+            dr = DR.plan(None, RF.plan(kind, (0, 0, 12000, 9000), 25))
+            self.assertEqual(len(dr["gutters"]), sides)
+            self.assertGreaterEqual(dr["pipes"], sides)
+            self.assertTrue(all(c["pass"] for c in dr["checks"]), dr["checks"])
+            tree = DR.build(dr, 6000, -450)
+            self.assertEqual(tree["bom"][0]["qty"], dr["pipes"])
+            for n, _ in PT.walk(tree):
+                for md in n["meshes"]:
+                    e = collections.Counter((a, b) for f in md["f"] for a, b in zip(f, f[1:] + f[:1]))
+                    self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()), (kind, n["name"]))
+

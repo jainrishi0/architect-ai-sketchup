@@ -361,7 +361,7 @@ Both critics verified that the structure is resolved in all four: every wall lin
 
 ## Milestone 14 (2026-11-14): construction details
 
-- **Sheet** (`details.detail_sheet(name, roof=None, stair=None)`): typical details drawn from the engine's own standards, one SVG sheet, printable through `pdf_export`.
+- **Sheets** (`details.detail_sheets(name, roof=None, stair=None, floors=1)`): typical details drawn from the engine's own standards, two SVG sheets (D-01, D-02) that print to two A3 pages through `pdf_export`.
   - **D1 external wall section**, ground to coping: apron falling away at GL, foundation stub, plinth masonry and filling, RCC plinth beam 200, DPC at FFL -0.040, splayed plinth band, PCC 100 with anti-termite treatment, tile on a bed; sloped sill with a drip, window head and sill members, lintel 150 with 150 bearing, chajja with a sloped top and drip groove; roof slab, screed (coba) to a 1:100 fall, membrane on a 75 fillet turned 300 into a chase, protective screed and china mosaic, scupper; parapet 115 x 1000 flush with the wall face (stiffener posts noted), coping falling to the roof with drips. Levels GL to slab top.
   - **D2 floor and skirting:** wall on the slab, plaster both faces, bed and tile stopping at the plaster.
   - **D3 bathroom floor:** membrane on the slab, up 300 (1800 in the shower), corner fillet, 1:50 falls to the trap from the wall and the threshold, trap pipe in a sleeve, stone threshold on a bed with a true 20 drop, wall layer order.
@@ -372,5 +372,20 @@ Both critics verified that the structure is resolved in all four: every wall lin
 - **D6 intermediate floor** (`floors > 1`): RCC beam 230 x 450 cast with the slab, walls above and below, render grooves at the brick/RCC joints, floor build-up, soffit plaster, first-floor FFL. All levels follow one 3000 floor to floor: the clear height under the slab is 2750 once the 200 slab and the 50 floor build-up sit in it (the model builds 2800 walls on 200 slabs).
 - **Stairs** (`stairs.plan`, straight and L): the fewest risers and up to four more are tried; the layout kept is the one whose 2R+G is nearest 630 (an assumption: the middle of the 600-640 band guides prefer, inside the knowledge base's 550-700 rule). A 5.6 m straight room now gives 17 x 176 with a 288 going (2R+G 640, was 16 x 188 / 300 = 676). The U dogleg in `cad_house` keeps its own going-led count.
 - **Reviews** (two reviewer agents, five rounds): 5.5 and 6 at first; 8 (round 2, second reviewer) and 8.8/10 (round 4, first reviewer); the round-4 items are fixed since (levels on one floor to floor, an open scupper with a spout, trap and pipe at real sizes, the beam and slab drawn as one pour, a downstand dimension), not re-scored.
-- **Open, honestly:** note text is about 1.5 mm at A3 (under 2.5); no break lines; hatch density is fixed per sheet; the eaves pitch is not drawn as an angle. Not a structural design; nothing here claims code compliance.
+- **Round 5:** two sheets so every text is 2.5 mm or more on A3; callouts wrap; break lines at every cut edge; level labels inside the drawing on a white halo; plaster behind the parapet's membrane and under the lintel. Reviewer: **9.1/10**.
+- **Open, honestly:** hatch cells are a fixed size on the sheet (as paper-space hatching is); the eaves pitch is not drawn as an angle; D4 draws three steps; the anti-slip insert is too small to read.
+
+## Milestone 15 (2026-11-14): roof drainage
+
+- **`drainage.py`:** `plan(footprint, roof=None)` and `build(dr, z_top, z_ground)`.
+  - **Flat terrace:** scuppers through the parapet at the screed's low edge, spread evenly, as many as the roof area needs.
+  - **Long terrace:** when a one-way 1:100 fall would make the screed thicker than 150 mm at its high end, the screed falls both ways from a ridge at the middle, with outlets on both edges. `cad_house._screed(two_way=True)` builds it as one closed solid, and the sides follow the ridge.
+  - **Sloped roof:** eaves gutters (gable two, hip four), with down pipes along each one.
+  - **Down pipes:** 100 mm, from the outlet or eaves down to the ground, 100 mm off the wall face (clear of the plinth band), in the model, the report and the BOQ.
+- **Checks**, all stated assumptions, none a code claim:
+  - one 100 mm pipe for every 40 m2 of roof (regional practice for about 100 mm an hour of rain; NBC Part 9 and the site's rainfall govern);
+  - water runs at most 9 m to an outlet;
+  - the screed is at most 150 mm deep at its high end.
+- **Tests:** a flat terrace by area; a 16 m deep terrace falling both ways; a two-way screed that is closed and rises to 120 at the middle; gable and hip gutters and pipes, with closed meshes; and the built duplex carries the drainage and passes its checks.
+- **Open:** the elevations do not yet draw the down pipes; the scupper is not cut in the model's parapet (the detail D1 draws it). Not a structural design; nothing here claims code compliance.
 

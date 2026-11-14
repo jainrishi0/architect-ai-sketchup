@@ -753,19 +753,34 @@ def _stair(sx0, sy0, sx1, sy1, land_y, going, rise_total, fin, upper_tris):
 
 
 # ---- meshes ----------------------------------------------------------------------------------------------------
-def _screed(poly, z0, base, fall):
-    """Closed solid over `poly`: bottom flat at z0, top sloping up from `base` mm at the lowest-x edge by `fall` per mm."""
+def _screed(poly, z0, base, fall, two_way=False):
+    """Closed solid over `poly`: bottom flat at z0, top sloping up from `base` mm at the lowest-x edge by `fall` per mm;
+    two_way: falling from a ridge at the middle x to both the lowest- and the highest-x edges (a long terrace)."""
     import shapely
-    from shapely.geometry import Polygon
-    x0 = min(p[0] for p in poly)
-    top = lambda p: z0 + base + (p[0] - x0) * fall
-    m = g.Mesh()
-    for t in shapely.constrained_delaunay_triangles(Polygon(poly)).geoms:
-        c = list(t.exterior.coords)[:3]
-        c = c if _area(c) > 0 else c[::-1]
-        m.poly([(p[0], p[1], top(p)) for p in c])
-        m.poly([(p[0], p[1], z0) for p in c[::-1]])
+    from shapely.geometry import Polygon, box
+    x0, x1 = min(p[0] for p in poly), max(p[0] for p in poly)
+    xm = (x0 + x1) / 2
+    top = (lambda p: z0 + base + min(p[0] - x0, x1 - p[0]) * fall) if two_way else (lambda p: z0 + base + (p[0] - x0) * fall)
     ring = list(poly) if _area(poly) > 0 else list(poly)[::-1]
+    if two_way:  # a vertex where the boundary crosses the ridge, so the sides follow the top
+        out = []
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            out.append(a)
+            if (a[0] - xm) * (b[0] - xm) < 0:
+                out.append((xm, a[1] + (b[1] - a[1]) * (xm - a[0]) / (b[0] - a[0])))
+        ring = out
+    P0 = Polygon(ring)
+    halves = [P0.intersection(box(x0 - 1, -1e9, xm, 1e9)), P0.intersection(box(xm, -1e9, x1 + 1, 1e9))] if two_way else [P0]
+    m = g.Mesh()
+    for h in halves:  # each half's top is one plane, so its triangles lie on it
+        for piece in getattr(h, "geoms", [h]):
+            if piece.geom_type != "Polygon" or piece.area < 1:
+                continue
+            for t in shapely.constrained_delaunay_triangles(piece).geoms:
+                c = list(t.exterior.coords)[:3]
+                c = c if _area(c) > 0 else c[::-1]
+                m.poly([(p[0], p[1], top(p)) for p in c])
+                m.poly([(p[0], p[1], z0) for p in c[::-1]])
     for a, b in zip(ring, ring[1:] + ring[:1]):
         m.poly([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], top(b)), (a[0], a[1], top(a))])
     return m
@@ -1147,8 +1162,16 @@ def build(dump, profile, lod=2, design=None):
                                    + [P.node("Coping", [(m, False)], role="structure", material=FINISHES["rcc"]) for m in _band(cout, cin, rz + 1000, rz + 1050)],
                                    role="structure"),
                     "item": {"type": "part", "category": "Parapet and coping (visual)", "kind": "structure"}})
-        ops.append(_solid("Roof screed (1:100 fall)", "Roof screed (visual)", _screed(pin, rz, 40, 0.01), "concrete",
-                          "40 mm at the low edge, rising 10 mm per metre"))
+        from . import drainage as DR
+        two = DR.two_way(top["footprint"])
+        ops.append(_solid("Roof screed (1:100 fall)", "Roof screed (visual)", _screed(pin, rz, 40, 0.01, two), "concrete",
+                          "40 mm at the low edge, rising 10 mm per metre" + ("; falls both ways from a ridge at the middle" if two else "")))
+    # roadmap: roof drainage: scuppers at the terrace's low edge, or eaves gutters, to 100 mm down pipes to the ground
+    from . import drainage as DR
+    dr = DR.plan(top["footprint"], rf if roof.get("type") in ("gable", "hip") else None)
+    ops.append({"op": "furniture", "name": "Roof drainage", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
+                "tree": DR.build(dr, rz, storeys[0]["z"] - 450), "item": {"type": "part", "category": "Rainwater pipes (visual)", "kind": "structure"}})
+    report["drainage"] = {k: dr[k] for k in ("kind", "area_m2", "pipes", "checks")}
 
     # ---- rooms: type from the furniture in them, finishes, furniture, kitchen, styling, lights ----------------------
     blocks = profile["blocks"]

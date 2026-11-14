@@ -1,7 +1,9 @@
 """Roadmap: construction details, drawn from the same numbers the model is built with.
 
-    detail_sheet(name="Residence", roof=None, stair=None, floors=1) -> svg text: the details on one sheet with a title block
-        roof: a roofs.plan() dict (an eaves detail instead of the parapet), stair: a stairs build info dict
+    detail_sheets(name="Residence", roof=None, stair=None, floors=1) -> [svg text, svg text]: D-01 (wall section, floor,
+        bathroom) and D-02 (stair; the eaves when roof is a roofs.plan() dict; the intermediate floor when floors > 1),
+        each with a title block; stair: a stairs build info dict
+    Text is sized for A3: the sheets print to A3 landscape (pdf_export) with notes at 2.5 mm or more.
 
 Every dimension on a detail is a constant the builder uses (rect_plan EXT / INT, cad_house plaster, slab, floor finish,
 plinth, chajja, parapet, screed, stair tread, nosing, waist, handrail), so the drawings and the SketchUp model agree.
@@ -25,6 +27,9 @@ PARAPET_T, PARAPET_H, COPING = 115, 1000, 50  # cad_house: 1000 high (NBC guard 
 SCREED_LOW = 40                       # roof screed at its low edge, rising 1:100
 TREAD, NOSING, WAIST = 30, 25, 150    # stairs.py
 SILL = 900
+TXT, SUB, HEADS = 9.2, 9, 12            # px: notes / levels / dims, subtitles, titles; a sheet ~1520 px wide fits A3 at 0.28 mm/px: 9 px = 2.5 mm
+WRAP, PITCH = 54, 11.2                  # callout characters a line, and its line pitch (px)
+CW = 290                                # the callout column beside a detail (px)
 
 HATCH = {  # pattern id -> svg pattern body (drawn in sheet px)
     "brick": '<path d="M0,6 L6,0" stroke="#8a5a3c" stroke-width="0.5"/>',
@@ -76,22 +81,53 @@ class _Det:
         in the order of the points' heights, so no two leaders cross)."""
         self.notes.append((x, z, text))
 
+    def _lay(self):
+        """The callouts top to bottom in the order of their points' heights: [(x, z, lines, y of the first line)]. Each
+        sits at its point's height or below the one above; a column too tall for the drawing starts at its top."""
+        import textwrap
+        rows = sorted(self.notes, key=lambda n: self.Y(n[1]))
+        out, last = [], self.oy - 99
+        for x, z, text in rows:
+            lines = textwrap.wrap(text, WRAP) or [""]
+            y = max(self.Y(z) + 3, last)
+            out.append([x, z, lines, y])
+            last = y + len(lines) * PITCH + 2
+        over = last - (self.oy + self.h_mm * self.s)
+        if over > 0 and out:  # shift up as far as the top of the drawing, then let it run below
+            up = min(over, out[0][3] - (self.oy + TXT))
+            for r in out:
+                r[3] -= max(up, 0)
+        return out
+
+    def extent(self):
+        """The detail's height on the sheet: the drawing or its callouts, whichever is taller, plus the title."""
+        lay = self._lay()
+        bottom = max([self.oy + self.h_mm * self.s] + [y + (len(ls) - 1) * PITCH for _, _, ls, y in lay])
+        return bottom - self.oy + 48
+
     def _callouts(self):
         tx = self.ox + self.w_mm * self.s + 26
-        rows = sorted(self.notes, key=lambda n: self.Y(n[1]))
-        ys, last = [], self.oy - 99
-        for x, z, _ in rows:  # each text at its point's height, pushed down to keep 9 px between lines
-            last = max(self.Y(z) + 2, last + 9)
-            ys.append(last)
-        over = ys[-1] - (self.oy + self.h_mm * self.s) if ys else 0
-        if over > 0:  # too many to fit below: shift the whole column up, still 9 px apart
-            ys = [y - over for y in ys]
         out = []
-        for (x, z, text), ty in zip(rows, ys):
-            out.append(f'<circle cx="{self.X(x):.1f}" cy="{self.Y(z):.1f}" r="1.2" fill="{INK}"/>'
-                       f'<polyline points="{self.X(x):.1f},{self.Y(z):.1f} {tx - 10:.1f},{ty - 2:.1f} {tx - 3:.1f},{ty - 2:.1f}" fill="none" stroke="{INK}" stroke-width="0.35"/>'
-                       f'<text x="{tx:.1f}" y="{ty:.1f}" font-size="5.6" fill="{INK}" font-family="Arial, sans-serif">{html.escape(text)}</text>')
+        for x, z, lines, ty in self._lay():
+            out.append(f'<circle cx="{self.X(x):.1f}" cy="{self.Y(z):.1f}" r="1.3" fill="{INK}"/>'
+                       f'<polyline points="{self.X(x):.1f},{self.Y(z):.1f} {tx - 10:.1f},{ty - 3:.1f} {tx - 3:.1f},{ty - 3:.1f}" fill="none" stroke="{INK}" stroke-width="0.4"/>')
+            for k, line in enumerate(lines):
+                out.append(f'<text x="{tx:.1f}" y="{ty + k * PITCH:.1f}" font-size="{TXT}" fill="{INK}" font-family="Arial, sans-serif">{html.escape(line)}</text>')
         return "".join(out)
+
+    def brk(self, x0, z0, x1, z1):
+        """A break line where the drawing is cut short: straight, with a zigzag at its middle."""
+        import math
+        L = math.hypot(x1 - x0, z1 - z0)
+        ux, uz = (x1 - x0) / L, (z1 - z0) / L
+        a = 6 / self.s                                     # the zigzag, 6 px whatever the detail's scale
+        mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+        pts = [(x0, z0), (mx - ux * a, mz - uz * a), (mx - ux * a / 3 - uz * a, mz - uz * a / 3 + ux * a),
+               (mx + ux * a / 3 + uz * a, mz + uz * a / 3 - ux * a), (mx + ux * a, mz + uz * a), (x1, z1)]
+        self.g.append('<polyline points="' + " ".join(f"{self.X(x):.1f},{self.Y(z):.1f}" for x, z in pts) +
+                      f'" fill="none" stroke="#ffffff" stroke-width="3"/>')
+        self.g.append('<polyline points="' + " ".join(f"{self.X(x):.1f},{self.Y(z):.1f}" for x, z in pts) +
+                      f'" fill="none" stroke="{INK}" stroke-width="0.6"/>')
 
     def cut(self, x0, z0, x1, z1):
         """A groove or a void cut out of a hatched part."""
@@ -101,9 +137,11 @@ class _Det:
     def level(self, x, z, label):
         """A level datum: a filled triangle on the line and its value."""
         X, Y = self.X(x), self.Y(z)
-        self.g.append(f'<polygon points="{X:.1f},{Y:.1f} {X - 3:.1f},{Y - 5:.1f} {X + 3:.1f},{Y - 5:.1f}" fill="{INK}"/>'
-                      f'<line x1="{X - 6:.1f}" y1="{Y:.1f}" x2="{X + 34:.1f}" y2="{Y:.1f}" stroke="{INK}" stroke-width="0.4"/>'
-                      f'<text x="{X + 5:.1f}" y="{Y - 2:.1f}" font-size="5.2" fill="{INK}" font-family="Arial, sans-serif">{html.escape(label)}</text>')
+        # the text runs left from the mark, inside the drawing, on a white halo, so it never meets the callout column
+        self.g.append(f'<polygon points="{X:.1f},{Y:.1f} {X - 3.5:.1f},{Y - 6:.1f} {X + 3.5:.1f},{Y - 6:.1f}" fill="{INK}"/>'
+                      f'<line x1="{X - 70:.1f}" y1="{Y:.1f}" x2="{X + 8:.1f}" y2="{Y:.1f}" stroke="{INK}" stroke-width="0.4"/>'
+                      f'<text x="{X - 6:.1f}" y="{Y - 3:.1f}" font-size="{TXT}" fill="{INK}" text-anchor="end" stroke="#ffffff" stroke-width="2.4" '
+                      f'paint-order="stroke" font-family="Arial, sans-serif">{html.escape(label)}</text>')
 
     def dim(self, x0, z0, x1, z1, text=None, off=0):
         """A dimension along x (z0 == z1) or z (x0 == x1), offset `off` mm, with ticks."""
@@ -112,7 +150,7 @@ class _Det:
             self.line(x0, zz, x1, zz, 0.4)
             for x in (x0, x1):
                 self.line(x - 25, zz - 25, x + 25, zz + 25, 0.6)
-            self.g.append(f'<text x="{self.X((x0 + x1) / 2):.1f}" y="{self.Y(zz) - 2:.1f}" font-size="5.2" fill="{INK}" text-anchor="middle" '
+            self.g.append(f'<text x="{self.X((x0 + x1) / 2):.1f}" y="{self.Y(zz) - 2:.1f}" font-size="{TXT}" fill="{INK}" text-anchor="middle" '
                           f'font-family="Arial, sans-serif">{text or round(abs(x1 - x0))}</text>')
         else:
             xx = x0 + off
@@ -120,26 +158,27 @@ class _Det:
             for z in (z0, z1):
                 self.line(xx - 25, z - 25, xx + 25, z + 25, 0.6)
             cx, cy = self.X(xx) - 2, self.Y((z0 + z1) / 2)
-            self.g.append(f'<text x="{cx:.1f}" y="{cy:.1f}" font-size="5.2" fill="{INK}" text-anchor="middle" transform="rotate(-90 {cx:.1f} {cy:.1f})" '
+            self.g.append(f'<text x="{cx:.1f}" y="{cy:.1f}" font-size="{TXT}" fill="{INK}" text-anchor="middle" transform="rotate(-90 {cx:.1f} {cy:.1f})" '
                           f'font-family="Arial, sans-serif">{text or round(abs(z1 - z0))}</text>')
 
     def svg(self, mark):
-        head = (f'<text x="{self.ox:.1f}" y="{self.oy + self.h_mm * self.s + 22:.1f}" font-size="7.5" fill="{INK}" font-family="Arial, sans-serif" '
+        yb = self.oy + self.extent() - 48
+        head = (f'<text x="{self.ox:.1f}" y="{yb + 24:.1f}" font-size="{HEADS}" fill="{INK}" font-family="Arial, sans-serif" '
                 f'font-weight="bold" letter-spacing="1">{mark}  {html.escape(self.title)}</text>'
-                f'<text x="{self.ox:.1f}" y="{self.oy + self.h_mm * self.s + 32:.1f}" font-size="5.6" fill="#8a857c" font-family="Arial, sans-serif">{self.scale_label}</text>')
-        return "".join(self.g) + self._callouts() + head + self._bar()
+                f'<text x="{self.ox:.1f}" y="{yb + 37:.1f}" font-size="{SUB}" fill="#6f6a62" font-family="Arial, sans-serif">{html.escape(self.scale_label)}</text>')
+        tx, ty = getattr(self, "at", (0, 0))  # placed on its sheet by _sheet()
+        return f'<g transform="translate({tx:.1f},{ty:.1f})">' + "".join(self.g) + self._callouts() + head + self._bar(yb) + "</g>"
 
-    def _bar(self):
+    def _bar(self, yb):
         """A scale bar in the detail's own millimetres: true however the sheet is printed."""
         L = next(v for v in (1000, 500, 200, 100) if v * self.s <= self.w_mm * self.s * 0.45)
-        x0, y0 = self.ox + self.w_mm * self.s - L * self.s, self.oy + self.h_mm * self.s + 28
+        x0, y0 = self.ox + self.w_mm * self.s + 26 + CW - 40 - L * self.s, yb + 28
         out = []
         for k in range(4):
             out.append(f'<rect x="{x0 + k * L * self.s / 4:.1f}" y="{y0:.1f}" width="{L * self.s / 4:.1f}" height="3" '
                        f'fill="{INK if k % 2 == 0 else "#ffffff"}" stroke="{INK}" stroke-width="0.4"/>')
-        out.append(f'<text x="{x0:.1f}" y="{y0 + 10:.1f}" font-size="5" fill="{INK}" font-family="Arial, sans-serif">0</text>'
-                   f'<text x="{x0 + L * self.s:.1f}" y="{y0 + 10:.1f}" font-size="5" fill="{INK}" font-family="Arial, sans-serif" '
-                   f'text-anchor="end">{L} mm</text>')
+        out.append(f'<text x="{x0:.1f}" y="{y0 + 12:.1f}" font-size="{SUB}" fill="{INK}" font-family="Arial, sans-serif">0</text>'
+                   f'<text x="{x0 + L * self.s + 2:.1f}" y="{y0 + 10:.1f}" font-size="{SUB}" fill="{INK}" font-family="Arial, sans-serif">  {L} mm</text>')
         return "".join(out)
 
 
@@ -179,6 +218,7 @@ def _wall(ox, oy):
     d.line(b0 + 90, w0 + 60, b0 + 90, w1 - 60, 0.8)          # glazing
     d.poly([(b0 - 75, w0 - 50), (b0 + EXT + 20, w0 - 50), (b0 + EXT + 20, w0), (b0, w0), (b0 - 75, w0 - 15)], "rcc")  # sill sloped out
     d.rect(b0, w1, b0 + EXT, w1 + 150, "rcc")
+    d.rect(b0 + EXT, w1 - PLASTER_IN, b0 + EXT + PLASTER_IN, w1, "plaster", 0.3)   # the reveal's plaster returns under the lintel
     cz = w1 + 50
     d.poly([(b0 - PLASTER_EXT - CHAJJA_OUT, cz), (b0, cz), (b0, cz + CHAJJA_T), (b0 - PLASTER_EXT - CHAJJA_OUT, cz + CHAJJA_T - 25)], "rcc")
     d.cut(b0 - PLASTER_EXT - CHAJJA_OUT + 40, cz, b0 - PLASTER_EXT - CHAJJA_OUT + 60, cz + 20)  # drip groove
@@ -194,6 +234,7 @@ def _wall(ox, oy):
     d.poly([(p1 + 6, r0 + SCREED_LOW + 26), (1700, r0 + SCREED_LOW + 35), (1700, r0 + SCREED_LOW + 45), (p1 + 6, r0 + SCREED_LOW + 36)], "tile", 0.4)
     d.rect(b0, r0, p1, r0 + PARAPET_H, "brick")
     d.rect(b0 - PLASTER_EXT, r0, b0, r0 + PARAPET_H, "plaster", 0.3)
+    d.rect(p1, r0 + SCREED_LOW + 6, p1 + PLASTER_IN, r0 + PARAPET_H, "plaster", 0.3)   # inner plaster, behind the membrane upturn
     top = r0 + PARAPET_H
     d.cut(b0 - PLASTER_EXT, r0 + SCREED_LOW + 6, p1 + 6, r0 + SCREED_LOW + 106)            # scupper through the parapet (at the low edge)
     d.rect(b0 - PLASTER_EXT - 75, r0 + SCREED_LOW + 6, b0 - PLASTER_EXT, r0 + SCREED_LOW + 16, "rcc", 0.4)  # spout 75 out
@@ -212,23 +253,23 @@ def _wall(ox, oy):
     d.note(1200, ffl - 30, f"{FIN} vitrified tile on a 38 cement-sand bed")
     d.note(b0 + 115, ffl + 600, f"{EXT} mm brick wall, {PLASTER_EXT} ext render / {PLASTER_IN} int plaster")
     d.note(b0 - 40, w0 - 20, f"RCC sill sloped outward, 75 drip projection; sill FFL +{SILL}")
-    d.note(b0 + 90, (w0 + w1) / 2, "Window frame and glazing")
+    d.note(b0 + 90, (w0 + w1) / 2, "Aluminium or uPVC window frame and glazing (typical)")
     d.note(b0 + 115, w1 + 75, "RCC lintel 150, 150 bearing each side")
     d.note(b0 - 300, cz + 60, f"RCC chajja {CHAJJA_OUT} out, {CHAJJA_T} at the wall, top sloped, drip groove")
     d.note(1200, slab_z + 100, f"RCC roof slab {SLAB}")
     d.note(1400, r0 + 20, f"Screed (coba) {SCREED_LOW} at the low edge, 1:100 fall to the outlet")
     d.note(1300, r0 + SCREED_LOW + 10, "Membrane on a 75 fillet, turned 300 up into a chase (typical)")
-    d.note(p1 - 10, r0 + SCREED_LOW + 300, "Chase, membrane tucked and sealed")
+    d.note(p1 - 10, r0 + SCREED_LOW + 300, "Chase, membrane tucked and sealed; 12 plaster behind the membrane")
     d.note(1100, r0 + SCREED_LOW + 25, "Protective screed 20 (typical)")
     d.note(1000, r0 + SCREED_LOW + 48, "China mosaic 10 (typical)")
     d.note(b0 + 60, r0 + 600, f"Parapet {PARAPET_T} brick, {PARAPET_H} high, flush with the wall face; RCC stiffener posts at 2 m centres tied to the coping")
     d.note(b0 + 60, top + 30, f"RCC coping {COPING}, sloped inward to the roof, drips both sides")
     d.note(b0 + 20, r0 + SCREED_LOW + 60, "Scupper 100 high at the low edge, membrane dressed into it; spout 75 out with a drip")
-    d.level(1480, gl, "GL +0.000")
-    d.level(1480, ffl, "FFL " + _m(gl, ffl))
-    d.level(1480, w1, "Lintel soffit " + _m(gl, w1))
-    d.level(1480, slab_z, "Soffit " + _m(gl, slab_z))
-    d.level(1480, r0, "Slab top " + _m(gl, r0))
+    d.level(1660, gl, "GL +0.000")
+    d.level(1660, ffl, "FFL " + _m(gl, ffl))
+    d.level(1660, w1, "Lintel soffit " + _m(gl, w1))
+    d.level(1660, slab_z, "Soffit " + _m(gl, slab_z))
+    d.level(1660, r0, "Slab top " + _m(gl, r0))
     d.dim(b0, gl, b0, ffl, f"{PLINTH}", off=-450)
     d.dim(b0, ffl, b0, w0, f"{SILL}", off=-450)
     d.dim(b0, w0, b0, w1, f"{HEAD - SILL}", off=-450)
@@ -236,12 +277,15 @@ def _wall(ox, oy):
     d.dim(b0, r0, b0, top, f"{PARAPET_H}", off=-450)
     d.dim(b0, ffl + 1400, b0 + EXT, ffl + 1400, f"{EXT}")
     d.dim(b0 - PLASTER_EXT - CHAJJA_OUT, cz + CHAJJA_T + 60, b0 - PLASTER_EXT, cz + CHAJJA_T + 60, f"{CHAJJA_OUT}")
+    d.brk(1700, gl - 120, 1700, ffl + 40)
+    d.brk(1700, slab_z - 40, 1700, r0 + SCREED_LOW + 80)
+    d.brk(b0 - 220, 0, b0 + EXT + 220, 0)
     return d
 
 
 def _floor(ox, oy):
     """D2: the floor build-up on the slab, at a skirting."""
-    s = 0.3
+    s = 0.42
     d = _Det(ox, oy, s, 500, 420, "FLOOR AND SKIRTING", "At a skirting")
     d.rect(0, 0, 500, SLAB, "rcc")
     w1 = PLASTER_IN + 115                     # the wall's brick face on this side; plaster on both faces
@@ -260,12 +304,14 @@ def _floor(ox, oy):
     d.level(400, SLAB + 38 + FIN, "FFL")
     d.dim(450, 0, 450, SLAB, f"{SLAB}", off=20)
     d.dim(470, SLAB, 470, SLAB + 38 + FIN, f"{38 + FIN}", off=20)
+    d.brk(500, 0, 500, SLAB + 60)
+    d.brk(-10, 420, f0 + 20, 420)
     return d
 
 
 def _wet(ox, oy):
     """D3: a bathroom floor: 20 below the room outside at a stone threshold, falls to the trap, membrane up the walls."""
-    s = 0.25
+    s = 0.36
     d = _Det(ox, oy, s, 900, 560, "BATHROOM FLOOR (TYPICAL)", "The model keeps one floor level; detail for the site")
     d.rect(0, 0, 900, SLAB, "rcc")
     d.rect(0, SLAB, 900, SLAB + 6, "membrane", 0.4)
@@ -294,6 +340,8 @@ def _wet(ox, oy):
     d.note(765, SLAB + 56, "Stone threshold on a mortar bed; floor 20 below the room outside; membrane turned up")
     d.note(161, 450, "Masonry, 12 plaster, membrane, adhesive, wall tile to 2100 in the shower")
     d.dim(720, SLAB + 46, 720, SLAB + 66, "20", off=0)
+    d.brk(900, 0, 900, SLAB + 80)
+    d.brk(-10, 560, 180, 560)
     return d
 
 
@@ -302,7 +350,7 @@ def _stair(ox, oy, info=None):
     r = (info or {}).get("riser_mm", 175)
     gng = (info or {}).get("going_mm", 280)
     s = 0.22
-    d = _Det(ox, oy, s, 3 * gng + 200, 3 * r + 1100, "STAIR TREAD AND HANDRAIL", f"{r} riser, {gng} going (2R+G = {2 * r + gng})")
+    d = _Det(ox, oy, s, 3 * gng + 200, 3 * r + 1500, "STAIR TREAD AND HANDRAIL", f"{r} riser, {gng} going (2R+G = {2 * r + gng})")
     import math
     c = math.hypot(1, r / gng)                # a waist measured square to the pitch is WAIST * c deep on a vertical
     pts = [(0, -TREAD)]
@@ -369,6 +417,8 @@ def _eaves(ox, oy, roof):
     d.note(185, zs(200, 50), "Timber fascia, bolted to the slab edge")
     d.note(110, gt - 100, "Eaves gutter on brackets to the fascia, to a down pipe")
     d.dim(200, 80, x_w, 80, f"{o}")
+    d.brk(L, zs(L) - 30, L, zs(L, 260))
+    d.brk(x_w - 40, 0, x_w + EXT + 40, 0)
     return d
 
 
@@ -403,60 +453,80 @@ def _mid_floor(ox, oy):
     d.dim(b0 + EXT, bt - 450, b0 + EXT, bt, "450", off=60)
     d.dim(1250, st - SLAB, 1250, st, f"{SLAB}", off=0)
     d.dim(b0 + EXT, bt - 450, b0 + EXT, st - SLAB, f"{450 - SLAB} downstand", off=140)
+    d.brk(1300, st - SLAB - 40, 1300, st + 110)
+    d.brk(b0 - 60, 1400, b0 + EXT + 60, 1400)
+    d.brk(b0 - 60, 0, b0 + EXT + 60, 0)
     return d
 
 
-def detail_sheet(name="Residence", roof=None, stair=None, s_sheet=1.0, floors=1):
-    """The details on one sheet: wall section, floor, bathroom, stair; the eaves when the roof is sloped; the
-    intermediate floor at the wall when there is more than one storey."""
-    parts, x = [], 40
-    d1 = _wall(40, 40)
-    parts.append(d1.svg("D1"))
-    col2 = 40 + d1.w_mm * d1.s + 330
-    d2 = _floor(col2, 40)
-    parts.append(d2.svg("D2"))
-    d3 = _wet(col2, 40 + d2.h_mm * d2.s + 70)
-    parts.append(d3.svg("D3"))
-    d4 = _stair(col2, 40 + d2.h_mm * d2.s + d3.h_mm * d3.s + 140, stair)
-    parts.append(d4.svg("D4"))
-    bottom = max(40 + d1.h_mm * d1.s, 40 + d2.h_mm * d2.s + d3.h_mm * d3.s + d4.h_mm * d4.s + 140) + 60
-    row = 0
-    if roof:
-        d5 = _eaves(40, bottom, roof)
-        parts.append(d5.svg("D5"))
-        row = d5.h_mm * d5.s
-    if floors > 1:
-        d6 = _mid_floor(col2 if roof else 40, bottom)
-        parts.append(d6.svg("D6"))
-        row = max(row, d6.h_mm * d6.s)
-    bottom += row + (60 if row else 0)
-    W = col2 + 560
-    H = bottom + 40
-    tb = W
+def _title_block(tb, H, name, sheet, contents):
+    """The title block, 260 px wide at the sheet's right; returns its svg and the height it needs."""
     import datetime
-    rows = [("PROJECT", name.upper()), ("DRAWING", "CONSTRUCTION DETAILS"), ("SHEET", "D-01"), ("SCALE", "SEE SCALE BARS"),
-            ("UNITS", "MILLIMETRES"), ("DRAWN / CHECKED", "ARCHITECT AI  /  NOT CHECKED"), ("DATE / REV", f"{datetime.date.today():%d.%m.%Y}  /  R0 FOR REVIEW")]
-    t = [f'<rect x="{tb}" y="20" width="200" height="{H - 40:.0f}" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>']
-    y = 44
+    import textwrap
+    rows = [("PROJECT", name.upper()), ("DRAWING", "CONSTRUCTION DETAILS"), ("CONTENTS", contents), ("SHEET", sheet),
+            ("SCALE", "SEE SCALE BARS"), ("UNITS", "MILLIMETRES"), ("DRAWN / CHECKED", "ARCHITECT AI  /  NOT CHECKED"),
+            ("DATE / REV", f"{datetime.date.today():%d.%m.%Y}  /  R0 FOR REVIEW")]
+    t, y = [], 44
     for k, v in rows:
-        t.append(f'<text x="{tb + 10}" y="{y}" font-size="6" fill="#8a857c" font-family="Arial, sans-serif" letter-spacing="1">{k}</text>'
-                 f'<text x="{tb + 10}" y="{y + 11}" font-size="7" fill="{INK}" font-family="Arial, sans-serif">{html.escape(v)}</text>'
-                 f'<line x1="{tb}" y1="{y + 18}" x2="{tb + 200}" y2="{y + 18}" stroke="{INK}" stroke-width="0.4"/>')
-        y += 30
+        t.append(f'<text x="{tb + 12}" y="{y}" font-size="{SUB}" fill="#6f6a62" font-family="Arial, sans-serif" letter-spacing="1">{k}</text>')
+        for j, line in enumerate(textwrap.wrap(v, 40)):
+            t.append(f'<text x="{tb + 12}" y="{y + 13 + j * PITCH:.1f}" font-size="9" fill="{INK}" font-family="Arial, sans-serif">{html.escape(line)}</text>')
+        y += 13 + len(textwrap.wrap(v, 40)) * PITCH + 4
+        t.append(f'<line x1="{tb}" y1="{y - 6}" x2="{tb + 260}" y2="{y - 6}" stroke="{INK}" stroke-width="0.4"/>')
+        y += 6
     notes = ["Dimensions are the model's own (the SketchUp build uses the same values).",
              "Layers marked typical are not in the model: confirm with the structural / services engineer.",
              "Not a structural design. Scale only from the bars; verify on site."]
-    import textwrap
-    for i, n in enumerate(notes):  # wrapped to the 200 px title block
-        for line in textwrap.wrap(f"{i + 1}. {n}", 44):
-            y += 9
-            t.append(f'<text x="{tb + 10}" y="{y}" font-size="5.4" fill="{INK}" font-family="Arial, sans-serif">{html.escape(line)}</text>')
-    y += 22
-    t.append(f'<text x="{tb + 10}" y="{y}" font-size="7" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">MATERIAL KEY</text>')
+    y += 4
+    for i, n in enumerate(notes):
+        for line in textwrap.wrap(f"{i + 1}. {n}", 46):
+            y += PITCH
+            t.append(f'<text x="{tb + 12}" y="{y:.1f}" font-size="{TXT}" fill="{INK}" font-family="Arial, sans-serif">{html.escape(line)}</text>')
+    y += 24
+    t.append(f'<text x="{tb + 12}" y="{y:.1f}" font-size="9" fill="{INK}" font-family="Arial, sans-serif" font-weight="bold" letter-spacing="1">MATERIAL KEY</text>')
     for i, (k, lab) in enumerate((("rcc", "RCC"), ("brick", "Brickwork"), ("plaster", "Plaster / render"), ("screed", "Screed / bed"),
-                                  ("tile", "Tile"), ("timber", "Timber"), ("membrane", "Membrane / DPC"), ("soil", "Earth"))):
-        yy = y + 10 + i * 16
-        t.append(f'<rect x="{tb + 10}" y="{yy}" width="20" height="11" fill="url(#h-{k})" stroke="{LINE}" stroke-width="0.4"/>'
-                 f'<text x="{tb + 36}" y="{yy + 8}" font-size="6" fill="{INK}" font-family="Arial, sans-serif">{lab}</text>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{tb + 220:.0f}" height="{H:.0f}" viewBox="0 0 {tb + 220:.0f} {H:.0f}">'
+                                  ("tile", "Tile"), ("timber", "Timber"), ("membrane", "Membrane"), ("soil", "Earth / filling"))):
+        yy = y + 10 + i * 17
+        t.append(f'<rect x="{tb + 12}" y="{yy:.1f}" width="22" height="12" fill="url(#h-{k})" stroke="{LINE}" stroke-width="0.4"/>'
+                 f'<text x="{tb + 42}" y="{yy + 9:.1f}" font-size="{TXT}" fill="{INK}" font-family="Arial, sans-serif">{lab}</text>')
+    need = yy + 40
+    H = max(H, need)
+    return [f'<rect x="{tb}" y="20" width="260" height="{H - 40:.0f}" fill="#ffffff" stroke="{INK}" stroke-width="0.8"/>'] + t, H
+
+
+def _sheet(name, number, contents, left, right):
+    """One sheet: a detail on the left, the others stacked on the right, the title block beside them."""
+    parts, x2 = [], 40 + left.w_mm * left.s + 26 + CW + 30
+    y = 40
+    left.at = (40, 40)
+    for d in right:
+        d.at = (x2, y)
+        y += d.extent() + 24
+    parts.append(left.svg(left.mark))
+    parts += [d.svg(d.mark) for d in right]
+    W = max([x2 + d.w_mm * d.s + 26 + CW for d in right] or [x2]) + 20
+    H = max(40 + left.extent(), y) + 30
+    t, H = _title_block(W, H, name, number, contents)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W + 280:.0f}" height="{H:.0f}" viewBox="0 0 {W + 280:.0f} {H:.0f}">'
             f'{_defs()}<rect width="100%" height="100%" fill="#ffffff"/>{"".join(parts)}{"".join(t)}</svg>')
+
+
+def detail_sheets(name="Residence", roof=None, stair=None, floors=1):
+    """Two sheets: D-01 the wall section, floor and bathroom; D-02 the stair, the eaves when the roof is sloped and the
+    intermediate floor at the wall when there is more than one storey."""
+    d1, d2, d3 = _wall(0, 0), _floor(0, 0), _wet(0, 0)
+    d1.mark, d2.mark, d3.mark = "D1", "D2", "D3"
+    d4 = _stair(0, 0, stair)
+    d4.mark = "D4"
+    more = []
+    if roof:
+        d5 = _eaves(0, 0, roof)
+        d5.mark = "D5"
+        more.append(d5)
+    if floors > 1:
+        d6 = _mid_floor(0, 0)
+        d6.mark = "D6"
+        more.append(d6)
+    names = ", ".join(["D4 stair"] + (["D5 eaves"] if roof else []) + (["D6 intermediate floor"] if floors > 1 else []))
+    return [_sheet(name, "D-01 OF 02", "D1 external wall section, D2 floor and skirting, D3 bathroom floor", d1, [d2, d3]),
+            _sheet(name, "D-02 OF 02", names, d4, more)]
