@@ -200,6 +200,38 @@ class ElectricalLayout(unittest.TestCase):
         socks = [p for st in out["storeys"] for p in D.electrical_points(out, st["name"], sch) if p["kind"] == "socket"]
         self.assertTrue(all(min(math.dist((p["x"], p["y"]), d[:2]) for d in doors) > 500 for p in socks))  # none behind a door
 
+class IfcExport(unittest.TestCase):
+    """Interoperability: the model as IFC4: spatial structure, one element per built part by kind, unique GlobalIds,
+    every reference defined; a damaged file is caught by the reader."""
+
+    def test_ifc4_round_trip(self):
+        import re
+        from architect_engine import ifc_export as X
+        out = built(BRIEFS["2bhk"])
+        p = os.path.join(tempfile.mkdtemp(), "flat.ifc")
+        r = X.export(out, p, "Flat")
+        self.assertTrue(all(c["ok"] for c in r["checks"]), r["checks"])
+        self.assertEqual(r["spaces"], len(out["report"]["rooms"]))
+        self.assertEqual(r["elements"]["IFCDOOR"], sum(1 for o in out["report"]["schedule"] if o["kind"] == "door"))
+        self.assertEqual(r["elements"]["IFCWINDOW"], sum(1 for o in out["report"]["schedule"] if o["kind"] == "window"))
+        walls = sum(1 for o in out["operations"] if (o.get("category") or "").startswith("Wall - Masonry") or o["name"] == "Parapet")  # parapets: PARAPET walls
+        self.assertEqual(r["elements"]["IFCWALL"], walls)
+        text = open(p, encoding="ascii").read()
+        ids = re.findall(r"=IFC[A-Z]+\('([0-9A-Za-z_$]{22})'", text)
+        self.assertEqual(len(ids), len(set(ids)))  # every GlobalId unique, 22 characters
+        self.assertEqual(text.count("IFCPROJECT("), 1)
+        self.assertEqual(text.count("IFCRELCONTAINEDINSPATIALSTRUCTURE("), len(out["storeys"]))
+        broken = p.replace(".ifc", "_broken.ifc")
+        open(broken, "w", encoding="ascii").write(text.replace("IFCPROJECT(", "IFCPROJECT(#999999,", 1))
+        self.assertFalse(X.read(broken)["refs_ok"])
+
+    def test_global_ids_are_valid_base64(self):
+        from architect_engine import ifc_export as X
+        g = {X.guid() for _ in range(500)}
+        self.assertEqual(len(g), 500)
+        self.assertTrue(all(len(x) == 22 and x[0] in "0123" and set(x) <= set(X._B64) for x in g))
+
+
 
 if __name__ == "__main__":
     unittest.main()

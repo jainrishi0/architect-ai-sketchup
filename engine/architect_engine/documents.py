@@ -204,8 +204,10 @@ def electrical_points(out, storey, sched=None):
         rid = row["room"]
         if rid not in rooms:
             continue
-        poly = Polygon(rooms[rid]["outline"])
+        poly = Polygon(rooms[rid]["outline"]).buffer(0)
+        poly = max(getattr(poly, "geoms", [poly]), key=lambda q: q.area)  # a room the outline splits: its main part
         inner = poly.buffer(-100)
+        inner = max(getattr(inner, "geoms", [inner]), key=lambda q: q.area) if not inner.is_empty else inner  # a narrow neck: the larger side
         if row["point"].startswith("Switchboard"):
             refs = of.get(rid) or []
             for ref in refs:
@@ -607,7 +609,7 @@ def drawing_matches_model(doc, out, storey, tol=0.01):
     return {"check": "drawing matches the model", "ok": not bad, "detail": "; ".join(bad) or f"{len(drawn)} rooms, {len(tags)} tags, overall sizes"}
 
 
-def export(out, folder, wastage=None):
+def export(out, folder, wastage=None, ifc=False):
     import ezdxf
     os.makedirs(folder, exist_ok=True)
     sch = schedules(out)
@@ -661,4 +663,9 @@ def export(out, folder, wastage=None):
     fl_sch = sum(f["area_m2"] for f in sch["finishes"] if f["surface"] == "flooring")
     checks.append({"file": "boq.csv", "check": "BOQ flooring equals the finish schedule", "ok": abs(fl_boq - fl_sch) < 0.05,
                    "detail": f"{fl_boq:.2f} vs {fl_sch:.2f} m2"})
+    if ifc:  # the model as IFC4 for other BIM tools (ifc_export), re-read and checked like the rest
+        from . import ifc_export as IFC
+        r = IFC.export(out, os.path.join(folder, "model.ifc"))
+        files["model.ifc"] = r["path"]
+        checks += [dict(c, file="model.ifc") for c in r["checks"]]
     return {"files": files, "checks": checks, "boq_rows": len(rows)}

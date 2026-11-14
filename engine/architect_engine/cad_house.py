@@ -1104,9 +1104,10 @@ def build(dump, profile, lod=2, design=None):
         render = _render(s, z, H, profile)
         if render:
             ops.append(render)
+        louvred = _facade(ops, s, k, z, H, profile, spec.get("facade") or {}, report)  # AI7-M9: cladding, fins, louvres, canopy
         # Q3 (visual, not structural design): a chajja (sunshade) over every window, 600 mm out from the render
         for o in s["openings"]:
-            if o["kind"] != "window" or not o.get("inside_sign"):
+            if o["kind"] != "window" or not o.get("inside_sign") or o.get("ref") in louvred:  # louvres replace the chajja
                 continue
             e = (-o["inside_sign"] * o["u"][0], -o["inside_sign"] * o["u"][1])
             c, d_, hw = o["centre"], o["dir"], o["width"] / 2 + 150
@@ -2027,6 +2028,7 @@ def build(dump, profile, lod=2, design=None):
         ops[:] = [o for o in ops if not any(o is g_ for g_ in gone)]
         report["open_to_stair_well"] = sorted(o["name"] for o in gone)
     report["views_extra"] = _more_views(storeys, typed, H)  # AI10: an axonometric per storey and a walkthrough path
+    report["views_extra"] += _detail_views(ops, storeys)  # AI10: close-ups of the key pieces
     report["skipped"] = dict(report["skipped"])
     report["placed"] = dict(report["placed"])
     report["adjusted"] = list(_GEN_NOTES)  # plan blocks resized to a generator's range
@@ -2037,6 +2039,53 @@ def build(dump, profile, lod=2, design=None):
     coohom = coohom_plan.export(storeys, H, profile.get("sill", 900), profile.get("head", 2100))
     return {"operations": ops, "report": report, "views": views, "coohom": coohom, "design": spec,
             "storeys": [{"name": s["name"], "z": s["z"], "top": s["z"] + H} for s in storeys]}
+
+
+DETAILS = (("Custom bed", "bed"), ("Bed", "bed"), ("Kitchen base cabinet", "kitchen counter"), ("Wardrobe", "wardrobe"),
+           ("3-seat sofa", "sofa"), ("Dining table", "dining table"), ("Basin vanity", "vanity"), ("Desk", "desk"), ("Staircase", "stair"))
+
+
+def _detail_views(ops, storeys, limit=8):
+    """AI10: detail close-ups: the first of each key piece (bed, kitchen counter, wardrobe, sofa, dining table, vanity,
+    desk, stair) seen square-on from its front at 1.3 m eye height, 1.2-2.4 m away and never outside its room, with
+    a narrow 40 degree lens. [{name, kind: "detail", eye, target, fov}]"""
+    from shapely.geometry import Point, Polygon as SPg
+    from .documents import _meshes as _m
+    rooms = [(s["z"], SPg(r).buffer(0)) for s in storeys for r in s["rooms"]]
+    out, seen = [], set()
+    for op in ops:
+        hit = next((lab for pre, lab in DETAILS if op["name"].startswith(pre)), None)
+        if not hit or hit in seen or op.get("op") != "furniture":
+            continue
+        vs = [v for vv, _, _ in _m(op) for v in vv]
+        if not vs:
+            continue
+        lo = [min(v[i] for v in vs) for i in range(3)]
+        hi = [max(v[i] for v in vs) for i in range(3)]
+        c = [(lo[i] + hi[i]) / 2 for i in range(3)]
+        a = math.radians(op.get("rot") or 0)
+        front = (math.sin(a), -math.cos(a))  # the piece's local -y (its front), turned with it
+        if hit == "stair":
+            front = (0.0, -1.0)
+        room = next((pg for z0, pg in rooms if pg.contains(Point(c[0], c[1])) and z0 - 100 <= lo[2] <= z0 + 600), None)
+        if room is None:
+            continue
+        half_depth = abs(front[0]) * (hi[0] - lo[0]) / 2 + abs(front[1]) * (hi[1] - lo[1]) / 2
+        eye = None
+        for d in (2400, 2000, 1600, 1200):  # the farthest stand-off that keeps the camera 300 mm inside the room
+            p = (c[0] + front[0] * (half_depth + d), c[1] + front[1] * (half_depth + d))
+            if room.buffer(-300).contains(Point(p)):
+                eye = p
+                break
+        if eye is None:
+            continue
+        floor = min(z0 for z0, pg in rooms if pg is room)
+        seen.add(hit)
+        out.append({"name": f"Detail - {hit}", "kind": "detail", "eye": [round(eye[0]), round(eye[1]), round(floor + 1300)],
+                    "target": [round(c[0]), round(c[1]), round(min(hi[2], floor + 1300) * 0.5 + c[2] * 0.5)], "fov": 40})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _more_views(storeys, typed, H):
@@ -2271,6 +2320,7 @@ def _system(op):
     tpl = str(item.get("template", ""))
     rules = (("Walls - ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
              ("Roof slab", "AI Structure"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
+             ("Facade ", "AI Facade"), ("Louvres over ", "AI Facade"), ("Entrance canopy", "AI Facade"),
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
              ("Ceiling framing ", "AI Ceilings"), ("Access panel ", "AI Ceilings"), ("Skirting ", "AI Trim"), ("Cornice ", "AI Trim"), ("Downlight", "AI Lighting"), ("Pendant", "AI Lighting"), ("Curtains", "AI Soft furnishings"), ("Rug ", "AI Soft furnishings"),
@@ -2908,6 +2958,60 @@ def _footprint(s):
     big = max(getattr(u, "geoms", [u]), key=lambda g_: g_.area)
     fp = [tuple(round(c, 1) for c in q) for q in _SP(big.exterior).simplify(1.0).exterior.coords[:-1]]
     return fp if (_area(fp) > 0) == (_area(s["outline"]) > 0) else fp[::-1]
+
+
+def _side(nrm):
+    return ("E" if nrm[0] > 0 else "W") if abs(nrm[0]) >= abs(nrm[1]) else ("N" if nrm[1] > 0 else "S")
+
+
+def _facade(ops, s, k, z, H, profile, fa, report):
+    """AI7-M9: the design's facade elements on this storey's outer faces (on the render line): stone or brick
+    cladding cut round the openings, vertical fins, louvres over the windows (in place of their chajjas), an
+    entrance canopy over the ground floor's outside door. Returns the refs of the louvred windows."""
+    from . import facade as F
+    sides, louvred = fa.get("sides") or {}, set()
+    if not sides and not fa.get("canopy"):
+        return louvred
+    ol, n = s["footprint"], len(s["footprint"])
+    gaps = [(_gap_quad(o), o) for o in s["openings"]]
+    rep = report.setdefault("facade", collections.Counter())
+    for i in range(n):
+        p0, p1 = ol[i], ol[(i + 1) % n]
+        L = math.dist(p0, p1)
+        if L < 600:
+            continue
+        u = ((p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L)
+        nrm = (u[1], -u[0]) if _area(ol) > 0 else (-u[1], u[0])
+        side = _side(nrm)
+        a = (p0[0] + nrm[0] * PLASTER_EXT, p0[1] + nrm[1] * PLASTER_EXT)  # on the render's outer face
+        fc = F.face(a, (a[0] + u[0] * L, a[1] + u[1] * L), nrm)
+        spans = _edge_gaps(p0, u, nrm, L, gaps)
+        heads = {"door": profile.get("door_head", 2100), "window": profile.get("head", 2100)}
+        opens = [{"offset": (t0 + t1) / 2, "width": t1 - t0, "sill": profile.get("sill", 900) - 50 if o["kind"] == "window" else 0,
+                  "head": heads.get(o["kind"], profile.get("passage_head", 2400)), "kind": o["kind"], "ref": o.get("ref")} for t0, t1, o in spans]
+        want = sides.get(side) or {}
+        d0 = F.CLAD[want["cladding"]]["t"] if want.get("cladding") else 0  # fixings start on the cladding's face
+        trees = []
+        if want.get("cladding"):
+            trees.append((f"Facade cladding - {s['name']} {side}{i + 1}", F.cladding(fc, z, z + H, want["cladding"], opens)))
+        if want.get("fins"):
+            free = [(0.0, L)]
+            for o in opens:  # fins stand in the wall between openings, never across a window or door
+                free = [p for a_, b_ in free for p in ((a_, min(b_, o["offset"] - o["width"] / 2 - 100)), (max(a_, o["offset"] + o["width"] / 2 + 100), b_))
+                        if p[1] - p[0] > 300]
+            for j, (a_, b_) in enumerate(free):
+                trees.append((f"Facade fins - {s['name']} {side}{i + 1}.{j + 1}", F.fins(fc, z, z + H, s0=a_, s1=b_)))
+        for o in opens:
+            if want.get("louvres") and o["kind"] == "window":
+                trees.append((f"Louvres over {o['ref']}", F.louvres(fc, o, z, d0=d0)))
+                louvred.add(o["ref"])
+            if fa.get("canopy") and k == 0 and o["kind"] == "door" and not rep.get("Entrance canopy") and                     not any(t[0].startswith("Entrance canopy") for t in trees):
+                trees.append((f"Entrance canopy over {o['ref']}", F.canopy(fc, o, z, d0=d0)))
+        for name, tree in trees:
+            ops.append({"op": "furniture", "name": name, "at": [0, 0, 0], "rot": 0, "tag": "AI Facade", "tree": tree,
+                        "item": {"type": "part", "category": "Facade - " + name.split(" - ")[0].split(" over ")[0].lower(), "kind": "facade"}})
+            rep[name.split(" - ")[0].split(" over ")[0]] += 1
+    return louvred
 
 
 def _render(s, z, H, profile):

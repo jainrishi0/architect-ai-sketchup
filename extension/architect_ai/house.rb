@@ -325,11 +325,14 @@ module ArchitectAI
         pages.add("AI - #{name}")
       end
       views.each { |v| add.call(v['name'], v['eye'], v['target'], true, fov: v['fov'] || 55) }
-      n_axo = n_walk = 0
+      n_axo = n_walk = n_detail = 0
       extra.each do |v|
         if v['kind'] == 'axonometric'
           add.call(v['name'], v['eye'], v['target'], false, height: v['height'])
           n_axo += 1
+        elsif v['kind'] == 'detail' # AI10: close-ups of the key pieces
+          add.call(v['name'], v['eye'], v['target'], true, fov: v['fov'] || 40)
+          n_detail += 1
         elsif v['kind'] == 'walkthrough'
           pts = v['path'] # the entry room, then (room, doorway, next room) for every room reached
           pts[1..].each_slice(3) do |from, door, into|
@@ -345,8 +348,8 @@ module ArchitectAI
         end
       end
       model.commit_operation
-      done.call(true, "#{views.size} room views, #{n_axo} axonometric, #{n_walk} walkthrough scenes (viewport previews, not renders)",
-                'room_views' => views.size, 'axonometric' => n_axo, 'walkthrough' => n_walk)
+      done.call(true, "#{views.size} room views, #{n_axo} axonometric, #{n_detail} detail, #{n_walk} walkthrough scenes (viewport previews, not renders)",
+                'room_views' => views.size, 'axonometric' => n_axo, 'detail' => n_detail, 'walkthrough' => n_walk)
     end
 
     # AI12: a project from a structured brief to delivery. The engine runs the pipeline (options, approval, interiors,

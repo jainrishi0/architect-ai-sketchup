@@ -2658,7 +2658,7 @@ module ArchitectAI
             ai = model.pages.to_a.select { |pg| pg.name.start_with?('AI - ') }
             storeys = House.read(House.find, 'storeys', []).size
             axo_parallel = ai.select { |pg| pg.name.include?('axonometric') }.all? { |pg| !pg.camera.perspective? }
-            check('ai10_scenes', ok && d && d['axonometric'] == storeys && d['walkthrough'] >= 3 && axo_parallel && ai.size == d['room_views'] + d['axonometric'] + d['walkthrough'],
+            check('ai10_scenes', ok && d && d['axonometric'] == storeys && d['walkthrough'] >= 3 && axo_parallel && d['detail'].to_i >= 2 && ai.size == d['room_views'] + d['axonometric'] + d['detail'].to_i + d['walkthrough'],
                   "#{msg} | #{ai.size} AI scenes; axonometrics in parallel projection: #{axo_parallel}")
             nxt.call
           end
@@ -2666,7 +2666,7 @@ module ArchitectAI
         sync('ai10_scene_pictures') do
           dir = File.join(OUT_DIR, 'ai10_review')
           FileUtils.mkdir_p(dir)
-          picks = model.pages.to_a.select { |pg| pg.name =~ /axonometric|Walkthrough 0[1-3]/ }
+          picks = model.pages.to_a.select { |pg| pg.name =~ /axonometric|Walkthrough 0[1-3]|Detail - / }
           files = picks.map do |pg|
             model.pages.selected_page = pg
             model.active_view.camera = pg.camera

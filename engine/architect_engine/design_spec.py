@@ -138,9 +138,19 @@ def validate(design):
     a misspelt decision must never be ignored silently."""
     if not isinstance(design, dict):
         raise ValueError("design: an object")
-    extra = set(design) - {"version", "style", "room_types", "rooms", "concept"}
+    extra = set(design) - {"version", "style", "room_types", "rooms", "concept", "facade"}
     if extra:
         raise ValueError(f"design: unknown keys {sorted(extra)}")
+    if "facade" in design:  # AI7-M9: {"sides": {"S": {"cladding": "stone" | "brick", "fins": bool, "louvres": bool}}, "canopy": bool}
+        from .facade import CLAD
+        fa = design["facade"]
+        if not isinstance(fa, dict) or set(fa) - {"sides", "canopy"}:
+            raise ValueError("design.facade: an object with sides and canopy")
+        for side, v in (fa.get("sides") or {}).items():
+            if side not in ("N", "S", "E", "W") or not isinstance(v, dict) or set(v) - {"cladding", "fins", "louvres"}:
+                raise ValueError(f"design.facade.sides.{side}: a side N, S, E or W with cladding, fins, louvres")
+            if "cladding" in v and v["cladding"] not in CLAD:
+                raise ValueError(f"design.facade.sides.{side}.cladding: one of {', '.join(CLAD)}")
     if design.get("version", 1) != 1:
         raise ValueError("design.version: only version 1 is supported")
     _decision("style", design.get("style"), "design.style")
@@ -185,6 +195,8 @@ def complete(design=None):
         for k, v in (design.get("room_types") or {}).items():
             d["room_types"][k].update(copy.deepcopy(v))
         d["rooms"] = copy.deepcopy(design.get("rooms") or {})
+        if design.get("facade"):
+            d["facade"] = copy.deepcopy(design["facade"])
     return d
 
 

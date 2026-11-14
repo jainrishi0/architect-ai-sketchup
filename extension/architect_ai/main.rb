@@ -1,13 +1,21 @@
 require 'json'
 # A file that fails to load is written to load_error.log (SketchUp's own error dialog cannot be read by the test
-# runner), then the error is raised as before.
+# runner) and the other files still load: one broken file never takes the whole extension down. The owner is told
+# which file failed once SketchUp is up. (tools/build_rbz.py --install checks every file before installing.)
+$architect_ai_load_errors = []
 %w[bridge engine jobs units builder models style house design_nl ai_design actions panel furnimaker room_generator design_reader vray_lights photo_match mcp commander render_export motion package procedural/procedural].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e
     log = File.join(ENV['LOCALAPPDATA'] || Dir.tmpdir, 'ArchitectAI', 'load_error.log')
-    File.write(log, "#{Time.now} #{f}.rb: #{e.class}: #{e.message}\n#{Array(e.backtrace).first(5).join("\n")}\n") rescue nil
-    raise
+    File.write(log, "#{Time.now} #{f}.rb: #{e.class}: #{e.message}\n#{Array(e.backtrace).first(5).join("\n")}\n", mode: 'a') rescue nil
+    $architect_ai_load_errors << "#{f}.rb: #{e.class}: #{e.message.lines.first.to_s.strip[0, 200]}"
+  end
+end
+unless $architect_ai_load_errors.empty?
+  UI.start_timer(3, false) do
+    UI.messagebox("ARCHITECT AI: #{$architect_ai_load_errors.size} file(s) did not load; the rest works.\n\n" \
+                  "#{$architect_ai_load_errors.join("\n")}\n\nDetails: %LOCALAPPDATA%\\ArchitectAI\\load_error.log")
   end
 end
 

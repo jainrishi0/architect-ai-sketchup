@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
 
-from architect_engine import layout_solver  # noqa: E402
+from architect_engine import planner  # noqa: E402
 
 PREMIUM = {"bhk": 3, "carpet_sqft": 3000, "floors": 1, "rooms": [{"type": "theatre", "count": 1}],
            "must_have": ["island kitchen with breakfast bar", "walk-in wardrobes", "staff room", "pooja", "home theatre"],
@@ -59,8 +59,8 @@ def main(args):
         brief = json.loads(Path(args[0]).read_text(encoding="utf-8"))
     else:
         brief = PREMIUM
-    r = layout_solver.from_brief(brief, str(out))
-    p = layout_solver.solve(r["programme"])["plan"]
+    r = planner.from_brief(brief, str(out))
+    p = planner.solve(r["programme"])["plan"]
     (out / "plan.svg").write_text(svg(p), encoding="utf-8")
     r["checks"] = [(c["check"], c["pass"], c["detail"]) for c in r["checks"]]
     for n, ok, d in r["checks"]:

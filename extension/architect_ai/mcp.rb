@@ -36,7 +36,7 @@ module ArchitectAI
       'house_coohom_import' => ['Build the whole house from a Coohom floor-plan JSON file (args: path)', true],
       'house_coohom_export' => ['Save the house plan as Coohom floor-plan import JSON next to the model (nothing is uploaded)', true],
       'house_instruct' => ['Change the design in plain language, e.g. "cove ceiling in the bedrooms; dark parquet floor in G-R1" (args: text, ai: true lets the local model read what fixed phrasing cannot)', true],
-      'house_design' => ['A design request in your own words, read by the local AI into checked design changes: "make all bedrooms warm and minimalistic", "natural oak flooring throughout" (args: text, apply: false previews room by room and changes nothing, true rebuilds in one undo step; walls, openings and structure never move)', true],
+      'house_design' => ['A design request in your own words, read by the local AI into checked design changes: "make all bedrooms warm and minimalistic", "natural oak flooring throughout" (args: text, apply: false previews room by room and changes nothing, true rebuilds in one undo step; "give me 3 options" previews alternatives, applied with option: n and the intent of the preview; walls, openings and structure never move)', true],
       'ai_status' => ['Local AI model status (Ollama on this computer): available, installed models, the one in use', false],
       'ai_brief' => ['Read a client brief into a structured form with the local AI, plus its room programme (args: text)', false],
       'models_status' => ['The model library: folder and how many .skp models of each kind it holds', false],

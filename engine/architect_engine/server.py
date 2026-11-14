@@ -105,7 +105,7 @@ def _documents(params, job):
     with open(params["dump_path"], encoding="utf-8") as f1, open(params["profile_path"], encoding="utf-8") as f2:
         out = cad_house.build(_json.load(f1), _json.load(f2), design=params.get("design"))
     job.report(0.6, "writing schedules, BOQ and plans")
-    return documents.export(out, params["out_dir"], params.get("wastage"))
+    return documents.export(out, params["out_dir"], params.get("wastage"), ifc=bool(params.get("ifc")))
 
 
 def _pipeline(params, job):

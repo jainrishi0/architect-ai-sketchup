@@ -41,9 +41,54 @@ def _ours(plugins):
     return loader.exists() and "SketchupExtension.new('ARCHITECT AI'" in loader.read_text(errors="ignore")
 
 
+SKETCHUP = Path(r"C:\Program Files\SketchUp\SketchUp 2026\SketchUp\SketchUp.exe")
+
+
+def check_load(rbz, minutes=4):
+    """Loads every file of the package in a separate, fresh SketchUp (tools/check_load.rb) BEFORE it is installed, so a
+    syntax or load error can never reach the owner's SketchUp. Returns the failures ([] = clean). The owner's own SketchUp
+    windows are not touched: only the SketchUp started here is closed. ARCHITECT_AI_SKIP_LOAD_CHECK=1 skips it (says so)."""
+    import subprocess
+    import tempfile
+    import time
+
+    if os.environ.get("ARCHITECT_AI_SKIP_LOAD_CHECK") == "1":
+        print("WARNING: load check skipped (ARCHITECT_AI_SKIP_LOAD_CHECK=1)")
+        return []
+    if not SKETCHUP.exists():
+        return [f"SketchUp not found at {SKETCHUP}: cannot check the package before installing"]
+    stage = Path(tempfile.mkdtemp(prefix="aai_check_"))
+    with zipfile.ZipFile(rbz) as z:
+        z.extractall(stage)
+    out = stage / "check.txt"
+    env = dict(os.environ, ARCHITECT_AI_CHECK_DIR=str(stage / "architect_ai").replace("\\", "/"), ARCHITECT_AI_CHECK_OUT=str(out))
+    for k in ("ARCHITECT_AI_PROCEDURAL_TEST", "ARCHITECT_AI_PROCEDURAL_QUIT", "ARCHITECT_AI_PROCEDURAL_ONLY", "ARCHITECT_AI_FLOW"):
+        env.pop(k, None)  # a check, not a test run
+    model = Path(os.environ.get("LOCALAPPDATA", "")) / "ArchitectAI" / "starter.skp"
+    args = [str(SKETCHUP), "-RubyStartup", str(ROOT / "tools" / "check_load.rb")] + ([str(model)] if model.exists() else [])
+    p = subprocess.Popen(args, env=env)
+    t = time.time()
+    try:
+        while time.time() - t < minutes * 60:
+            time.sleep(2)
+            if out.exists() and out.read_text(encoding="utf-8", errors="replace").rstrip().endswith("done"):
+                break
+        else:
+            return [f"the load check did not finish in {minutes} min (SketchUp may be waiting on a dialog)"]
+    finally:
+        p.kill()  # only the SketchUp this check started
+    fails = [ln for ln in out.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip() and ln.strip() != "done"]
+    shutil.rmtree(stage, ignore_errors=True)
+    return fails
+
+
 def install(rbz):
     if not PLUGINS.is_dir():
         sys.exit(f"SketchUp 2026 Plugins folder not found: {PLUGINS}")
+    fails = check_load(rbz)
+    if fails:
+        sys.exit("NOT INSTALLED - the package does not load in SketchUp (the installed copy is unchanged):\n  " + "\n  ".join(fails))
+    print("load check: every file loads in SketchUp")
     target_dir = PLUGINS / "architect_ai"
     if (PLUGINS / "architect_ai.rb").exists() or target_dir.exists():
         if not _ours(PLUGINS):

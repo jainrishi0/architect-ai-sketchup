@@ -90,7 +90,7 @@ def _save(folder, st):
 
 
 def run(folder, brief, approve=None, design=None, furniture=(), instructions=None, cancel=None, retries=1, preset="IN"):
-    from . import cad_house, documents, layout_solver, validation
+    from . import cad_house, documents, planner, validation
     from .furniture import brief as FB
     from .furniture import joinery
     os.makedirs(folder, exist_ok=True)
@@ -120,7 +120,7 @@ def run(folder, brief, approve=None, design=None, furniture=(), instructions=Non
                     raise ValueError(f"brief: {k} is required")
             return {"brief": brief}, "ok"
         if t == "options":
-            r = layout_solver.from_brief(brief, os.path.join(folder, "plans"))
+            r = planner.from_brief(brief, os.path.join(folder, "plans"))  # CI-001: the new planner (the old solver only as its fallback)
             opts = r.get("options") or [dict(r, key="A")]
             rows = [{"key": o.get("key", "A"), "dump_path": o["dump_path"], "profile_path": o["profile_path"],
                      "checks": o.get("report", {}).get("checks_passed"), "of": o.get("report", {}).get("checks"),
@@ -169,7 +169,7 @@ def run(folder, brief, approve=None, design=None, furniture=(), instructions=Non
             v = validation.run(out["operations"], out["report"], preset=preset)
             return {"summary": v["summary"], "defects": len(validation.defects(v))}, f"{v['summary']['pass']} of {v['summary']['rules']} rules pass"
         if t == "documents":
-            r = documents.export(build_out(), os.path.join(folder, "delivery", "documents"))
+            r = documents.export(build_out(), os.path.join(folder, "delivery", "documents"), ifc=True)
             bad = [c for c in r["checks"] if not c["ok"]]
             if bad:
                 raise RuntimeError(f"export checks failed: {bad}")

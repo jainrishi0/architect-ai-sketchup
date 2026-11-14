@@ -658,6 +658,84 @@ class WallSystems(unittest.TestCase):
         aac = D.wall_layers(out, "aac_200")  # the owner's choice for every wall it fits
         self.assertTrue(any(q["material"] == "AAC block" for q in aac))
 
+class Facade(unittest.TestCase):
+    """AI7-M9: cladding, fins, louvres, jaali screens, a canopy and a pergola: closed parts on the right side of the
+    wall, cut round openings, nothing overlapping."""
+
+    def _parts(self, tree):
+        from architect_engine.furniture.catalog import world_meshes
+        out = []
+        for n, vs, fs in world_meshes(tree):
+            m = g.Mesh()
+            m.v, m.f = vs, fs
+            self.assertEqual(g.check(m), (True, True), n["name"])
+            out.append((n["name"], g.bounds(m)))
+        return out
+
+    def test_cladding_is_outside_the_wall_and_cut_round_the_window(self):
+        from architect_engine import facade as F
+        fc = F.face((0, 0), (8000, 0), (0, -1))  # the south face of a wall along x, outside towards -y
+        win = {"offset": 3000, "width": 1500, "sill": 900, "head": 2100}
+        for kind in ("stone", "brick"):
+            parts = self._parts(F.cladding(fc, 0, 3000, kind, [win]))
+            for _, (lo, hi) in parts:
+                self.assertLessEqual(hi[1], 1e-6)  # all outside the face
+                self.assertAlmostEqual(lo[1], -F.CLAD[kind]["t"], delta=1e-6)
+                in_window = lo[0] < 3750 - 1 and hi[0] > 2250 + 1 and lo[2] < 2100 - 1 and hi[2] > 900 + 1
+                self.assertFalse(in_window, (kind, lo, hi))
+            row = F.cladding(fc, 0, 3000, kind, [win])["bom"][0]
+            c = F.CLAD[kind]
+            gross = 8 * 3 - 1.5 * 1.2
+            net = gross * (c["course"] - c["gap"]) / c["course"] * (c["length"] - c["gap"]) / c["length"]  # less the joints
+            self.assertTrue(0.97 * net < row["qty"] < gross, (kind, row["qty"], net))
+
+    def test_fins_louvres_screen_canopy_pergola(self):
+        from architect_engine import facade as F
+        fc = F.face((0, 0), (0, 6000), (-1, 0))  # a west face: outside towards -x
+        fins = self._parts(F.fins(fc, 0, 3000, pitch=600))
+        self.assertEqual(len(fins), int((6000 - 40) // 600) + 1)
+        self.assertTrue(all(hi[0] <= -50 + 1e-6 for _, (lo, hi) in fins))  # standing 50 mm off the wall
+        win = {"offset": 3000, "width": 1500, "sill": 900, "head": 2100}
+        lv = self._parts(F.louvres(fc, win))
+        self.assertTrue(all(lo[2] >= 2100 for _, (lo, hi) in lv))  # over the window head
+        sc = self._parts(F.screen(fc, 500, 2000, 300, 2700))
+        self.assertGreater(sum(1 for n, _ in sc if n == "Screen bars"), 20)
+        cn = self._parts(F.canopy(fc, {"offset": 5000, "width": 1000, "head": 2100}))
+        self.assertTrue(any(n == "Canopy glass" and lo[2] >= 2100 for n, (lo, hi) in cn))
+        pg = self._parts(F.pergola((0, 0, 4000, 3000)))
+        posts = [b for n, b in pg if n == "Post"]
+        self.assertEqual(len(posts), 4)
+        rafters = [b for n, b in pg if n.startswith("Rafter")]
+        beams = [b for n, b in pg if n == "Beam"]
+        self.assertTrue(all(abs(r[0][2] - beams[0][1][2]) < 1e-6 for r in rafters))  # rafters sit on the beams
+        with self.assertRaises(ValueError):
+            F.face((0, 0), (1000, 0), (1, 0))
+        with self.assertRaises(ValueError):
+            F.cladding(fc, 0, 3000, "glass")
+
+class FacadeInTheBuild(unittest.TestCase):
+    """AI7-M9: the design's facade reaches the build: clad and finned sides, louvres in place of chajjas, a canopy."""
+
+    def test_design_facade_is_built_and_validated(self):
+        from tests.test_project import DUPLEX
+        r = S.from_brief(DUPLEX, tempfile.mkdtemp())
+        o = r.get("options", [r])[0]
+        with open(o["dump_path"]) as f1, open(o["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        base = C.build(dump, prof)
+        out = C.build(dump, prof, design={"facade": {"sides": {"S": {"cladding": "stone", "fins": True, "louvres": True}}, "canopy": True}})
+        fac = [x for x in out["operations"] if x.get("tag") == "AI Facade"]
+        rep = out["report"]["facade"]
+        self.assertTrue(rep["Facade cladding"] and rep["Facade fins"] and rep["Louvres"], rep)
+        self.assertLessEqual(rep.get("Entrance canopy", 0), 1)
+        chajjas = lambda o_: sum(1 for x in o_["operations"] if x["name"].startswith("Chajja"))  # noqa: E731
+        self.assertEqual(chajjas(base) - chajjas(out), rep["Louvres"])  # each louvred window loses its chajja
+        self.assertEqual(len(fac), sum(rep.values()))
+        self.assertFalse(any(x.get("tag") == "AI Facade" for x in base["operations"]))  # nothing without a facade design
+        for bad in ({"sides": {"Q": {}}}, {"sides": {"S": {"cladding": "glass"}}}, {"colour": "red"}):
+            with self.assertRaises(ValueError):
+                DS.validate({"facade": bad})
+
 
 
 if __name__ == "__main__":

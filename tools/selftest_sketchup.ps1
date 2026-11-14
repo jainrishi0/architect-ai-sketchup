@@ -18,7 +18,8 @@ function Read-Shared([string]$path) {
   try { (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
 }
 
-if (Get-Process SketchUp -ErrorAction SilentlyContinue) { throw 'Close SketchUp first (save your work), then re-run.' }
+# a zombie SketchUp (exited, a few hundred KB, held by a handle) cannot be closed and is ignored; a live one must be closed
+if (Get-Process SketchUp -ErrorAction SilentlyContinue | Where-Object { $_.WorkingSet64 -gt 50MB }) { throw 'Close SketchUp first (save your work), then re-run.' }
 New-Item -ItemType Directory -Force (Split-Path $result) | Out-Null
 
 $failed = 0

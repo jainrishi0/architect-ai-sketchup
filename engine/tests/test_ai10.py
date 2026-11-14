@@ -1,6 +1,7 @@
 """AI10: material audit for renderers, and composed views beyond the eye-level room views (axonometrics, walkthrough)."""
 
 import json
+import math
 import tempfile
 import unittest
 
@@ -144,6 +145,29 @@ class RenderQC(unittest.TestCase):
             f.write(b"\xff\xd8\xff not a png")
         r = Q.folder(d, limits={"min_long_side": 300})
         self.assertEqual([v["verdict"] for _, v in sorted(r.items())], ["pass", "unreadable"])
+
+class DetailViews(unittest.TestCase):
+    """AI10: close-up cameras on the key pieces: inside their room, square-on to the front, at eye height."""
+
+    def test_detail_cameras(self):
+        r = S.from_brief(DUPLEX, tempfile.mkdtemp())
+        o = r.get("options", [r])[0]
+        with open(o["dump_path"]) as f1, open(o["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        det = [v for v in out["report"]["views_extra"] if v["kind"] == "detail"]
+        self.assertGreaterEqual(len(det), 4)
+        self.assertEqual(len({v["name"] for v in det}), len(det))  # one per kind of piece
+        z_of = {s["name"]: s["z"] for s in out["storeys"]}
+        rooms = [(z_of[r["storey"]], Polygon(r["outline"]).buffer(0)) for r in out["report"]["rooms"]]
+        for v in det:
+            inside = [(z, pg) for z, pg in rooms if pg.buffer(-299).contains(Point(v["eye"][:2]))]
+            self.assertTrue(inside, v)  # the camera stands in a room, clear of its walls
+            self.assertTrue(any(abs(v["eye"][2] - (z + 1300)) < 1 for z, _ in inside), v)
+            d = math.dist(v["eye"][:2], v["target"][:2])
+            self.assertTrue(1000 < d < 4000, v)
+            self.assertTrue(abs(v["eye"][0] - v["target"][0]) < 1 or abs(v["eye"][1] - v["target"][1]) < 1, v)  # square-on
+            self.assertEqual(v["fov"], 40)
+
 
 
 if __name__ == "__main__":

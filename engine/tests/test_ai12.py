@@ -50,6 +50,7 @@ class Pipeline(unittest.TestCase):
         for k in ("brief", "approved_option", "design", "documents", "furniture", "assumptions", "outstanding_issues", "revision_history"):
             self.assertIn(k, m)
         self.assertIn("schedules.xlsx", m["documents"])
+        self.assertIn("model.ifc", m["documents"])  # the model for other BIM tools
         self.assertTrue(any("feature wall" in a for a in m["instructions_applied"]))
         self.assertTrue(os.path.exists(os.path.join(f, "delivery", "documents", "plan_Apartment.dxf")) or
                         any(n.endswith(".dxf") for n in os.listdir(os.path.join(f, "delivery", "documents"))))
