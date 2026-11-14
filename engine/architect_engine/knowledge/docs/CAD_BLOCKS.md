@@ -266,7 +266,23 @@ The owner has 59 downloaded block files, from dwgmodels-style libraries and DXFD
 - `scripts/block_sheet.py` draws numbered contact sheets.
 - Picks go into `src/archcad/data/block_catalog.json`, each found again by its size, with `index` for ties.
 - The generator tries the owner's blocks first, then DesignCenter, then its own.
-- Picked so far: single and double bed, three-seat sofa, WC in plan and in front view, single and double sink, two- and three-burner hob, and wardrobe in plan with its hangers.
+- Picked so far:
+  - single and double bed;
+  - three-seat sofa;
+  - armchair, dining chair and office chair (castors);
+  - coffee table;
+  - WC in plan and in front view;
+  - single and double sink;
+  - two- and three-burner hob;
+  - wardrobe in plan with its hangers;
+  - bathtub;
+  - car in plan (turned along the bay) and in side view (elevations, sections).
+- Left on purpose:
+  - **TV unit:** its plan is a 12 unit sliver and its elevation a whole TV wall.
+  - **Study tables:** each comes with a chair, which the plan places separately.
+  - **Potted plants:** indoor pots, not site trees.
+  - **Wash basin and plumbing fittings:** each file reads as one joined drawing.
+  - **Doors:** the plan draws doors from the opening itself.
 
 **To add a download:**
 1. Save the DWG into Downloads.
