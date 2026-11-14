@@ -25,7 +25,7 @@ class ReferenceTypology(unittest.TestCase):
             with self.subTest(brief=b):
                 rep, p = best(b)[0]
                 self.assertTrue(rep["gates_passed"], rep["gates"])
-                self.assertEqual([n for n, ok, _ in p.checks("FOY") if not ok], [])
+                self.assertEqual(Plan.failing(p.checks("FOY")), [])  # every rule; advisory misses are reported apart
                 self.assertLessEqual(rep["circulation_pct"], 15)
                 self.assertLessEqual(abs(rep["quality"]["carpet_ratio"] - 1), 0.10)
                 for bd in (r for r in p.rooms if p.kind(r) == "bedroom"):  # reviewers: never entered through its walk-in

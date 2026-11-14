@@ -16,6 +16,26 @@ NBC_MIN = {"bedroom": (7.5, 2100), "living": (9.5, 2400), "kitchen": (5.0, 1800)
            "study": (7.5, 2100), "bathroom": (1.1, 900), "theatre": (9.5, 2400)}  # m2, clear width mm (NBC 2016 Part 3)
 HABITABLE = ("bedroom", "living", "dining", "study", "kitchen")
 PUBLIC_HEAVY = ("living", "dining", "kitchen")
+# plan-quality numbers from the owner's CAD automation project (src/archcad): design_check.py check_zoning for the
+# proportion caps and the kitchen width, data/standards.json "bathrooms" for the bath ratios. Office practice, not code.
+PROPORTION_MAX = {"living": 1.75, "dining": 1.75, "bedroom": 1.75, "study": 1.8, "kitchen": 2.0}  # long / short side
+BATH_ASPECT, BATH_LINEAR = 1.8, (1500, 2.2)  # a linear bath (fixtures in a row) >= 1500 wide may run to 2.2
+KITCHEN_WORK_WIDTH = 2100  # a single-wall working kitchen (7 ft); NBC_MIN keeps the code's 1800
+# ADVISORY: checks every plan reports (pass False when it misses one) but that fail no gate: Plan.failing() leaves them
+# out. Each is office practice the planner's search does not yet guarantee on every brief (measured 2026-11-14 on the
+# 1 / 2 / 3 / 3 G+1 / 4 BHK briefs): its soft costs and its choice among drawn plans steer towards them, no more.
+# Move a name out of this set once the planner draws no plan that misses it.
+ADVISORY = frozenset({
+    "toilet doors: none in sight of the front door or the middle of the living or dining room",
+    "master bedroom is the largest bedroom",
+    "living room no smaller than the master bedroom",
+    "room proportions: living, dining, bedroom <= 1.75, study <= 1.8, kitchen <= 2.0 (long / short side)",
+    "bath proportions <= 1.8 (<= 2.2 for a linear bath >= 1500 mm wide)",
+    "wet rooms cluster: bath clusters <= ceil(baths / 2) + 1",
+    # the planner's own search already refuses a plan without one ("no common toilet", planner._cost); the old
+    # layout_solver (the fallback) draws its 2 BHK with two en-suite baths and none on the passage
+    "a common toilet opens from the circulation (2+ bedrooms), not only through a bedroom",
+})
 
 
 SIDES = ("S", "N", "W", "E")  # outer walls: y = 0, y = D, x = 0, x = W
@@ -606,7 +626,126 @@ class Plan:
         circ = sum(self.area(r) for r in R if self.kind(r) in ("hall", "landing"))
         carpet = sum(self.area(r) for r in R)
         check("circulation <= 18 % of carpet", circ / carpet <= 0.18, f"{100 * circ / carpet:.1f} %")
+        self._cad_checks(entry, check)
         return res
+
+    @staticmethod
+    def failing(checks):
+        """The names of the failed checks that count against a plan: an ADVISORY miss is reported, not a failure."""
+        return [n for n, ok, _ in checks if not ok and not any(n.endswith(a) for a in ADVISORY)]  # "First: <name>" too
+
+    def sees(self, p0, p1, doors=()):
+        """True when the straight line p0 to p1 crosses no wall: every point of it lies in a room's clear interior, in
+        an open way (a passage, screened or not: glass and slats are seen through) or in the opening of one of `doors`
+        (the door looked from or at). Closed doors hide what is behind them."""
+        boxes = [self.inner_box(r) for r in self.rooms]
+        t = EXT / 2
+        gaps = [(x0, y0 - t, x1, y1 + t) if y0 == y1 else (x0 - t, y0, x1 + t, y1) for _, _, x0, y0, x1, y1 in self.passages]
+        gaps += [(x - w / 2, y - t, x + w / 2, y + t) if self.door_horiz(x, y) else (x - t, y - w / 2, x + t, y + w / 2)
+                 for _, _, _, x, y, w in doors]
+        n = max(8, int(math.dist(p0, p1) // 25))  # finer than the thinnest wall (150 mm)
+        for k in range(1, n):
+            x, y = p0[0] + (p1[0] - p0[0]) * k / n, p0[1] + (p1[1] - p0[1]) * k / n
+            if not any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in boxes + gaps):
+                return False
+        return True
+
+    def door_seen_from(self, entry, d):
+        """Who has door d in sight: "the front door" (its centre) and the living and dining rooms (their middles)."""
+        front = next((f for f in self.doors if f[1] == "OUT" and f[2] == entry), None)
+        eyes = [("the front door", front[3:5], [front])] if front else []
+        eyes += [(v[0], ((v[3] + v[5]) / 2, (v[4] + v[6]) / 2), []) for v in self.rooms.values() if v[1] in ("living", "dining")]
+        return [name for name, eye, own in eyes if self.sees(eye, d[3:5], own + [d])]
+
+    def master_bedroom(self):
+        """The bedroom named "master", else the largest bedroom (None without bedrooms)."""
+        beds = sorted((r for r in self.rooms if self.kind(r) == "bedroom"), key=lambda r: ("master" not in self.rooms[r][0].lower(), -self.area(r)))
+        return beds[0] if beds else None
+
+    def _cad_checks(self, entry, check):
+        """Plan-quality checks ported from the owner's CAD automation project (architectural-cad-bim-automation,
+        src/archcad): the rule numbers are copied from the file each comment names, the logic is rewritten on this
+        plan's own data. The names in ADVISORY are reported but do not fail the planner's gate."""
+        R, g = self.rooms, self.graph()
+        kinds = lambda k: [r for r in R if self.kind(r) == k]  # noqa: E731
+        beds, baths, master = kinds("bedroom"), kinds("bathroom"), self.master_bedroom()
+        # design_check.py check_privacy / _sightlines: a toilet door on view from the entry or the living room is a common
+        # floor-plan fault. An attached bath's door (bedroom to bath) is inside its bedroom and is not looked for.
+        seen = []
+        for d in self.doors:
+            if d[1] == "OUT" or "bathroom" not in (self.kind(d[1]), self.kind(d[2])) or "bedroom" in (self.kind(d[1]), self.kind(d[2])):
+                continue
+            who = self.door_seen_from(entry, d)
+            if who:
+                seen.append(f"{d[0]} from {', '.join(who)}")
+        check("toilet doors: none in sight of the front door or the middle of the living or dining room", not seen, f"{seen}")
+        # design_check.py check_zoning, size order: the master is the largest bedroom; the living room is not smaller than it
+        if len(beds) >= 2:
+            big = max(beds, key=self.area)
+            check("master bedroom is the largest bedroom", self.area(master) >= self.area(big) - 0.05,
+                  f"{R[master][0]} {self.area(master):.1f} m2, largest {R[big][0]} {self.area(big):.1f} m2")
+        if beds and kinds("living"):
+            lv = max(self.area(r) for r in kinds("living"))
+            check("living room no smaller than the master bedroom", lv >= self.area(master) - 0.05,
+                  f"living {lv:.1f} m2, {R[master][0]} {self.area(master):.1f} m2")
+        # design_check.py check_zoning, proportions (long / short side): strip rooms read as badly planned
+        long_ = []
+        for r in R:
+            cap = PROPORTION_MAX.get(self.kind(r))
+            w, d = sorted(self.interior(r))
+            if cap and d / max(w, 1) > cap:
+                long_.append(f"{R[r][0]} {d:.0f} x {w:.0f} = {d / max(w, 1):.2f} (<= {cap})")
+        check("room proportions: living, dining, bedroom <= 1.75, study <= 1.8, kitchen <= 2.0 (long / short side)", not long_, f"{long_}")
+        # design_check.py check_bathrooms + data/standards.json bathrooms: max_aspect, linear {min_width_mm, max_aspect}
+        long_ = []
+        for r in baths:
+            w, d = sorted(self.interior(r))
+            if d / max(w, 1) > (BATH_LINEAR[1] if w >= BATH_LINEAR[0] else BATH_ASPECT):
+                long_.append(f"{R[r][0]} {d:.0f} x {w:.0f} = {d / max(w, 1):.2f}")
+        check("bath proportions <= 1.8 (<= 2.2 for a linear bath >= 1500 mm wide)", not long_, f"{long_}")
+        # design_check.py check_zoning: a working kitchen is 2.1 m (7 ft) wide; NBC's own 1.8 m stays in "size Kitchen"
+        thin = [f"{R[r][0]} {min(self.interior(r)):.0f}" for r in kinds("kitchen") if min(self.interior(r)) < KITCHEN_WORK_WIDTH]
+        check("kitchen working width >= 2100 mm", not thin, f"{thin} (>= {KITCHEN_WORK_WIDTH})")
+        # design_check.py check_bathrooms: the master's bath is attached (a bath entered through the bedroom's own dressing
+        # counts); with 2+ bedrooms a common toilet opens from circulation. One bedroom: attached or common, not checked.
+        circ = {r for r in R if self.kind(r) in ("hall", "landing") or r == entry}
+
+        def owner(h):  # a dressing / wardrobe stands for the bedroom it opens off
+            return next((v for v in g[h] if self.kind(v) == "bedroom"), h) if self.kind(h) == "wardrobe" else h
+        via = {b: {owner(h) for h in g[b]} for b in baths}
+        if len(beds) >= 2 and baths:
+            att = [R[b][0] for b in baths if via[b] == {master}]
+            check("master bedroom has an attached bath", att, f"{R[master][0]}: {att or 'none'}")
+            common = [R[b][0] for b in baths if via[b] and via[b] <= circ]
+            check("a common toilet opens from the circulation (2+ bedrooms), not only through a bedroom", common, f"{common or 'none'}")
+        # design_check.py check_zoning + standards.json zoning.service_rule: service rooms are never reached only through a
+        # private room. (No bath or bedroom door into living, dining or kitchen: this module's own checks above.)
+        behind = [f"{R[r][0]} via {sorted(g[r])}" for r in R if self.kind(r) in ("kitchen", "utility", "pantry")
+                  and g[r] and all(R[v][2] == "private" and self.kind(v) not in ("hall", "landing", "stair") for v in g[r])]  # a
+        # private landing or lobby is circulation, not a private room (the source's zones: sleeping, bath, dressing)
+        check("kitchen and service rooms not reached only through a private room", not behind, f"{behind}")
+        # design_check.py check_zoning: baths pair up on shared stacks, <= ceil(baths / 2) + 1 of them. Here a stack is a
+        # cluster of wet rooms sharing a wall; as in the source, the kitchen's own waste stack (no bath on it) is not counted.
+        if baths:
+            wet = baths + kinds("kitchen") + kinds("utility")
+
+            def wall(a, b):
+                ax0, ay0, ax1, ay1 = self.rect(a)
+                bx0, by0, bx1, by1 = self.rect(b)
+                ox, oy = min(ax1, bx1) - max(ax0, bx0), min(ay1, by1) - max(ay0, by0)
+                return (ox > 0 and oy == 0) or (oy > 0 and ox == 0)
+            left, n = set(wet), 0
+            while left:
+                grp, q = set(), [left.pop()]
+                while q:
+                    u = q.pop()
+                    grp.add(u)
+                    near = {v for v in left if wall(u, v)}
+                    left -= near
+                    q += near
+                n += any(self.kind(r) == "bathroom" for r in grp)
+            allowed = math.ceil(len(baths) / 2) + 1
+            check("wet rooms cluster: bath clusters <= ceil(baths / 2) + 1", n <= allowed, f"{n} clusters for {len(baths)} baths (<= {allowed})")
 
 
 

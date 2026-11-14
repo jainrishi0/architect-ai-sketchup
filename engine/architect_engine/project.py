@@ -262,9 +262,10 @@ def recommendations(record, bundle=None):
                 if not own and not dressing:
                     out.append({"recommendation": f"{fl['name']}: {v[0]} has no wardrobe or dressing room", "severity": "moderate",
                                 "action": f"add a wardrobe in the {v[0].lower()}: about 1.8 m of hanging per person"})
-        for n, ok, d in p.checks(fl["entry"]):
-            if not ok:
-                out.append({"recommendation": f"{fl['name']}: {n}", "severity": "major", "action": d[:160]})
+        res = p.checks(fl["entry"])
+        for n, ok, d in res:
+            if not ok:  # a broken rule is major; an advisory miss (rect_plan.ADVISORY) is office practice: moderate
+                out.append({"recommendation": f"{fl['name']}: {n}", "severity": "major" if n in Plan.failing(res) else "moderate", "action": d[:160]})
     for c in coherence(record):
         out.append({"recommendation": c["finding"], "severity": c["severity"], "action": c["fix"]})
     for rid, dec in ((record.get("interior") or {}).get("rooms") or {}).items():

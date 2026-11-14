@@ -590,9 +590,10 @@ def assess(p, entry, facing, target=None):
     if target:
         (pros if carpet <= target * 1.1 else cons).append(f"carpet {carpet} m2 against the brief's {target} m2")
     passed = sum(ok for _, ok, _ in checks)
-    score = (len(checks) - passed) * 10 + len(west_only) * 2 + ("W" in kit) * 2 - len(east_beds) - (facing in liv)
+    score = len(Plan.failing(checks)) * 10 + len(west_only) * 2 + ("W" in kit) * 2 - len(east_beds) - (facing in liv)
+    failing = Plan.failing(checks)  # an advisory miss (rect_plan.ADVISORY) is listed apart: reported, not a failed rule
     return {"checks_passed": passed, "checks": len(checks), "carpet_m2": carpet, "pros": [x for x in pros if x], "cons": cons,
-            "score": score, "failing": [n for n, ok, _ in checks if not ok]}
+            "score": score, "failing": failing, "advisory_failing": [n for n, ok, _ in checks if not ok and n not in failing]}
 
 
 def options(prog, facing="S"):
@@ -631,7 +632,8 @@ def options(prog, facing="S"):
             a2 = fl["plan"].checks(fl["entry"])
             out[-1]["assess"]["checks"] += len(a2)
             out[-1]["assess"]["checks_passed"] += sum(ok for _, ok, _ in a2)
-            out[-1]["assess"]["failing"] += [f"{fl['name']}: {n}" for n, ok, _ in a2 if not ok]
+            out[-1]["assess"]["failing"] += [f"{fl['name']}: {n}" for n in Plan.failing(a2)]
+            out[-1]["assess"]["advisory_failing"] += [f"{fl['name']}: {n}" for n, ok, _ in a2 if not ok and n not in Plan.failing(a2)]
     out.sort(key=lambda o: o["assess"]["score"])
     return out
 

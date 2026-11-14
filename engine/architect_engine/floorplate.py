@@ -100,5 +100,5 @@ def _plate(p, ent, rep, name, across):
     ]
     report = {"stair": "across the core" if across else "along the core", "flat": rep["title"], "flat_gates_passed": rep["gates_passed"], "flats": 2, "footprint_mm": [W, D],
               "core_checks": checks, "core_passed": all(ok for _, ok, _ in checks),
-              "flat_checks_failing": [n for n, ok, _ in p.checks("FOY") if not ok]}
+              "flat_checks_failing": Plan.failing(p.checks("FOY"))}
     return {"plan": combined, "flats": [a, b], "core": core, "report": report}

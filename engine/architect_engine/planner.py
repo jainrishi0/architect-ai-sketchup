@@ -571,6 +571,10 @@ def _outer(r, sides, W, D):
                [y1 - y0 for s, ok in (("W", x0 == 0), ("E", x1 == W)) if s in sides and ok] + [0])
 
 
+# CAD port, measured 2026-11-14: soft costs here for rect_plan's advisory checks (room and bath proportion caps, master
+# the largest bedroom, living >= master) were tried at several weightings on five briefs and taken out: none was found
+# that kept every gate on all five (steep ones cost the 4 BHK its third option, a mild one cost the G+1 house an older
+# rule on its first floor). The search is sensitive to such weights; those checks stay advisory until it can hold them.
 PROP_LIMIT = {"bathroom": 2.1, "hall": 2.6, "utility": 2.4, "pantry": 2.4, "room": 2.0, "theatre": 1.6, "study": 1.7, "wardrobe": 2.4}
 
 
@@ -728,6 +732,10 @@ def _door(p, a, b, w=None):
         sweep = [g(lo + off + 24 + i * 50) for i in range(int((hi - lo) / 50))]
         cands = [t for t in cands + sweep if ok(t)] + [t for t in cands + sweep if ok(t, True, 800)] +             [t for t in cands + sweep if ok(t, False)] + cands  # a small lobby: 0.8 m from the opening keeps the stagger
         # the opening's 1 m comes before the stagger: a door seen from the living room is the worse fault
+    if p.kind(b) == "bathroom" and p.kind(a) != "bedroom":  # CAD port (design_check.py check_privacy): where the wall
+        def hidden(t):  # allows it, a toilet door out of sight of the front door and the middle of the living and dining
+            return not p.door_seen_from("FOY", (f"D-{b}", a, b, t, c, w) if hz else (f"D-{b}", a, b, c, t, w))
+        cands = [t for t in cands if hidden(t)] + cands
     leaves = [_leaf_box(p, d) for d in p.doors if d[1] != "OUT" and d[5] < 1200]
     for t in cands:
         if t - w / 2 - 100 < lo or t + w / 2 + 100 > hi:
@@ -1497,8 +1505,9 @@ def _measure(p, spec, tree, notes, arrangement):
     circ = sum(p.area(r) for r in p.rooms if p.kind(r) == "hall")
     carpet = sum(p.area(r) for r in p.rooms)
     spans = _spans(p)
-    failed = [n for n, ok, _ in checks if not ok]
-    score = 1000 * len(failed) + 25 * len(m["findings"]) + 250 * len(notes) + 300 * max(0, spans["max_mm"] / 1000 - 6.0) +         40 * max(0, 100 * circ / carpet - 13)
+    failed = Plan.failing(checks)  # the hard rules; an advisory miss (rect_plan.ADVISORY) is reported and costs score only
+    advisory = [n for n, ok, _ in checks if not ok and n not in failed]
+    score = 1000 * len(failed) + 200 * len(advisory) + 25 * len(m["findings"]) + 250 * len(notes) + 300 * max(0, spans["max_mm"] / 1000 - 6.0) +         40 * max(0, 100 * circ / carpet - 13)
     lim = 18 if spec.get("buildable") else 15  # a narrow house's side passage: up to 18 % (Plan.checks' own limit)
     gates = {"all rule checks pass": not failed, f"circulation <= {lim} %": 100 * circ / carpet <= lim,
              "carpet within 10 % of the brief": m["carpet_ratio"] is None or abs(m["carpet_ratio"] - 1) <= 0.10,
@@ -1507,8 +1516,8 @@ def _measure(p, spec, tree, notes, arrangement):
         faces = spec.get("faces") or spec["buildable"]
         gates["inside the plot's setbacks at its outer faces"] = p.W <= faces[0] + 1 and p.D <= faces[1] + 1
     return {"arrangement": arrangement, "title": ARRANGEMENTS[arrangement], "footprint_mm": [p.W, p.D],
-            "carpet_m2": round(carpet, 1), "circulation_pct": round(100 * circ / carpet, 1), "checks_passed": len(checks) - len(failed),
-            "checks": len(checks), "failing": failed, "quality": m, "spans": spans, "notes": notes, "score": round(score, 1),
+            "carpet_m2": round(carpet, 1), "circulation_pct": round(100 * circ / carpet, 1), "checks_passed": len(checks) - len(failed) - len(advisory),
+            "checks": len(checks), "failing": failed, "advisory_failing": advisory, "quality": m, "spans": spans, "notes": notes, "score": round(score, 1),
             "gates": gates, "gates_passed": all(gates.values()),
             "tree": tree}
 
@@ -1606,7 +1615,7 @@ def _alternatives(spec, prog, per):
             rep_ = _measure(p, spec, tree, dn, top)
             if spec["floors"] == 2:  # the first floor stacked on these walls, its checks in the gates
                 up = _stack_upper(p, spec)
-                bad = [n for n, ok, _ in up.checks("STR") if not ok]  # arrival: the stair head
+                bad = Plan.failing(up.checks("STR"))  # arrival: the stair head
                 rep_["upper"], rep_["gates"]["first floor checks pass"] = up, not bad
                 rep_["gates_passed"] = rep_["gates_passed"] and not bad
                 rep_["upper_failing"] = bad
@@ -1716,7 +1725,8 @@ def options(prog, facing="S", seed=1):
             a2 = floors[1]["plan"].checks("STR")
             a["checks"] += len(a2)
             a["checks_passed"] += sum(ok for _, ok, _ in a2)
-            a["failing"] += [f"First: {n}" for n, ok, _ in a2 if not ok]
+            a["failing"] += [f"First: {n}" for n in Plan.failing(a2)]
+            a["advisory_failing"] += [f"First: {n}" for n, ok, _ in a2 if not ok and n not in Plan.failing(a2)]
         if short:
             a["options_note"] = short  # fewer than three options: why, never silent
         twin = next((o for o in out if o["report"]["title"] == rep["title"]), None)  # a runner-up of the same arrangement

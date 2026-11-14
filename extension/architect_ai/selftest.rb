@@ -1943,6 +1943,14 @@ module ArchitectAI
       end]
     end
 
+    # Every hard planning rule passes: the only checks short of the total are the advisory ones the report names
+    # (toilet sightlines, proportions ...: rect_plan.ADVISORY), which are reported to improve, not failures.
+    def self.hard_ok(d)
+      rep = d['report'] || {}
+      advisory = Array(rep['advisory_failing'])
+      (d['checks'] || []).reject { |c| c['pass'] }.all? { |c| advisory.any? { |a| c['check'].to_s.end_with?(a) } } # "First: <name>" on an upper floor too
+    end
+
     def self.flow_steps
       base = ENV['ARCHITECT_AI_FLOW']
       st = {}
@@ -2116,7 +2124,7 @@ module ArchitectAI
          types = d['rooms'].map { |r| r['type'] }
          placed = house_parts(House.find).sum { |g| house_tree(g.entities).count { |e, _| e.get_attribute(DICT, 'role') == 'library model' } }
          ENV.delete('ARCHITECT_AI_MODELS')
-         d['report']['checks_passed'] == d['report']['checks'] && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
+         hard_ok(d) && types.count('bedroom') == 2 && types.include?('kitchen') && placed >= 1 &&
            File.file?(File.join(d['folder'], 'plan.sketchup_import.json')) ? nil : "checks #{d['report']['checks_passed']}/#{d['report']['checks']}; types #{types.tally}; library models placed #{placed}"
        end] + ai4_steps + ai5_steps + ai6_steps + ai7_steps + ai8_steps + ai9_steps + ai10_steps + ai12_13_steps
     end
@@ -2832,7 +2840,7 @@ module ArchitectAI
           # two or three options, each different (the planner says why when a third is too close to the first)
           # a terrace railing only where the drafted plan has a terrace (an upper floor set back from the one below)
           terraces = (JSON.parse(File.read(File.join(House.find.get_attribute(DICT, 'plan_folder').to_s, 'plan.json')))['terraces'] rescue []) || []
-          storeys.size == 2 && stair >= 1 && (terraces.empty? || rail >= 1) && d['options'].size.between?(2, 3) && d['report']['checks_passed'] == d['report']['checks'] ? nil :
+          storeys.size == 2 && stair >= 1 && (terraces.empty? || rail >= 1) && d['options'].size.between?(2, 3) && hard_ok(d) ? nil :
             "storeys #{storeys.size}, stairs #{stair}, terrace railings #{rail}, options #{d['options'].size}, checks #{d['report']['checks_passed']}/#{d['report']['checks']}"
         end,
         ->(nxt) do

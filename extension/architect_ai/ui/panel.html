@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>ARCHITECT AI</title>
   <link rel="stylesheet" href="panel.css">
 </head>
@@ -62,7 +64,7 @@
             <label>Base URL<input id="cmd-p-url" autocomplete="off" placeholder="default"></label>
             <label>Key<input id="cmd-p-key" type="password" autocomplete="off" placeholder="unchanged"></label>
           </div>
-          <div class="row"><button id="cmd-p-save">Save connection</button><button id="cmd-p-clear">Remove</button></div>
+          <div class="row"><button id="cmd-p-save">Save connection</button><button id="cmd-p-clear" class="danger">Remove</button></div>
           <!-- cross-check: every connected AI scores the same plan or design -->
           <h3 class="sub">Cross-check with every connected AI</h3>
           <p class="hint">Each connected AI (the local ones, and every cloud AI with a key above) scores the open house's drafted plan or its
@@ -313,7 +315,7 @@
           <div class="row wrap"><span id="aid-context" class="hint">Nothing selected yet.</span>
             <button id="aid-refresh" class="link">Use the selection</button></div>
           <div class="row wrap"><button id="aid-add" data-needs-engine>Add photo…</button>
-            <button id="aid-clear" class="link">Clear photos</button></div>
+            <button id="aid-clear" class="link danger">Clear photos</button></div>
           <div id="aid-refs" class="hint"></div>
           <textarea id="aid-text" rows="2" maxlength="2000" aria-label="What the design should take from the photos"
             placeholder="e.g. take the ceiling from the first image, the wall panelling from the second and the colours from the third"></textarea>

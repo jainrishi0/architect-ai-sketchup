@@ -199,7 +199,11 @@ module ArchitectAI
           # the planner's report has no rooms / fit / not_placed lists (the old solver's had): the built house says the rooms
           text = "Plan drafted from the brief: #{(rep['rooms'] || b['report']['rooms'] || []).size} rooms, #{rep['carpet_m2']} m2 carpet; " \
                  "#{rep['checks_passed']}/#{rep['checks']} planning checks pass"
-          text += " (failing: #{failed.join('; ')})" unless failed.empty?
+          # advisory checks (toilet sightlines, proportions ...) are things to improve, not rule failures (rect_plan.ADVISORY)
+          advisory = Array(rep['advisory_failing'])
+          hard = failed.reject { |n| advisory.any? { |a| n.end_with?(a) } }
+          text += " (failing: #{hard.join('; ')})" unless hard.empty?
+          text += "; to improve: #{(failed - hard).join('; ')}" unless (failed - hard).empty?
           text += "; #{rep['fit']}" if rep['fit'].is_a?(String) && !rep['fit'].start_with?('within')
           text += "; not placed: #{rep['not_placed'].join(', ')}" unless Array(rep['not_placed']).empty?
           opts = d['options'] || []

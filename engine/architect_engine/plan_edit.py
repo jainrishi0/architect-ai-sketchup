@@ -1079,7 +1079,7 @@ def _apply(p, op, bundle, floor=0):
         if len(sides) == 1:
             return p, op_wall(p, op["room"], sides[0], op["by"])
         best, why = None, []
-        base = {n for n, ok, _ in p.checks(bundle["floors"][0]["entry"]) if not ok}
+        base = set(Plan.failing(p.checks(bundle["floors"][0]["entry"])))
         for s in sides:  # the wall whose move keeps every check passing and takes space from the roomiest neighbour
             q = p.copy()
             try:
@@ -1091,7 +1091,7 @@ def _apply(p, op, bundle, floor=0):
             if clash:  # this side carries (or stands on) another floor: try the next side
                 why.append(f"{s} wall: {clash}")
                 continue
-            bad = {n for n, ok, _ in q.checks(bundle["floors"][0]["entry"]) if not ok} - base
+            bad = set(Plan.failing(q.checks(bundle["floors"][0]["entry"]))) - base
             slack = -sum(q.area(r) for r in q.rooms if r != op["room"] and _shared_side(q, op["room"], r) == s)
             score = (len(bad), slack)
             if best is None or score < best[0]:
@@ -1128,7 +1128,9 @@ def _apply(p, op, bundle, floor=0):
 
 
 def _failing(p, entry):
-    return {n: d for n, ok, d in p.checks(entry) if not ok}
+    res = p.checks(entry)  # an edit is refused for a rule it breaks, not for an advisory miss (rect_plan.ADVISORY)
+    hard = set(Plan.failing(res))
+    return {n: d for n, ok, d in res if n in hard}
 
 
 def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0):

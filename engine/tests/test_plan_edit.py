@@ -22,7 +22,7 @@ def plan_of(bundle, k=0):
 
 
 def failing(p, entry="FOY"):
-    return [n for n, ok, _ in p.checks(entry) if not ok]
+    return Plan.failing(p.checks(entry))  # the rules; advisory misses (rect_plan.ADVISORY) are reported apart
 
 
 class Edits(unittest.TestCase):
@@ -160,7 +160,7 @@ class Floors(unittest.TestCase):
     def test_a_duplex_stacks_walls_wet_rooms_and_the_stair(self):
         b = {"bhk": 4, "carpet_sqft": 4200, "floors": 2, "rooms": [], "must_have": ["lift", "pooja"], "avoid": [], "unclear": []}
         r = S.solve(programme.from_brief(b))
-        self.assertEqual([n for n, ok, _ in r["checks"] if not ok], [])
+        self.assertEqual(Plan.failing(r["checks"]), [])  # the rules; advisory misses (rect_plan.ADVISORY) are reported apart
         g, up = r["plan"], r["upper"][0]["plan"]
         self.assertEqual(up.rect("STR"), g.rect("STR"))  # the stair in the same place on both floors
         self.assertEqual(up.rect("LFT"), g.rect("LFT"))

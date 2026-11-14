@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from architect_engine import layout_solver as S, programme
+from architect_engine.rect_plan import Plan
 
 PREMIUM = {"bhk": 3, "carpet_sqft": 3000, "floors": 1, "rooms": [{"type": "theatre", "count": 1}],
            "must_have": ["island kitchen", "walk-in wardrobes", "staff room", "pooja"], "avoid": [], "unclear": [],
@@ -29,7 +30,7 @@ class Solver(unittest.TestCase):
         for name, brief in BRIEFS.items():
             with self.subTest(name):
                 r = S.solve(programme.from_brief(brief))
-                self.assertEqual([n for n, ok, _ in r["checks"] if not ok], [])
+                self.assertEqual(Plan.failing(r["checks"]), [])  # the hard rules; an advisory miss (rect_plan.ADVISORY) is reported, not a failure
                 self.assertEqual(r["report"]["not_placed"], [])
 
     def test_the_premium_plan_keeps_the_owners_rules(self):
@@ -59,7 +60,7 @@ class Solver(unittest.TestCase):
             self.assertTrue(any(i["tag"] == "furniture" for i in dump["inserts"]))
             self.assertTrue(os.path.isfile(out["profile_path"]))
             self.assertEqual(out["design"]["concept"], "art_deco_neoclassical")
-            self.assertTrue(all(c["pass"] for c in out["checks"]))
+            self.assertEqual(Plan.failing([(c["check"], c["pass"], c.get("detail")) for c in out["checks"]]), [])
 
 
 if __name__ == "__main__":

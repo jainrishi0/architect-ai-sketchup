@@ -1054,6 +1054,54 @@ const Navigator = {
   },
 };
 $("#nav-refresh").addEventListener("click", () => Navigator.list());
+// ---- Cleaner panel: the side menu in named groups; long tabs fold into titled sections; long hints fold to two lines ----
+// Visual only: no id, class or handler the code above uses is changed. What is open is remembered on this computer.
+(function tidy() {
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: nothing is remembered */ } },
+  };
+  const groups = { dashboard: "Start", architecture: "Plan", ai: "Design", qa: "Check and deliver", furnimaker: "Studios" };
+  $$("nav button[data-tab]").forEach((b) => {
+    const name = groups[b.dataset.tab];
+    if (!name) return;
+    const label = document.createElement("div");
+    label.className = "nav-group";
+    label.textContent = name;
+    b.parentNode.insertBefore(label, b);
+  });
+  $$("section.tab").forEach((tab) => {
+    const heads = [...tab.querySelectorAll("h2.sub")]; // also the ones inside a wrapper (the Design tab's house block)
+    heads.forEach((h, i) => {
+      const body = document.createElement("div");
+      body.className = "fold-body";
+      let el = h.nextElementSibling;
+      while (el && !el.matches("h2.sub")) { const next = el.nextElementSibling; body.appendChild(el); el = next; }
+      h.after(body);
+      const key = "aai-fold:" + tab.id + ":" + h.textContent.trim();
+      const open = store.get(key) === null ? i === 0 : store.get(key) === "1";
+      h.classList.add("fold");
+      h.setAttribute("role", "button");
+      h.tabIndex = 0;
+      const set = (on) => { h.setAttribute("aria-expanded", on ? "true" : "false"); body.hidden = !on; store.set(key, on ? "1" : "0"); };
+      set(open);
+      const toggle = () => set(body.hidden);
+      h.addEventListener("click", toggle);
+      h.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    });
+  });
+  $$("p.hint").forEach((p) => {
+    if (p.textContent.trim().length < 190) return;
+    p.classList.add("clamp");
+    p.title = "Click (or press Enter) to read all of it";
+    p.tabIndex = 0; // reachable and openable from the keyboard too
+    p.setAttribute("role", "button");
+    const flip = () => { p.classList.toggle("clamp"); p.setAttribute("aria-expanded", p.classList.contains("clamp") ? "false" : "true"); };
+    p.setAttribute("aria-expanded", "false");
+    p.addEventListener("click", flip);
+    p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+  });
+})();
 $("#nav-all").addEventListener("click", () => Navigator.show({}));
 $("#nav-list").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-floor]");
