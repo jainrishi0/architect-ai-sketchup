@@ -69,8 +69,8 @@ None open in the AI4 files. Found and fixed on the way (each now has a test):
 SketchUp 2026, 2026-11-14, the 18-room, 2-storey test house (`tests/fixtures/real/_reports/house`), script
 `A:\SKETCHUP\FurniMaker\review\design_nl_test.rb`, result `design_nl_result.json`.
 
-Last full run: **22/23**. The one failure (invented asks on "Give me 3 options for the master bedroom") is fixed in the
-engine with a recorded-answer test; that fix has not yet had its own SketchUp run.
+Last full run (after commit 5cf4159): **23/23**. The run before it was 22/23; its one failure (invented asks on "Give me 3
+options for the master bedroom") is fixed (`intent.ground`) and passed live in this run.
 
 - preview changes nothing; "make all bedrooms warm and minimalistic" plans the 4 bedrooms only;
 - apply rebuilds only the 4 bedroom zones; structure 69 = 69 parts; undo restores;
