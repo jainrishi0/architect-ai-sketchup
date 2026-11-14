@@ -145,11 +145,11 @@ class Plan(unittest.TestCase):
         self.assertEqual(len(plan["unresolved"][0]["candidates"]), 3)
         self.assertIn("Options", plan["questions"][0])
 
-    def test_light_colour_and_furniture_are_not_supported(self):
+    def test_warm_light_is_planned_and_a_new_sofa_is_reported(self):
         plan = P.make_plan(self.mk(asks=[{"area": "lighting", "phrase": "warm light", "action": "set"}, {"area": "furniture", "phrase": "a bigger sofa", "action": "add"}]), None, ROOMS)
-        self.assertEqual(plan["edits"], [])
+        self.assertEqual([(e["field"], e["value"]) for e in plan["edits"]], [("light", {"kelvin": 2700})])
         self.assertEqual(plan["unsupported"][0]["area"], "furniture")
-        self.assertIn("light colour", plan["questions"][0])
+        self.assertIn("not built yet", plan["unsupported"][0]["reason"])
 
     def test_validator_rejection_is_listed_and_design_unchanged(self):
         bad = dict(BASE, scope=["room:ZZZ"], asks=[{"area": "floor", "phrase": "natural oak", "action": "set"}])  # not an id like G-R1
@@ -221,12 +221,12 @@ class Words(unittest.TestCase):
         d = DS.complete(None)
         d["rooms"]["G-R1"] = {"walls": "white_paint", "sources": {"walls": "user"}}
         p = P.make_plan(dict(B, scope=["room:G-R1"], asks=[{"area": "walls", "phrase": "a bit darker", "action": "set"}]), d, ROOMS)
-        self.assertEqual([(e["target"], e["field"], e["value"]) for e in p["edits"]], [("room:G-R1", "walls", "warm_grey_paint")])
+        self.assertEqual([(e["target"], e["field"], e["value"]) for e in p["edits"]], [("room:G-R1", "walls", "greige_paint_pale")])  # the nearest step darker (AI4 paint shades)
 
     def test_relative_never_jumps_category(self):
         d = DS.complete(None)
-        d["rooms"]["G-R1"] = {"walls": "navy_paint", "sources": {"walls": "user"}}
-        p = P.make_plan(dict(B, scope=["room:G-R1"], asks=[{"area": "walls", "phrase": "darker", "action": "set"}]), d, ROOMS)
+        d["rooms"]["G-R1"] = {"walls": "paint_warm_white", "sources": {"walls": "user"}}
+        p = P.make_plan(dict(B, scope=["room:G-R1"], asks=[{"area": "walls", "phrase": "cooler", "action": "set"}]), d, ROOMS)
         self.assertEqual(p["edits"], [])
         self.assertTrue(any("no walls finish of the same kind" in q for q in p["questions"]))
 
@@ -241,6 +241,75 @@ class Words(unittest.TestCase):
         self.assertEqual(v["width_mm"], 250)
         self.assertIn(v["finish"], ("walnut_panel", "parquet_dark"))
         DS.validate(p["design"])
+
+
+class RoomLevel(unittest.TestCase):
+    def plan(self, scope, *asks, materials=()):
+        return P.make_plan(dict(B, scope=scope, asks=[{"area": ar, "phrase": ph, "action": ac} for ar, ph, ac in asks]), None, ROOMS, materials)
+
+    def test_warm_dim_light_per_room(self):
+        p = self.plan(["type:bedroom"], ("lighting", "warm dim light", "set"))
+        self.assertEqual(p["rejected"], [])
+        self.assertEqual({e["target"] for e in p["edits"]}, {"room:G-R1", "room:G-R2", "room:G-R3"})  # room types never carry it
+        self.assertEqual(DS.room(p["design"], "G-R1", "bedroom")["light"], {"kelvin": 2700, "level": "dim"})
+        self.assertEqual(P.make_plan(dict(B, scope=["room:G-R4"], asks=[{"area": "lighting", "phrase": "3500K lights", "action": "set"}]), None, ROOMS)["edits"][0]["value"], {"kelvin": 3500})
+
+    def test_remove_and_add_pieces_merge(self):
+        p = self.plan(["room:G-R4"], ("furniture", "the coffee table", "remove"), ("decor", "a plant", "add"), ("decor", "some artwork", "add"))
+        self.assertEqual(p["rejected"], [])
+        self.assertEqual(DS.room(p["design"], "G-R4", "living")["furniture"], {"remove": ["coffee table"], "add": ["plant", "art"]})
+
+    def test_adding_a_sofa_is_reported_not_faked(self):
+        p = self.plan(["room:G-R4"], ("furniture", "a leather sofa", "add"))
+        self.assertEqual(p["edits"], [])
+        self.assertIn("not built yet", p["unsupported"][0]["reason"])
+
+    def test_model_material_by_name(self):
+        mats = ["Architextures Oak Herringbone 01", "AmbientCG Travertine 004", "white_paint"]
+        p = self.plan(["room:G-R4"], ("floor", "the Architextures oak herringbone", "set"), materials=mats)
+        self.assertEqual(DS.room(p["design"], "G-R4", "living")["materials"], {"floor": "Architextures Oak Herringbone 01"})
+        p = self.plan(["room:G-R4"], ("floor", "natural oak", "set"), materials=mats)  # plain words: the library finish, not the model's
+        self.assertEqual(p["edits"][0]["value"], "oak_floor")
+
+    def test_validator_refuses_bad_room_values(self):
+        for bad in ({"light": {"kelvin": 9000}}, {"light": {"level": "blinding"}}, {"furniture": {"add": ["sofa"]}}, {"materials": {"ceiling": "x"}}):
+            with self.assertRaises(ValueError):
+                DS.validate({"rooms": {"G-R1": bad}})
+
+
+class LiveFindings(unittest.TestCase):
+    """What qwen3:14b answered in SketchUp on 2026-11-14, as recorded intents: each was planned wrongly before the fix."""
+
+    def test_warm_dim_light_is_light_not_a_concept(self):
+        p = P.make_plan(dict(B, scope=["room:G-R4"], mood=["warm"], asks=[{"area": "lighting", "phrase": "dim light", "action": "set"}]), None, ROOMS)
+        self.assertEqual([(e["field"], e["value"]) for e in p["edits"]], [("light", {"kelvin": 2700, "level": "dim"})])
+
+    def test_darker_study_walls_take_the_deep_shade(self):
+        d = DS.complete(None)
+        d["rooms"]["G-R4"] = {"walls": "sage_paint", "sources": {"walls": "user"}}
+        p = P.make_plan(dict(B, scope=["room:G-R4"], mood=["darker"], asks=[{"area": "walls", "phrase": "darker", "action": "set"}]), d, ROOMS)
+        self.assertEqual([e["value"] for e in p["edits"]], ["sage_paint_deep"])
+
+    def test_options_request_the_model_called_inexpressible(self):
+        out = P.job({"text": "Give me 3 options for the master bedroom", "rooms": ROOMS,
+                     "intent": dict(B, expressible=False, scope=["room:G-R1"], unclear=["What are the options?"])})
+        self.assertEqual(len(out["plan"]["options"]), 3)
+        self.assertIn("read as a request for design options", out["warnings"])
+
+
+class ReviewFindings(unittest.TestCase):
+    def test_options_for_moving_a_wall_stay_a_layout_request(self):
+        out = P.job({"text": "Give me 3 options for moving the kitchen wall", "rooms": ROOMS,
+                     "intent": dict(B, expressible=False, scope=["room:G-R5"])})
+        self.assertEqual(out["plan"]["options"], [])
+        self.assertEqual(out["plan"]["edits"], [])
+
+    def test_two_pieces_named_is_a_question(self):
+        p = P.make_plan(dict(B, scope=["room:G-R4"], asks=[{"area": "furniture", "phrase": "the rug near the dining table", "action": "remove"}]), None, ROOMS)
+        self.assertEqual(p["edits"], [])
+        self.assertTrue(any("rug and dining table" in q or "dining table and rug" in q for q in p["questions"]), p["questions"])
+        p = P.make_plan(dict(B, scope=["room:G-R4"], asks=[{"area": "furniture", "phrase": "the armchair", "action": "remove"}]), None, ROOMS)
+        self.assertEqual(p["edits"][0]["value"], {"remove": ["armchair"]})  # 'chair' inside 'armchair' is not a second piece
 
 
 class Options(unittest.TestCase):

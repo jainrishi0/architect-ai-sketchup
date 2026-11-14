@@ -75,8 +75,9 @@ def check_load(rbz, minutes=4):
                 break
         else:
             return [f"the load check did not finish in {minutes} min (SketchUp may be waiting on a dialog)"]
-    finally:
-        p.kill()  # only the SketchUp this check started
+    finally:  # only the SketchUp this check started, with the engine it launched (else that engine outlives it, serving old code)
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+        p.kill()
     fails = [ln for ln in out.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip() and ln.strip() != "done"]
     shutil.rmtree(stage, ignore_errors=True)
     return fails

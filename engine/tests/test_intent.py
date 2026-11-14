@@ -69,7 +69,7 @@ class Read(unittest.TestCase):
     def test_repair_after_text_that_is_not_json(self):
         post, calls = fake("Sure! Here you go", GOOD)
         with mock.patch.object(llm, "_post", post):
-            r = intent.read_intent("x", ROOMS)
+            r = intent.read_intent("oak floors", ROOMS)
         self.assertEqual((r["attempts"], r["warnings"]), (2, []))
         second = chats(calls)[1][1]["messages"]
         self.assertEqual([m["role"] for m in second], ["system", "user", "assistant", "user"])
@@ -88,7 +88,7 @@ class Read(unittest.TestCase):
         bad = dict(GOOD, scope=["room:ZZ-R9", "type:bedroom"], style="baroque", asks=[{"area": "roof", "phrase": "tiles", "action": "set"}] + GOOD["asks"])
         post, _ = fake(bad, bad)
         with mock.patch.object(llm, "_post", post):
-            r = intent.read_intent("x", ROOMS)
+            r = intent.read_intent("oak floors", ROOMS)
         i = r["intent"]
         self.assertEqual((r["attempts"], i["scope"], i["style"], len(i["asks"])), (2, ["type:bedroom"], None, 1))
         self.assertEqual(len(r["warnings"]), 3)
@@ -124,7 +124,7 @@ class Variation(unittest.TestCase):
         self.assertIn("ignored", r["warnings"][0])
         post, _ = fake(dict(GOOD, variation="per_room_palette"))
         with mock.patch.object(llm, "_post", post):
-            r = intent.read_intent("a different palette in each bedroom", ROOMS)
+            r = intent.read_intent("a different palette in each bedroom, oak floors", ROOMS)
         self.assertEqual((r["intent"]["variation"], r["warnings"]), ("per_room_palette", []))
 
 
@@ -156,6 +156,29 @@ class Selected(unittest.TestCase):
         with mock.patch.object(llm, "_post", post):
             r = intent.read_intent("oak floor in this room", ROOMS, selected="X-9")
         self.assertEqual(r["intent"]["scope"], [])
+
+
+class Ground(unittest.TestCase):
+    """qwen3:14b in SketchUp, 2026-11-14: 'Give me 3 options for the master bedroom' came back with five invented asks."""
+
+    def test_invented_asks_are_dropped(self):
+        i = {"asks": [{"area": "floor", "phrase": "natural oak", "action": "set"}, {"area": "walls", "phrase": "sage green", "action": "set"},
+                      {"area": "furniture", "phrase": "modern bed", "action": "add"}]}
+        out, notes = intent.ground(i, "Give me 3 options for the master bedroom")
+        self.assertEqual(out["asks"], [])
+        self.assertEqual(len(notes), 3)
+
+    def test_the_owners_own_words_stay(self):
+        i = {"asks": [{"area": "lighting", "phrase": "dimmer", "action": "set"}, {"area": "floor", "phrase": "natural oak", "action": "set"},
+                      {"area": "walls", "phrase": "darker", "action": "set"}]}
+        out, _ = intent.ground(i, "warm dim light and oak floors", history=[{"said": "make the walls darker"}])
+        self.assertEqual(len(out["asks"]), 3)
+
+    def test_every_room_is_not_each_room_different(self):
+        post, _ = fake(dict(GOOD, scope=["house"], variation="per_room_palette", asks=[{"area": "floor", "phrase": "natural oak", "action": "set"}]))
+        with mock.patch.object(llm, "_post", post):
+            r = intent.read_intent("Natural oak flooring in every room except the kitchen", ROOMS)
+        self.assertEqual(r["intent"]["variation"], "none")
 
 
 class Tidy(unittest.TestCase):

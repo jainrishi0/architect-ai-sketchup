@@ -62,12 +62,21 @@ FINISHES.update(dict([_f("rug_wool", "Wool Rug", "Fabric", [150, 138, 120]), _f(
                       _f("polished_concrete", "Polished Concrete", "Concrete", [170, 168, 164]),
                       _f("terrazzo_beige", "Beige Terrazzo", "Stone", [216, 204, 184]),
                       _f("walnut_panel", "Walnut Wall Panelling", "Wood", [92, 60, 40]), _f("brick_exposed", "Exposed Brick", "Masonry", [176, 120, 96])]))
+# AI4 NL: paint shades either side of the house paints, so "a bit darker / lighter / warmer" walls has a step to take
+# (flat colours, the same matt factors as the other paints)
+AI4_PAINTS = dict([_f("sage_paint_deep", "Deep Sage Paint", "Paint", [128, 142, 116]), _f("sage_paint_pale", "Pale Sage Paint", "Paint", [196, 205, 186]),
+                   _f("greige_paint_deep", "Deep Greige Paint", "Paint", [160, 150, 138]), _f("greige_paint_pale", "Pale Greige Paint", "Paint", [222, 216, 206]),
+                   _f("taupe_paint", "Taupe Paint", "Paint", [176, 160, 142]), _f("charcoal_paint", "Charcoal Paint", "Paint", [78, 80, 84]),
+                   _f("navy_paint_deep", "Deep Navy Paint", "Paint", [30, 42, 64]), _f("navy_paint_soft", "Soft Navy Paint", "Paint", [72, 90, 120]),
+                   _f("cream_paint", "Cream Paint", "Paint", [238, 228, 206]), _f("terracotta_paint", "Terracotta Paint", "Paint", [178, 104, 78])])
+FINISHES.update(AI4_PAINTS)
 
 # ---- Milestone A: PBR (metallic / roughness) ------------------------------------------------------------------
 # finish -> (roughness, metallic, Poly Haven texture set or None, tint). tint: the texture is recoloured to the finish
 # colour (one weave serves several fabric colours); otherwise the photo's own colour is used. Values are visual
 # approximations for viewport / renderer preview, not measured material data.
 PBR = {
+    **{fid: (0.85, 0, None, False) for fid in AI4_PAINTS},  # AI4 NL paint shades: matt, untextured
     "fabric_beige": (1, 0, "rough_linen", True), "fabric_grey": (1, 0, "rough_linen", True),
     "fabric_charcoal": (1, 0, "rough_linen", True), "wallpaper_linen": (1, 0, "rough_linen", True),
     "lampshade_linen": (1, 0, "rough_linen", True), "curtain_linen": (1, 0, "rough_linen", True),

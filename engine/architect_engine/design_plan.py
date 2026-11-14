@@ -23,9 +23,10 @@ DRY = ("living", "dining", "hall", "landing", "study", "bedroom", "room")  # "th
 CEILINGS = {"flat": {"type": "flat"}, "false": {"type": "false", "drop_mm": 120}, "cove": {"type": "cove", "width_mm": 420, "drop_mm": 220}}
 FEATURE_WORDS = {"slat": "slats", "slatted": "slats", "beamed": "beams", "exposed": "beams", "batten": "slats", "beam": "beams", "baffle": "baffles", "layered": "layered", "stepped": "layered", "tray": "layered",
                  "grid": "grid", "tiled": "grid", "metal": "metal", "aluminium": "metal", "aluminum": "metal", "vault": "vault", "barrel": "vault", "curved": "vault"}
-SHOWN = ("floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails")
-UNSUPPORTED = {"furniture": "adding, removing or swapping furniture is not part of the design plan yet; the layout stays as built",
-               "decor": "decor items (art, plants, cushions) are not part of the design plan yet"}
+SHOWN = ("floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails",
+         "light", "furniture", "materials")
+UNSUPPORTED = {"furniture": "pieces can be removed by name and a plant, art or mirror added; adding or swapping other furniture is not built yet, and the layout stays as built",
+               "decor": "a plant, art or a mirror can be added and any piece removed; other decor is not built yet"}
 
 
 def _rooms_in(scope, rooms):
@@ -60,6 +61,17 @@ def _apply(d, e):
         if key not in d["room_types"]:
             raise ValueError(f"unknown room type {key!r}")
         d["room_types"][key][f] = v
+    elif kind == "room" and f in DS.AI4_ROOM:  # AI4 room-level fields merge (two asks: add a plant, remove the rug)
+        r = d["rooms"].setdefault(key, {})
+        cur = copy.deepcopy(r.get(f) or {})
+        if f == "furniture":
+            for k in ("add", "remove"):
+                cur[k] = [x for x in cur.get(k, []) if x not in v.get("remove" if k == "add" else "add", [])]
+                cur[k] += [x for x in v.get(k, []) if x not in cur[k]]
+            cur = {k: x for k, x in cur.items() if x}
+        else:
+            cur.update(v)
+        r[f] = cur
     elif kind == "room":
         r = d["rooms"].setdefault(key, {})
         r[f] = v
@@ -84,7 +96,72 @@ def _concept_edits(cid, scope, rooms):
     return out
 
 
-def _ask(a, scope, rooms):
+KELVIN_WORDS = (("candle", 2200), ("amber", 2200), ("extra warm", 2400), ("very warm", 2400), ("warm white", 3000), ("warm", 2700),
+                ("soft white", 3000), ("neutral", 4000), ("natural white", 4000), ("cool white", 4500), ("cool", 4500), ("daylight", 5500),
+                ("cold", 6000))
+LEVEL_WORDS = (("dim", "dim"), ("dimmer", "dim"), ("darker", "dim"), ("softer", "dim"), ("soft", "dim"), ("low", "dim"), ("cosy", "dim"),
+               ("cozy", "dim"), ("moody", "dim"), ("bright", "bright"), ("brighter", "bright"), ("well lit", "bright"), ("more light", "bright"),
+               ("lighter", "bright"))
+LAYOUT_RE = re.compile(r"\b(mov\w*|shift\w*|demolish\w*|knock\w*|extend\w*|enlarg\w*|layout|partition\w*|doors?|windows?|columns?|beams?|stairs?|"
+                       r"bigger room|smaller room|add a room|new room|split\w*)\b")
+LIGHT_MOODS = {"warm", "cool", "cold", "dim", "dimmer", "bright", "brighter", "soft", "softer", "cosy", "cozy", "moody", "amber", "daylight"}
+SOURCE_WORDS = {"architextures", "ambientcg", "cosmos", "imported", "downloaded", "my", "model", "own", "texture", "material", "library"}
+
+
+def _light(low, ws):
+    """{kelvin, level} from lighting words ('warm light', '3000 K', 'dimmer', 'brighter'); {} when they name neither."""
+    out = {}
+    m = re.search(r"(\d{4})\s*k\b", low)
+    if m and 2200 <= int(m.group(1)) <= 6500:
+        out["kelvin"] = int(m.group(1))
+    else:
+        k = next((k for w, k in KELVIN_WORDS if re.search(rf"\b{w}\b", low)), None)
+        if k and ws & {"light", "lights", "lighting", "lamp", "lamps", "glow", "white", "bulb", "bulbs", "led"}:
+            out["kelvin"] = k
+    lv = next((lv for w, lv in LEVEL_WORDS if re.search(rf"\b{w}\b", low)), None)
+    if lv:
+        out["level"] = lv
+    return out
+
+
+def _model_material(phrase, materials):
+    """The name of a model material the phrase points at ('the Architextures oak herringbone', 'my imported travertine'):
+    two of its name words, or one with a word saying it is the owner's own material. None otherwise."""
+    if not materials:
+        return None
+    ws = set(assets.words(phrase)) - assets.STOP
+    best = None
+    for name in materials:
+        nw = set(assets.words(name)) - assets.STOP
+        hit = len((ws - SOURCE_WORDS) & nw)
+        src = bool(ws & SOURCE_WORDS) or bool(ws & nw & SOURCE_WORDS)
+        if hit >= 2 or (hit >= 1 and src):
+            if not best or hit > best[0]:
+                best = (hit, name)
+    return best and best[1]
+
+
+def _furniture(a, phrase, ws):
+    """(furniture value, questions, unsupported) for a furniture or decor ask: remove any piece by name, add plant, art or mirror."""
+    low = phrase.lower()
+    named = [p for p in sorted(set(DS.REMOVABLE + DS.DECOR_ADD), key=len, reverse=True) if re.search(rf"\b{p}s?\b", low)]
+    named = [p for p in named if not any(p != q and p in q for q in named)]  # 'table' inside 'dining table' is one piece
+    if len(named) > 1:  # 'the rug near the dining table': which one is meant is asked, never guessed
+        return None, [f"'{phrase}' names {' and '.join(named)}: which one should be {'removed' if a['action'] == 'remove' else 'added'}?"], []
+    piece = named[0] if named else None
+    word = {"painting": "art", "artwork": "art", "artworks": "art", "frame": "art", "picture": "art", "plants": "plant", "greenery": "plant",
+            "tv": "tv unit", "television": "tv unit"}
+    piece = piece or next((word[w] for w in ws if w in word), None)
+    if not piece:
+        return None, [], [{"area": a["area"], "phrase": phrase, "reason": "no piece named that the plan knows; " + UNSUPPORTED[a["area"]]}]
+    if a["action"] == "remove":
+        return {"remove": [piece]}, [], []
+    if piece in DS.DECOR_ADD:
+        return {"add": [piece]}, [], []
+    return None, [], [{"area": a["area"], "phrase": phrase, "reason": f"adding a {piece} is not built yet (only {', '.join(DS.DECOR_ADD)} can be added; any piece can be removed)"}]
+
+
+def _ask(a, scope, rooms, materials=()):
     """(edits, unresolved, questions, unsupported) for one ask."""
     area, phrase, ws = a["area"], a["phrase"], set(assets.words(a["phrase"]))
     why = f"'{phrase}'"
@@ -98,8 +175,15 @@ def _ask(a, scope, rooms):
         unres.append({"area": area, "phrase": phrase, "reason": reason, "candidates": list(cands)})
         qs.append(f"{reason}" + (f" Options: {', '.join(cands)}." if cands else ""))
 
-    if area in UNSUPPORTED:
-        uns.append({"area": area, "phrase": phrase, "reason": UNSUPPORTED[area]})
+    own = _model_material(phrase, materials) if area in ("floor", "walls", "feature_wall") else None
+    if own:  # a material the owner brought into the model (Architextures, AmbientCG, Cosmos ...), by its name
+        put("materials", {area: own}, f"model material '{own}'")
+    elif area in ("furniture", "decor"):
+        e2, q2, s2 = _furniture(a, phrase, ws)
+        if e2:
+            put("furniture", e2)
+        qs += q2
+        uns += s2
     elif area in ("floor", "walls"):
         r = assets.resolve(area, phrase)
         put(area, r["id"], r["basis"]) if "id" in r else fail(r["reason"] + ".", r["candidates"])
@@ -159,10 +243,11 @@ def _ask(a, scope, rooms):
             v["wall_lights"] = a["action"] != "remove"
         if v:
             put("lighting", v)
-        elif ws & {"warm", "cool", "kelvin", "colour", "color", "temperature", "dimmer", "bright"} or re.search(r"\d{4}\s*k", low):
-            fail("light colour and brightness are not design settings yet (only downlights, pendants, track and wall lights are).")
-        else:
-            fail(f"'{phrase}' is not a lighting setting the design plan has.", ["downlights", "pendants", "track", "wall lights"])
+        lt = _light(low, ws)  # lamp colour and level: 'warm light', '3000K', 'dimmer', 'brighter'
+        if lt:
+            put("light", lt)
+        if not v and not lt:
+            fail(f"'{phrase}' is not a lighting setting the design plan has.", ["downlights", "pendants", "track", "wall lights", "warm / cool light", "dim / bright"])
     return edits, unres, qs, uns
 
 
@@ -181,7 +266,7 @@ def _palette_edits(scope, rooms, intent_):
 AVOID_FIELDS = (("floor", ("floor", "floor_pattern", "floor_border")), ("flooring", ("floor", "floor_pattern", "floor_border")),
                 ("wall", ("walls", "wall_feature", "panels", "rails")), ("paint", ("walls",)), ("colour", ("walls",)), ("color", ("walls",)),
                 ("ceiling", ("ceiling",)), ("skirting", ("skirting",)), ("panel", ("panels",)), ("light", ("lighting",)),
-                ("style", ("style",)), ("furniture", ("style",)))
+                ("style", ("style",)), ("furniture", ("style", "furniture")), ("decor", ("furniture",)), ("material", ("materials",)))
 RELATIVE_FILLER = {"a", "bit", "little", "lot", "more", "much", "slightly", "make", "it", "them", "the", "tone", "shade", "floor", "flooring",
                    "wall", "paint", "colour", "color", "finish", "one", "step", "touch"}
 
@@ -215,7 +300,7 @@ def _relative(a, scope, rooms, before):
     return edits, qs
 
 
-def make_plan(intent_, design, rooms):
+def make_plan(intent_, design, rooms, materials=()):
     before = DS.complete(design)
     rooms = [r for r in rooms or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
     rooms = [{"id": r["id"], "name": r.get("name"), "type": r.get("type") or "room"} for r in rooms]
@@ -228,7 +313,13 @@ def make_plan(intent_, design, rooms):
         qs.append("Which rooms is this for? (the whole house, a room type, or a named room)")
     else:
         keep = avoided(intent_)
-        cid = intent_.get("concept") or assets.mood_concept(intent_.get("mood") or [])
+        asks_ = intent_.get("asks") or []
+        moods = [m.lower() for m in intent_.get("mood") or []]
+        lighting_only = asks_ and all(a["area"] == "lighting" for a in asks_) and set(moods) <= LIGHT_MOODS
+        if lighting_only and moods:  # 'warm dim light here': the mood words describe the light, not a whole new design
+            intent_["asks"] = [dict(a, phrase=" ".join(moods + [a["phrase"]])) for a in asks_]
+            notes.append("the mood words describe the light: " + ", ".join(moods))
+        cid = intent_.get("concept") or (None if lighting_only else assets.mood_concept(moods))
         if cid:  # with fields to keep, a house concept goes room type by room type so those fields can stay
             cand += _concept_edits(cid, [f"type:{t}" for t in DRY] if keep and "house" in scope else scope, rooms)
             notes.append(f"concept {cid}" + ("" if intent_.get("concept") else " (from the mood words)"))
@@ -241,7 +332,7 @@ def make_plan(intent_, design, rooms):
                 cand += rel[0]
                 qs += rel[1]
                 continue
-            e, u, q, s = _ask(a, scope, rooms)
+            e, u, q, s = _ask(a, scope, rooms, materials)
             cand += e
             unres += u
             qs += q
@@ -252,6 +343,9 @@ def make_plan(intent_, design, rooms):
             e, q = _palette_edits(scope, rooms, intent_)
             cand += e
             qs += q
+        # room-level decisions (light, furniture, model materials) live on each room, never on a room type
+        cand = [x for e in cand for x in ([e] if e["field"] not in DS.AI4_ROOM or e["target"].startswith("room:") else
+                                          [dict(e, target=f"room:{r['id']}") for r in _rooms_in([e["target"]], rooms)])]
         if keep:
             kept = sorted({e["field"] for e in cand if e["field"] in keep})
             cand = [e for e in cand if e["field"] not in keep]
@@ -293,10 +387,10 @@ def _shown(plan):
     return {(r["id"], f): json.dumps(c["after"], sort_keys=True) for r in plan["before_after"] for f, c in r["changes"].items()}
 
 
-def options(intent_, design, rooms, n=3, main=None):
+def options(intent_, design, rooms, n=3, main=None, materials=()):
     """Up to n alternative plans for the same request, each with a different concept (the words' own asks, palette and
     style kept), each differing from the main plan and from every other option in at least two room settings."""
-    main = main or make_plan(intent_, design, rooms)
+    main = main or make_plan(intent_, design, rooms, materials)
     if not (intent_.get("scope") and intent_.get("expressible") is not False):
         return []
     picks, seen = [], [_shown(main)]
@@ -304,7 +398,7 @@ def options(intent_, design, rooms, n=3, main=None):
     for cid in C.CONCEPTS:
         if cid == used:
             continue
-        p = make_plan(dict(intent_, concept=cid), design, rooms)
+        p = make_plan(dict(intent_, concept=cid), design, rooms, materials)
         s = _shown(p)
         if not p["before_after"] or any(len(set(s.items()) ^ set(o.items())) < 4 for o in seen):  # < 2 settings apart (each side counts)
             continue
@@ -342,8 +436,13 @@ def job(params, report=lambda p, m: None):
         report(0.1, "reading the request (local AI)")
         r = I.read_intent(params.get("text"), rooms, design, params.get("history") or [], params.get("model"), params.get("selected"))
         intent_, model, warnings = r["intent"], r["model"], r["warnings"]
+    if wants_options(params.get("text")) and intent_.get("scope") and intent_.get("expressible") is False \
+            and not LAYOUT_RE.search(str(params.get("text")).lower()):  # options for moving a wall stay a layout request
+        intent_ = dict(intent_, expressible=True)  # 'give me 3 options for the master bedroom' is a design request
+        warnings = list(warnings) + ["read as a request for design options"]
     report(0.7, "planning")
-    plan = make_plan(intent_, design, rooms)
+    mats = [m for m in params.get("materials") or [] if isinstance(m, str) and 1 <= len(m) <= 80][:400]  # the model's own materials
+    plan = make_plan(intent_, design, rooms, mats)
     n = params["options"] if isinstance(params.get("options"), int) else wants_options(params.get("text"))
-    plan["options"] = options(intent_, design, rooms, min(max(n, 0), 4), plan) if n else []
+    plan["options"] = options(intent_, design, rooms, min(max(n, 0), 4), plan, mats) if n else []
     return {"intent": intent_, "plan": plan, "before_after": plan["before_after"], "model": model, "warnings": warnings, "applied": False}

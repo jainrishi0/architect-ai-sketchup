@@ -133,6 +133,38 @@ def _decision(field, v, where):
             raise ValueError(f"{where}: style must be one of {', '.join(sorted(STYLES))} or null")
 
 
+# ---- AI4 NL: room-level decisions read from the owner's words (rooms only, never room types) --------------------------
+# light: {kelvin: 2200..6500, level: dim | normal | bright}   (colour of every lamp in the room; level scales its target lux)
+# furniture: {add: [decor piece], remove: [piece]}             (add: plant, art, mirror; remove: any piece the room was given)
+# materials: {floor | walls | feature_wall: "<a SketchUp material in the model>"} (Architextures, AmbientCG, Cosmos ...)
+AI4_ROOM = ("light", "furniture", "materials")
+LIGHT_LEVELS = ("dim", "normal", "bright")
+DECOR_ADD = ("plant", "art", "mirror")
+REMOVABLE = ("sofa", "armchair", "coffee table", "side table", "tv unit", "bookcase", "rug", "plant", "art", "mirror", "console",
+             "dining table", "chair", "bed", "bedside", "wardrobe", "dresser", "desk", "curtains", "pendant", "wall light")
+
+
+def _ai4(field, v, where):
+    if field == "light":
+        if not isinstance(v, dict) or set(v) - {"kelvin", "level"} or not v:
+            raise ValueError(f"{where}: light is {{kelvin: 2200..6500, level: dim|normal|bright}}")
+        if "kelvin" in v:
+            _range(v["kelvin"], 2200, 6500, where + ".kelvin")
+        if "level" in v and v["level"] not in LIGHT_LEVELS:
+            raise ValueError(f"{where}.level: one of {', '.join(LIGHT_LEVELS)}")
+    elif field == "furniture":
+        if not isinstance(v, dict) or set(v) - {"add", "remove"}:
+            raise ValueError(f"{where}: furniture is {{add: [...], remove: [...]}}")
+        for k, allowed in (("add", DECOR_ADD), ("remove", REMOVABLE)):
+            if not isinstance(v.get(k, []), list) or any(x not in allowed for x in v.get(k, [])):
+                raise ValueError(f"{where}.{k}: a list of {', '.join(allowed)}")
+    elif field == "materials":
+        if not isinstance(v, dict) or set(v) - {"floor", "walls", "feature_wall"} or \
+                any(not isinstance(x, str) or not 1 <= len(x) <= 80 or not x.isprintable() for x in v.values()):
+            raise ValueError(f"{where}: materials is {{floor | walls | feature_wall: a material name (1..80 characters)}}")
+# ---- end AI4 NL ---------------------------------------------------------------------------------------------------
+
+
 def validate(design):
     """Raises ValueError (naming the bad value) unless `design` is a valid specification. Unknown keys are errors:
     a misspelt decision must never be ignored silently."""
@@ -175,6 +207,8 @@ def validate(design):
                 if not (isinstance(v, list) and len(v) == 3 and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in v[:2])
                         and isinstance(v[2], str) and re.match(r"^[A-Z0-9]{1,3}$", v[2])):
                     raise ValueError(f"design.rooms.{rid}.anchor: [x, y, storey initial]")
+            elif f in AI4_ROOM:  # AI4 NL
+                _ai4(f, v, f"design.rooms.{rid}.{f}")
             elif f not in FIELDS:
                 raise ValueError(f"design.rooms.{rid}: unknown key {f!r}")
             else:
@@ -208,6 +242,9 @@ def room(design, rid, kind):
     rt = design["room_types"].get(kind) or design["room_types"]["room"]  # a drawing profile may name a type we have no rules for
     out = {"type": kind, **copy.deepcopy(rt), "style": own.get("style", rt["style"] or design["style"])}
     for f in ("name", "floor", "walls", "ceiling", "skirting", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails"):
+        if f in own:
+            out[f] = copy.deepcopy(own[f])
+    for f in AI4_ROOM:  # AI4 NL: room-level only
         if f in own:
             out[f] = copy.deepcopy(own[f])
     if out["ceiling"]["type"] == "cove":

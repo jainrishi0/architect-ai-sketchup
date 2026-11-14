@@ -452,6 +452,42 @@ DesignStudio.reference = async function (button) {
   this.describe();
 };
 $("#instruct-apply").addEventListener("click", (e) => DesignStudio.instruct(e.currentTarget));
+// AI4 NL: preview a request (nothing changes), then apply that same reading, or one of its options
+DesignStudio.design = async function (apply, option) {
+  const text = $("#design-text").value.trim();
+  if (!text) return;
+  const same = this.designRead && this.designRead.text === text;
+  if (apply && !same) { // nothing is ever built unpreviewed: the words changed since the preview, or there was none
+    $("#design-apply").disabled = true;
+    log(false, "Preview this request first: Apply builds exactly what the preview showed");
+    return;
+  }
+  const args = { text, apply: apply === true };
+  if (apply && same) args.intent = this.designRead.intent; // the previewed reading: the same plan, no second model call
+  if (option) args.option = option;
+  $$("#design-preview, #design-apply, #design-options button").forEach((b) => { b.disabled = true; });
+  $("#design-preview").classList.add("busy");
+  const res = await App.call("house_design", args);
+  $("#design-preview").classList.remove("busy");
+  $("#design-preview").disabled = false;
+  $("#design-result").textContent = res.text || "";
+  log(res.ok, (res.text || "").split("\n")[0]);
+  const opts = (res.data && res.data.options) || [];
+  if (!apply && res.ok) {
+    this.designRead = { text, intent: res.data.intent };
+    $("#design-apply").disabled = !(res.data.plan && res.data.plan.edits && res.data.plan.edits.length);
+    $("#design-options").innerHTML = opts.map((o, i) => `<button data-design-option="${i + 1}" title="${esc(o.description || "")}">Apply option ${i + 1}: ${esc(o.name)}</button>`).join("");
+    $$("#design-options [data-design-option]").forEach((b) => b.addEventListener("click", () => DesignStudio.design(true, +b.dataset.designOption)));
+  } else {
+    this.designRead = null;
+    $("#design-options").innerHTML = "";
+    $("#design-apply").disabled = true;
+    if (apply) this.refresh(res);
+  }
+};
+$("#design-preview").addEventListener("click", () => DesignStudio.design(false));
+$("#design-apply").addEventListener("click", () => DesignStudio.design(true));
+$("#design-text").addEventListener("input", () => { $("#design-apply").disabled = true; });
 DesignStudio.draftPlan = async function (button) {
   const text = $("#brief-text").value.trim();
   if (!text) return;

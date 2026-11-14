@@ -100,6 +100,8 @@ module ArchitectAI
 
     def self.material(model, spec)
       return nil unless spec
+      # AI4: a material the owner brought in (Architextures, AmbientCG, Cosmos ...) is used exactly as it is
+      return model.materials[spec['name']] if spec['model_material'] && model.materials[spec['name']]
 
       mat = model.materials[spec['name']] || model.materials.add(spec['name'])
       opencutlist(mat, spec['ocl']) if spec['ocl']

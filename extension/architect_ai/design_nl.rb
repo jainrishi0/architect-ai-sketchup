@@ -10,8 +10,10 @@ module ArchitectAI
   # (House.rebuild_all: one undo step, a version in the history). The plan can only hold design-spec fields, so walls,
   # openings, columns and beams cannot move; the rebuild is checked for that afterwards (structure parts kept).
   module DesignNL
-    # structural part names (finish parts are named "<what> - <room>", so a name with " - " is never structure)
+    # structural part names (finish parts are named "<what> - <room>", so a name with " - " is never structure); the same
+    # rule as the engine's cad_house._structural: wall art, wall lights, rails and panels are dressing, not structure
     STRUCTURE = /\A(Wall|Walls|Column|Beam|Slab|Window|Door|Opening|Partition|Staircase|Stair|Roof|Plinth)\b/.freeze
+    NOT_STRUCTURE = /\AWall (art|light|rails|panel)/i.freeze
 
     def self.preview_text(plan)
       rows = plan['before_after'].map do |r|
@@ -33,7 +35,7 @@ module ArchitectAI
           next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
 
           n = e.respond_to?(:name) ? e.name.to_s : ''
-          out[n] += 1 if n =~ STRUCTURE && !n.include?(' - ')
+          out[n] += 1 if n =~ STRUCTURE && n !~ NOT_STRUCTURE && !n.include?(' - ')
           walk.call(e.definition.entities) if e.is_a?(Sketchup::Group)
         end
       end
@@ -66,15 +68,35 @@ module ArchitectAI
       rooms = House.read(house, 'rooms', []).map { |r| r.slice('id', 'name', 'type') }
       talk = args['new_conversation'] == true ? [] : House.read(house, 'conversation', [])
       job = { 'text' => text, 'design' => House.read(house, 'design', nil), 'rooms' => rooms, 'history' => talk }
-      sel = args.key?('room_id') ? args['room_id'] : (AIDesign.context(house) rescue nil)&.dig('room', 'id') # "this room": the selected one
+      sel_note = nil
+      sel = if args.key?('room_id') then args['room_id'] # "this room": the given or the selected one
+            else
+              begin
+                AIDesign.context(house)&.dig('room', 'id')
+              rescue StandardError => e
+                sel_note = "the selected room could not be read (#{e.class}); 'this room' needs a room named or selected"
+                nil
+              end
+            end
       job['selected'] = sel.to_s if sel
+      # materials the owner brought in (Architextures, AmbientCG, Cosmos ...), so "the Architextures oak" can name one
+      job['materials'] = Sketchup.active_model.materials.map(&:name).reject { |n| n.start_with?('AI ') || n.empty? }.first(400)
       job['intent'] = args['intent'] if args['intent'].is_a?(Hash) # a reading given (tests, or the owner's edit of it): no model call
       Jobs.run('design.plan', job, label: 'Design request (local AI)') do |ok, d|
         next done.call(false, d) unless ok
 
         plan = d['plan']
-        data = { 'intent' => d['intent'], 'plan' => plan.reject { |k, _| k == 'design' }, 'model' => d['model'], 'warnings' => d['warnings'] }
-        next done.call(true, "Preview (nothing changed yet):\n#{preview_text(plan)}", data) unless args['apply'] == true
+        opts = plan['options'] || []
+        lean = ->(p) { p.reject { |k, _| %w[design options].include?(k) } }
+        data = { 'intent' => d['intent'], 'plan' => lean.call(plan), 'options' => opts.map { |o| o.reject { |k, _| k == 'options' } }, 'model' => d['model'], 'warnings' => (d['warnings'] || []) + [sel_note].compact }
+        unless args['apply'] == true
+          more = opts.each_with_index.map { |o, i| "\nOption #{i + 1}: #{o['name']} - #{o['description']}\n#{preview_text(o)}" }.join
+          tail = opts.empty? ? '' : "\n(apply with option: 1..#{opts.size} and this intent, or with no option for the first plan)"
+          next done.call(true, "Preview (nothing changed yet):\n#{preview_text(plan)}#{more}#{tail}", data)
+        end
+        if args['option'].to_i.positive? # one of the options shown in the preview (same intent: the same plans again)
+          plan = opts[args['option'].to_i - 1] or next done.call(false, "No option #{args['option']}: this request gave #{opts.size}", data)
+        end
         next done.call(false, "Nothing to change: #{preview_text(plan)}", data) if plan['edits'].empty?
 
         before = structure(house)

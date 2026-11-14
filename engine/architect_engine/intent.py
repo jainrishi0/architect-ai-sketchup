@@ -68,9 +68,9 @@ def system_prompt(rooms, design=None, history=(), selected=None):
         "floor_border is a band along the walls ('200 mm walnut border'); 'darker', 'lighter', 'warmer', 'cooler' walls or floor are asks "
         "with just those words as the phrase; "
         "ceiling is cove, false or flat; ceiling_feature is slats, beams, baffles, layered, grid, metal or vault; panels, skirting, rails, "
-        "lighting, furniture and decor are what they say; use furniture or decor only for a named piece (sofa, rug, art), never for a mood or style word. "
+        "lighting, furniture and decor are what they say (lighting also takes lamp colour and level: 'warm light', '3000K', 'dimmer', 'brighter'; furniture/decor take a piece: 'remove the rug' = action remove, 'add a plant' = action add); a material the owner imported ('the Architextures oak', 'my AmbientCG travertine') keeps those words in the phrase; use furniture or decor only for a named piece (sofa, rug, art), never for a mood or style word. "
         "Do not invent asks the request does not make.\n"
-        "expressible: false only when the request is not about finishes, ceilings, lighting, style or furniture (moving walls, prices...). "
+        "expressible: false only when the request is not about finishes, ceilings, lighting, style or furniture (moving walls, prices...). A request for options, ideas or alternatives for a room is expressible. "
         "A request not to change the layout is not a layout change: it is expressible, and layout stays as built.\n"
         "unclear: short questions for anything ambiguous. avoid: things the request says not to do.\n"
         "Examples:\n"
@@ -136,7 +136,26 @@ MOOD_WORDS = {"warm", "cool", "calm", "cosy", "cozy", "soft", "bright", "airy", 
               "minimal", "minimalist", "minimalistic", "simple", "clean", "functional", "elegant", "elegance", "luxurious", "luxury",
               "opulent", "classy", "sophisticated", "refined", "timeless", "chic", "stylish", "modern", "contemporary", "classic", "consistent"}
 FILLER = {"a", "an", "the", "and", "or", "more", "very", "look", "feel", "design", "language", "style", "overall", "different", "colour",
-          "color", "colours", "colors", "palette", "palettes", "scheme", "theme", "vibe", "tone", "aesthetic", "touch", "with", "of"}
+          "color", "colours", "colors", "palette", "palettes", "scheme", "theme", "vibe", "tone", "aesthetic", "touch", "with", "of",
+          "remove", "add", "set", "change", "except", "keep", "same"}  # action words the model sometimes files as a phrase
+
+
+def ground(intent, text, history=()):
+    """(intent, notes): an ask whose words appear nowhere in the request (or the conversation it continues) is the model's
+    invention, not the owner's ('give me 3 options' answered with 'natural oak', 'sage green', 'modern bed'): dropped and
+    named. A word counts when it starts the same as one the owner used ('dim' / 'dimmer'); filler and mood words never count."""
+    said = " ".join([text] + [str(h.get("said", "")) for h in list(history or [])[-4:]]).lower()
+    words = set(re.findall(r"[a-z0-9]+", said))
+    keep, notes = [], []
+    for a in intent["asks"]:
+        toks = [t for t in re.findall(r"[a-z0-9]+", a["phrase"].lower()) if len(t) >= 3 and t not in FILLER]
+        same = lambda t, w: (t.startswith(w) or w.startswith(t)) and abs(len(t) - len(w)) <= 3  # noqa: E731 ('bed' is not 'bedroom')
+        if not toks or any(same(t, w) for t in toks for w in words if len(w) >= 3):
+            keep.append(a)
+        else:
+            notes.append(f"{a['area']} '{a['phrase']}' dropped: the request does not say it")
+    intent["asks"] = keep
+    return intent, notes
 
 
 THIS_ROOM = re.compile(r"\b(this room|this space|in here|here)\b")
@@ -149,7 +168,7 @@ def tidy(intent):
     keep, notes = [], []
     for a in intent["asks"]:
         toks = re.findall(r"[a-z]+", a["phrase"].lower())
-        if toks and set(toks) <= words:
+        if a["area"] != "lighting" and toks and set(toks) <= words:  # 'warm light' / 'dimmer' are real lighting asks
             for t in toks:
                 if t in MOOD_WORDS and t not in intent["mood"]:
                     intent["mood"].append(t)
@@ -194,7 +213,11 @@ def read_intent(text, rooms, design=None, history=(), model=None, selected=None)
                     intent["scope"] = [f"room:{selected}"]
                     problems = [p for p in problems if "needs a scope" not in p]
                     tidy_notes = tidy_notes + [f"'this room' read as the selected room {selected}"]
-        if intent and intent["variation"] == "per_room_palette" and not re.search(r"\b(different|differ\w*|each|every|varied|distinct|unique|separate)\b", text.lower()):
+        if intent:
+            intent, g_notes = ground(intent, text, history)
+            tidy_notes = tidy_notes + g_notes
+        # 'every room' is not 'each room different': only words that ask rooms to differ allow per-room palettes (measured 2026-11-14)
+        if intent and intent["variation"] == "per_room_palette" and not re.search(r"\b(different|differ\w*|varied|distinct|unique|own|individual)\b", text.lower()):
             intent["variation"] = "none"  # the model added it; the words never asked for rooms to differ
             problems = problems + ["variation per_room_palette ignored: the request does not ask for rooms to differ"]
             if len(problems) == 1:

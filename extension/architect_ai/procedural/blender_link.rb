@@ -110,23 +110,25 @@ module ArchitectAI
       # an area light in the opening facing the room (daylight through it).
       def light_rig(model)
         found = []
-        walk = lambda do |ents, tr|
+        walk = lambda do |ents, tr, kel = nil| # kel: a lamp colour the owner asked for (AI4 'kelvin' on the light's group)
           ents.each do |e|
             next unless e.respond_to?(:definition)
             name = e.name.to_s.empty? ? e.definition.name : e.name
             t = tr * e.transformation
+            k = e.get_attribute('architect_ai', 'kelvin')
+            k = k ? k.to_f : kel
             if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip|Backlight strip|Chandelier candle|Sconce candle|Pendant shade|Window \d+ x \d+)/
               b = Geom::BoundingBox.new
               e.definition.entities.each { |x| b.add(x.bounds) if x.respond_to?(:bounds) }
-              found << [Regexp.last_match(1), t, b, e]
+              found << [Regexp.last_match(1), t, b, e, k]
             else
-              walk.call(e.definition.entities, t)
+              walk.call(e.definition.entities, t, k)
             end
           end
         end
         walk.call(model.entities, Geom::Transformation.new)
         mid = model.bounds.center
-        found.map do |kind, t, b, e|
+        found.map do |kind, t, b, e, kel|
           c = t * b.center
           mm = ->(p) { p.to_a.map { |v| v.to_mm.round(1) } }
           l = case kind
@@ -150,6 +152,7 @@ module ArchitectAI
             into = (into.x.abs > into.y.abs ? Geom::Vector3d.new(into.x <=> 0, 0, 0) : Geom::Vector3d.new(0, into.y <=> 0, 0))
             { 'kind' => 'AREA', 'location_mm' => mm.call(c.offset(into, 2)), 'direction' => into.to_a, 'watts' => 120, 'kelvin' => 5500, 'size_mm' => [w.round, h.round] }
           end
+          l = l.merge('kelvin' => kel) if kel && kel.between?(2200, 6500) && kind !~ /\AWindow/ # daylight keeps its own colour
           l.merge('fitting' => kind)
         end
       end

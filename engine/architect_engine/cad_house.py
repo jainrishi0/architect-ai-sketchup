@@ -1527,7 +1527,7 @@ def build(dump, profile, lod=2, design=None):
             # illuminance; a cove supplies about 30 % of a cove room's ambient light. The grid is opened up (wider steps)
             # until it holds no more than N, so the ceiling reads as designed, not as an office grid.
             area_m2 = abs(_area(r)) / 1e6
-            lux = LUX.get(kind, 150)
+            lux = LUX.get(kind, 150) * {"dim": 0.6, "bright": 1.4}.get((dec.get("light") or {}).get("level"), 1.0)  # AI4 NL: light level
             need = max(1, math.ceil(lux * area_m2 / (DL_LUMENS * UF * MF) * (COVE_SHARE if ctype == "cove" and centre else 1.0)))
             options = [_light_points(*lights_in, step=st_) for st_ in range(900, 4001, 100)]  # 900: small rooms can reach their lux
             grid, note = min(options, key=lambda gn: (abs(len(gn[0]) - need), -len(gn[0])))  # nearest to N, ties: brighter
@@ -1893,6 +1893,7 @@ def build(dump, profile, lod=2, design=None):
     # standing against the wall (casework, panels) - furniture positions are never moved for it
     _decor(ops, storeys, typed, lined, FIN, H, lod, report)  # Q11 review: fuller rooms (before the skirting finds obstacles)
     _panelling(ops, storeys, decided, FIN, H, lod, report)  # design "panels": wall mouldings on the free wall spans
+    _ai4_rooms(ops, storeys, decided, typed, lined, FIN, H, lod, report)  # AI4 NL, after the panels: feature walls and track lights exist by then
     obstacles = _floor_obstacles(ops)
     for job in skirt_jobs:
         op = _skirting(job, [] if job.get("no_obstacles") else obstacles)
@@ -2619,7 +2620,104 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
             report["placed"]["wall panelling sets"] += n_sets
 
 
-def _decor(ops, storeys, typed, lined, fin, H, lod, report):
+# ---- AI4 NL: room-level decisions from the owner's words -------------------------------------------------------------
+STRUCTURAL_OPS = ("Wall", "Walls", "Column", "Beam", "Slab", "Window", "Door", "Opening", "Partition", "Staircase", "Stair", "Roof", "Plinth")
+
+
+def _structural(name):
+    """A wall, column, beam, slab, opening, stair, roof or plinth part: never removed or repainted by a design request."""
+    return name.startswith(STRUCTURAL_OPS) and not name.startswith(("Wall finish", "Wall art", "Wall light", "Wall rails", "Wall panel"))
+
+
+def _model_material(spec, name):
+    """A finish record pointing at a SketchUp material the owner already has in the model (kept as it is by the builder;
+    if it is gone, the builder makes one from the finish record under that name)."""
+    return {**(spec or {}), "name": name, "model_material": True}
+
+
+def _ai4_rooms(ops, storeys, decided, typed, lined, fin, H, lod, report):
+    """design.rooms[rid] light / furniture / materials (design_spec AI4_ROOM): pieces removed by name, decor pieces added where
+    they fit (the same placement as _decor), every lamp of the room given the asked colour, and the floor, wall lining or
+    feature wall painted with a model material. Structure is never touched: a structural op is never removed or repainted."""
+    from . import design_spec as DS
+
+    extra, done = {}, report.setdefault("ai4_rooms", {})
+    for si, s in enumerate(storeys):
+        for ri, r in enumerate(s["rooms"]):
+            dec = decided.get(id(r)) or {}
+            if not any(dec.get(f) for f in DS.AI4_ROOM):
+                continue
+            rid, zone = f"{s['initial']}-R{ri + 1}", (si, ri)
+            mine = [o for o in ops if o.get("_zone") == zone]
+            out = done.setdefault(rid, {})
+            fu = dec.get("furniture") or {}
+            if fu.get("remove"):
+                pat = re.compile(r"\b(" + "|".join(re.escape(p) for p in fu["remove"]) + r")s?\b", re.I)
+                gone = [o for o in mine if o["op"] == "furniture" and pat.search(o["name"]) and not _structural(o["name"])
+                        and (o.get("item") or {}).get("kind") not in ("finish", "ceiling", "trim")]
+                for o in gone:
+                    ops.remove(o)
+                out["removed"] = sorted({o["name"] for o in gone})
+                out["not_found"] = [p for p in fu["remove"] if not any(re.search(rf"\b{re.escape(p)}s?\b", o["name"], re.I) for o in gone)]
+            if fu.get("add"):
+                extra[id(r)] = tuple(p for p in fu["add"] if p not in (fu.get("remove") or []))
+            k = (dec.get("light") or {}).get("kelvin")
+            if k:
+                lamps = [o for o in mine if (o.get("item") or {}).get("kind") == "lighting"]
+                for o in lamps:
+                    o["item"] = {**o["item"], "kelvin": int(k)}
+                out["kelvin"], out["lamps"] = int(k), len(lamps)
+                if not lamps:
+                    out.setdefault("not_applied", []).append("lamp colour: this room has no lamps")
+            mats = dec.get("materials") or {}
+            wf = dec.get("wall_feature")  # one wall of the lining in its own finish (AI7-M5): it is the room's feature wall too
+            wf_name = wf and FINISHES.get(wf.get("finish"), {}).get("name")
+            for o in mine if mats else ():
+                if _structural(o["name"]):
+                    continue
+                if wf_name and o["op"] == "furniture" and o["name"].startswith("Wall finish") and "tree" in o:
+                    for n, _ in P.walk(o["tree"]):  # the lining: its feature wall and its other walls take their own materials
+                        if not n.get("material"):
+                            continue
+                        key = "feature_wall" if n["material"].get("name") == wf_name else "walls"
+                        if mats.get(key):
+                            n["material"] = _model_material(n["material"], mats[key])
+                            out.setdefault("materials", []).append(key)
+                    continue
+                for key, prefix in (("floor", "Floor finish"), ("walls", "Wall finish"), ("feature_wall", "Feature wall")):
+                    if not mats.get(key) or not o["name"].startswith(prefix):
+                        continue
+                    if o["op"] == "solid":  # a plain floor slab
+                        o["material"] = _model_material(o.get("material"), mats[key])
+                    elif "tree" in o:  # a patterned floor, the wall lining, a feature wall: every finished part of it
+                        for n, _ in P.walk(o["tree"]):
+                            if n.get("material"):
+                                n["material"] = _model_material(n["material"], mats[key])
+                    else:
+                        continue
+                    out.setdefault("materials", []).append(key)
+            for key in mats:  # asked for and nothing in this room to carry it: said, never silent
+                if key not in out.get("materials", []):
+                    out.setdefault("not_applied", []).append(f"{key} material: this room has no {key.replace('_', ' ')} finish to paint")
+            if "materials" in out:
+                out["materials"] = sorted(set(out["materials"]))
+    if extra:
+        count = lambda z: collections.Counter(o["name"] for o in ops if o.get("_zone") == z)  # noqa: E731 (a second plant has the first one's name)
+        before = {(si, ri): count((si, ri)) for si, s in enumerate(storeys) for ri, _ in enumerate(s["rooms"])}
+        _decor(ops, storeys, typed, lined, fin, H, lod, report, extra=extra)
+        for si, s in enumerate(storeys):
+            for ri, r in enumerate(s["rooms"]):
+                if id(r) in extra:  # only the pieces this pass placed (a room that already had art reports it as already there)
+                    new = set(count((si, ri)) - before[(si, ri)])
+                    rec = done[f"{s['initial']}-R{ri + 1}"]
+                    rec["added"] = sorted(new)
+                    missed = [p for p in extra[id(r)] if not any(p in n.lower() for n in new)]
+                    if missed:
+                        rec.setdefault("not_applied", []).append("no free place, or already there: " + ", ".join(missed))
+# ---- end AI4 NL ---------------------------------------------------------------------------------------------------
+
+
+def _decor(ops, storeys, typed, lined, fin, H, lod, report, extra=None):
     """Finishing pieces by room type, each placed only where it fits: inside the room, clear of every door (1.2 m), of
     windows for wall pieces, and of everything already standing there (100 mm). Bathroom: a corner walk-in shower and a
     mirror over the vanity; living / dining / bedroom / study: a plant in a free corner and art on the longest free wall.
@@ -2643,7 +2741,7 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
         wins = [o for o in s["openings"] if o["kind"] == "window"]
         for r in s["rooms"]:
             kind = typed.get(id(r))
-            want = DECOR.get(kind, ())
+            want = DECOR.get(kind, ()) if extra is None else extra.get(id(r), ())  # AI4 NL: extra = the owner's added pieces only
             if not want:
                 continue
             room = Polygon(r)
@@ -2741,6 +2839,23 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
                         at = (mid[0] + nn[0] * (inset + 15), mid[1] + nn[1] * (inset + 15))
                         op = place(FX.art(1200, 800, "accent_sage" if kind in ("bedroom", "study") else "accent_ochre"), at, (-nn[0], -nn[1]), z + fin + 1100)
                         break
+                if what == "mirror" and op is None and kind != "bathroom":  # AI4 NL: a mirror the owner added, on a free wall as art is
+                    for i in sorted(range(n), key=lambda i: -math.dist(r[i], r[(i + 1) % n])):
+                        a, b = r[i], r[(i + 1) % n]
+                        L = math.dist(a, b)
+                        if L < 1600:
+                            break
+                        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+                        nn = (-u[1], u[0]) if ccw else (u[1], -u[0])
+                        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                        band = Polygon([(mid[0] + u[0] * t + nn[0] * d, mid[1] + u[1] * t + nn[1] * d) for t, d in
+                                        ((-500, inset), (500, inset), (500, 400), (-500, 400))])
+                        if any(band.distance(Point(o["centre"])) < 600 for o in s["openings"]) or \
+                                any(fp.distance(band) < 50 and zh > z + 900 for fp, zl, zh in mine) or any(fp.distance(band) < 150 for fp in feats):
+                            continue
+                        at = (mid[0] + nn[0] * (inset + 10), mid[1] + nn[1] * (inset + 10))
+                        op = place(FX.mirror(800, 1100), at, (-nn[0], -nn[1]), z + fin + 1000)
+                        break
                 if op:
                     op["item"] = {"type": "part", "category": "Decor", "kind": "decor"}
                     op["_zone"] = (si, storeys[si]["rooms"].index(r))
@@ -2750,6 +2865,13 @@ def _decor(ops, storeys, typed, lined, fin, H, lod, report):
                     added[what] += 1
                 else:
                     skipped[f"{kind}: {what}"] += 1
+    if extra is not None:  # AI4 NL: the owner's added pieces join the report of the first pass
+        prev = report.setdefault("decor", {"added": {}, "no_room_for": {}})
+        for k_, n_ in added.items():
+            prev["added"][k_] = prev["added"].get(k_, 0) + n_
+        for k_, n_ in skipped.items():
+            prev["no_room_for"][k_] = prev["no_room_for"].get(k_, 0) + n_
+        return
     report["decor"] = {"added": dict(added), "no_room_for": dict(skipped)}
 
 

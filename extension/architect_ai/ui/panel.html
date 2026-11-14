@@ -249,6 +249,18 @@
             <button id="instruct-new" class="link" title="Forget earlier instructions: the next one starts a new conversation">New conversation</button></div>
           <label class="row"><input id="instruct-ai" type="checkbox"> Let the local AI read what fixed phrasing cannot
             (runs on this computer; <span id="ai-status">checking…</span>)</label>
+          <!-- AI4 NL: a whole design request, read by the local AI, previewed room by room before anything changes -->
+          <h2 class="sub">Design it in your own words</h2>
+          <p class="hint">A whole request: "make all bedrooms warm and minimalistic", "give the master bedroom a luxurious contemporary
+            design", "each bedroom a different palette, one design language", "warm dim light and a plant in this room", "give me 3 options".
+            Preview first: nothing changes until you apply. Walls, doors, windows and structure never move; a design that makes the
+            checks worse is undone.</p>
+          <div class="row wrap"><input id="design-text" type="text" maxlength="2000" aria-label="Design request"
+            placeholder="e.g. natural oak flooring throughout, without changing the kitchen">
+            <button id="design-preview" data-needs-engine>Preview</button>
+            <button id="design-apply" disabled>Apply</button></div>
+          <pre id="design-result" class="hint" aria-live="polite"></pre>
+          <div id="design-options" class="row wrap"></div>
           <h2 class="sub">Draft a plan from a client brief</h2>
           <p class="hint">The client's words, as they wrote them: the local AI reads the brief, the room programme is sized to
             the stated area, and plan options are drafted (bedroom wing left or right, open or closed kitchen, turned to the
