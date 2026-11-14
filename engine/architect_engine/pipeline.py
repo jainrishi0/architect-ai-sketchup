@@ -90,7 +90,7 @@ def _save(folder, st):
 
 
 def run(folder, brief, approve=None, design=None, furniture=(), instructions=None, cancel=None, retries=1, preset="IN"):
-    from . import cad_house, documents, layout_solver, validation
+    from . import cad_house, documents, planner, validation
     from .furniture import brief as FB
     from .furniture import joinery
     os.makedirs(folder, exist_ok=True)
@@ -120,8 +120,7 @@ def run(folder, brief, approve=None, design=None, furniture=(), instructions=Non
                     raise ValueError(f"brief: {k} is required")
             return {"brief": brief}, "ok"
         if t == "options":
-            # the old solver until the builder closes the new planner's open-plan rooms (a 3BHK built 8 of its 17 rooms)
-            r = layout_solver.from_brief(brief, os.path.join(folder, "plans"))
+            r = planner.from_brief(brief, os.path.join(folder, "plans"))  # CI-001: the new planner (the old solver only as its fallback)
             opts = r.get("options") or [dict(r, key="A")]
             rows = [{"key": o.get("key", "A"), "dump_path": o["dump_path"], "profile_path": o["profile_path"],
                      "checks": o.get("report", {}).get("checks_passed"), "of": o.get("report", {}).get("checks"),

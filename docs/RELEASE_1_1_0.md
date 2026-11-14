@@ -58,9 +58,6 @@ Their commits describe it.
 
 ## Known gaps in 1.1.0 (full list in the checklist)
 
-- **The pipeline still drafts with the old solver.** With the new planner's plans, the builder closed only some
-  rooms. A fix by the CI-001 session is pending. After it lands, the pipeline switches back and the benchmark is
-  re-run.
 - **DWG export** waits for the ODA File Converter, which the owner is installing. LayOut and IFC are done. IFC has
   not been opened in a third-party viewer.
 - **Not built yet:**
