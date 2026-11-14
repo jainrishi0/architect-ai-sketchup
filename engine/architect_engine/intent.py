@@ -51,7 +51,7 @@ def schema(rooms):
         "avoid": text, "unclear": text}}
 
 
-def system_prompt(rooms, design=None, history=()):
+def system_prompt(rooms, design=None, history=(), selected=None):
     lines = "\n".join(f"- room:{r['id']} = {r.get('name') or r['type']} ({r['type']})" for r in rooms) or "- (no rooms named)"
     s = (
         "You read an interior designer's request for a house and fill a JSON form. Answer only with JSON.\n"
@@ -80,6 +80,8 @@ def system_prompt(rooms, design=None, history=()):
         s += "\nEarlier in this conversation (oldest first):\n" + said + "'it', 'there', 'that room' mean the rooms of the last turn."
     if design and design.get("style"):
         s += f"\nThe house's current furniture style is {design['style']}."
+    if selected:
+        s += f"\nThe owner has room:{selected} selected: 'this room', 'here' and 'it' (with no earlier room) mean room:{selected}."
     return s
 
 
@@ -135,6 +137,9 @@ FILLER = {"a", "an", "the", "and", "or", "more", "very", "look", "feel", "design
           "color", "colours", "colors", "palette", "palettes", "scheme", "theme", "vibe", "tone", "aesthetic", "touch", "with", "of"}
 
 
+THIS_ROOM = re.compile(r"\b(this room|this space|in here|here)\b")
+
+
 def tidy(intent):
     """(intent, notes): asks whose words are only mood, style or filler words are moved to mood (they are not a material or a
     piece); the plan then reads them through the mood-to-concept mapping instead of asking what 'contemporary' floor is."""
@@ -160,7 +165,7 @@ def _chat(model, messages, rooms):
     return (r.get("message") or {}).get("content", "")
 
 
-def read_intent(text, rooms, design=None, history=(), model=None):
+def read_intent(text, rooms, design=None, history=(), model=None, selected=None):
     if not isinstance(text, str) or not text.strip() or len(text) > 2000:
         raise ValueError("request: 1 to 2000 characters of text")
     rooms = [r for r in rooms or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
@@ -168,7 +173,8 @@ def read_intent(text, rooms, design=None, history=(), model=None):
         model = llm.status().get("model")  # once per request
     if not model:
         raise RuntimeError("no local model: start Ollama and install qwen3:8b or qwen3:14b")
-    messages = [{"role": "system", "content": system_prompt(rooms, design, history)}, {"role": "user", "content": "Request: " + text.strip()}]
+    selected = selected if any(r["id"] == selected for r in rooms) else None
+    messages = [{"role": "system", "content": system_prompt(rooms, design, history, selected)}, {"role": "user", "content": "Request: " + text.strip()}]
     last, problems = None, []
     for attempt in (1, 2):
         answer = _chat(model, messages, rooms)
@@ -182,6 +188,10 @@ def read_intent(text, rooms, design=None, history=(), model=None):
             if intent:
                 intent, tidied = tidy(intent)
                 tidy_notes = tidied
+                if selected and not intent["scope"] and THIS_ROOM.search(text.lower()):  # "this room" and no scope read: the selection
+                    intent["scope"] = [f"room:{selected}"]
+                    problems = [p for p in problems if "needs a scope" not in p]
+                    tidy_notes = tidy_notes + [f"'this room' read as the selected room {selected}"]
         if intent and intent["variation"] == "per_room_palette" and not re.search(r"\b(different|differ\w*|each|every|varied|distinct|unique|separate)\b", text.lower()):
             intent["variation"] = "none"  # the model added it; the words never asked for rooms to differ
             problems = problems + ["variation per_room_palette ignored: the request does not ask for rooms to differ"]

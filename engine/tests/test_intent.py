@@ -142,6 +142,22 @@ class Clean(unittest.TestCase):
         self.assertEqual(intent.clean([1], ROOMS)[0], None)
 
 
+class Selected(unittest.TestCase):
+    def test_this_room_is_the_selected_room(self):
+        post, calls = fake(dict(GOOD, scope=[]))  # the model read no scope
+        with mock.patch.object(llm, "_post", post):
+            r = intent.read_intent("oak floor in this room", ROOMS, selected="G-R2")
+        self.assertEqual(r["intent"]["scope"], ["room:G-R2"])
+        self.assertEqual(r["attempts"], 1)  # no repair round for the missing scope
+        self.assertIn("room:G-R2 selected", chats(calls)[0][1]["messages"][0]["content"])
+
+    def test_unknown_selection_is_ignored(self):
+        post, _ = fake(dict(GOOD, scope=[]), dict(GOOD, scope=[]))
+        with mock.patch.object(llm, "_post", post):
+            r = intent.read_intent("oak floor in this room", ROOMS, selected="X-9")
+        self.assertEqual(r["intent"]["scope"], [])
+
+
 class Tidy(unittest.TestCase):
     def test_mood_and_style_words_are_not_materials(self):
         i = {"mood": ["luxurious"], "asks": [{"area": "floor", "phrase": "contemporary", "action": "set"},

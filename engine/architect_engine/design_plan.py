@@ -240,7 +240,7 @@ def job(params, report=lambda p, m: None):
             raise ValueError("intent: " + "; ".join(problems))
     else:
         report(0.1, "reading the request (local AI)")
-        r = I.read_intent(params.get("text"), rooms, design, params.get("history") or [], params.get("model"))
+        r = I.read_intent(params.get("text"), rooms, design, params.get("history") or [], params.get("model"), params.get("selected"))
         intent_, model, warnings = r["intent"], r["model"], r["warnings"]
     report(0.7, "planning")
     plan = make_plan(intent_, design, rooms)
