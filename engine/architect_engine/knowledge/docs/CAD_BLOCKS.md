@@ -219,3 +219,30 @@ The owner's references set the standard. They are interior designers' working dr
   - a bedside unit section: recessed plinth, three drawers on channels, lamp niche, socket.
 
 **View spacing:** joinery views are spaced in fixed 1:25 units, so a sheet does not keep stepping to a coarser scale.
+
+## Kitchen and bath elevations, sections (2026-11-14)
+
+**Kitchen and wet-room elevations** (`_interior_elevations`) now draw each wall inside its construction (`feature_walls._shell`, flat false ceiling on GI hangers):
+- the cut side walls, the RCC slab, and beams at both ends;
+- the floor slab and the false ceiling.
+
+They also carry:
+- **Tiles:** a tile grid (`feature_walls.tile_grid`) with staggered joints that stops at fittings and openings. Wet rooms get 300 x 600 tiles up to the dado; kitchens get a 300 x 300 backsplash between the counter and the wall units.
+- **Openings:** framed doors with handles, and windows with sashes and sills.
+- **Kitchen chimney:** a chimney over the hob, with its duct up to the false ceiling.
+- **Annotation:** a material callout for each fitting and finish, on the right of each view. There are no labels inside the items.
+- **Sheet layout:** the legend and notes sit in a third column, so the four views hold 1:50 on A3.
+
+**Sections:**
+- wet rooms and the kitchen show their false ceiling on hangers, with a callout;
+- room names and the clear height sit under that ceiling;
+- a material legend shows RCC, brickwork, PCC / fill, floor tile and false ceiling.
+
+**Reviewer (sonnet, before the chimney and label fixes):** kitchen 5/10, bath 5/10, section 6/10.
+
+**Still open:**
+- the elevations are at 1:50, not 1:25;
+- no level markers on these sheets;
+- no vanity or mirror joinery in baths;
+- the section rooms show no finishes;
+- the dimension chain at 1:75 is crowded.
