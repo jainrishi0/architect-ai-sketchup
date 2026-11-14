@@ -111,8 +111,7 @@
     <div class="actions"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
       <button id="match" disabled>Render and compare</button></div>
     <p class="muted" id="match-text"></p>
-    <img id="match-img" alt="The photo beside the render" style="width:100%;display:none;margin-top:8px">
-    <img id="match-map" alt="Where the render is brighter (red) or darker (blue) than the photo" style="width:100%;display:none;margin-top:8px">
+    <div id="match-pics"></div>
   </section>
 </main>
 <script>
@@ -283,8 +282,9 @@ $("#match").addEventListener("click", () => {
     $("#match-text").textContent = r.text;
     if (!r.ok || !r.data) return;
     const stamp = "?" + Date.now();
-    $("#match-img").src = r.data.compare_url + stamp; $("#match-img").style.display = "block";
-    $("#match-map").src = r.data.lightmap_url + stamp; $("#match-map").style.display = "block";
+    const pic = (src, alt) => Object.assign(document.createElement("img"), { src: src + stamp, alt, style: "width:100%;margin-top:8px" });
+    $("#match-pics").replaceChildren(pic(r.data.compare_url, "The photo beside the render"),
+      pic(r.data.lightmap_url, "Where the render is brighter (red) or darker (blue) than the photo"));
   });
 });
 </script>
