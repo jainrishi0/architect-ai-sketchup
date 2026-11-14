@@ -130,7 +130,7 @@ module ArchitectAI
     ADVICE = 'For a piece of furniture or decor that will be rendered, use Chaos Cosmos first (render-ready, to scale, its own materials), ' \
              'then the FurniMesh library, then 3D Warehouse. For a material, use Architextures or AmbientCG. For a piece from a photo, use FurniMaker ' \
              '(real size); identic.ai only when FurniMaker cannot, then set its size. Whatever is placed from a source can be added to the model ' \
-             'library under its kind (models_add from: selection), and the Room Generator then uses it in place of a piece it would build.'
+             'library under its kind (models_add from: selection); then room_generator_change with finishes library_pieces [kinds] (or the Room Generator button "Use library models in this room") builds the room with it in place of the piece it would build.'
     # FurniMesh pages per kind: its SketchUp format pages where it has one, else the category.
     FURNIMESH = { 'sofa' => 'format/skp/sofa', 'armchair' => 'format/skp/armchair', 'bed' => 'format/skp/bed', 'bed_single' => 'format/skp/bed',
                   'dining_table' => 'format/skp/dining-table', 'dining_chair' => 'format/skp/chair', 'office_chair' => 'format/skp/chair',
@@ -227,11 +227,25 @@ module ArchitectAI
       raise IOError, "#{file} is not valid JSON: fix it first"
     end
 
+    # A .skp inside the library folder. Folders compared as the same folder on disk, not as text: a Windows short name
+    # (RISHIJ~1) and its long name are one folder (Ruby's realpath keeps the short name).
+    def self.library_file?(path)
+      path = File.expand_path(path.to_s)
+      return false unless File.file?(path) && File.extname(path).casecmp('.skp').zero? && !path.split('/').include?('..')
+
+      lib = root
+      dir = File.dirname(path)
+      dir = File.dirname(dir) until File.identical?(dir, lib) || File.dirname(dir) == dir
+      File.identical?(dir, lib)
+    rescue SystemCallError
+      false
+    end
+
     # Hand a library model to SketchUp's place-component tool (the owner clicks where it goes), turned by its library
     # turn so it faces the front as it does in a build. Only library files. Returns the definition placed.
     def self.pick(model, path, rot = 0)
       path = File.expand_path(path.to_s)
-      raise ArgumentError, 'not a library model' unless path.start_with?(root + File::SEPARATOR) && File.file?(path) && File.extname(path).casecmp('.skp').zero?
+      raise ArgumentError, 'not a library model' unless library_file?(path)
       raise ArgumentError, 'turn by 0, 90, 180 or 270' unless (rot.to_i % 90).zero?
 
       defn = model.definitions.load(path)
@@ -248,7 +262,7 @@ module ArchitectAI
     # caller then builds the generated tree). Only files inside the library folder are ever loaded.
     def self.place(model, entities, spec)
       path = File.expand_path(spec['path'].to_s)
-      return nil unless path.start_with?(root + File::SEPARATOR) && File.extname(path).casecmp('.skp').zero? && File.file?(path)
+      return nil unless library_file?(path)
 
       defn = model.definitions.load(path)
       b = defn.bounds

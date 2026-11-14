@@ -93,7 +93,8 @@
       <button data-asset="architextures" title="Seamless textures, size, pattern and colour adjustable">Architextures (textures)</button>
       <button data-asset="ambientcg" title="Free CC0 PBR textures">AmbientCG (textures)</button>
       <button data-asset="identic" title="A model from one photo: set its real size before use">identic.ai</button>
-      <button id="asset-add">Add the selected model to the library</button></div>
+      <button id="asset-add">Add the selected model to the library</button>
+      <button id="asset-use" title="Rebuild the room with the library's model in place of each piece it has one for">Use library models in this room</button></div>
     <p class="muted" id="asset-text"></p>
   </section>
   <section class="card" id="match-card">
@@ -296,6 +297,7 @@ RG.call("asset_kinds", {}, (r) => { if (r.ok) $("#asset-kind").replaceChildren(.
 document.querySelectorAll("[data-asset]").forEach((b) => b.addEventListener("click", () =>
   RG.call("asset_source", { source: b.dataset.asset, kind: $("#asset-kind").value }, (r) => { $("#asset-text").textContent = r.text; })));
 $("#asset-add").addEventListener("click", () => RG.call("asset_add", { kind: $("#asset-kind").value }, (r) => { $("#asset-text").textContent = r.text; }));
+$("#asset-use").addEventListener("click", () => RG.call("asset_use", {}, (r) => { $("#asset-text").textContent = r.text; }));
 </script>
 </body>
 </html>

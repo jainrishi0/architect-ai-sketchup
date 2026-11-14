@@ -774,7 +774,19 @@ module ArchitectAI
               end
         next unless grp
 
-        built << p['kind']
+        # A piece the owner chose to take from the model library (a Chaos Cosmos, FurniMesh or 3D Warehouse model added
+        # under its kind): placed where the plan put the built one, at its own real size, turned as the plan turns it.
+        if f['library_pieces'].is_a?(Array) && f['library_pieces'].include?(p['kind']) && !p['library'] && (m = (lib[p['kind']] || []).first)
+          b = grp.bounds
+          inst = Models.place(model, pe, 'path' => m['path'], 'scale' => [1.0], 'centre' => [b.center.x.to_mm, b.center.y.to_mm], 'base' => b.min.z.to_mm,
+                                         'rot' => m['rot'].to_i + p['rot'].to_i)
+          if inst
+            grp.erase!
+            grp = inst
+            built << "#{p['kind']} (library model #{File.basename(m['path'], '.skp')})"
+          end
+        end
+        built << p['kind'] unless built.last.to_s.start_with?("#{p['kind']} (library model")
         taken << grp.bounds if %w[bed bed_single bedside bench floor_lamp sofa armchair coffee_table dining_table dining_chair round_side_table].include?(p['kind']) || (p['library'] && !p['on_top'])
       end
       g.transform!(Geom::Transformation.translation(Geom::Vector3d.new(x0.mm, y0.mm, z0.mm)) * Geom::Transformation.rotation(ORIGIN, Z_AXIS, turn.to_f.degrees))
@@ -1409,7 +1421,7 @@ module ArchitectAI
       data = Marshal.load(Marshal.dump(@reading.reject { |k, _| k == 'designs' })).merge('designs' => @reading['designs'])
       changed = []
       (args['finishes'] || {}).each do |k, v|
-        raise ArgumentError, "#{k}: not a finish of this room (#{data['finishes'].keys.join(', ')})" unless data['finishes'].key?(k.to_s) || %w[rug_size rug_pile ceiling_colour bedding_colour pendants niche_decor vase_style linear_light].include?(k.to_s)
+        raise ArgumentError, "#{k}: not a finish of this room (#{data['finishes'].keys.join(', ')})" unless data['finishes'].key?(k.to_s) || %w[rug_size rug_pile ceiling_colour bedding_colour pendants niche_decor vase_style linear_light library_pieces floor_material wall_material feature_material].include?(k.to_s)
 
         data['finishes'][k.to_s] = v
         changed << "#{k} = #{v}"
@@ -1488,6 +1500,11 @@ module ArchitectAI
         reply(id, true, '', { 'kinds' => Models::KINDS, 'advice' => Models::ADVICE })
       when 'asset_source' # Chaos Cosmos (V-Ray's own window), FurniMesh, 3D Warehouse, Architextures, AmbientCG, identic.ai
         reply(id, true, "Opened #{Models.open_source(a['source'].to_s, a['kind'].to_s)}")
+      when 'asset_use' # every piece of the room the model library has a model for, taken from the library (rebuilt in place)
+        have = Models.catalog(Sketchup.active_model).map { |m| m['kind'] }.uniq
+        return reply(id, false, 'The model library has no models yet: place one from Chaos Cosmos, FurniMesh or 3D Warehouse, select it and add it') if have.empty?
+
+        change_action('finishes' => { 'library_pieces' => have }) { |ok, text, data| reply(id, ok, "Library models for #{have.map { |k| k.tr('_', ' ') }.join(', ')}. #{text}", data || {}) }
       when 'asset_add' # the selected component (a Cosmos or Warehouse model) into the library under its kind
         Actions::PUBLIC.fetch('models_add').call('from' => 'selection', 'kind' => a['kind'].to_s) { |ok, text, data = nil| reply(id, ok, text, data || {}) }
       when 'render_compare' # the room rendered from the photo's viewpoint and measured against the photo

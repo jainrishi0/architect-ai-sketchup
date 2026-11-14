@@ -1656,6 +1656,21 @@ module ArchitectAI
         check('photo match: the generated room gets the scene a render is compared with the photo from (in front of the room, looking at its back wall); a picture measured against itself is 0 apart and the advice says they agree; no photo is refused',
               view && view.camera.eye.y < pg.bounds.min.y && same['ok'] && same['difference'].to_f.zero? && same['advice'].first.to_s =~ /agree|not here/ && bad == false,
               "scene #{view&.name}, eye y #{view && view.camera.eye.y.to_mm.round} (room from #{pg.bounds.min.y.to_mm.round}), same #{same.slice('ok', 'difference', 'error')}")
+        old_lib = ENV['ARCHITECT_AI_MODELS']
+        ENV['ARCHITECT_AI_MODELS'] = Dir.mktmpdir('aai_libpieces')
+        box = model.entities.add_group
+        box.entities.add_face([0, 0, 0], [1900.mm, 0, 0], [1900.mm, 2100.mm, 0], [0, 2100.mm, 0]).pushpull(-450.mm)
+        boxi = box.to_component
+        boxi.definition.name = 'Cosmos test bed'
+        ArchitectAI::Models.add_definition(boxi.definition, 'bed')
+        boxi.erase!
+        lg, lf = rg.build(model, plat.merge('finishes' => plat['finishes'].merge('library_pieces' => ['bed'])), rg.target(model, [5350, 6500, 3000], false), nil, 'test library bedroom')
+        libbed = lg.entities.grep(Sketchup::ComponentInstance).find { |x| x.definition.name.include?('Cosmos test bed') }
+        libcat = (ArchitectAI::Models.catalog(model).map { |m2| [m2['kind'], File.basename(m2['path']), ArchitectAI::Models.library_file?(m2['path'])] } rescue "#{$!.class} #{$!.message}")
+        ENV['ARCHITECT_AI_MODELS'] = old_lib
+        check('asset sources in use: a piece the owner takes from the model library (a Cosmos model added under its kind) replaces the built one where the plan put it, at its own size; the built one is gone',
+              lf['built'].any? { |x| x.start_with?('bed (library model') } && libbed && lg.entities.grep(Sketchup::Group).none? { |x| x.name.start_with?('Bed 2000') },
+              "built #{lf['built'].grep(/bed/)}, library bed #{libbed && [libbed.bounds.width.to_mm.round, libbed.bounds.height.to_mm.round]}, catalog #{libcat}, comps #{lg.entities.grep(Sketchup::ComponentInstance).map { |x| x.definition.name }.first(6)}")
         src = ArchitectAI::Models::SOURCES
         urls = %w[architextures ambientcg identic cosmos].to_h { |k| [k, (ArchitectAI::Models.source_url(k, 'sofa') rescue $!.message)] }
         cosmos = defined?(::VRay) ? ArchitectAI::Models.command('Chaos Cosmos') : :no_vray
