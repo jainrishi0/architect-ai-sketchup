@@ -1,6 +1,6 @@
 """Roadmap: construction details, drawn from the same numbers the model is built with.
 
-    detail_sheet(name="Residence", roof=None, stair=None) -> svg text: six details on one sheet with a title block
+    detail_sheet(name="Residence", roof=None, stair=None, floors=1) -> svg text: the details on one sheet with a title block
         roof: a roofs.plan() dict (an eaves detail instead of the parapet), stair: a stairs build info dict
 
 Every dimension on a detail is a constant the builder uses (rect_plan EXT / INT, cad_house plaster, slab, floor finish,
@@ -16,7 +16,9 @@ from .plan_edit import INK, LINE
 from .rect_plan import EXT, INT
 
 PLASTER_EXT, PLASTER_IN = 18, 12      # cad_house: external sand-faced render, internal plaster incl. putty
-SLAB, FIN, WALL_H = 200, 12, 2800     # cad_house build(): slab_mm, floor finish, wall_height
+SLAB, FIN = 200, 12                    # cad_house build(): slab_mm, floor finish
+STOREY = 3000                          # floor to floor, FFL to FFL (elevations.STOREY; cad_house 2800 wall + 200 slab)
+WALL_H = STOREY - SLAB - 38 - FIN      # the clear height under the slab once the 38 bed and the tile sit on it
 PLINTH, PROUD = 450, 50               # cad_house: the plinth band and how far it stands proud of the render
 CHAJJA_OUT, CHAJJA_T, HEAD = 600, 100, 2100
 PARAPET_T, PARAPET_H, COPING = 115, 1000, 50  # cad_house: 1000 high (NBC guard height, open terrace)
@@ -150,7 +152,7 @@ def _wall(ox, oy):
     """D1: the external wall from the ground to the parapet: apron, foundation stub, plinth beam, DPC, plinth band, the
     window with its sill, lintel and chajja, the roof slab, the roof build-up turned up the parapet, the coping."""
     s = 0.11
-    d = _Det(ox, oy, s, 1700, 4900, "EXTERNAL WALL SECTION", "Typical bay with a window")
+    d = _Det(ox, oy, s, 1700, 4900, "EXTERNAL WALL SECTION", "Ground storey and roof; an upper storey repeats the wall, its floor in D6")
     b0, gl = 600, 300                         # the wall's outer face; ground level above the drawing's base
     ffl = gl + PLINTH
     slab_z = ffl + WALL_H
@@ -193,7 +195,9 @@ def _wall(ox, oy):
     d.rect(b0, r0, p1, r0 + PARAPET_H, "brick")
     d.rect(b0 - PLASTER_EXT, r0, b0, r0 + PARAPET_H, "plaster", 0.3)
     top = r0 + PARAPET_H
-    d.cut(b0 - PLASTER_EXT, r0 + SCREED_LOW + 40, p1 - 25, r0 + SCREED_LOW + 140)          # scupper through the parapet (at the low edge)
+    d.cut(b0 - PLASTER_EXT, r0 + SCREED_LOW + 6, p1 + 6, r0 + SCREED_LOW + 106)            # scupper through the parapet (at the low edge)
+    d.rect(b0 - PLASTER_EXT - 75, r0 + SCREED_LOW + 6, b0 - PLASTER_EXT, r0 + SCREED_LOW + 16, "rcc", 0.4)  # spout 75 out
+    d.cut(b0 - PLASTER_EXT - 60, r0 + SCREED_LOW + 6, b0 - PLASTER_EXT - 50, r0 + SCREED_LOW + 11)          # its drip
     d.cut(p1 - 20, r0 + SCREED_LOW + 290, p1, r0 + SCREED_LOW + 310)                       # the chase the membrane tucks into
     d.poly([(b0 - PLASTER_EXT - 50, top), (p1 + 50, top), (p1 + 50, top + COPING - 15), (b0 - PLASTER_EXT - 50, top + COPING)], "rcc")  # falls to the roof
     d.cut(b0 - PLASTER_EXT - 45, top, b0 - PLASTER_EXT - 25, top + 20)                    # drip, outer
@@ -219,7 +223,7 @@ def _wall(ox, oy):
     d.note(1000, r0 + SCREED_LOW + 48, "China mosaic 10 (typical)")
     d.note(b0 + 60, r0 + 600, f"Parapet {PARAPET_T} brick, {PARAPET_H} high, flush with the wall face; RCC stiffener posts at 2 m centres tied to the coping")
     d.note(b0 + 60, top + 30, f"RCC coping {COPING}, sloped inward to the roof, drips both sides")
-    d.note(b0 + 20, r0 + SCREED_LOW + 90, "Scupper / rainwater outlet at the low edge (typical)")
+    d.note(b0 + 20, r0 + SCREED_LOW + 60, "Scupper 100 high at the low edge, membrane dressed into it; spout 75 out with a drip")
     d.level(1480, gl, "GL +0.000")
     d.level(1480, ffl, "FFL " + _m(gl, ffl))
     d.level(1480, w1, "Lintel soffit " + _m(gl, w1))
@@ -266,8 +270,8 @@ def _wet(ox, oy):
     d.rect(0, 0, 900, SLAB, "rcc")
     d.rect(0, SLAB, 900, SLAB + 6, "membrane", 0.4)
     S = SLAB
-    d.poly([(150, S + 6), (734, S + 6), (734, S + 36), (540, S + 32), (500, S + 32), (150, S + 39)], "screed", 0.4)  # 1:50 to the trap both ways
-    d.poly([(150, S + 39), (500, S + 32), (540, S + 32), (734, S + 36), (734, S + 46), (540, S + 42), (500, S + 42), (150, S + 49)], "tile", 0.4)
+    d.poly([(150, S + 6), (734, S + 6), (734, S + 36), (550, S + 32), (450, S + 32), (150, S + 39)], "screed", 0.4)  # about 1:45 to the trap both ways
+    d.poly([(150, S + 39), (450, S + 32), (550, S + 32), (734, S + 36), (734, S + 46), (550, S + 42), (450, S + 42), (150, S + 49)], "tile", 0.4)
     d.rect(734, S + 6, 740, S + 46, "membrane", 0.3)                     # turned up at the threshold
     d.rect(740, S + 6, 790, S + 46, "screed", 0.4)                        # the threshold's mortar bed
     d.rect(740, S + 46, 790, S + 66, "rcc", 0.4)                          # stone threshold
@@ -279,14 +283,14 @@ def _wet(ox, oy):
     d.poly([(156, SLAB + 6), (206, SLAB + 6), (156, SLAB + 39)], "screed", 0.3)
     d.rect(150 - PLASTER_IN, SLAB + 306, 150, 560, "plaster", 0.3)
     d.rect(156, SLAB + 49, 166, 560, "tile")
-    d.cut(500, SLAB + 6, 540, SLAB + 42)                     # the floor trap
-    d.cut(505, 0, 535, SLAB + 6)                             # its pipe through a sleeve in the slab
+    d.cut(450, SLAB + 6, 550, SLAB + 42)                     # the floor trap, 100 grating
+    d.cut(462, 0, 538, SLAB + 6)                             # its 75 pipe through a sleeve in the slab
     d.note(450, 100, f"RCC slab {SLAB}")
     d.note(450, SLAB + 3, "Membrane; 300 up the walls, 1800 in the shower; 48 h pond test")
     d.note(190, SLAB + 20, "Corner fillet under the membrane")
-    d.note(450, SLAB + 20, "Screed to a 1:50 fall to the floor trap, from the wall and the threshold")
+    d.note(450, SLAB + 20, "Screed falling about 1:45 to the trap, from the wall and the threshold")
     d.note(450, SLAB + 40, "Anti-skid floor tile")
-    d.note(520, SLAB + 31, "Floor trap / grating; pipe in a sleeve through the slab")
+    d.note(500, SLAB + 31, "Floor trap, 100 grating; 75 pipe in a sleeve through the slab")
     d.note(765, SLAB + 56, "Stone threshold on a mortar bed; floor 20 below the room outside; membrane turned up")
     d.note(161, 450, "Masonry, 12 plaster, membrane, adhesive, wall tile to 2100 in the shower")
     d.dim(720, SLAB + 46, 720, SLAB + 66, "20", off=0)
@@ -368,8 +372,43 @@ def _eaves(ox, oy, roof):
     return d
 
 
-def detail_sheet(name="Residence", roof=None, stair=None, s_sheet=1.0):
-    """Six details (wall section, floor, bathroom, stair, and the eaves when the roof is sloped) on one sheet."""
+def _mid_floor(ox, oy):
+    """D6 (two storeys and more): the external wall at an upper floor: the RCC floor beam and slab, the walls above and
+    below, render over the brick and RCC joint, the floor build-up and the soffit."""
+    s = 0.2
+    d = _Det(ox, oy, s, 1300, 1400, "INTERMEDIATE FLOOR AT THE WALL", "Upper floor slab on the external wall beam")
+    b0, bt, st = 300, 950, 950                  # the wall's outer face; the beam and slab top
+    d.rect(b0, 0, b0 + EXT, bt - 450, "brick")
+    d.poly([(b0, bt - 450), (b0 + EXT, bt - 450), (b0 + EXT, st - SLAB), (1300, st - SLAB), (1300, st), (b0, st)], "rcc")  # beam and slab, one pour
+    d.rect(b0, bt, b0 + EXT, 1400, "brick")
+    d.rect(b0 - PLASTER_EXT, 0, b0, 1400, "plaster", 0.3)
+    d.cut(b0 - PLASTER_EXT, bt - 460, b0, bt - 440)              # render groove at the brick / RCC joint
+    d.cut(b0 - PLASTER_EXT, bt - 10, b0, bt + 10)
+    d.rect(b0 + EXT, 0, b0 + EXT + PLASTER_IN, st - SLAB, "plaster", 0.3)
+    d.rect(b0 + EXT + PLASTER_IN, st - SLAB - PLASTER_IN, 1300, st - SLAB, "plaster", 0.3)   # soffit plaster
+    f0 = b0 + EXT + PLASTER_IN
+    d.rect(f0, st, 1300, st + 38, "screed", 0.4)
+    d.rect(f0, st + 38, 1300, st + 38 + FIN, "tile")
+    d.rect(b0 + EXT, st, f0, 1400, "plaster", 0.3)
+    d.rect(f0, st + 38 + FIN, f0 + 10, st + 38 + FIN + 100, "tile")
+    d.note(b0 + 115, 250, f"{EXT} brick wall, ground floor")
+    d.note(b0 + 115, bt - 225, "RCC floor beam 230 x 450 (by the structural engineer)")
+    d.note(1000, st - 75, f"RCC floor slab {SLAB}, cast with the beam")
+    d.note(900, st - SLAB - 6, f"{PLASTER_IN} soffit plaster")
+    d.note(1000, st + 19, "38 cement-sand bed (typical)")
+    d.note(1000, st + 44, f"{FIN} vitrified tile, 100 skirting")
+    d.note(b0 + 115, 1200, f"{EXT} brick wall, first floor, on the beam")
+    d.note(b0 - 9, bt - 450, "Render groove at each brick / RCC joint, mesh across the joint")
+    d.level(1150, st + 38 + FIN, f"First floor FFL +{(PLINTH + STOREY) / 1000:.3f}")
+    d.dim(b0 + EXT, bt - 450, b0 + EXT, bt, "450", off=60)
+    d.dim(1250, st - SLAB, 1250, st, f"{SLAB}", off=0)
+    d.dim(b0 + EXT, bt - 450, b0 + EXT, st - SLAB, f"{450 - SLAB} downstand", off=140)
+    return d
+
+
+def detail_sheet(name="Residence", roof=None, stair=None, s_sheet=1.0, floors=1):
+    """The details on one sheet: wall section, floor, bathroom, stair; the eaves when the roof is sloped; the
+    intermediate floor at the wall when there is more than one storey."""
     parts, x = [], 40
     d1 = _wall(40, 40)
     parts.append(d1.svg("D1"))
@@ -381,10 +420,16 @@ def detail_sheet(name="Residence", roof=None, stair=None, s_sheet=1.0):
     d4 = _stair(col2, 40 + d2.h_mm * d2.s + d3.h_mm * d3.s + 140, stair)
     parts.append(d4.svg("D4"))
     bottom = max(40 + d1.h_mm * d1.s, 40 + d2.h_mm * d2.s + d3.h_mm * d3.s + d4.h_mm * d4.s + 140) + 60
+    row = 0
     if roof:
         d5 = _eaves(40, bottom, roof)
         parts.append(d5.svg("D5"))
-        bottom += d5.h_mm * d5.s + 60
+        row = d5.h_mm * d5.s
+    if floors > 1:
+        d6 = _mid_floor(col2 if roof else 40, bottom)
+        parts.append(d6.svg("D6"))
+        row = max(row, d6.h_mm * d6.s)
+    bottom += row + (60 if row else 0)
     W = col2 + 560
     H = bottom + 40
     tb = W

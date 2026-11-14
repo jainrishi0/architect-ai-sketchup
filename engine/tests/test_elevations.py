@@ -81,6 +81,27 @@ class SpiralStair(unittest.TestCase):
         _, p = N.alternatives(P.from_brief(BRIEFS["1bhk"]))[0]
         self.assertEqual(E.parse(p, "make the staircase a spiral"), {"op": "stair", "type": "spiral"})
 
+    def test_the_plan_sheet_draws_the_stair_type_that_is_built(self):
+        """Before: every stair room was drawn as a U dogleg on the plan sheet, even after "make it a spiral"."""
+        from architect_engine import plan_edit as E
+        from architect_engine import stairs as ST
+        from tests.test_project import DUPLEX
+        rep, p = N.alternatives(P.from_brief(DUPLEX))[0]
+        r = next(k for k in p.rooms if p.kind(k) == "stair")
+        self.assertNotIn("stair-", E.svg([p]))  # no type given: the U dogleg, as before
+        for kind in ("spiral", "L"):
+            sheet = E.svg([p], stair={"type": kind})
+            self.assertIn(f'class="stair-{kind}"', sheet)
+            lay = ST.plan(kind, p.inner_box(r), (p.ceiling or 3000) + 150)
+            g = sheet.split(f'class="stair-{kind}"')[1].split("</g>")[0]
+            edges = lay["risers"] if kind == "spiral" else sum(f["n"] for f in lay["flights"])
+            self.assertGreaterEqual(g.count("<line"), edges, kind)  # every riser edge drawn
+            self.assertIn(">UP<", g)
+            if kind == "spiral":
+                self.assertGreaterEqual(g.count("<circle"), 3)  # outer edge, the column, the walk line's start dot
+        too_small = E.svg([p], stair={"type": "straight"})  # a straight flight does not fit 3.6 m: the dogleg is drawn
+        self.assertNotIn('class="stair-straight"', too_small)
+
 
 class SlopedRoof(unittest.TestCase):
     def test_closed_outward_meshes_for_gable_and_hip_on_long_and_deep_plans(self):
@@ -135,6 +156,10 @@ class ConstructionDetails(unittest.TestCase):
                      "230 mm brick wall", "RCC chajja 600 out", "Parapet 115 brick, 1000 high", "typical"):
             self.assertIn(word, svg)
         self.assertNotIn("EAVES", svg)  # a flat roof has a parapet, not eaves
+        self.assertNotIn("INTERMEDIATE FLOOR", svg)
+        two = DT.detail_sheet("Test", floors=2)
+        self.assertIn("INTERMEDIATE FLOOR AT THE WALL", two)
+        self.assertIn("RCC floor beam 230 x 450", two)
 
     def test_a_sloped_roof_adds_its_eaves_detail(self):
         from architect_engine import details as DT

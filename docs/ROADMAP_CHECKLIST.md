@@ -4,6 +4,13 @@ This checklist is updated after every milestone. **Done** means it works from th
 
 Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condensed. Evidence: [PRO_PROGRESS.md](PRO_PROGRESS.md). Gaps: [CONTINUOUS_IMPROVEMENT_REGISTER.md](CONTINUOUS_IMPROVEMENT_REGISTER.md).
 
+## AI4 and AI5 (before this checklist)
+
+| Item | Status | Evidence |
+|---|---|---|
+| AI4: local LLM brief extraction, conversation, brief to programme to drafted plan | Done | `llm.py`, `programme.py`, `layout_solver.py`; `test_llm`, `test_layout_solver`, `test_plan_edit` (recorded fixtures; invalid model output rejected). The drafted plans were judged wrong by the owner (CI-001): replaced by `planner.py`, `test_planner` |
+| AI5: vision, reference images to design parameters | Done | `vision.py`; `test_vision` (visible and inferred labels; user dimensions authoritative) |
+
 ## AI6: house intelligence (done, e192514)
 
 | Item | Status | Evidence |
@@ -25,10 +32,10 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Door and window families with hardware and real movement | Partial | 16 families, 14 with motion; French, louvred and corner windows are open (M8) |
 | Façade: stone and brick cladding, screens, louvres, fins, pergolas, canopies, gates | Partial | Chajjas, render, plinth band, balcony and terrace railings exist; the rest is M9 |
 | Staircases: straight, L, U, dogleg, checked against standards, one per storey pair | Done | M6 (`stairs.py`, STR-005) |
-| Staircases: spiral, curved, floating, cantilevered, ramps | Partial: spiral done in the engine (`stairs.plan("spiral")`, wedge treads round a column, every stair rule checked on the walk line, built by `cad_house`, asked for in words; `test_elevations`); curved, floating, cantilevered, ramps open | CI-019 |
+| Staircases: spiral, curved, floating, cantilevered, ramps | Partial: spiral done in the engine (`stairs.plan("spiral")`, wedge treads round a column, every stair rule checked on the walk line, built by `cad_house`, asked for in words; `test_elevations`); since 2026-11-14 the plan sheet draws the stair type that is built (spiral, L, straight; a type that does not fit the room is drawn as the dogleg the builder falls back to; `test_elevations.SpiralStair`); curved, floating, cantilevered, ramps open | CI-019 |
 | Roofs: flat, sloped, gable, hip, curved, terraces, drainage | Partial | Flat roof slab, parapet and terraces; gable and hip roofs (`roofs.py`: closed meshes, clay tile pitch and eaves checks, built in place of the parapet, drawn on the elevations, asked for in words; `test_elevations`); curved roofs and drainage open |
 | Site: boundary, levels, plinth, foundations, retaining walls, paving, ramps, steps | Partial | Plinth band only; the rest is M11 |
-| Structure (visual): columns, beams, lintels, slabs, plinth beams, parapets | Partial | Columns, lintels, slabs and parapet exist; beams and plinth beams are open |
+| Structure (visual): columns, beams, lintels, slabs, plinth beams, parapets | Partial | Columns, lintels, slabs, parapet; plinth beams (2026-11-14): under every ground-floor wall and opening, 300 mm below the ground slab, in the BOQ structure volumes (`test_ai7.PlinthBeams`; engine only, SketchUp run not repeated). Open: floor and roof beams (the wall solids rise to the slab, so a beam needs the wall top split off: not done) |
 | Every object: dimensions, names, tags, hierarchy, materials, parameters, provenance, LOD | Partial | Uneven LOD across families |
 | Room choices survive plan edits | Done | M4 room anchors |
 
@@ -38,8 +45,8 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 |---|---|
 | Full catalogue: living, bedroom, dining, kitchen, bathroom, office | Partial: 17 studio templates; gaps per room are listed in AI8 |
 | Manufacturing parts: panels, shelves, backs, shutters, drawers, rods, hinges, runners, plinths, edge banding; bed rails, slats, lift-up; sofa frames, seats, piping | Partial: casework boards and cutting lists exist |
-| Board materials and thicknesses: BWP, BWR, MDF, HDF, particle board, solid wood, veneer, laminate, acrylic, glass, metal, stone, upholstery | Open |
-| Working mechanisms with arc, collision and clearance checks | Partial: motion exists, checks are open |
+| Board materials and thicknesses: BWP, BWR, MDF, HDF, particle board, solid wood, veneer, laminate, acrylic, glass, metal, stone, upholstery | Done in the engine (2026-11-14): `furniture/boards.py` catalogue (Indian standard, moisture class, stock thicknesses), the carcass / shutter / back board chosen per piece (`board_carcass`, `carcass_thickness`, ...), checked against the board's stock sizes, BWP by default in a sink base, an interior board in a wet place flagged; the choice reaches the cutting list (`test_ai8.Boards`). Not re-checked in SketchUp (no geometry change beyond a chosen thickness) |
+| Working mechanisms with arc, collision and clearance checks | Done in the engine (2026-11-14): every front moves rigidly and clear of its own carcass (`test_casework_motion`); now also the area each shutter sweeps (rotated about its hinge) and each drawer pulls out into is checked against the other items at its height and the walls (`cad_house.front_sweeps`, rule CLR-003, `test_ai8.FrontClearance`). On the 2BHK benchmark it reports a basin vanity shutter opening into a wall and a shower screen (real: a filler is needed). Not shown in SketchUp yet |
 | Custom furniture from a text brief: spec, questions, alternatives, preview, components, views, schedules, cutting list, BOQ | Done for casework (AI8-M1); beds and sofas take size only |
 | Joinery and exploded views (CI-006) | Done (AI8-M2) |
 | Procedural library, saved approved designs, licence-checked sources | Partial |
@@ -49,10 +56,10 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Item | Status |
 |---|---|
 | Architectural drawings: plans, dimensioned and setting-out plans, elevations, sections, stairs, roof | Partial: a DXF floor plan per storey with walls, rooms, areas, tags and overall dimensions (AI9-M1); exterior elevations (four facades: openings at sill and head, balconies, pilasters, levels, sloped roofs) and a cross-section drawn as sheets from the planner's floors (`elevations.building_sheet`); no setting-out plan |
-| Interior drawings: furniture, flooring, wall finishes, RCP, lighting, electrical, joinery elevations | Partial: RCP and room views (package); flooring, finish and lighting **schedules** (AI9-M1); no electrical or switch layouts |
-| Construction details | Partial: one sheet of typical details (`details.detail_sheet`): D1 external wall section from the apron to the coping, D2 floor and skirting, D3 bathroom floor, D4 stair tread and handrail, D5 eaves when the roof is sloped; scale bars, levels, title block; reviewer scores 8 and 8.5/10 (`test_elevations`). Open: intermediate floor junction, text size and break lines, stair proportion (2R+G) from `stairs.py` |
-| Annotation without overlaps: dimensions, levels, grids, labels, tags, scales, north, legends | Partial: room labels, areas, opening tags and overall dimensions, with overlaps prevented (tested); levels, grids, north arrow, scale and legends open |
-| Schedules: rooms, doors, windows, furniture, materials, finishes, lighting, electrical, hardware, joinery, cutting lists | Partial: rooms, openings, finishes, lighting, furniture, cutting lists and joinery done; electrical and hardware schedules open |
+| Interior drawings: furniture, flooring, wall finishes, RCP, lighting, electrical, joinery elevations | Partial: RCP and room views (package); flooring, finish and lighting schedules (AI9-M1); electrical points schedule and an electrical layout on each DXF plan (2026-11-14, layer E-POWER: switchboards by the doors, 6 A sockets round the rooms, all inside their rooms and matching the schedule; `test_ai9.ElectricalLayout`). Open: joinery elevations as plan-set sheets; AC, appliance and geyser points are scheduled but not positioned |
+| Construction details | Partial: one sheet of typical details (`details.detail_sheet`): D1 external wall section from the apron to the coping, D2 floor and skirting, D3 bathroom floor, D4 stair tread and handrail, D5 eaves when the roof is sloped, D6 intermediate floor at the wall for two storeys and more; scale bars, levels on one 3000 floor-to-floor, title block; reviewer scores 8 and 8.8/10 (`test_elevations`). Open: text size, break lines, hatch density |
+| Annotation without overlaps: dimensions, levels, grids, labels, tags, scales, north, legends | Done for the DXF plans (2026-11-14): room labels, areas, opening tags, overall dimensions, plus the structural grid from the modelled columns (bubbles, numbered / lettered, a grid dimension chain), the storey's FFL, a north arrow, a 0-5 m scale bar and a layer legend, no text on another (`test_ai9`). North is the drawing's +y (the planner's frame), not a surveyed north |
+| Schedules: rooms, doors, windows, furniture, materials, finishes, lighting, electrical, hardware, joinery, cutting lists | Done (2026-11-14): electrical points (light points counted from the model; switchboards per door and sockets by knowledge-base rules, each row with its rule id and basis; assumptions marked; circuits stated as not designed) and hardware (every hardware line of the model's bills by category, modelled or schedule-only) join the rest, in CSV, XLSX (8 sheets) and the BOQ (`test_ai9`) |
 | BOQ from geometry with deductions and wastage; each quantity's basis marked | Done (AI9-M1: measured, calculated, schedule; configurable wastage) |
 | Validated exports: PDF, DWG/DXF, CSV, XLSX, images, SKP | Partial: CSV, XLSX, DXF (re-opened and checked), images, SKP; PDF of the planner's sheets (`pdf_export.export`: one A3 landscape page per sheet, printed by the installed Chrome or Edge, page count and size checked); DWG open |
 
@@ -64,13 +71,13 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Daylight, sun studies, every fitting type | Partial: sun and sky plus spot and bulb lights in Cycles; no sun-study animation; track and wall lights are emissive only |
 | Cameras: eye level, wide, details, axonometric, exploded, exterior, walkthrough | Partial: eye level (composed), axonometric, walkthrough (AI10-M1), exploded furniture (AI8), exterior (package); no detail close-up composer |
 | Renderer adapters documented (Enscape, V-Ray, D5, Twinmotion, Blender/Cycles) | Done as documentation (`RENDER_ADAPTERS.md`); only Cycles tested; V-Ray adapter open (needs a licensed session) |
-| Render quality control; renders and previews labelled | Partial: labelling done; automatic render quality control open |
+| Render quality control; renders and previews labelled | Done in the engine (2026-11-14): `render_qc.check` / `python -m architect_engine.render_qc <folder>` measures blank, size, exposure, clipped highlights, crushed shadows and grain (stdlib + numpy PNG reader, `test_ai10.RenderQC`). Run on the existing Cycles renders: 13 pass, the premium theatre view warns (too dark, 37 % crushed), the white-background axonometrics warn on highlights. Open: called automatically after each render (the render adapters are being changed in another session) |
 
 ## AI11: validation
 
 | Item | Status |
 |---|---|
-| Geometry, architectural, interior and documentation checks | Partial: 29 rules; schedule and BOQ consistency checks in the export; drawing-to-model consistency open |
+| Geometry, architectural, interior and documentation checks | Done (2026-11-14): 30 rules (CLR-003 added); schedule and BOQ consistency in the export; drawing-to-model consistency: every written DXF plan is read back and matched to the model (room outlines and areas, opening tags at their openings, overall dimensions) and the BOQ flooring to the finish schedule; a tampered drawing fails (`test_ai9.DrawingModelConsistency`) |
 | Configurable rule engine with presets, sources and no invented requirements | Done (AI11-M1) |
 | Defect register: severity, location, evidence, status, regression test | Done (AI11-M1; kept across exports) |
 | Acceptance: seeded defects detected, located and classified; safe fixes; approval for the rest | Done (`test_ai11`) |
@@ -99,7 +106,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 |---|---|
 | Module audit, evidence-based scorecard | Done (`tools/scorecard.py`, `SCORECARD.md`) |
 | Benchmark projects: 1–4 BHK, villa, duplex, irregular plot, multi-floor, styles | Partial: 1–4 BHK, a larger residence, a duplex, reference-image and furniture projects; villa and irregular plot open |
-| Performance measurement | Partial: times per pipeline task; RAM, VRAM and SketchUp responsiveness not measured |
+| Performance measurement | Partial: times per pipeline task; the engine's memory per task (working set and peak, `pipeline.memory_mb`, `test_ai12.Memory`) in the pipeline state and the benchmark table. VRAM and SketchUp responsiveness not measured (renders and the build run in SketchUp or Blender) |
 | A regression test for every fixed defect | Done since AI5 (the register's closed items name their tests) |
 
 ## System-wide

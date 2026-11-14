@@ -23,6 +23,7 @@ from .furniture.finishes import FINISHES
 KINDS = ("U", "straight", "L", "spiral")
 SPIRAL_COLUMN = 110  # the centre column's radius (a 220 mm steel tube)
 TREAD, NOSING, WAIST, STRING_T = 30, 25, 150, 30
+COMFORT_AIM = 630  # assumption: the middle of the 600-640 band design guides prefer, inside the rule's 550-700
 
 
 def profile(prof=None):
@@ -74,7 +75,25 @@ def plan(kind, rect, rise, width=None, prof=None):
     if kind == "spiral":
         return _spiral(rect, rise, p)
     w = width or max(p["width_min"], 1000)
-    n = math.ceil(rise / p["riser_max"] - 1e-9)
+    n0 = math.ceil(rise / p["riser_max"] - 1e-9)
+    best = None
+    for n in range(n0, n0 + 5):  # more, lower risers when the room has the length: 2R+G nearest the comfortable middle
+        try:
+            lay = _flights(kind, rect, rise, n, w, p)
+        except ValueError as e:
+            if n == n0:
+                err = e
+            continue
+        if best is None or abs(2 * lay["riser"] + lay["going"] - COMFORT_AIM) < abs(2 * best["riser"] + best["going"] - COMFORT_AIM):
+            best = lay
+    if best is None:
+        raise err
+    return best
+
+
+def _flights(kind, rect, rise, n, w, p):
+    """The straight or L layout with n risers, or ValueError if it does not fit the stair room."""
+    x0, y0, x1, y1 = rect
     r = rise / n
     if kind == "straight":  # one flight along x0 (against the west wall), rising towards y0; a landing of w at its foot
         if x1 - x0 < w:
