@@ -668,6 +668,11 @@ def _cost(spec, rects, W, D, rules):
         soft += 15  # the master bedroom off the prime facade
     asp = W / D
     soft += 60 * max(0, 0.6 - asp, asp - 1.8)
+    if spec.get("carpet"):  # the brief's carpet, measured as the gate measures it (inside the walls): a plan that shrinks
+        inner = sum(max(0, r[2] - r[0] - WALL) * max(0, r[3] - r[1] - WALL) for r in rects.values()) / 1e6
+        short, over = max(0, 0.92 - inner / spec["carpet"]), max(0, inner / spec["carpet"] - 1.08)
+        soft += 4000 * short + 40000 * short ** 2 + 2000 * over  # under 92 % (the gate is 90 %): its runners-up were 82-89 %;
+        # steeper the further under; over 108 % is the owner's cost overrun
     return hard, soft, notes
 
 
@@ -1611,9 +1616,65 @@ def _alternatives(spec, prog, per):
             if len(drawn) >= per:
                 break
         drawn.sort(key=lambda t: (not t[0]["gates_passed"], t[0]["score"]))
+        if drawn:
+            drawn[0][0]["_more"] = drawn[1:]  # the arrangement's runners-up: options() may offer one that differs enough
+        else:
+            spec.setdefault("_empty", []).append(top)
         out += drawn[:1]
     out.sort(key=lambda t: (not t[0]["gates_passed"], t[0]["score"]))
     return out
+
+
+MAIN = ("living", "dining", "kitchen", "bedroom")  # the rooms an owner compares options by (and the foyer)
+
+
+def _differs(p, q, share=0.3):
+    """Genuinely another plan: another footprint, or at least `share` of the main rooms (living, dining, kitchen,
+    bedrooms, foyer) placed elsewhere (a corner moved over 600 mm) - from p, from p mirrored left-right and from p
+    mirrored front-back alike, so a flipped copy of the same design is not offered as another option."""
+    if abs(p.W - q.W) > 600 or abs(p.D - q.D) > 600:
+        return True
+    both = [r for r in p.rooms if r in q.rooms and (p.kind(r) in MAIN or r == "FOY")]
+    if not both:
+        return True
+    flips = (lambda r: r, lambda r: (p.W - r[2], r[1], p.W - r[0], r[3]), lambda r: (r[0], p.D - r[3], r[2], p.D - r[1]))
+    for flip in flips:
+        moved = sum(max(abs(a - b) for a, b in zip(flip(p.rect(r)), q.rect(r))) > 600 for r in both)
+        if moved / len(both) < share:
+            return False
+    return True
+
+
+def _pick(alts, n=3):
+    """Up to n options for the owner: every arrangement's best that passes its gates, then runners-up that pass and
+    differ from all chosen, then the best that fail (marked). Returns (chosen, why) - why names a short list."""
+    passing = [t for t in alts if t[0]["gates_passed"]]
+    chosen = []
+    for t in passing:
+        if len(chosen) < n and all(_differs(t[1], c[1]) for c in chosen):
+            chosen.append(t)
+    more = sorted((m for t in alts for m in t[0].get("_more", []) if m[0]["gates_passed"]), key=lambda m: m[0]["score"])
+    for m in more:
+        if len(chosen) < n and all(_differs(m[1], c[1]) for c in chosen):
+            chosen.append(m)
+    good = len(chosen)
+    for t in alts:
+        if len(chosen) < n and t not in chosen and not t[0]["gates_passed"]:
+            chosen.append(t)
+    why = None
+    if good < n:
+        parts = [f"{good} plan{'s' if good != 1 else ''} passed every gate and differed enough from the others"]
+        failing = sorted({t[0]["arrangement"] for t in alts if not t[0]["gates_passed"]})
+        if failing:
+            parts.append(f"the {', '.join(failing)} arrangement{'s' if len(failing) > 1 else ''} failed a gate")
+        if len(alts) < len(ARRANGEMENTS):
+            parts.append(f"{len(ARRANGEMENTS) - len(alts)} arrangement(s) found no plan meeting the hard planning rules")
+        why = "; ".join(parts)
+    kinds = {t[0]["arrangement"] for t in chosen[:good]}
+    if good > 1 and len(kinds) == 1:  # all from one arrangement: say so, the owner is choosing proportions, not zoning
+        why = ((why + "; ") if why else "") + (f"the options share one arrangement ({next(iter(kinds))}), varied in proportion; "
+                                                f"{len(ARRANGEMENTS) - len(alts)} other arrangement(s) found no plan meeting the hard planning rules")
+    return chosen, why
 
 
 def solve(prog, seed=1):
@@ -1625,8 +1686,8 @@ def solve(prog, seed=1):
 
 
 def options(prog, facing="S", seed=1):
-    """layout_solver.options' shape: one option per arrangement, each turned to `facing`; a multi-storey programme
-    falls back to layout_solver.options."""
+    """layout_solver.options' shape: up to three options (_pick), each turned to `facing`; a G+1 programme stacks its
+    first floor on the ground floor's walls. Only a programme this planner cannot draw falls back to layout_solver."""
     try:
         alts, why = alternatives(prog, seed), "no arrangement met the hard planning rules"
     except Unsupported as e:
@@ -1639,9 +1700,10 @@ def options(prog, facing="S", seed=1):
         return old
     t = S.FACING_TURN[facing]
     out = []
+    alts, short = _pick(alts)
     for key, (rep, p) in zip("ABC", alts):
         q = p.transformed(t)
-        rep = {k: v for k, v in rep.items() if k != "tree"}
+        rep = {k: v for k, v in rep.items() if k not in ("tree", "_more")}
         a = S.assess(q, "FOY", facing, prog.get("carpet_m2"))
         a["quality"] = {"carpet_ratio": rep["quality"]["carpet_ratio"], "rooms_in_range": rep["quality"]["rooms_in_range"],
                         "findings": [f["detail"] for f in rep["quality"]["findings"]]}
@@ -1655,8 +1717,14 @@ def options(prog, facing="S", seed=1):
             a["checks"] += len(a2)
             a["checks_passed"] += sum(ok for _, ok, _ in a2)
             a["failing"] += [f"First: {n}" for n, ok, _ in a2 if not ok]
-        out.append({"key": key, "title": rep["title"].capitalize(), "plan": q, "entry": "FOY", "report": rep,
-                    "floors": floors, "stair": stair, "terraces": [], "assess": a})
+        if short:
+            a["options_note"] = short  # fewer than three options: why, never silent
+        twin = next((o for o in out if o["report"]["title"] == rep["title"]), None)  # a runner-up of the same arrangement
+        title = rep["title"].capitalize() + (f" (a variant of {twin['key']}: {rep.get('variant', '')})" if twin else "")
+        if a["failing"] or not rep.get("gates_passed", True):
+            title = "Does not meet every rule: " + title
+        out.append({"key": key, "title": title,
+                    "plan": q, "entry": "FOY", "report": rep, "floors": floors, "stair": stair, "terraces": [], "assess": a})
     return out
 
 

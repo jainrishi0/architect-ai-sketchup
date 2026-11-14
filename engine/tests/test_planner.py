@@ -158,3 +158,25 @@ class BuildsEveryRoom(unittest.TestCase):
                 out = C.build(json.load(f1), json.load(f2))
             self.assertEqual(out["report"]["storeys"][0]["rooms"], len(plan.rooms), key)
             self.assertFalse([k for k in out["report"]["skipped"] if "outside any room" in k], (key, out["report"]["skipped"]))
+
+
+class ThreeOptions(unittest.TestCase):
+    def test_up_to_three_genuinely_different_passing_options_or_the_reason(self):
+        prog = P.from_brief({"bhk": 2, "carpet_sqft": 1400, "floors": 1, "must_have": ["walk-in wardrobe"]})
+        opts = N.options(prog)
+        self.assertEqual([o["key"] for o in opts], ["A", "B", "C"])
+        self.assertTrue(all(not o["assess"]["failing"] for o in opts), [o["assess"]["failing"] for o in opts])
+        for i, a in enumerate(opts):
+            for b in opts[i + 1:]:
+                self.assertTrue(N._differs(a["plan"], b["plan"]))
+        if len({o["report"]["arrangement"] for o in opts}) == 1:  # variants of one arrangement: labelled and said
+            self.assertIn("variant of A", opts[1]["title"])
+            self.assertIn("share one arrangement", opts[0]["assess"]["options_note"])
+        p = opts[0]["plan"]
+        flipped = Plan.from_dict(p.to_dict())
+        flipped.rooms = {r: v[:3] + (p.W - v[5], v[4], p.W - v[3], v[6]) for r, v in p.rooms.items()}
+        self.assertFalse(N._differs(p, flipped))  # a mirror image is not another option
+        rep_p = P.from_brief(BRIEFS["4bhk"])
+        few = N.options(rep_p)
+        if len([o for o in few if not o["assess"]["failing"]]) < 3:  # fewer than three good ones: said why
+            self.assertTrue(all(o["assess"].get("options_note") for o in few))

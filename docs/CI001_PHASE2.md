@@ -454,3 +454,18 @@ The site's checks found the narrow-plot 2BHK over its setbacks, entered from a s
   - the planner's 2BHK and 3BHK premium build every room (`test_planner.BuildsEveryRoom`).
 - The pipeline can go back to `planner.from_brief`, which is the roadmap session's switch. The SketchUp flow checks written for old-solver plans still need updating for planner plans.
 
+## Milestone 20 (2026-11-14): up to three options for the owner
+
+- **Before:** the AI4 panel lets the owner choose between drafted options, but `planner.options` gave one per arrangement that met the hard rules. That was often just one: a 2BHK of 1400 sqft got 1 option, and a G+1 3BHK with a lift got 1.
+- **`_pick`:**
+  - every arrangement's best that passes its gates comes first;
+  - then runners-up that pass and differ;
+  - then the best that fail, titled "Does not meet every rule".
+  - A runner-up of the same arrangement is titled "a variant of A". Fewer than three, or all from one arrangement, is said in each option's `options_note`.
+- **`_differs`:** another plan has another footprint (over 600 mm), or at least 30 % of its main rooms (living, dining, kitchen, bedrooms, foyer) moved over 600 mm. That must hold against the plan as drawn and against its left-right and front-back mirror images, so a flipped copy is never offered as another option.
+- **The runners-up used to fail only the carpet gate** (82-89 % of the brief). The search now prices carpet against the brief: steeply under 92 %, and over 108 % as the owner's cost overrun.
+- **Result:**
+  - the 2BHK brief: 3 options, all passing (29/29), variants of one arrangement in proportion, as its note says;
+  - the G+1 3BHK with a lift: 2 options, 60/60. Its third candidate was too close to the first; the note gives the reason.
+- **Review:** the reviewer read the code (it could not run it) and found the mirror loophole, unweighted rooms, no oversize penalty, failing options untitled, and the variant labels and stale docstring. All are fixed.
+
