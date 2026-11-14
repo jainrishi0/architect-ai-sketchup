@@ -142,5 +142,19 @@ class Clean(unittest.TestCase):
         self.assertEqual(intent.clean([1], ROOMS)[0], None)
 
 
+class Tidy(unittest.TestCase):
+    def test_mood_and_style_words_are_not_materials(self):
+        i = {"mood": ["luxurious"], "asks": [{"area": "floor", "phrase": "contemporary", "action": "set"},
+                                             {"area": "floor", "phrase": "different colour palette", "action": "set"},
+                                             {"area": "furniture", "phrase": "simple and functional", "action": "set"},
+                                             {"area": "floor", "phrase": "light wood", "action": "set"},
+                                             {"area": "walls", "phrase": "sage green", "action": "set"}]}
+        out, notes = intent.tidy(i)
+        self.assertEqual([a["phrase"] for a in out["asks"]], ["light wood", "sage green"])
+        self.assertEqual(len(notes), 3)
+        self.assertIn("contemporary", out["mood"])
+        self.assertIn("functional", out["mood"])
+
+
 if __name__ == "__main__":
     unittest.main()

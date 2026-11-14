@@ -29,6 +29,13 @@ class Resolve(unittest.TestCase):
         self.assertEqual(len(r["candidates"]), 3)
         self.assertTrue(all(c in assets.POOLS["walls"] for c in r["candidates"]))
 
+    def test_neutral_walls_are_offered_as_paints_and_plasters(self):
+        r = assets.resolve("walls", "neutral tones")
+        self.assertTrue(r["unresolved"])
+        self.assertTrue(all(FINISHES[c]["category"] in ("Paint", "Plaster", "Wallpaper") for c in r["candidates"]), r["candidates"])
+        self.assertNotIn("sage_paint", r["candidates"])  # neutral = little colour
+        self.assertNotIn("navy_paint", r["candidates"])
+
     def test_unknown_words_are_not_guessed(self):
         r = assets.resolve("floor", "rattan")
         self.assertTrue(r.get("unresolved"))

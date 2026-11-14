@@ -102,8 +102,10 @@ def _mood_candidates(ws, pool):
     from .reference import lab
     scored = []
     for f in pool:
-        L, _, b = lab([_rgb(f)])[0]
+        L, a, b = lab([_rgb(f)])[0]
         key = (b if "warm" in ws else -b if "cool" in ws else 0) + (L if {"light", "pale", "bright"} & set(ws) else -L if "dark" in ws else 0)
+        if {"neutral", "plain"} & set(ws):  # neutral = little colour: the least saturated, then the lightest
+            key += -3 * float((a * a + b * b) ** 0.5) + 0.2 * L
         scored.append((-key, f))
     return [f for _, f in sorted(scored)[:3]]
 
@@ -138,6 +140,8 @@ def resolve(area, phrase, room_type=None):
         if near[0][0] <= COLOUR_MAX_DE:
             return {"id": near[0][1], "score": round(1 - near[0][0] / 100, 2), "basis": f"colour '{col}' (distance {near[0][0]:.0f})", "candidates": [f for _, f in near[:3]]}
         return {"unresolved": True, "candidates": [f for _, f in near[:3]], "reason": f"no {area} finish is close to {col}"}
+    if area == "walls":  # a mood for walls is a colour: offered as paints and plasters, not stone or tile
+        pool = [f for f in pool if FINISHES[f].get("category") in ("Paint", "Plaster", "Wallpaper")] or pool
     return {"unresolved": True, "candidates": _mood_candidates(want, pool), "reason": f"'{phrase}' is a mood, not a material: pick one"}
 
 

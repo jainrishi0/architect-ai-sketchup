@@ -126,6 +126,33 @@ def clean(raw, rooms):
     return intent, problems
 
 
+# Words that name a mood, a style or the request itself, never a material or a piece. Measured on qwen3:14b (2026-11-14):
+# it files "contemporary" under floor/walls/ceiling, "elegant" under furniture, "different colour palette" under floor.
+MOOD_WORDS = {"warm", "cool", "calm", "cosy", "cozy", "soft", "bright", "airy", "light", "dark", "rich", "fresh", "serene", "relaxing",
+              "minimal", "minimalist", "minimalistic", "simple", "clean", "functional", "elegant", "elegance", "luxurious", "luxury",
+              "opulent", "classy", "sophisticated", "refined", "timeless", "chic", "stylish", "modern", "contemporary", "classic", "consistent"}
+FILLER = {"a", "an", "the", "and", "or", "more", "very", "look", "feel", "design", "language", "style", "overall", "different", "colour",
+          "color", "colours", "colors", "palette", "palettes", "scheme", "theme", "vibe", "tone", "aesthetic", "touch", "with", "of"}
+
+
+def tidy(intent):
+    """(intent, notes): asks whose words are only mood, style or filler words are moved to mood (they are not a material or a
+    piece); the plan then reads them through the mood-to-concept mapping instead of asking what 'contemporary' floor is."""
+    words = MOOD_WORDS | FILLER | {s.lower() for s in STYLES} | {w for c in C.CONCEPTS for w in c.split("_")}
+    keep, notes = [], []
+    for a in intent["asks"]:
+        toks = re.findall(r"[a-z]+", a["phrase"].lower())
+        if toks and set(toks) <= words:
+            for t in toks:
+                if t in MOOD_WORDS and t not in intent["mood"]:
+                    intent["mood"].append(t)
+            notes.append(f"{a['area']} {a['phrase']!r} read as a mood, not a {'piece' if a['area'] in ('furniture', 'decor') else 'material'}")
+        else:
+            keep.append(a)
+    intent["asks"] = keep
+    return intent, notes
+
+
 def _chat(model, messages, rooms):
     r = llm._post("/api/chat", {"model": model, "stream": False, "think": False, "format": schema(rooms),
                                 "options": {"temperature": 0, "seed": 7, "num_ctx": _env_int("ARCHITECT_AI_NUM_CTX", NUM_CTX_DEFAULT)},
@@ -145,25 +172,28 @@ def read_intent(text, rooms, design=None, history=(), model=None):
     last, problems = None, []
     for attempt in (1, 2):
         answer = _chat(model, messages, rooms)
-        intent = None
+        intent, tidy_notes = None, []
         try:
             raw = json.loads(answer)
         except ValueError:
             raw, problems = None, [f"the answer was not JSON: {answer[:120]!r}"]
         else:
             intent, problems = clean(raw, rooms)
+            if intent:
+                intent, tidied = tidy(intent)
+                tidy_notes = tidied
         if intent and intent["variation"] == "per_room_palette" and not re.search(r"\b(different|differ\w*|each|every|varied|distinct|unique|separate)\b", text.lower()):
             intent["variation"] = "none"  # the model added it; the words never asked for rooms to differ
             problems = problems + ["variation per_room_palette ignored: the request does not ask for rooms to differ"]
             if len(problems) == 1:
-                return {"intent": intent, "model": model, "attempts": attempt, "warnings": problems}
+                return {"intent": intent, "model": model, "attempts": attempt, "warnings": problems + tidy_notes}
         if not problems:
-            return {"intent": intent, "model": model, "attempts": attempt, "warnings": []}
+            return {"intent": intent, "model": model, "attempts": attempt, "warnings": tidy_notes}
         if raw is not None:
-            last = intent
+            last, last_notes = intent, tidy_notes
         if attempt == 1:
             messages += [{"role": "assistant", "content": answer},
                          {"role": "user", "content": "Your answer had these problems:\n- " + "\n- ".join(problems) + "\nAnswer again, fixing them."}]
     if last is None:
         raise ValueError("the model did not answer in JSON twice: " + problems[0])
-    return {"intent": last, "model": model, "attempts": 2, "warnings": problems}
+    return {"intent": last, "model": model, "attempts": 2, "warnings": problems + last_notes}
