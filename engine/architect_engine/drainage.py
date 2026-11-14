@@ -31,47 +31,78 @@ def _spread(a, b, n):
     return [a + (b - a) * (k + 0.5) / n for k in range(n)]
 
 
-def two_way(footprint):
+def axis(footprint):
+    """The terrace falls across its shorter side: "x" (to the west edge) or "y" (to the south edge)."""
+    xs, ys = [p[0] for p in footprint], [p[1] for p in footprint]
+    return "x" if max(xs) - min(xs) <= max(ys) - min(ys) else "y"
+
+
+def _work(footprint, ax):
+    """The footprint in fall coordinates (u, v): water runs to low u. Along x it falls to the west; along y it falls to
+    the rear (north), never to the prime facade: (u, v) = (-y, x), a rotation, so windings are kept."""
+    return [tuple(p) for p in footprint] if ax == "x" else [(-p[1], p[0]) for p in footprint]
+
+
+def two_way(footprint, ax=None):
     """True when a one-way 1:100 fall across the terrace would make the screed thicker than SCREED_MAX at its high end:
     the screed then falls both ways from a ridge at the middle (cad_house._screed)."""
-    xs = [p[0] for p in footprint]
-    return 40 + (max(xs) - min(xs)) / 100 > SCREED_MAX
+    us = [p[0] for p in _work(footprint, ax or axis(footprint))]
+    return 40 + (max(us) - min(us)) / 100 > SCREED_MAX
 
 
-def _edge(footprint, xe):
-    """The y range of the footprint's edge(s) on the line x = xe (a lone corner when the plan is splayed there)."""
-    on = [(a, b) for a, b in zip(footprint, footprint[1:] + footprint[:1]) if abs(a[0] - xe) < 1 and abs(b[0] - xe) < 1]
-    on = on or [(p, p) for p in footprint if abs(p[0] - xe) < 1]
-    return min(min(a[1], b[1]) for a, b in on), max(max(a[1], b[1]) for a, b in on)
+def _low_edges(fp, two):
+    """The edges water runs to: [(u, v0, v1, faces_low)] in fall coordinates. One way, every edge facing the low (-u)
+    side (an L or U plan has more than one); two ways, those west of the ridge and the high-facing ones east of it."""
+    ccw = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(fp, fp[1:] + fp[:1])) > 0
+    um = (min(p[0] for p in fp) + max(p[0] for p in fp)) / 2
+    out = []
+    for a, b in zip(fp, fp[1:] + fp[:1]):
+        if abs(a[0] - b[0]) > 1 or abs(a[1] - b[1]) < 1:
+            continue
+        low = (b[1] < a[1]) == ccw  # inside on the +u side: the edge faces -u
+        if (low and (not two or a[0] < um)) or (two and not low and a[0] > um):
+            out.append((a[0], min(a[1], b[1]), max(a[1], b[1]), low))
+    return out
 
 
 def plan(footprint, roof=None):
     if roof is None:
         area = _area(footprint) / 1e6
-        xs = [p[0] for p in footprint]
-        two = two_way(footprint)
-        edges = [(min(xs), "W")] + ([(max(xs), "E")] if two else [])
-        outlets, run = [], 0
-        for xe, side in edges:
-            ya, yb = _edge(footprint, xe)
-            n = max(math.ceil(area / len(edges) / AREA_PER_PIPE), math.ceil((yb - ya) / (2 * MAX_RUN)), 1)
-            outlets += [(xe, y, side) for y in _spread(ya, yb, n)]
-            run = max(run, (yb - ya) / (2 * n))
+        ax = axis(footprint)
+        fp = _work(footprint, ax)
+        two = two_way(footprint, ax)
+        edges = _low_edges(fp, two)
+        total = sum(v1 - v0 for _, v0, v1, _ in edges)
+        need = max(2, math.ceil(area / AREA_PER_PIPE))  # at least two: one blocked outlet must not pond the terrace
+        counts = [max(1, round(need * (v1 - v0) / total), math.ceil((v1 - v0) / (2 * MAX_RUN))) for _, v0, v1, _ in edges]
+        while sum(counts) < need:  # top up the longest edge per outlet
+            k = max(range(len(edges)), key=lambda i: (edges[i][2] - edges[i][1]) / counts[i])
+            counts[k] += 1
+        sides = {("x", True): "W", ("x", False): "E", ("y", True): "N", ("y", False): "S"}
+        outlets, spans, run = [], [], 0
+        for (u, v0, v1, low), n in zip(edges, counts):
+            pts = [(u, v) for v in _spread(v0, v1, n)]
+            outlets += [(p[0], p[1], sides[(ax, low)]) if ax == "x" else (p[1], -p[0], sides[(ax, low)]) for p in pts]
+            spans += [(v0, v1)] * n  # the wall each pipe belongs to, along it
+            run = max(run, (v1 - v0) / (2 * n))
         gutters = []
-        kind = "flat terrace: scuppers through the parapet at the low edge" + ("s, falls both ways" if two else "")
-        high = 40 + (max(xs) - min(xs)) / (200 if two else 100)   # cad_house._screed: 40 at the low edge, 1:100 up
+        kind = ("flat terrace: scuppers through the parapet at the low edge" + ("s, falls both ways" if two else "") +
+                f", falling to the {'west' if ax == 'x' else 'rear'} across the shorter side; the screed is laid to the scuppers "
+                "along the parapet on site")
+        us = [p[0] for p in fp]
+        high = 40 + (max(us) - min(us)) / (200 if two else 100)   # cad_house._screed: 40 at the low edge, 1:100 up
     else:
         ex0, ey0, ex1, ey1 = roof["eaves"]
         area = (ex1 - ex0) * (ey1 - ey0) / 1e6  # plan area: rain falls on the roof's plan, not its slope
         x0, y0, x1, y1 = roof["rect"]
-        if roof["kind"] == "gable":  # gutters on the two eaves; down pipes at each gutter's ends and between
+        if roof["kind"] in ("gable", "barrel"):  # gutters on the two eaves; down pipes along each gutter
             edges = [((ex0, ey0, ex1, ey0), "S"), ((ex0, ey1, ex1, ey1), "N")] if roof["along_x"] else \
                     [((ex0, ey0, ex0, ey1), "W"), ((ex1, ey0, ex1, ey1), "E")]
         else:  # hip: gutters all round
             edges = [((ex0, ey0, ex1, ey0), "S"), ((ex0, ey1, ex1, ey1), "N"), ((ex0, ey0, ex0, ey1), "W"), ((ex1, ey0, ex1, ey1), "E")]
         gutters = [e for e, _ in edges]
         share = area / len(edges)
-        outlets, run = [], 0
+        outlets, spans, run = [], [], 0
         for (a, b, c, d), side in edges:
             L = math.hypot(c - a, d - b)
             n = max(math.ceil(share / AREA_PER_PIPE), math.ceil(L / (2 * MAX_RUN)), 1)
@@ -79,9 +110,11 @@ def plan(footprint, roof=None):
             if side in "SN":
                 y = y0 if side == "S" else y1
                 outlets += [(min(max(x, x0 + 300), x1 - 300), y, side) for x in _spread(a, c, n)]
+                spans += [(x0, x1)] * n
             else:
                 x = x0 if side == "W" else x1
                 outlets += [(x, min(max(y, y0 + 300), y1 - 300), side) for y in _spread(b, d, n)]
+                spans += [(y0, y1)] * n
         kind = f"{roof['kind']} roof: eaves gutters to down pipes"
         high = None
     pipes = len(outlets)
@@ -94,7 +127,44 @@ def plan(footprint, roof=None):
         checks.append({"id": "drainage.screed", "statement": f"the terrace screed is at most {SCREED_MAX} mm at its high end",
                        "value": round(high), "limit": f"<= {SCREED_MAX}", "pass": high <= SCREED_MAX + 1e-6,
                        "note": "assumption: a deeper screed overloads the slab; split the falls (to two edges or a valley)"})
-    return {"area_m2": round(area, 1), "kind": kind, "outlets": outlets, "gutters": gutters, "pipes": pipes, "checks": checks}
+    return {"area_m2": round(area, 1), "kind": kind, "outlets": outlets, "spans": spans, "gutters": gutters, "pipes": pipes,
+            "checks": checks}
+
+
+def clear(dr, avoid, footprint):
+    """Slide each down pipe along its own wall, off anything it would pass through (chajjas, balconies: plan outlines
+    [(x, y)]), 300 mm inside the wall's ends and 600 mm from the pipes already placed on that face; a pipe with no free
+    place is left where it was and counted in dr["blocked"]."""
+    from shapely.geometry import Polygon, box
+    obst = [Polygon(q).buffer(50) for q in avoid if len(q) >= 3]
+    xs, ys = [p[0] for p in footprint], [p[1] for p in footprint]
+    out, stuck = [], 0
+    spans = dr.get("spans") or [None] * len(dr["outlets"])
+    for (x, y, side), span in zip(dr["outlets"], spans):
+        def free(px, py):
+            b = _pipe_box(px, py, side, 0, 1)
+            vx = [v[0] for v in b.v]
+            vy = [v[1] for v in b.v]
+            return not any(o.intersects(box(min(vx), min(vy), max(vx), max(vy))) for o in obst)
+        along_x = side in "SN"
+        lo, hi = span or ((min(xs), max(xs)) if along_x else (min(ys), max(ys)))
+        lo, hi = (lo + 300, hi - 300) if hi - lo > 600 else ((lo + hi) / 2, (lo + hi) / 2)
+        placed = [(q[0] if along_x else q[1]) for q in out if q[2] == side and (q[1] if along_x else q[0]) == (y if along_x else x)]
+        best = None
+        for k in range(0, 61):  # 0, +100, -100, +200, ... up to 3 m either way
+            d = (k + 1) // 2 * 100 * (1 if k % 2 else -1)
+            px, py = (x + d, y) if along_x else (x, y + d)
+            t = px if along_x else py
+            if lo - 1e-6 <= t <= hi + 1e-6 and all(abs(t - q) >= 600 for q in placed) and free(px, py):
+                best = (px, py)
+                break
+        if best is None:
+            stuck += 1
+            best = (x, y)
+        out.append((best[0], best[1], side))
+    dr["outlets"] = out
+    dr["blocked"] = stuck
+    return dr
 
 
 def _pipe_box(x, y, side, z0, z1):

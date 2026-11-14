@@ -389,3 +389,18 @@ Both critics verified that the structure is resolved in all four: every wall lin
 - **Tests:** a flat terrace by area; a 16 m deep terrace falling both ways; a two-way screed that is closed and rises to 120 at the middle; gable and hip gutters and pipes, with closed meshes; and the built duplex carries the drainage and passes its checks.
 - **Open:** the elevations do not yet draw the down pipes; the scupper is not cut in the model's parapet (the detail D1 draws it). Not a structural design; nothing here claims code compliance.
 
+## Milestone 16 (2026-11-14): drainage review fixes, down pipes on the elevations, a curved roof
+
+- **Drainage after review (6.5 to 8):**
+  - The terrace falls across its shorter side: to the west, or to the rear on a wide plan, never to the prime facade.
+  - Outlets go on every low-facing edge, so an L or U notch gets its own; there are at least two outlets.
+  - `drainage.clear` slides each pipe along its own wall, off chajjas and balconies, 600 apart. Any it cannot place fail the check `drainage.clear`.
+  - A sloped or curved roof over a non-rectangular plan fails the check `roof.footprint`.
+- **Elevations:** every down pipe is drawn on its facade, from the same plan and clearance as the model, with a shoe at the ground.
+- **Barrel roof** (`roofs.plan("barrel", rect, rise_pct)`): a 100 mm RCC shell springing at the wall lines on upstand edge beams, with lips falling 1:10 out to the eaves and masonry ends cut to the same curve.
+  - The rise is checked at 1/8-1/5 of the span (an assumption), and 5-50% is a hard bound.
+  - The top slab stays as the ceiling below.
+  - It is drawn on the elevations with a crown level, and asked for in words ("curved roof", "barrel vault", "rising 18%"). A pitch in degrees is refused with the reason.
+- **Reviews:** drainage 8/10 and barrel 7.5/10 in round 2. Round 3's fixes (rear fall, own-wall sliding with spacing, edge beams, sloped lips, refusing degrees) are not re-scored.
+- **Open:** rainwater heads and swan-necks, terraces on lower storeys, rainfall intensity as a parameter, and a roof split over an L plan.
+

@@ -4,7 +4,7 @@
         floors: [Plan, ...] bottom up, stacked on the same footprint (a flat is one floor; a G+1 two).
 
 The four facades (south = the prime facade the planner calls y = 0) with every window and outside door at its sill and
-head, balcony rails, columns where they meet the facade, floor levels and dimension chains; and a cross-section through
+head, the rainwater down pipes (drainage.plan), balcony rails, columns where they meet the facade, floor levels and dimension chains; and a cross-section through
 the middle of the plan: slabs, the walls it cuts, the rooms it passes through, the stair if it cuts one.
 
 Heights are the engine's standards (450 plinth, 3000 floor to floor, 150 slab, 1000 parapet), not a structural design.
@@ -70,13 +70,39 @@ def _facade(floors, side, ox, oy, s, title, roof=None):
         if i == len(floors) - 1 and roof:  # the sloped roof's silhouette: tiles hatched along the slope
             from .roofs import outline
             pts = " ".join(f"{X(u):.1f},{Y(eave + h):.1f}" for u, h in outline(roof, side))
-            g.append(f'<polygon points="{pts}" fill="#c98b6b" stroke="{INK}" stroke-width="1"/>')
+            g.append(f'<polygon points="{pts}" fill="{"#dcd8d0" if roof["kind"] == "barrel" else "#c98b6b"}" stroke="{INK}" stroke-width="1"/>')
+            crown = eave + roof["rise"] + (100 if roof["kind"] == "barrel" else 0)
+            g.append(f'<line x1="{X(L + 150):.1f}" y1="{Y(crown):.1f}" x2="{X(L + 900):.1f}" y2="{Y(crown):.1f}" stroke="{INK}" stroke-width="0.5"/>'
+                     f'<text x="{X(L + 950):.1f}" y="{Y(crown) + 2:.1f}" font-size="6" fill="{INK}" font-family="Arial, sans-serif">'
+                     f'{"CROWN" if roof["kind"] == "barrel" else "RIDGE"} +{crown / 1000:.3f}</text>')
         elif i == len(floors) - 1:  # the parapet coping
             g.append(f'<rect x="{X(-50):.1f}" y="{Y(top):.1f}" width="{(L + 100) * s:.1f}" height="{80 * s:.1f}" fill="#d9cfbf" stroke="{INK}" stroke-width="0.6"/>')
     for x, y in p.columns:  # columns standing on the facade, as pilasters
         if _side_of(p, x, y) == side:
             u = _along(p, side, x, y)
             g.append(f'<line x1="{X(u):.1f}" y1="{Y(top - PARAPET):.1f}" x2="{X(u):.1f}" y2="{Y(PLINTH):.1f}" stroke="{LINE}" stroke-width="0.6" stroke-dasharray="4,2"/>')
+    from .drainage import plan as drain, clear, PIPE  # the down pipes on this face: from the scupper or the gutter to the ground
+    rect = [(0, 0), (p.W, 0), (p.W, p.D), (0, p.D)]
+    avoid = []  # the chajjas as cad_house builds them (window width + 300, 600 out) and the balconies: pipes slide off them
+    for f in floors:
+        for w in f.windows:
+            sd, hw = _side_of(f, w[1], w[2]), w[3] / 2 + 150
+            if sd:
+                dx, dy = {"S": (0, -1), "N": (0, 1), "W": (-1, 0), "E": (1, 0)}[sd]
+                ax, ay = (1, 0) if sd in "SN" else (0, 1)
+                avoid.append([(w[1] + ax * a + dx * b, w[2] + ay * a + dy * b) for a, b in ((-hw, 0), (hw, 0), (hw, 620), (-hw, 620))])
+        for r, sd, a, b, depth in f.balconies:
+            y = 0 if sd == "S" else f.D if sd == "N" else None
+            x = 0 if sd == "W" else f.W if sd == "E" else None
+            out = -1 if sd in "SW" else 1
+            avoid.append([(a, y), (b, y), (b, y + out * depth), (a, y + out * depth)] if y is not None else
+                         [(x, a), (x, b), (x + out * depth, b), (x + out * depth, a)])
+    for x, y, sd in clear(drain(rect, roof), avoid, rect)["outlets"]:
+        if sd != side:
+            continue
+        u = _along(p, side, x, y)
+        g.append(f'<rect x="{X(u - PIPE / 2):.1f}" y="{Y(eave):.1f}" width="{PIPE * s:.1f}" height="{eave * s:.1f}" fill="#f4f4f2" stroke="{INK}" stroke-width="0.5"/>'
+                 f'<rect x="{X(u - PIPE):.1f}" y="{Y(150):.1f}" width="{PIPE * 2 * s:.1f}" height="{150 * s:.1f}" fill="#f4f4f2" stroke="{INK}" stroke-width="0.5"/>')
     # levels and the overall dimension
     for i in range(len(floors) + 1):
         z = PLINTH + i * STOREY

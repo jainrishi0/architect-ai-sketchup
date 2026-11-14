@@ -208,8 +208,11 @@ class HouseTest(unittest.TestCase):
         self.assertTrue({"Plinth", "Parapet", "Roof screed (1:100 fall)"} <= names)
         sc = next(o for o in self.ops if o["name"] == "Roof screed (1:100 fall)")
         top = [v for v in sc["mesh"]["v"] if v[2] > min(w[2] for w in sc["mesh"]["v"]) + 1]
-        lo, hi = min(top, key=lambda v: v[0]), max(top, key=lambda v: v[0])
-        self.assertAlmostEqual((hi[2] - lo[2]) / (hi[0] - lo[0]), 0.01, places=4)
+        slopes = []
+        for k in (0, 1):  # drainage.axis: the screed falls across the plan's shorter side
+            lo, hi = min(top, key=lambda v: v[k]), max(top, key=lambda v: v[k])
+            slopes.append(abs(hi[2] - lo[2]) / (hi[k] - lo[k]))  # it may fall to the rear (-y)
+        self.assertAlmostEqual(max(slopes), 0.01, places=4)
         self.assertTrue(all(o["tag"] == "AI Structure" for o in self.ops if o["name"].startswith(("Column", "Chajja", "Plinth", "Parapet", "Roof screed"))))
 
     def test_furniture_finishes_stairs(self):

@@ -28,6 +28,16 @@ class Elevations(unittest.TestCase):
         on_facade = [w for f in self.floors for w in f.windows if EL._side_of(f, w[1], w[2])]
         self.assertGreaterEqual(self.svg.count('fill="#cfdbe1"'), len(on_facade))
 
+    def test_every_down_pipe_is_drawn_on_its_facade(self):
+        from architect_engine import drainage as DR
+        from architect_engine import roofs as RF
+        p = self.floors[0]
+        dr = DR.plan([(0, 0), (p.W, 0), (p.W, p.D), (0, p.D)])
+        self.assertEqual(self.svg.count('fill="#f4f4f2"'), 2 * dr["pipes"])  # a pipe and its shoe each
+        roof = RF.plan("hip", (0, 0, p.W, p.D), 30)
+        hip = EL.building_sheet(self.floors, "Duplex", roof=roof)
+        self.assertEqual(hip.count('fill="#f4f4f2"'), 2 * DR.plan(None, roof)["pipes"])
+
 
 class PdfExport(unittest.TestCase):
     def test_the_sheets_print_to_one_a3_landscape_pdf_page_each(self):
@@ -105,9 +115,9 @@ class SlopedRoof(unittest.TestCase):
         import collections
         from architect_engine import roofs as RF
         from architect_engine.furniture import parts as PT
-        for kind in ("gable", "hip"):
+        for kind in ("gable", "hip", "barrel"):
             for rect in ((0, 0, 12000, 9000), (0, 0, 8000, 12000)):
-                roof = RF.plan(kind, rect, 25)
+                roof = RF.plan(kind, rect, 18 if kind == "barrel" else 25)
                 for n, _ in PT.walk(RF.build(roof, 6000)):
                     for md in n["meshes"]:
                         e = collections.Counter((a, b) for f in md["f"] for a, b in zip(f, f[1:] + f[:1]))
@@ -141,6 +151,29 @@ class SlopedRoof(unittest.TestCase):
         self.assertEqual(E.parse(p, "give it a hip roof at 30 degrees"), {"op": "roof", "type": "hip", "pitch": 30})
         with self.assertRaisesRegex(E.Refuse, "22-45"):
             E.op_roof({}, "gable", 15, p)
+
+    def test_a_curved_roof_is_a_barrel_shell_sized_by_its_rise(self):
+        from architect_engine import drainage as DR
+        from architect_engine import plan_edit as E
+        from architect_engine import roofs as RF
+        _, p = N.alternatives(P.from_brief(BRIEFS["1bhk"]))[0]
+        self.assertEqual(E.parse(p, "make it a curved roof"), {"op": "roof", "type": "barrel", "pitch": None})
+        self.assertEqual(E.parse(p, "a barrel vault roof rising 20%"), {"op": "roof", "type": "barrel", "pitch": 20})
+        b = {}
+        self.assertIn("crown", E.op_roof(b, "barrel", None, p))
+        self.assertEqual(b["roof"]["type"], "barrel")
+        self.assertEqual(E.parse(p, "give the house a barrel vault")["type"], "barrel")
+        with self.assertRaisesRegex(E.Refuse, "not by degrees"):
+            E.parse(p, "a barrel roof at 20 degrees")
+        with self.assertRaisesRegex(E.Refuse, "1/8 to 1/5"):
+            E.op_roof({}, "barrel", 30, p)
+        with self.assertRaises(ValueError):
+            RF.plan("barrel", (0, 0, 12000, 9000), 0)
+        roof = RF.plan("barrel", (0, 0, 12000, 9000), 18)
+        self.assertEqual(roof["rise"], round(9000 * 0.18))  # springing at the wall lines
+        self.assertEqual(len(DR.plan(None, roof)["gutters"]), 2)  # gutters on the two springing eaves
+        end = RF.outline(roof, "E")
+        self.assertAlmostEqual(max(h for _, h in end), roof["rise"], delta=1)  # the crown at the middle of the end face
 
 
 class ConstructionDetails(unittest.TestCase):
@@ -182,19 +215,47 @@ class RoofDrainage(unittest.TestCase):
         self.assertEqual(sorted(round(y) for _, y, _ in dr["outlets"]), [2000, 6000, 10000])
         self.assertTrue(all(c["pass"] for c in dr["checks"]))
         self.assertFalse(dr["gutters"])
-        deep = [(0, 0), (16000, 0), (16000, 10000), (0, 10000)]  # 16 m deep: one way would be a 200 screed
+        wide = [(0, 0), (16000, 0), (16000, 10000), (0, 10000)]  # falls across its 10 m side, one way
+        self.assertEqual(DR.axis(wide), "y")
+        self.assertEqual({side for _, _, side in DR.plan(wide)["outlets"]}, {"N"})  # to the rear, not the prime facade
+        self.assertTrue(all(y == 10000 for _, y, _ in DR.plan(wide)["outlets"]))
+        deep = [(0, 0), (16000, 0), (16000, 13000), (0, 13000)]  # 13 m even across: one way would be a 170 screed
         self.assertTrue(DR.two_way(deep))
         dd = DR.plan(deep)
-        self.assertEqual({side for _, _, side in dd["outlets"]}, {"W", "E"})
+        self.assertEqual({side for _, _, side in dd["outlets"]}, {"S", "N"})
         self.assertTrue(all(c["pass"] for c in dd["checks"]), dd["checks"])
+        small = DR.plan([(0, 0), (5000, 0), (5000, 6000), (0, 6000)])  # 30 m2: still two outlets
+        self.assertEqual(small["pipes"], 2)
+
+    def test_an_l_shaped_terrace_drains_at_every_low_edge(self):
+        from architect_engine import drainage as DR
+        L = [(0, 0), (6000, 0), (6000, 4000), (10000, 4000), (10000, 12000), (0, 12000)]  # the notch faces west at x 6000
+        dr = DR.plan(L)
+        self.assertEqual(DR.axis(L), "x")
+        xs = {x for x, _, side in dr["outlets"]}
+        self.assertEqual(xs, {0})  # the notch at x 6000 faces east (+x): water runs away from it
+        U = [(0, 0), (10000, 0), (10000, 12000), (0, 12000), (0, 8000), (4000, 8000), (4000, 4000), (0, 4000)]  # a west notch
+        du = DR.plan(U)
+        self.assertEqual({round(x) for x, _, _ in du["outlets"]}, {0, 4000})  # the notch's back wall gets its own outlet
+        self.assertTrue(all(4000 <= y <= 8000 for x, y, _ in du["outlets"] if x == 4000))
+        # a chajja over the notch's outlet: the pipe slides along its own wall (4000..8000), never past its end
+        cl = DR.clear(DR.plan(U), [[(3000, 5500), (4000, 5500), (4000, 6500), (3000, 6500)]], U)
+        notch = [y for x, y, _ in cl["outlets"] if x == 4000]
+        self.assertTrue(notch and all(4300 <= y <= 7700 and not 5400 < y < 6600 for y in notch), notch)
+        self.assertEqual(cl["blocked"], 0)
 
     def test_a_two_way_screed_is_a_closed_solid_rising_to_the_middle(self):
         import collections
         from architect_engine import cad_house as C
-        m = C._screed([(0, 0), (16000, 0), (16000, 4000), (8000, 4000), (8000, 10000), (0, 10000)], 0, 40, 0.01, True)
-        e = collections.Counter((a, b) for f in m.f for a, b in zip(f, f[1:] + f[:1]))
-        self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()))
-        self.assertAlmostEqual(max(v[2] for v in m.v), 120)
+        for ax in ("x", "y"):
+            m = C._screed([(0, 0), (16000, 0), (16000, 4000), (8000, 4000), (8000, 16000), (0, 16000)], 0, 40, 0.01, True, ax)
+            e = collections.Counter((a, b) for f in m.f for a, b in zip(f, f[1:] + f[:1]))
+            self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()), ax)
+            self.assertAlmostEqual(max(v[2] for v in m.v), 120)
+            def det(a, b, c):
+                return (a[0] * (b[1] * c[2] - c[1] * b[2]) - a[1] * (b[0] * c[2] - c[0] * b[2]) + a[2] * (b[0] * c[1] - c[0] * b[1])) / 6
+            vol = sum(det(m.v[f[0]], m.v[f[k]], m.v[f[k + 1]]) for f in m.f for k in range(1, len(f) - 1))
+            self.assertGreater(vol, 0, ax)  # faces point outward after the mirror
 
     def test_a_sloped_roof_gets_gutters_and_pipes_and_every_mesh_is_closed(self):
         import collections

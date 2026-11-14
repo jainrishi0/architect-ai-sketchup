@@ -753,9 +753,16 @@ def _stair(sx0, sy0, sx1, sy1, land_y, going, rise_total, fin, upper_tris):
 
 
 # ---- meshes ----------------------------------------------------------------------------------------------------
-def _screed(poly, z0, base, fall, two_way=False):
+def _screed(poly, z0, base, fall, two_way=False, axis="x"):
     """Closed solid over `poly`: bottom flat at z0, top sloping up from `base` mm at the lowest-x edge by `fall` per mm;
-    two_way: falling from a ridge at the middle x to both the lowest- and the highest-x edges (a long terrace)."""
+    two_way: falling from a ridge at the middle x to both the lowest- and the highest-x edges (a long terrace);
+    axis "y": falling to the highest-y edge (the rear), built on the plan turned (u, v) = (-y, x) and turned back."""
+    if axis == "y":
+        t = _screed([(-p[1], p[0]) for p in poly], z0, base, fall, two_way)
+        m = g.Mesh()
+        for f in t.f:  # a rotation keeps every face's winding
+            m.poly([(t.v[i][1], -t.v[i][0], t.v[i][2]) for i in f])
+        return m
     import shapely
     from shapely.geometry import Polygon, box
     x0, x1 = min(p[0] for p in poly), max(p[0] for p in poly)
@@ -998,6 +1005,7 @@ def build(dump, profile, lod=2, design=None):
         sr = dict(sr, rect=list(_box(sx0, sy0, sx1, sy1)))
         report["stairs"] = dict(info, type=kind, flights_between=len(storeys) - 1)
 
+    drain_avoid = []  # roadmap: chajja and balcony outlines the down pipes must run clear of
     for k, s in enumerate(storeys):
         z, name = s["z"], s["name"]
         n0 = len(ops)
@@ -1105,6 +1113,7 @@ def build(dump, profile, lod=2, design=None):
             f = (c[0] + e[0] * (o["thickness"] / 2 + PLASTER_EXT), c[1] + e[1] * (o["thickness"] / 2 + PLASTER_EXT))
             quad = [(f[0] + d_[0] * a + e[0] * b, f[1] + d_[1] * a + e[1] * b) for a, b in ((-hw, 0), (hw, 0), (hw, 588), (-hw, 588))]
             hz = z + profile.get("head", 2100)
+            drain_avoid.append(quad)
             ops.append(_solid(f"Chajja over {o['ref']}", "Chajja (RCC sunshade, visual)", slab(quad, hz, hz + 100), "rcc",
                               "600 mm projection over the window, 150 mm past each side; visual, not structural design"))
         if k == 0:  # plinth: 450 mm exposed band, 50 mm proud of the render line
@@ -1123,6 +1132,7 @@ def build(dump, profile, lod=2, design=None):
     # tile to a 1:100 fall outward to a spout on site; drainage is not designed here), a tile finish, and a 1000 mm guard of
     # square balusters (clear gap <= 100 mm) under a top rail. Visual, not a structural or safety certification.
     for i, b in enumerate(profile.get("balconies", []), 1):
+        drain_avoid.append(b["poly"])
         k = min(b.get("storey", 0), len(storeys) - 1)
         z = storeys[k]["z"] - 50
         kids = []
@@ -1146,14 +1156,19 @@ def build(dump, profile, lod=2, design=None):
     rz = top["z"] + H + SL
     pin, cout, cin = _offset(top["footprint"], 115), _offset(top["footprint"], -25), _offset(top["footprint"], 140)
     roof = profile.get("roof") or {}
-    if roof.get("type") in ("gable", "hip"):  # roadmap: a sloped roof over the top storey, in place of the parapet
+    if roof.get("type") in ("gable", "hip", "barrel"):  # roadmap: a sloped or curved roof over the top storey, in place of the parapet
         from . import roofs as RF
         xs, ys = [q[0] for q in top["footprint"]], [q[1] for q in top["footprint"]]
         rf = RF.plan(roof["type"], (min(xs), min(ys), max(xs), max(ys)), roof.get("pitch", 25), roof.get("overhang", 600))
         ops.append({"op": "furniture", "name": f"{roof['type'].capitalize()} roof", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
-                    "tree": RF.build(rf, rz), "item": {"type": "part", "category": "Sloped roof, clay tiles on RCC (visual)", "kind": "structure"}})
-        report["roof"] = {"type": rf["kind"], "pitch_deg": rf["pitch"], "overhang_mm": rf["overhang"], "rise_mm": rf["rise"],
-                          "checks": rf["checks"], "note": "visual: not a structural design"}
+                    "tree": RF.build(rf, rz), "item": {"type": "part", "category": "Curved RCC shell roof (visual)" if rf["kind"] == "barrel"
+                                                        else "Sloped roof, clay tiles on RCC (visual)", "kind": "structure"}})
+        fill = abs(_area(top["footprint"])) / ((max(xs) - min(xs)) * (max(ys) - min(ys)))
+        rf["checks"].append({"id": "roof.footprint", "statement": "a sloped or curved roof covers a rectangular top storey", "value": round(fill, 2),
+                             "pass": fill > 0.97, "note": "the roof is planned on the plan's bounding box; an L or U plan needs it split"})
+        report["roof"] = {"type": rf["kind"], ("rise_pct" if rf["kind"] == "barrel" else "pitch_deg"): rf["pitch"], "overhang_mm": rf["overhang"],
+                          "rise_mm": rf["rise"], "checks": rf["checks"],
+                          "note": "visual: not a structural design" + ("; the top slab stays as the ceiling under the shell" if rf["kind"] == "barrel" else "")}
         pin = None  # no parapet or terrace screed under a pitched roof
     if pin and cout and cin:
         ops.append({"op": "furniture", "name": "Parapet", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
@@ -1163,14 +1178,17 @@ def build(dump, profile, lod=2, design=None):
                                    role="structure"),
                     "item": {"type": "part", "category": "Parapet and coping (visual)", "kind": "structure"}})
         from . import drainage as DR
-        two = DR.two_way(top["footprint"])
-        ops.append(_solid("Roof screed (1:100 fall)", "Roof screed (visual)", _screed(pin, rz, 40, 0.01, two), "concrete",
+        ax = DR.axis(top["footprint"])
+        two = DR.two_way(top["footprint"], ax)
+        ops.append(_solid("Roof screed (1:100 fall)", "Roof screed (visual)", _screed(pin, rz, 40, 0.01, two, ax), "concrete",
                           "40 mm at the low edge, rising 10 mm per metre" + ("; falls both ways from a ridge at the middle" if two else "")))
     # roadmap: roof drainage: scuppers at the terrace's low edge, or eaves gutters, to 100 mm down pipes to the ground
     from . import drainage as DR
-    dr = DR.plan(top["footprint"], rf if roof.get("type") in ("gable", "hip") else None)
+    dr = DR.clear(DR.plan(top["footprint"], rf if roof.get("type") in ("gable", "hip", "barrel") else None), drain_avoid, top["footprint"])
     ops.append({"op": "furniture", "name": "Roof drainage", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
                 "tree": DR.build(dr, rz, storeys[0]["z"] - 450), "item": {"type": "part", "category": "Rainwater pipes (visual)", "kind": "structure"}})
+    dr["checks"].append({"id": "drainage.clear", "statement": "every down pipe runs clear of chajjas and balconies", "value": dr["blocked"],
+                         "limit": "0", "pass": dr["blocked"] == 0, "note": "pipes slide along their wall up to 3 m to find a clear run"})
     report["drainage"] = {k: dr[k] for k in ("kind", "area_m2", "pipes", "checks")}
 
     # ---- rooms: type from the furniture in them, finishes, furniture, kitchen, styling, lights ----------------------

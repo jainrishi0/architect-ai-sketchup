@@ -703,14 +703,16 @@ def op_roof(bundle, kind, pitch=None, p=None):
     if kind == "flat":
         bundle.pop("roof", None)
         return "the roof is a flat terrace with a parapet again"
-    pitch = pitch or 25
+    pitch = pitch or (18 if kind == "barrel" else 25)  # barrel: the rise as a % of the span
+    unit = "%" if kind == "barrel" else " deg"
     rect = (0, 0, p.W, p.D) if p else (0, 0, 10000, 10000)
     rf = RF.plan(kind, rect, pitch)
     bad = [c["statement"] for c in rf["checks"] if not c["pass"]]
     if bad:
-        raise Refuse(f"a {pitch} deg {kind} roof fails: {'; '.join(bad)}")
+        raise Refuse(f"a {pitch}{unit} {kind} roof fails: {'; '.join(bad)}")
     bundle["roof"] = {"type": kind, "pitch": pitch, "overhang": rf["overhang"]}
-    return f"the roof is now a {kind} roof at {pitch} deg (ridge {rf['rise']} mm above the eaves, {rf['overhang']} mm eaves)"
+    what = "crown" if kind == "barrel" else "ridge"
+    return f"the roof is now a {kind} roof at {pitch}{unit} ({what} {rf['rise']} mm above the eaves, {rf['overhang']} mm eaves)"
 
 
 def op_stair(bundle, kind, p=None):
@@ -906,11 +908,15 @@ def parse(p, clause, selected=None):
         if m2:
             corner = (SIDE_WORDS[m2.group(1)] + SIDE_WORDS[m2.group(2)]) if m2.group(1) else m2.group(3).upper()
         return {"op": "chamfer", "room": room_from(), "corner": corner, "size": n}
-    m_rf = re.search(r"\b(gable|hip|hipped|sloped|sloping|pitched|flat)\s+roof\b", low)
-    if m_rf:  # roadmap: sloped roofs
+    m_rf = re.search(r"\b(gable|hip|hipped|sloped|sloping|pitched|flat|curved|barrel|vaulted|arched)\s+(?:vault\s+)?roof\b", low) or \
+        re.search(r"\b(barrel)\s+vault\b", low)
+    if m_rf:  # roadmap: sloped and curved roofs
         w_ = m_rf.group(1)
-        kind = "gable" if w_ in ("gable", "sloped", "sloping", "pitched") else "hip" if w_ in ("hip", "hipped") else "flat"
-        m_p = re.search(r"(\d+)\s*(?:deg|degree|degrees|°)", low)
+        kind = "gable" if w_ in ("gable", "sloped", "sloping", "pitched") else "hip" if w_ in ("hip", "hipped") else \
+            "barrel" if w_ in ("curved", "barrel", "vaulted", "arched") else "flat"
+        if kind == "barrel" and re.search(r"\d+\s*(?:deg|degree|degrees)\b", low):
+            raise Refuse("a barrel roof is set by its rise as a % of the span (12.5-20%), not by degrees")
+        m_p = re.search(r"(\d+)\s*(?:deg|degree|degrees|°)", low) if kind != "barrel" else re.search(r"(\d+)\s*(?:%|percent|per cent)", clause.lower())  # "%" is gone from low
         return {"op": "roof", "type": kind, "pitch": int(m_p.group(1)) if m_p else None}
     m_st = re.search(r"\b(stair|stairs|staircase)\b", low)
     if m_st and re.search(r"\b(straight|l shaped|l shape|l type|quarter landing|u shaped|u shape|dogleg|dog leg|dog legged|spiral|helical)\b", low):  # AI7-M6
