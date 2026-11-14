@@ -2,7 +2,7 @@ require 'sketchup.rb'
 require 'extensions.rb'
 
 module ArchitectAI
-  VERSION = '0.3.0'.freeze
+  VERSION = '1.1.0'.freeze
 
   unless file_loaded?(__FILE__)
     EXTENSION = SketchupExtension.new('ARCHITECT AI', File.join(__dir__, 'architect_ai', 'main'))
