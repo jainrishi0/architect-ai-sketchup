@@ -246,3 +246,30 @@ They also carry:
 - no vanity or mirror joinery in baths;
 - the section rooms show no finishes;
 - the dimension chain at 1:75 is crowded.
+
+## The owner's downloaded block library (2026-11-14)
+
+The owner has 59 downloaded block files, from dwgmodels-style libraries and DXFDOWNLOADS (beds, sofas, WCs, basins, sinks, cooktops, wardrobes, dining sets, doors, plants, cars and more).
+
+**Where they live:**
+- The files are copied, never moved, from Downloads and `A:\AUTO CAD\projects` into `A:\AUTO CAD\blocks\library`.
+- They are exported to DXF R12 in `\dxf` by `scripts/autocad/ingest_blocks.ps1` (Core Console).
+- They are never committed. The sites' terms allow use in drawings, not redistribution.
+- dxfdownloads' terms also forbid robots or any program that accesses or copies the site. So new blocks are downloaded by hand, or one at a time on the owner's request, never in bulk by a script.
+
+**Reading them:** `cadlib.items()` splits each library file into its separate drawings:
+- model-space geometry is grouped where pieces touch or lie within 1.5% of the sheet's extent, with stray far pieces ignored;
+- a sheet drawn as one big block is opened one level;
+- text and dimensions are left out.
+
+**Picking them:**
+- `scripts/block_sheet.py` draws numbered contact sheets.
+- Picks go into `src/archcad/data/block_catalog.json`, each found again by its size, with `index` for ties.
+- The generator tries the owner's blocks first, then DesignCenter, then its own.
+- Picked so far: single and double bed, three-seat sofa, WC in plan and in front view, single and double sink, two- and three-burner hob, and wardrobe in plan with its hangers.
+
+**To add a download:**
+1. Save the DWG into Downloads.
+2. Run `pwsh scripts/autocad/ingest_blocks.ps1 -From <folder>`.
+3. Run `python scripts/block_sheet.py <out> <file>` and pick an item.
+4. Add the pick to `block_catalog.json` with its size.
