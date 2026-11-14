@@ -104,6 +104,16 @@
     </div>
     <ul id="log"></ul>
   </section>
+
+  <section class="card" id="match-card">
+    <h2>4. Render and compare with the photo</h2>
+    <p class="muted">The current view (turn it to look at the piece as the photo does) rendered with the model's own lights, then measured against the photo: how far apart, where, and what to change.</p>
+    <div class="actions"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
+      <button id="match" disabled>Render and compare</button></div>
+    <p class="muted" id="match-text"></p>
+    <img id="match-img" alt="The photo beside the render" style="width:100%;display:none;margin-top:8px">
+    <img id="match-map" alt="Where the render is brighter (red) or darker (blue) than the photo" style="width:100%;display:none;margin-top:8px">
+  </section>
 </main>
 <script>
 "use strict";
@@ -227,6 +237,7 @@ $("#make").addEventListener("click", () => {
   $("#design-card").hidden = true;
   $("#size-card").hidden = true;
   FM.call("make", args, made);
+  $("#match").disabled = false;
 });
 function made(r, change) { // change: a resize or rebuild of the model already made, which stays usable if it fails
   log(r.ok, r.text);
@@ -263,6 +274,19 @@ $("#rebuild").addEventListener("click", () => {
 });
 $("#place").addEventListener("click", () => FM.call("place", {}, (r) => log(r.ok, r.text)));
 $("#save").addEventListener("click", () => FM.call("save", { kind: $("#kind").value }, (r) => log(r.ok, r.text)));
+
+$("#match").addEventListener("click", () => {
+  $("#match").disabled = true;
+  $("#match-text").textContent = "Rendering, then measuring (a minute or two; SketchUp waits for Blender)…";
+  FM.call("render_compare", { photo: FM.photo, renderer: $("#renderer").value, crop: FM.crop }, (r) => {
+    $("#match").disabled = false;
+    $("#match-text").textContent = r.text;
+    if (!r.ok || !r.data) return;
+    const stamp = "?" + Date.now();
+    $("#match-img").src = r.data.compare_url + stamp; $("#match-img").style.display = "block";
+    $("#match-map").src = r.data.lightmap_url + stamp; $("#match-map").style.display = "block";
+  });
+});
 </script>
 </body>
 </html>

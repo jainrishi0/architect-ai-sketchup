@@ -392,6 +392,9 @@ module ArchitectAI
       when 'design_reader'
         DesignReader.show
         reply(id, true, 'Design Reader opened')
+      when 'render_compare' # the current view (framed like the photo) rendered and measured against the photo, or the box drawn on it
+        crop = a['crop'].is_a?(Array) && a['crop'].size == 4 ? a['crop'].map(&:to_f) : nil
+        PhotoMatch.run(Sketchup.active_model, a['photo'], renderer: a['renderer'].to_s, crop: crop) { |ok, text, data| reply(id, ok, text, data) }
       when 'state'
         reply(id, true, mesh_ready? ? 'Mesh route ready (local GPU)' : 'Mesh route not installed: parametric only',
               { 'kinds' => Models::KINDS, 'sizes' => SIZES.transform_values { |s| size_text(s) }, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?,

@@ -138,6 +138,10 @@ Sizes taken from the photo through its camera (eye 1400 high, 40 degrees, 1800 i
 - **A sharper mural:** `furnimaker/upscale.py` enlarges a small crop four times with Real-ESRGAN on this computer, when its weights are installed (`<FurniMaker home>/upscale/weights/RealESRGAN_x4plus.pth`, 64 MB, BSD 3-Clause, downloaded on 14 November with the owner's approval; checksum checked against the release). The Room Generator's reader uses it for a mural it crops. Its fine detail is the network's invention from the crop, not more of the original artwork.
 - **Limits:** needs V-Ray for SketchUp (7.x here) with its licence. V-Ray's sun is put out in the renderer at export; changing it through V-Ray's scene from Ruby froze SketchUp on this machine. A render started from V-Ray's own buttons gets the fittings' lights but keeps the owner's sun, sky and exposure.
 
+### Render and compare with the photo (added 2026-11-14)
+
+Step 4 in the Room Generator and in FurniMaker. **Render and compare** renders the model with its own lights (V-Ray or Blender) and measures the picture against the photo. The Room Generator renders from the scene "Photo's viewpoint", which every generated room now gets; FurniMaker renders the current view against the photo or the box drawn on it. It shows the photo beside the render, and a light map: red where the render is brighter, blue where it is darker. It also reports the difference, contrast, saturation and warmth, with advice in words (`photo_match.rb`, `furnimaker/photo_match.py`). It measures light and colour, never shape, and changes nothing. The whole method is in `docs/PHOTO_MATCH.md`.
+
 ### "Change this or that"
 
 After a room is generated, a change touches only what is named and the room is rebuilt in place: in words on the command line ("make the rug 3 m", "leave out the bench", "bedding a darker grey"), or the action `room_generator_change` (`finishes` {key: value}, `drop` [kinds], `set` [{kind, colour}]). Proved: rug 4200 to 3000 and back, one room in the model throughout, everything else as it was.

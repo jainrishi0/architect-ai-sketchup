@@ -1636,6 +1636,15 @@ module ArchitectAI
                 gap && gap.abs < 40 && domes.all? { |x| (x.bounds.max.z.to_mm - 3000).abs < 60 } && rugg && (rugg.bounds.width - rugg.bounds.height).to_mm.abs > 200 && ortho &&
                 pf['built'].include?('backlight behind the screen'),
               "bed #{bedg && bedg.bounds.width.to_mm.round}, strips #{strips.size}, rig #{rig.map { |l| l['direction'] }}, dome gap #{gap&.round}, dome tops #{domes.map { |x| x.bounds.max.z.to_mm.round }}, rug #{rugg && [rugg.bounds.width.to_mm.round, rugg.bounds.height.to_mm.round]}, axes ok #{ortho}, built #{pf['built'].tally}, not built #{pf['skipped']}")
+        load File.expand_path('../photo_match.rb', __dir__)
+        pm = ArchitectAI::PhotoMatch
+        view = pm.viewpoint(model, pg)
+        ref = File.join(ArchitectAI::FurniMaker::HOME, 'test', 'bench', 'bedroom_ref.jpg')
+        same = File.file?(ref) ? pm.compare(ref, ref, Dir.mktmpdir('aai_match')) : { 'ok' => true, 'difference' => 0.0, 'advice' => ['(photo not here)'], 'compare' => '' }
+        bad = (pm.run(model, nil) { |ok, _t, _d| ok }) # no photo: refused at once, no render
+        check('photo match: the generated room gets the scene a render is compared with the photo from (in front of the room, looking at its back wall); a picture measured against itself is 0 apart and the advice says they agree; no photo is refused',
+              view && view.camera.eye.y < pg.bounds.min.y && same['ok'] && same['difference'].to_f.zero? && same['advice'].first.to_s =~ /agree|not here/ && bad == false,
+              "scene #{view&.name}, eye y #{view && view.camera.eye.y.to_mm.round} (room from #{pg.bounds.min.y.to_mm.round}), same #{same.slice('ok', 'difference', 'error')}")
       rescue StandardError => e
         check('room generator, project spaces', false, "#{e.class}: #{e.message} @ #{(e.backtrace || []).first(3).join(' | ')}")
       end

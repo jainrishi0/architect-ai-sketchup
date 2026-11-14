@@ -1,4 +1,11 @@
 # Test report
+## 2026-11-14, afternoon: Render and compare in the Room Generator and FurniMaker; the method saved
+
+**FurniMaker group 29 of 29** (new: "photo match" - a generated room gets the scene "Photo's viewpoint" in front of it, a picture measured against itself is 0 apart and the advice says they agree, no photo is refused). `photo_match.py --selftest` passes (identical, brighter and cooler pictures each get the right advice).
+
+- **End to end:** `PhotoMatch.run` on the saved bedroom with V-Ray, as the button runs it: rendered, measured, 28.5 of 255 apart with its advice (flatter light than the photo; three brighter areas at the side walls). Not clicked in the window itself; the Blender path was not run through this button (it is the same `BlenderLink.picture` that rendered the bedroom earlier).
+- **Saved:** `docs/PHOTO_MATCH.md` (the method), the `design-reader` skill's section 4.
+
 ## 2026-11-14, midday: the bedroom render's light, shadow and colour fitted to the photo
 
 **FurniMaker group 28 of 28.** Full suite not re-run.

@@ -82,6 +82,16 @@
     <div class="actions" style="margin-top:8px"><button class="primary" id="rebuild">Rebuild with these</button></div>
     <p class="muted" id="notes"></p>
   </section>
+
+  <section class="card" id="match-card">
+    <h2>4. Render and compare with the photo</h2>
+    <p class="muted">The room, from the photo's own viewpoint (the scene "Photo's viewpoint"), rendered with the room's own lights, then measured against the photo: how far apart, where, and what to change.</p>
+    <div class="actions"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
+      <button id="match" disabled>Render and compare</button></div>
+    <p class="muted" id="match-text"></p>
+    <img id="match-img" alt="The photo beside the render" style="width:100%;display:none;margin-top:8px">
+    <img id="match-map" alt="Where the render is brighter (red) or darker (blue) than the photo" style="width:100%;display:none;margin-top:8px">
+  </section>
 </main>
 <script>
 "use strict";
@@ -147,6 +157,7 @@ function done(r) {
   if (r.data && r.data.done === false) return;
   $("#go").disabled = !RG.photo;
   $("#rebuild").disabled = false;
+  if (r.ok) $("#match").disabled = false;
   if (!r.ok || !r.data || !r.data.items) return;
   $("#items").replaceChildren(...r.data.items.map((it, i) => {
     const tr = document.createElement("tr");
@@ -167,6 +178,19 @@ $("#go").addEventListener("click", () => {
   $("#items-card").hidden = true;
   RG.call("generate", { photo: RG.photo, size: [$("#w").value.trim(), $("#d").value.trim(), $("#h").value.trim()], selection: $("#sel").checked,
                         space: $("#space").value, wall: $("#wall").value }, done);
+});
+
+$("#match").addEventListener("click", () => {
+  $("#match").disabled = true;
+  $("#match-text").textContent = "Rendering, then measuring (a minute or two; SketchUp waits for Blender)…";
+  RG.call("render_compare", { photo: RG.photo, renderer: $("#renderer").value }, (r) => {
+    $("#match").disabled = false;
+    $("#match-text").textContent = r.text;
+    if (!r.ok || !r.data) return;
+    const stamp = "?" + Date.now();
+    $("#match-img").src = r.data.compare_url + stamp; $("#match-img").style.display = "block";
+    $("#match-map").src = r.data.lightmap_url + stamp; $("#match-map").style.display = "block";
+  });
 });
 $("#rebuild").addEventListener("click", () => {
   $("#rebuild").disabled = true;

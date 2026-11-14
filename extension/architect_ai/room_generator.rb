@@ -1445,6 +1445,8 @@ module ArchitectAI
       when 'design_reader'
         DesignReader.show
         reply(id, true, 'Design Reader opened')
+      when 'render_compare' # the room rendered from the photo's viewpoint and measured against the photo
+        PhotoMatch.run(Sketchup.active_model, a['photo'] || @reading&.dig('photo'), renderer: a['renderer'].to_s) { |ok, text, data| reply(id, ok, text, data) }
       when 'command_plan', 'command_run', 'command_attach', 'ai_providers' # the window's prompt line: the Command bar's own actions
         Actions::PUBLIC.fetch(msg['action']).call(a) { |ok, text, data = nil| reply(id, ok, text, data || {}) }
       when 'rebuild'
@@ -1479,6 +1481,7 @@ module ArchitectAI
     def self.make(model, data, replace: nil)
       g, facts = build(model, data, data['room'], data['photo'], File.basename(data['photo'], '.*'), replace: replace)
       light_view(model)
+      PhotoMatch.viewpoint(model, g, inside: !data['room'][8].nil?) # the scene a render is compared with the photo from
       @group, @reading = g, data # kept only once it builds: a failed rebuild leaves the last good room and its list
       model.active_view.zoom(g)
       where = facts['space'] ? " in #{facts['space']}" : ''
