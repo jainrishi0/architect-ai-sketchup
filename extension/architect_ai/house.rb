@@ -428,6 +428,53 @@ module ArchitectAI
       done.call(true, "#{rows.size} plan versions", 'versions' => rows)
     end
 
+    # ---- AI13: floor and room navigators ------------------------------------------------------------------------------
+    # The house's storeys and their rooms (zones) for the panel; show one storey or one room (the others hidden, one
+    # Ctrl+Z restores them), show everything again, or zoom to a room. Only visibility and the camera change.
+    def self.storey_groups(house)
+      house.entities.grep(Sketchup::Group).select { |s| s.get_attribute(DICT, 'type') == 'storey' }
+    end
+
+    def self.navigator(_args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      rooms = read(house, 'rooms', [])
+      floors = storey_groups(house).map do |s|
+        zs = s.entities.grep(Sketchup::Group).select { |z| z.get_attribute(DICT, 'type') == 'zone' && z.get_attribute(DICT, 'room_id') }.map do |z|
+          rid = z.get_attribute(DICT, 'room_id')
+          r = rooms.find { |x| x['id'] == rid } || {}
+          { 'id' => rid, 'name' => z.name.to_s, 'type' => r['type'], 'area_m2' => r['area_m2'], 'hidden' => z.hidden? }
+        end
+        { 'name' => s.name.to_s, 'hidden' => s.hidden?, 'rooms' => zs }
+      end
+      done.call(true, "#{floors.size} floors, #{floors.sum { |f| f['rooms'].size }} rooms", 'floors' => floors)
+    end
+
+    def self.navigator_show(args, &done)
+      house = find or return done.call(false, 'Build the house first')
+      floor, room = args['floor'].to_s, args['room'].to_s
+      storeys = storey_groups(house)
+      target = storeys.find { |s| s.name.to_s == floor }
+      return done.call(false, "No floor named #{floor}") if !floor.empty? && target.nil?
+
+      model.start_operation('ARCHITECT AI: show', true)
+      storeys.each do |s|
+        s.hidden = !floor.empty? && s != target
+        s.entities.grep(Sketchup::Group).each do |z|
+          next unless z.get_attribute(DICT, 'type') == 'zone'
+
+          rid = z.get_attribute(DICT, 'room_id')  # the storey's shell (walls, no room id) stays: the room in its walls
+          z.hidden = !room.empty? && s == target && rid && rid != room
+        end
+      end
+      model.commit_operation
+      zone = target && target.entities.grep(Sketchup::Group).find { |z| z.get_attribute(DICT, 'room_id') == room }
+      model.active_view.zoom(zone || target || house) if args['zoom']
+      done.call(true, floor.empty? ? 'Every floor shown' : (room.empty? ? "#{floor} only" : "#{zone ? zone.name : room} only"))
+    rescue StandardError
+      model.abort_operation
+      raise
+    end
+
     # ---- AI6: the project record (one structured view of the whole house) -------------------------------------------
     # What the house group keeps, plus each zone's centre (mm) so the engine matches house rooms to plan rooms; the
     # record is written to project.json beside the model (or the drafted plan) and summarised.

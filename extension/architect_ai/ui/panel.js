@@ -986,3 +986,27 @@ $("#cmd-p-kind").addEventListener("change", () => Command.showProvider());
 $("#cmd-p-save").addEventListener("click", () => Command.saveProvider(false));
 $("#cmd-p-clear").addEventListener("click", () => Command.saveProvider(true));
 Command.providersLoad();
+
+// AI13: floor and room navigators (Floor plan tab)
+const Navigator = {
+  async list() {
+    const res = await App.call("navigator", {});
+    log(res.ok, res.text);
+    if (!res.ok) return;
+    $("#nav-list").innerHTML = res.data.floors.map((f) => `<div class="nav-floor"><div class="row wrap">
+        <button class="primary" data-floor="${esc(f.name)}">${esc(f.name)}</button>
+        <button data-floor="${esc(f.name)}" data-zoom="1" title="Show this floor only and zoom to it">Zoom</button></div>
+      <div class="row wrap">${f.rooms.map((r) => `<button data-floor="${esc(f.name)}" data-room="${esc(r.id)}" data-zoom="1"
+        title="${esc(r.type || "")}${r.area_m2 ? ", " + r.area_m2 + " m2" : ""}">${esc(r.name || r.id)}</button>`).join("")}</div></div>`).join("");
+  },
+  async show(args) {
+    const res = await App.call("navigator_show", args);
+    log(res.ok, res.text);
+  },
+};
+$("#nav-refresh").addEventListener("click", () => Navigator.list());
+$("#nav-all").addEventListener("click", () => Navigator.show({}));
+$("#nav-list").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-floor]");
+  if (b) Navigator.show({ floor: b.dataset.floor, room: b.dataset.room || "", zoom: !!b.dataset.zoom });
+});

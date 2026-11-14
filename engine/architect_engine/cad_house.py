@@ -1460,6 +1460,8 @@ def build(dump, profile, lod=2, design=None):
                                 "tag": "AI Ceilings", "tree": fx["tree"],
                                 "item": {"type": "part", "category": f"Ceiling - {ceil['feature']}", "kind": "ceiling"}})
                     feat_avoid = fx["avoid"]
+                    if fx.get("soffit"):  # AI7-M7: a suspended grid or strip ceiling: the lights and cornice go to its underside
+                        ceiling_z[id(r)] = fx["soffit"]
                     for lx0, ly0, lx1, ly1 in fx["linear"]:
                         from .detailing import profile_light
                         if ly0 == ly1:
@@ -1498,7 +1500,7 @@ def build(dump, profile, lod=2, design=None):
                 grid = grid[::2]  # every other point of the designed grid: a softer, darker room
             if lt.get("pendants") and kind not in ("dining", "shaft", "bathroom") and abs(_area(r)) > 6e6:
                 pc = SP(r).representative_point() if not centre else SP(centre).centroid
-                pz = z + H - (cdrop if centre else 6)
+                pz = z + H - cdrop if centre else ceiling_z[id(r)]  # a suspended grid / strip ceiling: from its underside
                 ops.append({"op": "furniture", "tree": pendant(pc.x, pc.y, pz, max(500, pz - z - 2100)), "name": "Pendant",
                             "at": [0, 0, 0], "rot": 0, "tag": "AI Lighting & Electrical", "_zone": (si, ri),
                             "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
@@ -1563,7 +1565,7 @@ def build(dump, profile, lod=2, design=None):
                     report.setdefault("access_panels", []).append(rid)
             for p in pts:
                 on_raft = raft and raft[0] + 150 < p[0] < raft[2] - 150 and raft[1] + 150 < p[1] < raft[3] - 150
-                tree = downlight(p[0], p[1], z + H - cdrop) if centre else surface_downlight(p[0], p[1], raft[4] if on_raft else z + H - 6)
+                tree = downlight(p[0], p[1], z + H - cdrop) if centre else surface_downlight(p[0], p[1], raft[4] if on_raft else ceiling_z[id(r)])
                 ops.append({"op": "furniture", "tree": tree, "name": "Downlight", "at": [0, 0, 0], "rot": 0,
                             "tag": "AI Lighting & Electrical", "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
             report["placed"][f"room:{kind}"] += 1

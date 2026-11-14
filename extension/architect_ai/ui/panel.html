@@ -95,6 +95,14 @@
         <button data-action="upgrade_room" data-needs-engine>Upgrade selected room to finished</button>
         <p class="hint">The demo room shows every working generator together: brick, AAC and gypsum-partition walls, a door and three window types, RCC frame (visual only), false ceiling, roof slab and Furniture Studio furniture.</p>
         <button data-action="build_demo_room" data-needs-engine>Build demo room</button>
+        <h2 class="sub">Floors and rooms</h2>
+        <p class="hint">Find your way round a built house: show one floor or one room on its own (the rest is hidden, not
+          deleted; one Ctrl+Z brings it back), zoom to it, or show everything again.</p>
+        <div class="row wrap">
+          <button id="nav-refresh" data-needs-engine>List floors and rooms</button>
+          <button id="nav-all">Show everything</button>
+        </div>
+        <div id="nav-list"></div>
         <h2 class="sub">House from a CAD plan</h2>
         <p class="hint">Builds the whole house from a DWG or DXF floor plan: walls with their openings, partitions, doors,
           windows, slabs, stairs, floor and wall finishes, ceilings, lights and the plan's furniture rebuilt as real

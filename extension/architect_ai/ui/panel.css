@@ -198,3 +198,5 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pros li { color: #2f6b3a; } .cons li { color: #8a3b22; }
 .card.current { outline: 2px solid #c0562d; }
+.nav-floor{border-top:1px solid var(--line, #ddd);padding:6px 0}
+.nav-floor .row{gap:4px;margin:2px 0}

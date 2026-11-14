@@ -77,9 +77,11 @@ class OpeningFamiliesTest(unittest.TestCase):
                 self.assertEqual([c for c in clashes(world_parts(unit(tree, kind)))], [])
                 names = {n["name"] for n in _all(tree)}
                 self.assertIn("Window sill", names)
-                if kind != "fixed" or opt:
+                if kind == "louvred":  # AI7-M8: glass blades, no sashes or beads
+                    self.assertGreater(sum(1 for x in names if x.startswith("Louvre blade")), 5)
+                elif kind != "fixed" or opt:
                     self.assertTrue(any(x.startswith(("Sash", "Upper sash", "Light", "Top light")) for x in names), names)
-                if kind not in ("fixed",):
+                if kind not in ("fixed", "louvred"):
                     self.assertIn("Glazing bead", names)
                 if opt.get("transom"):
                     self.assertTrue({"Transom", "Top light"} <= names)

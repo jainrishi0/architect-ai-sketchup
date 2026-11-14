@@ -146,7 +146,10 @@ def apply(text, design=None, rooms=(), ai=False, history=None):
                        {"type": "flat"} if ("flat" in words or "plain" in words) and "ceiling" in words else None)
             # AI7-M1: a feature over the ceiling ("slatted ceiling", "exposed beams", "layered ceiling", "baffle ceiling")
             feat = ("slats" if {"slat", "slatted", "batten"} & set(words) else "beams" if {"beam", "beamed"} & set(words) else
-                    "baffles" if "baffle" in words else "layered" if {"layered", "stepped", "tray"} & set(words) else None)
+                    "baffles" if "baffle" in words else "layered" if {"layered", "stepped", "tray"} & set(words) else
+                    "grid" if {"grid", "tiled", "armstrong"} & set(words) else
+                    "metal" if {"metal", "aluminium", "aluminum"} & set(words) else
+                    "vault" if {"vault", "vaulted", "barrel", "curved"} & set(words) else None)
             if feat and ("ceiling" in words or feat == "beams"):
                 ceiling = dict(ceiling or ({"type": "false", "drop_mm": 120} if feat in ("slats", "layered") else {"type": "flat"}), feature=feat)
                 wood = next((f for f in ("walnut", "teak", "oak", "rosewood") if f in words), None)

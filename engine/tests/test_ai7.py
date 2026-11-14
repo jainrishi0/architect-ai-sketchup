@@ -502,6 +502,163 @@ class PlinthBeams(unittest.TestCase):
         walls = unary_union([plan(x) for x in ground])
         self.assertLess(walls.difference(unary_union([plan(b) for b in beams])).area, 0.01 * walls.area)  # every wall is carried
 
+class SuspendedAndCurvedCeilings(unittest.TestCase):
+    """AI7-M7: 600 x 600 grid, linear metal strips and a barrel vault: closed parts, no overlaps, quantities from geometry."""
+
+    def test_grid_covers_the_room_with_no_member_on_another(self):
+        from shapely.geometry import box as B
+        from shapely.ops import unary_union
+        fx = CL.feature(FACE, 2880, "grid")
+        ms = list(meshes(fx["tree"]))
+        self.assertTrue(all(g.check(m) == (True, True) for _, m in ms))
+        plan = [B(*(lambda lo, hi: (lo[0], lo[1], hi[0], hi[1]))(*g.bounds(m))) for _, m in ms]
+        self.assertAlmostEqual(unary_union(plan).area, 5000 * 4000, delta=1)  # wall to wall, nothing missing
+        self.assertAlmostEqual(sum(p.area for p in plan), 5000 * 4000, delta=1)  # and nothing doubled
+        tiles = [m for n, m in ms if n == "Ceiling tile"]
+        sizes = [g.bounds(m) for m in tiles]
+        self.assertTrue(all(min(hi[0] - lo[0], hi[1] - lo[1]) >= 150 - 12 for lo, hi in sizes))  # no sliver tile at a wall
+        row = next(b for b in fx["bom"] if b["item"].startswith("Lay-in"))
+        self.assertEqual(row["qty"], len(tiles))
+        self.assertEqual(fx["soffit"], 2880 - CL.GRID["drop"])
+
+    def test_metal_strips_and_the_vault(self):
+        fx = CL.feature(FACE, 2880, "metal")
+        strips = [m for n, m in meshes(fx["tree"]) if n.startswith("Strip")]
+        self.assertEqual(len(strips), int((4000 - CL.STRIP["w"]) // CL.STRIP["pitch"]) + 1)
+        lo, hi = g.bounds(strips[0])
+        self.assertEqual(round(hi[0] - lo[0]), 5000)  # along the long side
+        v = CL.feature(FACE, 2880, "vault")
+        (_, shell), = list(meshes(v["tree"]))
+        self.assertEqual(g.check(shell), (True, True))
+        lo, hi = g.bounds(shell)
+        span = 4000 - 2 * CL.VAULT["inset"]
+        rise = min(CL.VAULT["rise_max"], CL.VAULT["rise_ratio"] * span)
+        self.assertAlmostEqual(hi[2], 2880, delta=0.5)  # the crown touches the soffit
+        self.assertAlmostEqual(hi[2] - lo[2], rise + CL.VAULT["t"], delta=1)
+        self.assertAlmostEqual(hi[1] - lo[1], span, delta=1)  # it spans the short side
+        self.assertIsNone(v["soffit"])
+        self.assertIsNone(CL.feature([(0, 0), (1500, 0), (1500, 1800), (0, 1800)], 2880, "vault"))
+
+    def test_asked_for_in_words_and_lights_go_in_the_grid(self):
+        from architect_engine import instructions as I
+        for words, kind in (("a grid ceiling in the study", "grid"), ("metal ceiling in the kitchen", "metal"), ("a vaulted ceiling in the living room", "vault")):
+            DS.validate({"rooms": {"A-R1": {"ceiling": {"type": "flat", "feature": kind}}}})
+            self.assertIn(f"\"feature\": \"{kind}\"", json.dumps(I.apply(words, rooms=[{"id": "A-R1", "type": "study"}, {"id": "A-R2", "type": "kitchen"}, {"id": "A-R3", "type": "living"}])), words)
+        d = tempfile.mkdtemp()
+        r = S.from_brief(BRIEFS["2bhk"], d)
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            dump, prof = json.load(f1), json.load(f2)
+        base = C.build(dump, prof)
+        liv = next(x["id"] for x in base["report"]["rooms"] if x["type"] == "living")
+        out = C.build(dump, prof, design={"rooms": {liv: {"ceiling": {"type": "flat", "feature": "grid"}}}})
+        grid = next(o for o in out["operations"] if o["name"].startswith("Ceiling grid"))
+        tile_z = min(min(v[2] for v in m.v) for n, m in meshes(grid["tree"]) if n == "Ceiling tile")
+        mine = [o for o in out["operations"] if o["name"].startswith("Downlight") and liv in json.dumps(o.get("path") or [])]
+        self.assertTrue(mine)
+        for o in mine:  # fitted in the tiles: the downlight face at the tile underside, not hidden above the grid
+            bottom = min(min(v[2] for v in m.v) for _, m in meshes(o["tree"])) + (o.get("at") or [0, 0, 0])[2]
+            self.assertLess(abs(bottom - tile_z), 30, o["name"])
+
+class FrenchAndLouvredWindows(unittest.TestCase):
+    """AI7-M8: a French window of true divided lights and a louvred window of turning glass blades."""
+
+    def test_french_pair_of_divided_lights(self):
+        from architect_engine import openings as O
+        from architect_engine.furniture.spec import load_standards
+        A = load_standards("india")[0]["architecture"]
+        tree = O.window("french", 0, 1200, 300, 1800, 230, A)
+        leaves = [n for n in tree["children"] if n.get("motion")]
+        self.assertEqual(len(leaves), 2)
+        for leaf in leaves:
+            panes = [c for c in leaf["children"] if c["name"].startswith("Pane")]
+            self.assertEqual(len(panes), 3)  # each pane its own framed light: the leaf moves them together
+        self.assertIn("French", tree["bom"][0]["item"])
+
+    def test_louvre_blades_turn_from_closed_to_open(self):
+        import math
+        from architect_engine import openings as O
+        from architect_engine.furniture.catalog import world_meshes
+        from architect_engine.furniture.spec import load_standards
+        A = load_standards("india")[0]["architecture"]
+        tree = O.window("louvred", 0, 900, 900, 1200, 230, A)
+        blades = [n for n in tree["children"] if n["name"].startswith("Louvre blade")]
+        self.assertGreaterEqual(len(blades), 10)
+        for b in blades:
+            m = b["motion"]
+            self.assertEqual(m["axis"][0][2], m["axis"][1][2])  # a horizontal axis
+            self.assertEqual(-m["max"], O.LOUVRE["closed_deg"] - O.LOUVRE["open_deg"])
+        vs = [v for _, vv, _ in world_meshes(blades[0]) for v in vv]
+        depth = max(v[1] for v in vs) - min(v[1] for v in vs)
+        self.assertLess(depth, O.LOUVRE["blade"] * math.cos(math.radians(O.LOUVRE["closed_deg"])) + 20)  # closed: near upright
+        self.assertTrue(any(c["name"] == "Window handles" for c in blades[0]["children"]))
+
+class Ramps(unittest.TestCase):
+    """AI7: straight and switchback ramps at 1:12 with landings and handrails; refused with the size they need."""
+
+    def _closed(self, tree):
+        from architect_engine.furniture.catalog import world_meshes
+        for n, vs, fs in world_meshes(tree):
+            m = g.Mesh()
+            m.v, m.f = vs, fs
+            self.assertEqual(g.check(m), (True, True), n["name"])
+
+    def test_straight_and_switchback_climb_the_whole_rise_continuously(self):
+        from architect_engine import ramps as R
+        for rect, rise, kind in (((0, 0, 20000, 1300), 1200, "straight"), ((0, 0, 6000, 2600), 450, "switchback")):
+            lay = R.plan(rect, rise)
+            self.assertEqual(lay["kind"], kind)
+            tree, info = R.build(lay, z0=0)
+            self._closed(tree)
+            self.assertTrue(all(info["checks"].values()), info["rules"])
+            self.assertAlmostEqual(max(l[4] for l in lay["landings"]), rise, delta=0.5)  # arrives at the top
+            ends = {(round(l[4]), u) for l in lay["landings"] for u in (round(l[0]), round(l[2]))}
+            for r in lay["runs"]:  # every run starts and ends on a landing at its level
+                self.assertIn((round(r["z0"]), round(r["u0"])), ends)
+                self.assertIn((round(r["z1"]), round(r["u1"])), ends)
+                self.assertLessEqual((r["z1"] - r["z0"]) / abs(r["u1"] - r["u0"]), 1 / 12 + 1e-9)
+            self.assertEqual(sum(1 for k in tree["children"] if k["name"] == "Handrail"), 2 * len(lay["runs"]))
+
+    def test_too_small_a_space_is_refused_with_the_sizes_it_needs(self):
+        from architect_engine import ramps as R
+        with self.assertRaisesRegex(ValueError, "needs 15300 x 1200 mm straight or 8400 x 2500 mm as a switchback"):
+            R.plan((0, 0, 3000, 1500), 900)
+        with self.assertRaises(ValueError):
+            R.plan((0, 0, 3000, 1500), 0)
+
+class WallSystems(unittest.TestCase):
+    """AI7: layered wall systems by material: build-ups, U-values, per-layer quantities from the model's walls."""
+
+    def test_build_ups_u_values_and_refusals(self):
+        from architect_engine import wall_systems as WS
+        for sid in ("brick_230", "brick_115", "aac_200", "rcc_150", "drywall_100", "cavity_300", "insulated_brick"):
+            self.assertTrue(WS.layers(sid))
+        b = WS.layers("brick_230")
+        r = WS.R_SI + WS.R_SE + 0.018 / 0.72 + 0.230 / 0.81 + 0.012 / 0.72  # by hand
+        self.assertAlmostEqual(WS.u_value(b), round(1 / r, 2))
+        self.assertLess(WS.u_value(WS.layers("insulated_brick")), WS.u_value(b) / 3)  # 50 mm of XPS
+        adj = WS.layers("brick_230", 250)
+        self.assertAlmostEqual(sum(l["mm"] for l in adj), 250)  # the core takes up the difference
+        with self.assertRaisesRegex(ValueError, "choose a thinner system"):
+            WS.layers("brick_230", 120)
+        with self.assertRaises(ValueError):
+            WS.get("straw")
+        self.assertEqual(WS.classify(260), "brick_230")
+        self.assertEqual(WS.classify(150), "brick_115")
+
+    def test_layer_quantities_add_up_to_the_modelled_masonry(self):
+        from architect_engine import documents as D
+        r = S.from_brief(BRIEFS["2bhk"], tempfile.mkdtemp())
+        with open(r["dump_path"]) as f1, open(r["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        rows = D.wall_layers(out)
+        measured = sum(x["qty"] for x in D.boq(out) if x["item"] == "Wall (masonry)")
+        self.assertGreater(measured, 0)
+        self.assertAlmostEqual(sum(q["volume_m3"] for q in rows), measured, delta=0.05 * measured)
+        self.assertTrue(any(x["section"] == "Wall systems (by layer)" for x in D.boq(out)))
+        aac = D.wall_layers(out, "aac_200")  # the owner's choice for every wall it fits
+        self.assertTrue(any(q["material"] == "AAC block" for q in aac))
+
+
 
 if __name__ == "__main__":
     unittest.main()

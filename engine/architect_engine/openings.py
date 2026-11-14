@@ -15,12 +15,13 @@ from .furniture import parts as P
 from .furniture.finishes import FINISHES
 
 TYPES = {"door": ("flush", "panelled", "glazed", "double", "sliding", "pivot", "bifold"),
-         "window": ("sliding", "casement", "fixed", "awning", "hopper", "tilt_turn", "double_hung")}
+         "window": ("sliding", "casement", "fixed", "awning", "hopper", "tilt_turn", "double_hung", "french", "louvred")}
 WOOD = "Solid wood (species to confirm)"
 DEFAULT_MATS = {"door_frame": "teak", "door_shutter": "laminate_oak", "door_hardware": "brass", "threshold": "granite_black",
                 "glass": "clear_glass", "sill": "granite_black", "mesh": "mesh_grey"}
 WINDOW_FRAME = {"sliding": "aluminium", "casement": "teak", "fixed": "aluminium", "awning": "aluminium", "hopper": "aluminium",
-                "tilt_turn": "aluminium", "double_hung": "teak"}
+                "tilt_turn": "aluminium", "double_hung": "teak", "french": "teak", "louvred": "aluminium"}
+LOUVRE = {"blade": 100, "t": 6, "pitch": 90, "closed_deg": 75, "open_deg": 15}  # glass blades, closed near upright
 
 
 def _mat(mats, key, default=None):
@@ -280,7 +281,10 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
     casement: 2 timber sashes on hinges (transom > 0: a fixed top light that high over a transom bar);
     fixed: glazed frame (mullions: that many vertical bars dividing it); awning: one sash hung at the top;
     hopper: one sash hung at the bottom; tilt_turn: one sash on side hinges with a tilt stay; double_hung: two
-    vertical sliding sashes in two tracks. Glazed sashes have beads on the room face. Sizes are never changed."""
+    vertical sliding sashes in two tracks; french (AI7-M8): a timber pair of true divided lights, three panes a leaf, on
+    side hinges, low on its sill; louvred (AI7-M8): glass blades in an aluminium frame, each turning about its own
+    horizontal axis from nearly upright (closed) to nearly flat (open). Glazed sashes have beads on the room face.
+    Sizes are never changed."""
     if kind not in TYPES["window"]:
         raise ValueError(f"window kind must be one of {', '.join(TYPES['window'])}")
     w = a["window"]
@@ -322,7 +326,33 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
                                 P.hardware("Interlock / wool-pile weather seal (m)", round(2 * (h - 2 * fa) / 1000 * (n - 1), 2),
                                            basis="calculated", note="meeting stiles; not modelled")]))
         unit = f"Aluminium {'3' if mesh else '2'}-track sliding window{' with insect mesh' if mesh else ''}"
-    elif kind == "casement":
+    elif kind == "louvred":
+        kids.append(_frame("Window frame", x0, x1, s, top, y0, y1, fa, mat, "Aluminium louvre frame section"))
+        L = LOUVRE
+        lo_z, hi_z = s + fa + L["blade"] / 2 + 5, top - fa - L["blade"] / 2 - 5  # a blade turns inside this band
+        n = max(1, int((hi_z - lo_z) // L["pitch"]) + 1)
+        pitch = (hi_z - lo_z) / (n - 1) if n > 1 else 0
+        bx0, bx1 = x0 + fa + 2, x1 - fa - 2
+        import math as _m
+        th = _m.radians(L["closed_deg"])
+        c, sn = _m.cos(th), _m.sin(th)
+        for k in range(n):
+            zk = lo_z + k * pitch
+            prof = [(yc + u * c - v * sn, zk + u * sn + v * c) for u, v in
+                    ((-L["blade"] / 2, -L["t"] / 2), (L["blade"] / 2, -L["t"] / 2), (L["blade"] / 2, L["t"] / 2), (-L["blade"] / 2, L["t"] / 2))]
+            blade = P.node(f"Louvre blade {k + 1}", [(g.translate(g.extrude(prof, bx1 - bx0, "YZ"), bx0, 0, 0), False)], role="sash", material=glass)
+            blade["motion"] = {"type": "hinge", "axis": [[bx0, yc, zk], [bx1, yc, zk]], "min": 0,
+                               "max": -(L["closed_deg"] - L["open_deg"]), "unit": "deg"}
+            if k == 0:  # the operating lever on the bottom blade's room face, by the right jamb: it turns with the blade
+                lev = [(yc + u * c - v * sn, zk + u * sn + v * c) for u, v in ((-20, L["t"] / 2), (20, L["t"] / 2), (20, L["t"] / 2 + 15), (-20, L["t"] / 2 + 15))]
+                blade["children"].append(P.node("Window handles", [(g.translate(g.extrude(lev, 40, "YZ"), bx1 - 60, 0, 0), False)], role="handle",
+                                                material=FINISHES["black_metal"], bom=[P.hardware("Louvre lever handle", 1, modelled=True)]))
+            kids.append(blade)
+        kids.append(P.node("Louvre operator", role="hardware",
+                           bom=[P.hardware("Louvre blade clip pair", n, note="not modelled (in the jambs)"),
+                                P.hardware("Louvre operating handle and linkage", 1, note="not modelled")]))
+        unit = f"Aluminium louvred window, {n} glass blades"
+    elif kind in ("casement", "french"):
         kids.append(_frame("Window frame", x0, x1, s, top, y0, y1, fa, mat, WOOD))
         gap = 2
         xm = (x0 + x1) / 2
@@ -335,7 +365,12 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
         hinges, handles = [], []
         sashes = []
         for k, (sx0, sx1) in enumerate(((x0 + fa + gap, xm - 1), (xm + 1, x1 - fa - gap))):
-            sh = _sash(f"Sash {k + 1}", sx0, sx1, sz0, sz1, yc - 25, yc + 25, 45, mat, gm, glass)
+            if kind == "french":  # true divided lights: three framed panes stacked in the leaf, moving as one
+                hz = (sz1 - sz0) / 3
+                sh = P.node(f"Sash {k + 1}", children=[_sash(f"Pane {k + 1}.{j + 1}", sx0, sx1, sz0 + j * hz, sz0 + (j + 1) * hz,
+                                                             yc - 25, yc + 25, 45, mat, gm, glass) for j in range(3)], role="sash")
+            else:
+                sh = _sash(f"Sash {k + 1}", sx0, sx1, sz0, sz1, yc - 25, yc + 25, 45, mat, gm, glass)
             ax = x0 + fa if k == 0 else x1 - fa
             sh["motion"] = {"type": "hinge", "axis": [[ax, yc - 25, sz0], [ax, yc - 25, sz1]], "min": 0, "max": -90 if k == 0 else 90, "unit": "deg"}
             sashes.append(sh)
@@ -350,7 +385,7 @@ def window(kind, x0, x1, s, h, t, a, mats=None, mesh=False, transom=0, mullions=
             sh["children"].append(P.node("Window handles", [(hm, False)], role="handle", material=FINISHES["brass"],
                                          bom=[P.hardware("Casement handle (espagnolette)", 1, modelled=True),
                                               P.hardware("Casement stay", 1, note="not modelled")]))
-        unit = "Timber double casement window"
+        unit = "Timber French window (glazed pair, divided lights)" if kind == "french" else "Timber double casement window"
     elif kind in ("awning", "hopper", "tilt_turn"):
         kids.append(_frame("Window frame", x0, x1, s, top, y0, y1, fa, mat, "Aluminium casement frame section"))
         gap = 2

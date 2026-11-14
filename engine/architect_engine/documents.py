@@ -263,7 +263,38 @@ def _hardware(out):
              "basis": "schedule", "note": v["note"]} for (c, i), v in sorted(tot.items())]
 
 
-def boq(out, wastage=None):
+def wall_layers(out, system=None):
+    """AI7: the masonry walls' build-up quantities: each wall solid's length and height from its geometry, its system
+    the owner's choice (`system`) or the usual one for its drawn thickness (wall_systems.classify)."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    from . import wall_systems as WS
+    walls = collections.defaultdict(list)
+    for o in out["operations"]:
+        if not (o.get("category") or "").startswith("Wall - Masonry"):
+            continue
+        for vs, fs, _ in _meshes(o):
+            top = max(v[2] for v in vs)
+            plan = unary_union([Polygon([vs[i][:2] for i in f]) for f in fs if len(f) >= 3 and all(abs(vs[i][2] - top) < 0.5 for i in f)
+                                and Polygon([vs[i][:2] for i in f]).area > 0])
+            A, Pm = plan.area, plan.length
+            if A <= 0:
+                continue
+            t = (Pm - math.sqrt(max(Pm * Pm - 16 * A, 0.0))) / 4  # strip width from area and perimeter (as WAL-002)
+            s = system or WS.classify(t)
+            try:
+                WS.layers(s, t)
+                tt = t
+            except ValueError:  # a junction piece or stub thinner than the system: counted at the system's own build-up
+                tt = None
+            walls[s].append({"system": s, "thickness": tt, "length": A / t, "height": top - min(v[2] for v in vs)})
+    rows = []
+    for s, ws in sorted(walls.items()):
+        rows += [dict(q, system=s) for q in WS.quantities(ws)]
+    return rows
+
+
+def boq(out, wastage=None, wall_system=None):
     w = dict(WASTAGE, **(wastage or {}))
     sch = schedules(out)
     rows = []
@@ -302,6 +333,10 @@ def boq(out, wastage=None):
             vols[cat.split(" (")[0].split(" - ")[0] + (" (masonry)" if "Masonry" in cat else " (RCC, visual)")] += sum(_volume(vs, fs) for vs, fs, _ in _meshes(o)) / 1e9
     for k, v in sorted(vols.items()):
         row("Structure (visual, not a structural design)", k, "m3", v, "measured", None, "net volume of the modelled solids, openings deducted")
+    for q in wall_layers(out, wall_system):
+        unit, qty = ("m3", q["volume_m3"]) if q["volume_m3"] >= 0.05 * q["area_m2"] else ("m2", q["area_m2"])  # blocks by volume, linings by area
+        row("Wall systems (by layer)", f"{q['layer']}: {q['material']}", unit, qty, "calculated", None,
+            f"{q['walls']} wall pieces; drawn thickness taken as the whole wall; system {q['system']}")
     kinds = collections.Counter(r["kind"] for r in sch["openings"])
     fam = collections.Counter((r["kind"], r["family"], r["width_mm"]) for r in sch["openings"])
     for (k, f_, wd), n in sorted(fam.items()):

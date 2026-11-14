@@ -2695,6 +2695,33 @@ module ArchitectAI
             nxt.call
           end
         end,
+        ->(nxt) do  # AI13 navigators: one room on its own, then everything again
+          Actions::PUBLIC['navigator'].call({}) do |ok, msg, d|
+            floors = d ? d['floors'].to_a : []
+            f0 = floors.find { |f| f['rooms'].to_a.size >= 2 }
+            unless ok && f0
+              check('ai13_navigator', false, "#{msg} | no floor with two rooms")
+              next nxt.call
+            end
+            room = f0['rooms'][0]
+            Actions::PUBLIC['navigator_show'].call('floor' => f0['name'], 'room' => room['id']) do |ok2, msg2|
+              house = House.find
+              storeys = House.storey_groups(house)
+              mine = storeys.find { |s| s.name == f0['name'] }
+              zs = mine.entities.grep(Sketchup::Group).select { |z| z.get_attribute(DICT, 'type') == 'zone' }
+              rooms_z = zs.select { |z| z.get_attribute(DICT, 'room_id') }
+              alone = (storeys - [mine]).all?(&:hidden?) && !mine.hidden? && rooms_z.size >= 2 &&
+                      rooms_z.all? { |z| z.hidden? == (z.get_attribute(DICT, 'room_id') != room['id']) } &&
+                      (zs - rooms_z).none?(&:hidden?)
+              Actions::PUBLIC['navigator_show'].call({}) do |ok3, msg3|
+                back = storeys.none?(&:hidden?) && storeys.all? { |s| s.entities.grep(Sketchup::Group).none?(&:hidden?) }
+                check('ai13_navigator', ok2 && ok3 && alone && back,
+                      "#{msg} | #{msg2} (others hidden: #{alone}) | #{msg3} (all shown: #{back})")
+                nxt.call
+              end
+            end
+          end
+        end,
         ->(nxt) do
           Actions::PUBLIC['project_pipeline'].call('folder' => folder, 'brief' => brief) do |ok, msg, d|
             gated = d && d['tasks'] && d['tasks']['approve'] == 'awaiting approval' && d['options'].to_a.size >= 2
