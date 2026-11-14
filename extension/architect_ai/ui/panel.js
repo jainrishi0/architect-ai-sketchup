@@ -1022,6 +1022,19 @@ $("#cmd-p-kind").addEventListener("change", () => Command.showProvider());
 $("#cmd-p-save").addEventListener("click", () => Command.saveProvider(false));
 $("#cmd-p-clear").addEventListener("click", () => Command.saveProvider(true));
 Command.providersLoad();
+// cross-check: every connected AI scores the plan or the design; the result lists each reviewer and what to fix
+Command.review = async function (what, button) {
+  button.disabled = true;
+  button.classList.add("busy");
+  $("#review-result").textContent = "Asking every connected AI…";
+  const r = await App.call("ai_review", { what });
+  button.classList.remove("busy");
+  button.disabled = false;
+  $("#review-result").textContent = r.text || "";
+  log(r.ok && r.data && r.data.approved, (r.text || "").split("\n")[0]);
+};
+$("#review-plan").addEventListener("click", (e) => Command.review("plan", e.currentTarget));
+$("#review-design").addEventListener("click", (e) => Command.review("design", e.currentTarget));
 
 // AI13: floor and room navigators (Floor plan tab)
 const Navigator = {

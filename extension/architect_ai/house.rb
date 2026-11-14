@@ -196,11 +196,12 @@ module ArchitectAI
           place(b, plan, 'Drafted from a brief', [], 'plan_folder' => d['folder'], 'plan_root' => d['folder'])
           rep = d['report']
           failed = d['checks'].reject { |c| c['pass'] }.map { |c| c['check'] }
-          text = "Plan drafted from the brief: #{rep['rooms'].size} rooms, #{rep['carpet_m2']} m2 carpet; " \
+          # the planner's report has no rooms / fit / not_placed lists (the old solver's had): the built house says the rooms
+          text = "Plan drafted from the brief: #{(rep['rooms'] || b['report']['rooms'] || []).size} rooms, #{rep['carpet_m2']} m2 carpet; " \
                  "#{rep['checks_passed']}/#{rep['checks']} planning checks pass"
           text += " (failing: #{failed.join('; ')})" unless failed.empty?
-          text += "; #{rep['fit']}" if rep['fit'] && !rep['fit'].start_with?('within')
-          text += "; not placed: #{rep['not_placed'].join(', ')}" unless rep['not_placed'].empty?
+          text += "; #{rep['fit']}" if rep['fit'].is_a?(String) && !rep['fit'].start_with?('within')
+          text += "; not placed: #{rep['not_placed'].join(', ')}" unless Array(rep['not_placed']).empty?
           opts = d['options'] || []
           text += "; option #{d['recommended']} of #{opts.size} built (compare them below)" if opts.size > 1
           done.call(true, "#{text}. A draft to review and edit (Ctrl+Z to undo)",

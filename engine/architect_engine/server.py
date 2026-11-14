@@ -164,7 +164,7 @@ def _design(action):
             r = llm.extract_brief(params.get("text"))
             return r | {"programme": programme.from_brief(r["brief"])}
         if action == "plan":  # AI4c: a brief (or the client's words, read by the local model) -> a drafted plan on disk
-            from . import layout_solver, llm
+            from . import llm, planner  # the planner: up to 3 options that pass its gates (it falls back to layout_solver itself)
             out_dir = params.get("out_dir")
             if not isinstance(out_dir, str) or not out_dir:
                 raise ValueError("out_dir: the folder for the drafted plan")
@@ -173,7 +173,7 @@ def _design(action):
             if not isinstance(brief, dict):
                 read = llm.extract_brief(params.get("text"))
                 brief = read["brief"]
-            return layout_solver.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
+            return planner.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
         if action == "plan_edit":  # AI4-1 / AI4-6: a drafted plan edited by instruction -> the next version on disk
 
             from . import plan_edit

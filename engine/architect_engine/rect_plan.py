@@ -433,7 +433,7 @@ class Plan:
             sc = self.screen(a, b)
             if sc and not sc.get("door"):
                 continue
-            w = 1 if sc else 0  # a partition with a door is a door
+            w = 1 if sc and sc.get("door") != "open" else 0  # a partition with a door is a door; an open walkway through a screen is still an open way
             step[(a, b)] = step[(b, a)] = min(w, step.get((a, b), 1))
         g, depth, q = self.graph(), {entry: 0}, deque([entry])
         while q:

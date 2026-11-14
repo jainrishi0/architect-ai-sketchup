@@ -139,6 +139,55 @@ module ArchitectAI
       {}
     end
 
+    # ---- cross-check: every connected AI reviews the same plan or design (ai/review_ai.py) ----
+    REVIEW = File.join(__dir__, 'ai', 'review_ai.py').freeze
+
+    # What a reviewer is told about a drafted plan: every room with its size and zone, doors, passages, windows, the
+    # plan's own check results. Rooms and numbers only: no file path, no project or client name.
+    def self.plan_facts(folder)
+      pl = JSON.parse(File.read(File.join(folder, 'plan.json')))
+      out = ["Drafted floor plan#{pl['facing'] ? ", entrance facing #{pl['facing']}" : ''}. Brief: #{(pl['brief'] || {}).slice('bhk', 'carpet_sqft', 'floors', 'must_have', 'avoid').to_json}."]
+      (pl['floors'] || []).each do |fl|
+        p = fl['plan'] || {}
+        rooms = p['rooms'] || {}
+        out << "#{fl['name']} floor, #{(p['W'].to_f / 1000).round(2)} x #{(p['D'].to_f / 1000).round(2)} m, entry #{fl['entry']}."
+        rooms.each do |k, (name, type, zone, x0, y0, x1, y1)|
+          w, d = ((x1 - x0) / 1000.0).round(2), ((y1 - y0) / 1000.0).round(2)
+          out << "- #{k} #{name} (#{type}, #{zone}): #{w} x #{d} m = #{(w * d).round(1)} m2, at x #{(x0 / 1000.0).round(1)}-#{(x1 / 1000.0).round(1)}, y #{(y0 / 1000.0).round(1)}-#{(y1 / 1000.0).round(1)}"
+        end
+        link = ->(q) { "#{rooms.dig(q[0], 0) || q[0]} - #{rooms.dig(q[1], 0) || q[1]}" }
+        out << "Doors: #{(p['doors'] || []).map(&link).join('; ')}." unless (p['doors'] || []).empty?
+        out << "Open passages: #{(p['passages'] || []).map(&link).join('; ')}." unless (p['passages'] || []).empty?
+        out << "Windows: #{(p['windows'] || []).size}; balconies: #{(p['balconies'] || []).size}; shafts: #{(p['shafts'] || []).size}."
+      end
+      rep = (JSON.parse(File.read(File.join(folder, 'report.json'))) rescue {})
+      checks = (JSON.parse(File.read(File.join(folder, 'checks.json'))) rescue [])
+      fails = checks.is_a?(Array) ? checks.reject { |c| c['pass'] }.map { |c| c['check'] } : []
+      out << "The planner's own checks: #{rep['checks_passed']}/#{rep['checks']} pass#{fails.empty? ? '' : "; failing: #{fails.first(10).join('; ')}"}. " \
+             "Carpet #{rep['carpet_m2']} m2, circulation #{rep['circulation_pct']} %."
+      out.join("\n")
+    end
+
+    # Ask every connected AI (kinds, or all) to review `facts`; done.(ok, text, {reviews, score, approved, asked, answered}).
+    def self.review(subject, facts, kinds = nil, &done)
+      raise ArgumentError, 'nothing to review' if facts.to_s.strip.empty?
+
+      job, out = FurniMaker.new_job('review.json')
+      req = File.join(job, 'request.json')
+      File.write(req, JSON.generate({ 'subject' => subject, 'facts' => facts.to_s, 'kinds' => kinds }.compact))
+      FurniMaker.start_job([python, REVIEW, req, out], FurniMaker::ENV_VARS, job, out) do |res, j|
+        next done.call(false, "Cross-check: #{res['error'] || 'no answer'} (log: #{j})") if res['error'] || !res['reviews'].is_a?(Array)
+
+        rows = res['reviews'].map do |r|
+          r['error'] ? "#{r['reviewer']}: did not answer (#{r['error'][0, 80]})" : "#{r['reviewer']}: #{r['score']}/10#{r['approve'] ? ', approves' : ''}"
+        end
+        top = res['reviews'].flat_map { |r| (r['findings'] || []).first(3).map { |f| "[#{r['reviewer'][0, 24]}] #{f['where']}: #{f['problem']} Fix: #{f['fix']}" } }
+        head = res['approved'] ? "Approved by all #{res['answered']} reviewer(s), lowest score #{res['score']}/10" :
+                                 "Not approved (#{res['answered']} of #{res['asked']} answered, lowest score #{res['score'] || '-'}/10, pass mark #{res['pass_mark']})"
+        done.call(true, ([head] + rows + top.first(9)).join("\n"), res)
+      end
+    end
+
     # The AI connections for the panel: what is set, never a key.
     def self.providers
       s = saved

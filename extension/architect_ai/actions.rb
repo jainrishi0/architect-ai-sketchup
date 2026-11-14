@@ -742,6 +742,33 @@ module ArchitectAI
       end
     end
 
+    # Cross-check: every connected AI (the local ones, and each cloud AI under AI connections) scores the same thing and
+    # must approve it. what: plan (folder: a drafted plan's folder, default the open house's plan), design (the open
+    # house's interior design), or text (facts given). Only rooms, sizes and finishes are sent: no names, paths or keys.
+    def self.ai_review(args, &done)
+      guard(done) do
+        what = args['what'].to_s.empty? ? 'plan' : args['what'].to_s
+        house = House.find
+        facts = case what
+                when 'text' then args['text'].to_s
+                when 'design'
+                  raise ArgumentError, 'Build the house first' unless house
+
+                  rooms = House.read(house, 'rooms', []).map { |r| "#{r['id']} #{r['name'] || r['type']} (#{r['type']}, #{r['area_m2']} m2, #{r['storey']})" }
+                  d = House.read(house, 'design', {})
+                  "Interior design of a house. Rooms:\n#{rooms.join("\n")}\nStyle: #{d['style'] || 'none set'}; concept: #{d['concept'] || 'none'}.\n" \
+                    "Decisions by room type: #{JSON.generate(d['room_types'] || {})}\nDecisions by room: #{JSON.generate(d['rooms'] || {})}"
+                when 'plan'
+                  folder = args['folder'].to_s.empty? ? house&.get_attribute(DICT, 'plan_folder').to_s : args['folder'].to_s
+                  raise ArgumentError, 'No drafted plan: draft one from a brief first (or give its folder)' unless File.file?(File.join(folder, 'plan.json'))
+
+                  Commander.plan_facts(folder)
+                else raise ArgumentError, 'what: plan, design or text'
+                end
+        Commander.review(what == 'design' ? 'design' : 'plan', facts, args['kinds'].is_a?(Array) ? args['kinds'] : nil, &done)
+      end
+    end
+
     # The owner's model library (.skp files by kind): where it is and what it holds; open: show the folder.
     def self.models_status(args, &done)
       guard(done) do
@@ -908,7 +935,7 @@ module ArchitectAI
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change
-                room_generator_spaces room_generator_generate command_plan command_run command_attach ai_providers models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
+                room_generator_spaces room_generator_generate command_plan command_run command_attach ai_providers ai_review models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
                 ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show house_layout]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze

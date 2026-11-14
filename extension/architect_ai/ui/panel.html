@@ -63,6 +63,14 @@
             <label>Key<input id="cmd-p-key" type="password" autocomplete="off" placeholder="unchanged"></label>
           </div>
           <div class="row"><button id="cmd-p-save">Save connection</button><button id="cmd-p-clear">Remove</button></div>
+          <!-- cross-check: every connected AI scores the same plan or design -->
+          <h3 class="sub">Cross-check with every connected AI</h3>
+          <p class="hint">Each connected AI (the local ones, and every cloud AI with a key above) scores the open house's drafted plan or its
+            interior design out of 10 and lists what to fix. It counts as approved only when every one approves at 9 or more.
+            Only rooms, sizes and finishes are sent to a cloud AI you connected: no names, paths or keys.</p>
+          <div class="row wrap"><button id="review-plan" data-needs-engine>Cross-check the plan</button>
+            <button id="review-design" data-needs-engine>Cross-check the design</button></div>
+          <pre id="review-result" class="hint" aria-live="polite"></pre>
         </details>
       </section>
       <section id="tab-dashboard" class="tab">

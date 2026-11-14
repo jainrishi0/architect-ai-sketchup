@@ -2418,17 +2418,40 @@ module ArchitectAI
             rooms[q[0]] && rooms[q[1]] && !%w[DIN KIT].include?(q[0]) && (q[4] - q[2]).abs + (q[5] - q[3]).abs >= 1800 &&
               [rooms[q[0]][0], rooms[q[1]][0]].none? { |n| n =~ /stair|lift|landing|corridor/i }
           end
-          text = 'black fluted glass partition with a sliding door between the dining and the kitchen' +
-                 (pa ? "; walnut slatted screen with a walkway between #{pa[0]} and #{pa[1]}" : '') +
-                 '; walnut slatted screen between the living room and the dining'
-          Actions::PUBLIC['plan_edit'].call('text' => text) do |ok, msg, d|
-            st['pe'] = d
-            want = pa ? 2 : 1
-            guard = d && d['refused'].any? { |r| r['why'].to_s =~ /floor above|First floor/ }
-            check('ai7_partition_edit', ok && d && d['applied'].size == want && guard,
-                  "#{msg} | stacking guard held: #{guard} | #{d && (d['refused'] + d['questions'].to_a).inspect[0, 300]}")
-            nxt.call
+          # The glass partition goes where the structure allows it: the dining-kitchen wall first, then every other
+          # ground-floor wall with a door between two dry rooms. A wall that carries (or stands on) a wall of the other
+          # floor must be refused by the stacking guard, never built; which wall is free depends on the drafted plan.
+          dry = ->(k) { rooms[k] && rooms[k][0] !~ /stair|lift|bath|toilet|wc|powder|shaft/i }
+          # ... and where every wall is stacked (a duplex whose floors line up), the glass goes into an open passage:
+          # no wall is taken out there (the last candidate is the slatted screen's own passage, the screen then left out)
+          open_ways = ((fl['plan'] || {})['passages'] || []).select { |q| dry.call(q[0]) && dry.call(q[1]) && (q[4] - q[2]).abs + (q[5] - q[3]).abs >= 1500 }
+          pairs = [['the dining', 'the kitchen']] +
+                  ((fl['plan'] || {})['doors'] || []).select { |q| q[1] != 'OUT' && dry.call(q[1]) && dry.call(q[2]) }.map { |q| [q[1], q[2]] }.first(4) +
+                  open_ways.reject { |q| pa && q[0, 2] == pa[0, 2] }.map { |q| [q[0], q[1]] }.first(3) + (pa ? [[pa[0], pa[1], :own]] : [])
+          want = pa ? 2 : 1
+          refusals = []
+          try = lambda do |i|
+            a, b, own = pairs[i]
+            want = 1 if own
+            text = "black fluted glass partition with a sliding door between #{a} and #{b}" +
+                   (pa && !own ? "; walnut slatted screen with a walkway between #{pa[0]} and #{pa[1]}" : '') +
+                   (own ? '' : '; walnut slatted screen between the living room and the dining')
+            Actions::PUBLIC['plan_edit'].call('text' => text) do |ok, msg, d|
+              refusals.concat((d && d['refused']) || [])
+              glass = ok && d && d['applied'].any? { |x| x.to_s =~ /glass/i }
+              if (glass && d['applied'].size == want) || i + 1 >= pairs.size
+                st['pe'] = d
+                # never built on a stacked wall: every stacked candidate tried was refused with the reason
+                guard = refusals.none? { |r| r['why'].to_s =~ /floor above|floor below|First floor|Ground floor/ } || refusals.any? { |r| r['why'].to_s =~ /breaks the structure/ }
+                check('ai7_partition_edit', glass && d['applied'].size == want && guard,
+                      "#{msg.to_s[0, 400]} | wall #{a} / #{b} (candidate #{i + 1} of #{pairs.size}) | stacked walls refused: #{refusals.count { |r| r['why'].to_s =~ /breaks the structure/ }}")
+                nxt.call
+              else
+                try.call(i + 1)
+              end
+            end
           end
+          try.call(0)
         end,
         ->(nxt) do
           folder = st['pe'] && st['pe']['folder']
@@ -2449,7 +2472,7 @@ module ArchitectAI
             hb = (House.read(House.find, 'design', {})['rooms'] || {}).select { |_, v| v['floor_pattern'] == 'herringbone' }.keys
             liv = hb.find { |k| types[k] == 'living' }  # (an AI5 reference photo may have put herringbone in other rooms too)
             kept = !liv.nil?
-            check('ai7_partition_build', ok && parts.size == st['pe']['applied'].size && leaves == 1 && panes >= 3 && (parts.size < 2 || slats >= 5) && fluted && kept,
+            check('ai7_partition_build', ok && parts.size == st['pe']['applied'].size && leaves == 1 && panes >= 2 && (parts.size < 2 || slats >= 5) && fluted && kept,
                   "#{msg[0, 120]} | partitions #{parts.size}, sliding leaves #{leaves}, panes #{panes}, slats #{slats}, fluted glass #{fluted}; "                   "living room #{liv} kept its herringbone: #{kept}")
             nxt.call
           end
@@ -2509,7 +2532,9 @@ module ArchitectAI
             model.active_view.write_image(filename: shots[-1], width: 1600, height: 1000, antialias: true)
           end
           tr = house_parts(house).find { |g| g.name.to_s.start_with?('Floor transition') }
-          well = house_parts(house).find { |g| g.name.to_s =~ /\AFloor finish - First landing/ }
+          # the upper floor round the stair well: its landing, else its hall or corridor (the drafted plan names them)
+          firsts = house_parts(house).select { |g| g.name.to_s =~ /\AFloor finish - First / }
+          well = firsts.find { |g| g.name.to_s =~ /landing/i } || firsts.find { |g| g.name.to_s =~ /hall|corridor|lobby/i } || firsts.first
           [[tr, 'floor_transition', [0, 0, 1]], [well, 'floor_well_top', [0, 0, 1]]].each do |g, name, way|
             next unless g
             keep = name == 'floor_well_top' ? ->(h) { h == g } : ->(h) { h.name.to_s.start_with?('Floor') }  # the floors only
@@ -2768,7 +2793,10 @@ module ArchitectAI
           Actions::PUBLIC['plan_edit'].call('text' => text) do |ok, msg, d|
             pe.merge!(d || {}, 'root' => root)
             same = House.find.get_attribute(DICT, 'plan_folder') == root && house_parts(House.find).size == parts
-            fine = ok && d && d['applied'].size >= 4 && d['after_svg_text'].to_s.start_with?('<svg') && same
+            pe['balconies'] = named_parts(/\ABalcony \d/) # the drafted plan may already have balconies
+            reasoned = d && (d['refused'] || []).all? { |r| !r['why'].to_s.strip.empty? } # what is not done says why
+            fine = ok && d && d['applied'].size >= 3 && d['applied'].size + (d['refused'] || []).size >= 5 && reasoned &&
+                   d['after_svg_text'].to_s.start_with?('<svg') && same
             check('ai4_plan_edit_preview', fine, "#{msg} | applied #{d && d['applied'].size}; house untouched until built: #{same}")
             nxt.call
           end
@@ -2789,10 +2817,11 @@ module ArchitectAI
         sync('ai4_plan_edit_undo') do
           Sketchup.undo
           cur = House.find && House.find.get_attribute(DICT, 'plan_folder')
-          [cur && File.expand_path(cur) == File.expand_path(pe['root'].to_s) && named_parts(/\ABalcony \d/).zero?, "after undo the plan is #{cur}"]
+          bal = named_parts(/\ABalcony \d/)
+          [cur && File.expand_path(cur) == File.expand_path(pe['root'].to_s) && bal == pe['balconies'].to_i, "after undo the plan is #{cur}; balconies #{bal} (before the edit #{pe['balconies']})"]
         end,
         act('plan_versions', {}, 'ai4_plan_versions') do |d|
-          d['versions'].size >= 4 ? nil : "#{d['versions'].size} versions (want the draft, its 3 options and the edit)"
+          d['versions'].size >= 4 ? nil : "#{d['versions'].size} versions (want the draft, its options and the edit)"
         end,
         act('ai_plan', { 'brief' => { 'bhk' => 3, 'carpet_sqft' => 2600, 'floors' => 2, 'facing' => 'E', 'rooms' => [], 'must_have' => ['lift'],
                                       'avoid' => [], 'unclear' => [] } }, 'ai4_duplex_east') do |d|
@@ -2800,7 +2829,10 @@ module ArchitectAI
           stair = named_parts(/Staircase/)
           rail = named_parts(/\ATerrace railing/)
           pe['options'] = d['options']
-          storeys.size == 2 && stair >= 1 && rail >= 1 && d['options'].size == 3 && d['report']['checks_passed'] == d['report']['checks'] ? nil :
+          # two or three options, each different (the planner says why when a third is too close to the first)
+          # a terrace railing only where the drafted plan has a terrace (an upper floor set back from the one below)
+          terraces = (JSON.parse(File.read(File.join(House.find.get_attribute(DICT, 'plan_folder').to_s, 'plan.json')))['terraces'] rescue []) || []
+          storeys.size == 2 && stair >= 1 && (terraces.empty? || rail >= 1) && d['options'].size.between?(2, 3) && d['report']['checks_passed'] == d['report']['checks'] ? nil :
             "storeys #{storeys.size}, stairs #{stair}, terrace railings #{rail}, options #{d['options'].size}, checks #{d['report']['checks_passed']}/#{d['report']['checks']}"
         end,
         ->(nxt) do

@@ -76,7 +76,20 @@ module ArchitectAI
         ok = false
         payload = 'The active model changed while the job ran; result discarded'
       end
-      job[:done].call(ok, payload)
+      begin
+        job[:done].call(ok, payload)
+      rescue StandardError => e
+        # An error while using a job's result must reach the owner as a failure, never leave the panel waiting for ever
+        # (a result field the code expected and the engine did not send hung "Draft a plan", 2026-11-14).
+        warn "ARCHITECT AI job #{job[:id]}: #{e.class}: #{e.message}\n#{Array(e.backtrace).first(4).join("\n")}"
+        raise unless ok # the failure path itself failed: nothing more to report through
+
+        begin
+          job[:done].call(false, "ARCHITECT AI could not use the result (#{e.class}: #{e.message.to_s[0, 160]})")
+        rescue StandardError
+          nil
+        end
+      end
     end
   end
 end
