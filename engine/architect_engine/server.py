@@ -318,6 +318,7 @@ KINDS = {
     "ai.budget": _design("budget"),
     "ai.assistant": _design("assistant"),
     "ai.furniture_ref": _design("furniture_ref"),
+    "design.plan": lambda params, job: __import__("architect_engine.design_plan", fromlist=["job"]).job(params, job.report),  # AI4 NL: plan only
     "furniture.generate": _furniture,
     "furniture.brief": _furniture_brief,
     "documents.export": _documents,

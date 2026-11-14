@@ -1,0 +1,227 @@
+"""AI4 NL design, stages 2-4 together: five acceptance requests as recorded model answers -> validated plans, plus a live
+test that runs only when Ollama answers on this computer. The plan changes data only; structure is never an edit."""
+
+import copy
+import json
+import os
+import unittest
+from unittest import mock
+
+from architect_engine import concepts as C
+from architect_engine import design_plan as P
+from architect_engine import design_spec as DS
+from architect_engine import llm, server
+
+ROOMS = [{"id": "G-R1", "name": "Master bedroom", "type": "bedroom"}, {"id": "G-R2", "name": "Bedroom 2", "type": "bedroom"},
+         {"id": "G-R3", "name": "Bedroom 3", "type": "bedroom"}, {"id": "G-R4", "name": "Living room", "type": "living"},
+         {"id": "G-R5", "name": "Kitchen", "type": "kitchen"}, {"id": "G-R6", "name": "Bathroom", "type": "bathroom"}]
+
+# What the model answered (recorded / hand-written in the schema's shape) for each acceptance request.
+BASE = {"expressible": True, "scope": [], "style": None, "concept": None, "mood": [], "variation": "none", "asks": [], "avoid": [], "unclear": []}
+ACCEPT = {
+    "Make all bedrooms warm and minimalistic": dict(BASE, scope=["type:bedroom"], mood=["warm", "minimalistic"]),
+    "Give the master bedroom a luxurious contemporary design": dict(BASE, scope=["room:G-R1"], style="contemporary", mood=["luxurious", "contemporary"]),
+    "Use natural oak flooring throughout the house": dict(BASE, scope=["house"], asks=[{"area": "floor", "phrase": "natural oak", "action": "set"}]),
+    "Make the living room more elegant without changing its layout": dict(BASE, scope=["type:living"], mood=["elegant"], avoid=["changing the layout"]),
+    "Give each bedroom a different colour palette while maintaining a consistent overall design language":
+        dict(BASE, scope=["type:bedroom"], style="contemporary", variation="per_room_palette", mood=["consistent"]),
+}
+
+
+def fake(answer):
+    def post(path, body, timeout=0):
+        if path == "/api/version":
+            return {"version": "0.40.15"}
+        if path == "/api/tags":
+            return {"models": [{"name": "qwen3:14b"}]}
+        return {"message": {"content": json.dumps(answer)}}
+    return post
+
+
+def run(text, design=None):
+    with mock.patch.object(llm, "_post", fake(ACCEPT[text])):
+        return P.job({"text": text, "design": design, "rooms": ROOMS})
+
+
+def eff(plan, rid, kind):
+    return DS.room(DS.complete(plan["design"]), rid, kind)
+
+
+class Acceptance(unittest.TestCase):
+    def check_plan(self, out):
+        plan = out["plan"]
+        self.assertFalse(out["applied"])
+        DS.validate(plan["design"])  # the resulting design is valid
+        self.assertEqual(plan["rejected"], [])
+        self.assertTrue(plan["edits"])
+        self.assertEqual({e["field"] for e in plan["edits"]} - set(DS.FIELDS) - {"concept"}, set())  # only design-spec fields: no structure
+        return plan
+
+    def test_1_all_bedrooms_warm_and_minimalistic(self):
+        plan = self.check_plan(run("Make all bedrooms warm and minimalistic"))
+        self.assertIn("minimalist_calm", plan["notes"][0])  # the specific mood beats "warm"
+        want = C.CONCEPTS["minimalist_calm"]["room_types"]["bedroom"]
+        for r in ROOMS[:3]:
+            e = eff(plan, r["id"], "bedroom")
+            self.assertEqual((e["walls"], e["floor"]), (want["walls"], want["floor"]))
+        self.assertEqual([x["id"] for x in plan["before_after"]], ["G-R1", "G-R2", "G-R3"])  # living, kitchen, bath untouched
+        self.assertEqual(eff(plan, "G-R4", "living"), eff({"design": DS.complete(None)}, "G-R4", "living"))
+
+    def test_2_master_bedroom_luxurious_contemporary(self):
+        plan = self.check_plan(run("Give the master bedroom a luxurious contemporary design"))
+        want = C.CONCEPTS["modern_luxury"]["room_types"]["bedroom"]
+        e = eff(plan, "G-R1", "bedroom")
+        self.assertEqual((e["walls"], e["floor"], e["style"], e["panels"]), (want["walls"], want["floor"], "contemporary", C.CONCEPTS["modern_luxury"].get("panels", {}).get("bedroom")))
+        self.assertEqual([x["id"] for x in plan["before_after"]], ["G-R1"])  # only the master bedroom
+        self.assertEqual(plan["design"]["rooms"]["G-R1"]["sources"]["walls"], "user")
+
+    def test_3_natural_oak_floor_throughout(self):
+        plan = self.check_plan(run("Use natural oak flooring throughout the house"))
+        for r in ROOMS:
+            e = eff(plan, r["id"], r["type"])
+            if r["type"] in P.DRY:
+                self.assertEqual(e["floor"], "oak_floor", r["id"])
+            else:  # wet rooms keep their tile / stone
+                self.assertNotEqual(e["floor"], "oak_floor", r["id"])
+        self.assertEqual(plan["edits"][0]["target"], "house")
+        self.assertIn("natural oak", plan["edits"][0]["why"])
+
+    def test_4_living_room_more_elegant_layout_untouched(self):
+        plan = self.check_plan(run("Make the living room more elegant without changing its layout"))
+        want = C.CONCEPTS["classic_elegance"]["room_types"]["living"]
+        e = eff(plan, "G-R4", "living")
+        self.assertEqual((e["walls"], e["floor"]), (want["walls"], want["floor"]))
+        self.assertEqual([x["id"] for x in plan["before_after"]], ["G-R4"])
+        self.assertIn("structure and layout untouched", plan["summary"])
+        self.assertEqual(plan["unsupported"], [])
+
+    def test_5_each_bedroom_a_different_palette_one_language(self):
+        plan = self.check_plan(run("Give each bedroom a different colour palette while maintaining a consistent overall design language"))
+        es = [eff(plan, r["id"], "bedroom") for r in ROOMS[:3]]
+        self.assertEqual(len({e["walls"] for e in es}), 3)  # three different palettes
+        self.assertEqual({e["style"] for e in es}, {"contemporary"})  # one style
+        self.assertEqual(len({e["floor"] for e in es}), 1)  # one floor, one ceiling, one skirting
+        self.assertEqual(len({json.dumps(e["ceiling"]) for e in es}), 1)
+        self.assertEqual(len({json.dumps(e["skirting"]) for e in es}), 1)
+        self.assertEqual(plan["questions"], [])
+
+
+class Plan(unittest.TestCase):
+    def mk(self, **kw):
+        return dict(BASE, scope=["type:living"], **kw)
+
+    def test_input_design_is_not_changed(self):
+        d = DS.complete(None)
+        before = copy.deepcopy(d)
+        P.make_plan(self.mk(asks=[{"area": "floor", "phrase": "dark parquet", "action": "set"}]), d, ROOMS)
+        self.assertEqual(d, before)
+
+    def test_all_design_spec_fields_are_reachable(self):
+        asks = [("floor", "walnut"), ("floor_pattern", "herringbone"), ("walls", "sage"), ("feature_wall", "north walnut"), ("ceiling", "cove"),
+                ("panels", "wainscot"), ("skirting", "tall"), ("rails", "dado and picture rail"), ("lighting", "pendant and track")]
+        plan = P.make_plan(self.mk(style="japandi", asks=[{"area": a, "phrase": p, "action": "set"} for a, p in asks]), None, ROOMS)
+        self.assertEqual(plan["rejected"], [])
+        fields = {e["field"] for e in plan["edits"]}
+        self.assertEqual(fields, {"style", "floor", "floor_pattern", "walls", "wall_feature", "ceiling", "panels", "skirting", "rails", "lighting"})
+        e = eff(plan, "G-R4", "living")
+        self.assertEqual((e["wall_feature"], e["rails"], e["lighting"]), ({"side": "N", "finish": "walnut_panel"}, {"dado": True, "picture": True}, {"pendants": True, "track": True}))
+        self.assertEqual(e["floor_pattern"], "herringbone")
+
+    def test_ceiling_feature_and_border_free_fields(self):
+        plan = P.make_plan(self.mk(asks=[{"area": "ceiling_feature", "phrase": "walnut slatted ceiling", "action": "set"}]), None, ROOMS)
+        self.assertEqual(plan["rejected"], [])
+        c = eff(plan, "G-R4", "living")["ceiling"]
+        self.assertEqual((c["feature"], c["feature_finish"], c["type"]), ("slats", "walnut", "false"))
+
+    def test_unknown_material_is_reported_not_guessed(self):
+        plan = P.make_plan(self.mk(asks=[{"area": "floor", "phrase": "rattan", "action": "set"}]), None, ROOMS)
+        self.assertEqual(plan["edits"], [])
+        self.assertEqual(plan["unresolved"][0]["phrase"], "rattan")
+        self.assertTrue(plan["questions"])
+
+    def test_mood_only_wall_asks_a_question_with_candidates(self):
+        plan = P.make_plan(self.mk(asks=[{"area": "walls", "phrase": "warm", "action": "set"}]), None, ROOMS)
+        self.assertEqual(plan["edits"], [])
+        self.assertEqual(len(plan["unresolved"][0]["candidates"]), 3)
+        self.assertIn("Options", plan["questions"][0])
+
+    def test_light_colour_and_furniture_are_not_supported(self):
+        plan = P.make_plan(self.mk(asks=[{"area": "lighting", "phrase": "warm light", "action": "set"}, {"area": "furniture", "phrase": "a bigger sofa", "action": "add"}]), None, ROOMS)
+        self.assertEqual(plan["edits"], [])
+        self.assertEqual(plan["unsupported"][0]["area"], "furniture")
+        self.assertIn("light colour", plan["questions"][0])
+
+    def test_validator_rejection_is_listed_and_design_unchanged(self):
+        bad = dict(BASE, scope=["room:ZZZ"], asks=[{"area": "floor", "phrase": "natural oak", "action": "set"}])  # not an id like G-R1
+        plan = P.make_plan(bad, None, ROOMS)
+        self.assertEqual((plan["edits"], len(plan["rejected"])), ([], 1))
+        self.assertIn("not like G-R1", plan["rejected"][0]["reason"])
+        self.assertEqual(plan["design"], DS.complete(None))
+
+    def test_no_scope_and_not_expressible_ask_questions(self):
+        self.assertIn("Which rooms", P.make_plan(dict(BASE, asks=[{"area": "floor", "phrase": "oak", "action": "set"}]), None, ROOMS)["questions"][0])
+        plan = P.make_plan(dict(BASE, expressible=False, unclear=["move the wall?"]), None, ROOMS)
+        self.assertEqual(plan["edits"], [])
+        self.assertEqual(len(plan["questions"]), 2)
+
+    def test_palette_needs_two_rooms_and_a_language(self):
+        one = P.make_plan(dict(BASE, scope=["room:G-R1"], style="modern", variation="per_room_palette"), None, ROOMS)
+        self.assertTrue(any("at least two" in q for q in one["questions"]))
+        nolang = P.make_plan(dict(BASE, scope=["type:bedroom"], variation="per_room_palette"), None, ROOMS)
+        self.assertTrue(any("design language" in q for q in nolang["questions"]))
+        self.assertEqual(len({eff(nolang, r["id"], "bedroom")["walls"] for r in ROOMS[:3]}), 3)
+
+    def test_existing_user_decision_kept_by_concept_on_house(self):
+        d = DS.complete({"rooms": {"G-R1": {"floor": "parquet_dark", "sources": {"floor": "user"}}}})
+        plan = P.make_plan(dict(BASE, scope=["house"], concept="japandi_calm"), d, ROOMS)
+        self.assertEqual(plan["design"]["rooms"]["G-R1"]["floor"], "parquet_dark")
+        self.assertEqual(plan["design"]["concept"], "japandi_calm")
+
+
+class Job(unittest.TestCase):
+    def test_registered_and_changes_nothing(self):
+        self.assertIn("design.plan", server.KINDS)
+        out = server.KINDS["design.plan"]({"text": "x", "intent": ACCEPT["Use natural oak flooring throughout the house"], "rooms": ROOMS}, mock.Mock())
+        self.assertEqual(set(out), {"intent", "plan", "before_after", "model", "warnings", "applied"})
+        self.assertFalse(out["applied"])
+        self.assertEqual(out["before_after"][0]["changes"]["floor"], {"before": "parquet_oak", "after": "oak_floor"})
+
+    def test_bad_intent_and_bad_design_are_refused(self):
+        with self.assertRaises(ValueError):
+            P.job({"intent": dict(BASE, scope=["room:NOPE-9"], asks=[{"area": "floor", "phrase": "oak", "action": "set"}]), "rooms": ROOMS})
+        with self.assertRaises(ValueError):
+            P.job({"intent": BASE, "rooms": ROOMS, "design": {"bogus": 1}})
+
+    def test_plan_is_json_serialisable(self):
+        for text in ACCEPT:
+            json.dumps(run(text))
+
+
+def _live_model():
+    try:
+        return llm.status().get("model")
+    except Exception:
+        return None
+
+
+@unittest.skipUnless(_live_model(), "Ollama is not running on 127.0.0.1:11434 with a qwen3 model")
+class Live(unittest.TestCase):
+    def test_five_requests_with_the_real_model(self):
+        results = {}
+        for text in ACCEPT:
+            out = P.job({"text": text, "rooms": ROOMS})
+            plan = out["plan"]
+            DS.validate(plan["design"])  # whatever the model said, the plan is a valid design
+            results[text] = {"intent": out["intent"], "model": out["model"], "warnings": out["warnings"], "edits": len(plan["edits"]),
+                             "rejected": plan["rejected"], "questions": plan["questions"], "unresolved": plan["unresolved"],
+                             "rooms_changed": [x["id"] for x in plan["before_after"]], "summary": plan["summary"],
+                             "before_after": plan["before_after"]}
+        path = os.environ.get("ARCHITECT_AI_LIVE_OUT")
+        if path:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(results, f, indent=1)
+        self.assertEqual(len(results), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
