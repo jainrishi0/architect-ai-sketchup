@@ -289,3 +289,34 @@ The owner has 59 downloaded block files, from dwgmodels-style libraries and DXFD
 2. Run `pwsh scripts/autocad/ingest_blocks.ps1 -From <folder>`.
 3. Run `python scripts/block_sheet.py <out> <file>` and pick an item.
 4. Add the pick to `block_catalog.json` with its size.
+
+## Bath planning (2026-11-14)
+
+`interiors.bathroom` plans a bath the way Indian practice plans one (`_bathroom_line`).
+
+**The line:** every fitting goes on one plumbing wall, running from the door's end:
+1. the basin, in the dry zone, on a 750-900 vanity counter where the wall allows;
+2. the WC, its pan centred in a 750 slot;
+3. the shower, at the far end.
+
+**The shower:** it is a wet zone across the bath's width where the bath is no more than 1.8 m deep, else 1000 deep. A 10 mm toughened glass partition (`screen`) stands on its dry-side edge. It is full depth up to 1.3 m, otherwise it leaves a 600 walk-in gap.
+
+**Choosing the wall, in order of priority:**
+1. no fitting under the door's swing;
+2. no basin under a window;
+3. a plumbing wall shared with another wet room or the kitchen, else an outside wall where a shaft can run;
+4. the swing over a standing space only lightly penalised;
+5. the widest vanity, then the largest shower.
+
+**Fallback:** a bath that cannot take the line (narrower than about 1.4 m, where the WC's 600 clear zone does not fit facing across the room) falls back to the two-wall plan (`_bathroom_two_walls`).
+
+**Drawings:**
+- **Elevations:** the vanity is drawn as a base cabinet with the bowl in its top (`counter-basin`), not a pedestal basin.
+- **Toilet detail:** it labels the vanity with its basin and mirror once, and the glass after the fittings.
+
+**Review (sonnet):** 4/10 overall, with Bath 2 about 5/10.
+
+**Still open:**
+- narrow baths still use the two-wall plan (WC on the end wall, basin by the door, shower in the corner);
+- doors whose swing crosses the WC zone in those narrow baths;
+- one-line baths in rooms that are much larger than they need to be.
