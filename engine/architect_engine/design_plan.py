@@ -2,6 +2,7 @@
 
     make_plan(intent, design, rooms) -> {version, edits, rejected, unresolved, questions, unsupported, summary, design, before_after}
     job(params, report)              -> engine job "design.plan": {intent, plan, before_after, model, applied: False}
+    options(intent, design, rooms, n)-> alternative plans, one concept each ("give me 3 options"; plan["options"] in the job)
 
 An edit is {target, field, value, why}. target: "house", "type:<room type>" or "room:<id>"; field: any design_spec field,
 plus "concept" (a whole concept, house target only). Every edit is applied to a COPY of the design and the copy is checked
@@ -11,6 +12,7 @@ here touches walls, openings or any structure, and nothing changes the model: th
 """
 
 import copy
+import json
 import re
 
 from . import assets, intent as I
@@ -216,6 +218,46 @@ def make_plan(intent_, design, rooms):
             "notes": notes, "summary": summary, "design": d, "before_after": ba}
 
 
+OPTIONS_RE = re.compile(r"\b(options?|alternatives?|ideas|choices|variations|suggest\w*|show me (?:a few|some|\d+|two|three))\b")
+NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "2": 2, "3": 3, "4": 4}
+
+
+def wants_options(text):
+    """How many options a request asks for (0 when it asks for one design): 'give me 3 options' -> 3, 'some ideas' -> 3."""
+    t = str(text or "").lower()
+    if not OPTIONS_RE.search(t):
+        return 0
+    m = re.search(r"\b(two|three|four|2|3|4)\b", t)
+    return NUMBER_WORDS[m.group(1)] if m else 3
+
+
+def _shown(plan):
+    return {(r["id"], f): json.dumps(c["after"], sort_keys=True) for r in plan["before_after"] for f, c in r["changes"].items()}
+
+
+def options(intent_, design, rooms, n=3, main=None):
+    """Up to n alternative plans for the same request, each with a different concept (the words' own asks, palette and
+    style kept), each differing from the main plan and from every other option in at least two room settings."""
+    main = main or make_plan(intent_, design, rooms)
+    if not (intent_.get("scope") and intent_.get("expressible") is not False):
+        return []
+    picks, seen = [], [_shown(main)]
+    used = intent_.get("concept") or assets.mood_concept(intent_.get("mood") or [])
+    for cid in C.CONCEPTS:
+        if cid == used:
+            continue
+        p = make_plan(dict(intent_, concept=cid), design, rooms)
+        s = _shown(p)
+        if not p["before_after"] or any(len(set(s.items()) ^ set(o.items())) < 4 for o in seen):  # < 2 settings apart (each side counts)
+            continue
+        seen.append(s)
+        c = C.CONCEPTS[cid]
+        picks.append({"concept": cid, "name": c["name"], "description": c["description"], **p})
+        if len(picks) == n:
+            break
+    return picks
+
+
 def before_after(before, after, rooms):
     """Per room, the decisions that differ: [{id, name, type, changes: {field: {before, after}}}]."""
     out = []
@@ -244,4 +286,6 @@ def job(params, report=lambda p, m: None):
         intent_, model, warnings = r["intent"], r["model"], r["warnings"]
     report(0.7, "planning")
     plan = make_plan(intent_, design, rooms)
+    n = params["options"] if isinstance(params.get("options"), int) else wants_options(params.get("text"))
+    plan["options"] = options(intent_, design, rooms, min(max(n, 0), 4), plan) if n else []
     return {"intent": intent_, "plan": plan, "before_after": plan["before_after"], "model": model, "warnings": warnings, "applied": False}

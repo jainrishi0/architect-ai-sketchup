@@ -204,6 +204,36 @@ def _live_model():
         return None
 
 
+class Options(unittest.TestCase):
+    INTENT = {"expressible": True, "scope": ["room:G-R1"], "style": None, "concept": None, "mood": ["luxurious"], "variation": "none",
+              "asks": [{"area": "floor", "phrase": "natural oak", "action": "set"}], "avoid": [], "unclear": []}
+
+    def test_words_ask_for_options(self):
+        self.assertEqual(P.wants_options("give me 3 options for the master bedroom"), 3)
+        self.assertEqual(P.wants_options("show me two ideas for the living room"), 2)
+        self.assertEqual(P.wants_options("some alternatives please"), 3)
+        self.assertEqual(P.wants_options("make all bedrooms warm"), 0)
+
+    def test_three_different_options_for_one_room(self):
+        out = P.job({"text": "give me 3 options for the master bedroom, natural oak floor", "rooms": ROOMS, "intent": self.INTENT})
+        opts = out["plan"]["options"]
+        self.assertEqual(len(opts), 3)
+        self.assertEqual(len({o["concept"] for o in opts} | {"modern_luxury"}), 4)  # each its own concept, none the main one
+        for o in opts:
+            DS.validate(o["design"])
+            self.assertEqual(o["rejected"], [])
+            self.assertEqual([r["id"] for r in o["before_after"]], ["G-R1"])  # only the room asked about
+            self.assertEqual(DS.room(DS.complete(o["design"]), "G-R1", "bedroom")["floor"], "oak_floor")  # the words' own ask kept
+        shown = [P._shown(o) for o in [out["plan"]] + opts]
+        for i in range(len(shown)):
+            for j in range(i):
+                self.assertGreaterEqual(len(set(shown[i].items()) ^ set(shown[j].items())), 4)
+
+    def test_no_options_unless_asked(self):
+        out = P.job({"text": "luxurious master bedroom", "rooms": ROOMS, "intent": self.INTENT})
+        self.assertEqual(out["plan"]["options"], [])
+
+
 @unittest.skipUnless(_live_model(), "Ollama is not running on 127.0.0.1:11434 with a qwen3 model")
 class Live(unittest.TestCase):
     def test_five_requests_with_the_real_model(self):
