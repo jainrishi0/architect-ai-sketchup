@@ -1,4 +1,13 @@
 # Test report
+## 2026-11-14, midday: the bedroom render's light, shadow and colour fitted to the photo
+
+**FurniMaker group 28 of 28.** Full suite not re-run.
+
+- **Method:** `review/lightmap.py` maps where the render is brighter or darker than the photo (8 x 8 cells, and warmth); `review/basis.sh` + `fit_lights.py` render each light group alone and fit their mix to the photo by least squares (it showed the soft fills cannot make up the difference alone: the photo is lit mostly by its own fittings).
+- **Changed (`vray_lights.rb`):** the room is lit mainly by its fittings (pendants and niche spots stronger), the soft fills weak, so shadows and falloff show; the camera-side light off to one side; a wall wash under the ceiling in front of the far wall; camera white balance 3350 K (saturation now 26.8 against the photo's 25.7); a frame buffer with several channels saved as its effects result. Rug image contrast raised and its colour cooler.
+- **Measured** (`measure.py`, 17 zones): V-Ray 20.6 of 255 (it was 17.5 by this measure with flatter light: the zone means reward even light, so the number rose while the light structure got closer; the 8 x 8 map shows the same large differences as before, at the side walls and ceiling corners, which follow the room's geometry, not its light).
+- **Still different:** the photo's side walls fall into shade lower down and at the frame edges; the ceiling corners differ; Blender's backlight is stronger and its bench paler than V-Ray's.
+
 ## 2026-11-14, night: real cloth in every renderer, a Blender picture, the mural enlarged by a local upscaler
 
 **FurniMaker group 28 of 28; kitchen group 13 of 13** (it sends a model through the changed Blender link). The full suite was **not** re-run.
