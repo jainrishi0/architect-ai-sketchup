@@ -1191,6 +1191,27 @@ def build(dump, profile, lod=2, design=None):
     dr["checks"].append({"id": "drainage.clear", "statement": "every down pipe runs clear of chajjas and balconies", "value": dr["blocked"],
                          "limit": "0", "pass": dr["blocked"] == 0, "note": "pipes slide along their wall up to 3 m to find a clear run"})
     report["drainage"] = {k: dr[k] for k in ("kind", "area_m2", "pipes", "checks")}
+    if (profile.get("site") or {}).get("plot_mm"):  # roadmap: the site round a house on its plot (site.py)
+        from . import site as SI
+        g0 = storeys[0]
+        fx, fy = [q[0] for q in g0["footprint"]], [q[1] for q in g0["footprint"]]
+        hb = (min(fx), min(fy), max(fx), max(fy))
+        balc = [b["poly"] for b in profile.get("balconies", []) if b.get("storey", 0) == 0]
+
+        def side_of(c):  # the outline edge an exterior door stands in
+            return min((abs(c[1] - hb[1]), "S"), (abs(c[1] - hb[3]), "N"), (abs(c[0] - hb[0]), "W"), (abs(c[0] - hb[2]), "E"))[1]
+
+        def on_balcony(o):
+            bx = [SI._bbox(q) for q in balc]
+            return any(q[0] - 1 <= o["centre"][0] <= q[2] + 1 and q[1] - 400 <= o["centre"][1] <= q[3] + 400 for q in bx)
+        doors = [o for o in g0["openings"] if o["kind"] == "door" and o.get("exterior") and not on_balcony(o)]
+        door = min(doors, key=lambda o: ("SWEN".index(side_of(o["centre"])), o["centre"][1])) if doors else None  # the entrance
+        st = SI.plan(profile["site"]["plot_mm"], hb, {"x": door["centre"][0], "y": door["centre"][1], "w": door["width"],
+                                                      "side": side_of(door["centre"])} if door else None,
+                     avoid=balc, facing=profile["site"].get("facing", "S"))
+        ops.append({"op": "furniture", "name": "Site", "at": [0, 0, g0["z"]], "rot": 0, "tag": "AI Structure", "tree": SI.build(st),
+                    "item": {"type": "part", "category": "Site: boundary wall, gates, drive, path, steps, lawn (visual)", "kind": "structure"}})
+        report["site"] = {"plot_mm": profile["site"]["plot_mm"], "checks": st["checks"], "note": "visual; setbacks and heights are assumptions"}
 
     # ---- rooms: type from the furniture in them, finishes, furniture, kitchen, styling, lights ----------------------
     blocks = profile["blocks"]

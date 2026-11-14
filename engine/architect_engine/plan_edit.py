@@ -715,6 +715,23 @@ def op_roof(bundle, kind, pitch=None, p=None):
     return f"the roof is now a {kind} roof at {pitch}{unit} ({what} {rf['rise']} mm above the eaves, {rf['overhang']} mm eaves)"
 
 
+def op_site(bundle, plot_mm, p=None):
+    """Roadmap: the plot round the house: boundary wall and gates, drive, path and entry steps (site.py). A plot that
+    does not hold the house with its setbacks is refused with the size it needs."""
+    from . import site as SI
+    if not plot_mm:
+        bundle.pop("site", None)
+        return "the site is no longer drawn"
+    if p:
+        out = 2 * (230 / 2 + 18)  # the plan's lines are wall centres: the outer faces and render stand out of them
+        need = (p.W + out + 2000, p.D + out + SI.FRONT + 1500)
+        if plot_mm[0] < need[0] - 1 or plot_mm[1] < need[1] - 1:
+            raise Refuse(f"a {plot_mm[0] / 1000:.1f} x {plot_mm[1] / 1000:.1f} m plot cannot hold this {p.W / 1000:.1f} x {p.D / 1000:.1f} m "
+                         f"house with its setbacks: it needs at least {need[0] / 1000:.1f} x {need[1] / 1000:.1f} m")
+    bundle["site"] = {"plot_mm": [round(v) for v in plot_mm]}
+    return f"the site is a {plot_mm[0] / 1000:.1f} x {plot_mm[1] / 1000:.1f} m plot with a boundary wall, gates, drive, path and entry steps"
+
+
 def op_stair(bundle, kind, p=None):
     """AI7-M6: the stair's type (U dogleg, straight, L with a quarter landing) in its stair room. A straight or L stair
     is sized to the room first (stairs.plan); one that does not fit is refused with the room it would need."""
@@ -918,6 +935,11 @@ def parse(p, clause, selected=None):
             raise Refuse("a barrel roof is set by its rise as a % of the span (12.5-20%), not by degrees")
         m_p = re.search(r"(\d+)\s*(?:deg|degree|degrees|°)", low) if kind != "barrel" else re.search(r"(\d+)\s*(?:%|percent|per cent)", clause.lower())  # "%" is gone from low
         return {"op": "roof", "type": kind, "pitch": int(m_p.group(1)) if m_p else None}
+    m_pl = re.search(r"\b(?:plot|site)\b(?: is| of| size)? (\d+(?: \d+)?) (?:x|by) (\d+(?: \d+)?) (ft|feet|foot|m|metre|metres|meter|meters)\b", low)
+    if m_pl:  # roadmap: the site round a house ("the plot is 30 x 60 ft")
+        a, b = (float(v.replace(" ", ".")) for v in m_pl.groups()[:2])
+        k = 304.8 if m_pl.group(3).startswith(("ft", "fe", "fo")) else 1000
+        return {"op": "site", "plot_mm": [round(a * k), round(b * k)]}
     m_st = re.search(r"\b(stair|stairs|staircase)\b", low)
     if m_st and re.search(r"\b(straight|l shaped|l shape|l type|quarter landing|u shaped|u shape|dogleg|dog leg|dog legged|spiral|helical)\b", low):  # AI7-M6
         kind = "spiral" if re.search(r"\b(spiral|helical)\b", low) else "straight" if "straight" in low else \
@@ -1094,6 +1116,8 @@ def _apply(p, op, bundle, floor=0):
         return p, op_stair(bundle, op["type"], p)
     if k == "roof":
         return p, op_roof(bundle, op["type"], op.get("pitch"), p)
+    if k == "site":
+        return p, op_site(bundle, op.get("plot_mm"), p)
     if k == "balcony":
         return p, op_balcony(p, op["room"], op.get("side"), op.get("depth"))
     if k == "bay":
@@ -1295,6 +1319,8 @@ def save(bundle, folder):
                                                    [tuple(fl.get("origin") or (0, 0)) for fl in bundle["floors"]], bundle.get("terraces"))
     if bundle.get("roof"):
         profile["roof"] = bundle["roof"]  # a sloped roof over the top storey (op_roof)
+    if bundle.get("site"):
+        profile["site"] = dict(bundle["site"], facing=bundle.get("facing", "S"))  # the plot round a house (op_site; site.py)
     checks = [{"floor": fl["name"], "check": n, "pass": ok, "detail": d}
               for fl, p in zip(bundle["floors"], plans) for n, ok, d in p.checks(fl["entry"])]
     rooms = {f"{r}" if len(plans) == 1 else f"{fl['name']}:{r}": {"name": v[0], "area_m2": round(p.area(r), 1), "clear_mm": [round(c) for c in p.interior(r)]}

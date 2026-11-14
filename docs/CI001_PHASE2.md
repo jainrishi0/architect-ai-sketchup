@@ -404,3 +404,27 @@ Both critics verified that the structure is resolved in all four: every wall lin
 - **Reviews:** drainage 8/10 and barrel 7.5/10 in round 2. Round 3's fixes (rear fall, own-wall sliding with spacing, edge beams, sloped lips, refusing degrees) are not re-scored.
 - **Open:** rainwater heads and swan-necks, terraces on lower storeys, rainfall intensity as a parameter, and a roof split over an L plan.
 
+## Milestone 17 (2026-11-14): the site
+
+- **`site.py`:** `plot_from_brief`, `plan(plot_mm, house, door, plinth, avoid, facing)`, `build`, `sheet`.
+  - A house with a plot (the brief's `plot_ft`/`plot_m`, or "the plot is 30 x 60 ft" in words, with a too-small plot refused with the size it needs) gets:
+    - a 230 boundary wall, 1.2 m at the street and 1.8 m at the sides and rear, with piers at the gates and every 3 m;
+    - a 3 m vehicle gate and a 1 m pedestrian gate, with a pier between them;
+    - a paver drive with a 2.5 x 5 m car bay, and a stone path to the entrance;
+    - entry steps of 150 risers with a 1 m landing at the real entrance (a front door straight out; a side door on a narrow margin down along the wall);
+    - lawn round the house.
+  - The house build carries it (`report["site"]`); the site plan sheet shows the setbacks, areas and coverage, a north point from the facing, a scale bar and the checks.
+- **Checks** (assumptions, the city's byelaws govern): setbacks (3 m front, 1 m sides, 1.5 m rear at the outer faces), parking, steps, gates, pedestrian gate in place, and drive, path and steps clear of ground-floor balconies.
+- **Findings, reported rather than hidden:**
+  - On the 30 x 80 ft narrow-plot 2BHK the side margins are 872 mm, not 1000, and the rear 1084 mm, not 1500, because the planner fits wall centres to the buildable box. A plan fitted to the outer faces did not fit the plot at all. Ground coverage is 67%, against a 60% assumption.
+  - The 3 m front setback cannot park a 5 m car: inside the wall and the gate's swing it needs about 5.6 m.
+  - The side entrance's steps are under 1.2 m wide.
+  - The front balcony leaves no 3 m clear for the drive.
+- **Review:** 6.5/10, then 7.5/10 after the rework (entrance on any side, balconies, landing, piers, honest parking, sheet). Round 3 is not re-scored: the path ends at the flight's foot, parking is measured inside the gate swing, the gate piers are drawn once and stand above the leaves, RCC copings are back, and there is a coverage check.
+- **Open:**
+  - the planner should fit outer faces, put the foyer door on the front when the side margin is under 1.5 m, and keep a front balcony clear of a 3 m drive;
+  - the entrance is chosen by wall, not by room;
+  - foundations and retaining walls;
+  - an entrance ramp (ramps.py exists);
+  - services (septic, sump, rainwater pit).
+

@@ -651,6 +651,8 @@ def from_brief(brief, out_dir, options_fn=None):
     for o in opts:  # every option is saved as an editable plan; the best one is also the draft itself
         bundle = {"floors": [{"name": f["name"], "entry": f["entry"], "plan": f["plan"].to_dict(), "origin": list(f["origin"])} for f in o["floors"]],
                   "stair": o["stair"], "terraces": o["terraces"], "facing": facing, "version": 1, "log": [], "brief": brief, "option": o["key"]}
+        if prog.get("plot_mm"):  # roadmap: a house on its plot gets its site (boundary, gates, drive, steps): site.py
+            bundle["site"] = {"plot_mm": prog["plot_mm"]}
         folder = os.path.join(out_dir, "options", o["key"])
         paths = plan_edit.save(bundle, folder)
         with open(paths["svg"], encoding="utf-8") as f:

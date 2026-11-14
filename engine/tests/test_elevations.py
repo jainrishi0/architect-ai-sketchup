@@ -274,3 +274,79 @@ class RoofDrainage(unittest.TestCase):
                     e = collections.Counter((a, b) for f in md["f"] for a, b in zip(f, f[1:] + f[:1]))
                     self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()), (kind, n["name"]))
 
+
+
+class Site(unittest.TestCase):
+    def test_a_plot_gets_its_wall_gates_drive_and_steps(self):
+        import collections
+        from architect_engine import site as SI
+        from architect_engine.furniture import parts as PT
+        self.assertEqual(SI.plot_from_brief({"plot_ft": [30, 80]}), [9144, 24384])
+        st = SI.plan([9144, 24384], (0, 0, 7144, 16000), {"x": 3000, "y": 0, "w": 1000, "side": "S"})
+        ok = {c["id"]: c["pass"] for c in st["checks"]}
+        self.assertTrue(ok["site.inside"] and ok["site.steps"] and ok["site.gates"] and ok["site.walk_gate"] and ok["site.clear"])
+        self.assertFalse(ok["site.parking"])  # a 3 m front setback is short of a 5 m car: said, not hidden
+        self.assertEqual((st["steps"]["n"], st["steps"]["riser"]), (3, 150))
+        landing = st["steps"]["parts"][0][0]
+        self.assertEqual(landing[3] - landing[1], SI.LANDING)  # a full landing at the door, not a 300 tread
+        walk = next(gt["span"] for gt in st["gates"] if gt["kind"] == "pedestrian")
+        car = next(gt["span"] for gt in st["gates"] if gt["kind"] == "vehicle")
+        self.assertTrue(walk[0] <= 3000 <= walk[1])  # the pedestrian gate in line with the door
+        self.assertGreaterEqual(min(abs(car[0] - walk[1]), abs(walk[0] - car[1])), SI.PIER)  # a pier between the gates
+        self.assertEqual(st["plot"], (-1000, -3000, 8144, 21384))
+        names = []
+        for n, _ in PT.walk(SI.build(st)):
+            names.append(n["name"])
+            for md in n["meshes"]:
+                e = collections.Counter((a, b) for f in md["f"] for a, b in zip(f, f[1:] + f[:1]))
+                self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()), n["name"])
+        for part in ("Gate (vehicle)", "Gate (pedestrian)", "Driveway (pavers)", "Entry landing", "Entry step 2", "Lawn 1", "Pier 1"):
+            self.assertIn(part, names)
+        svg = SI.sheet(st, "Narrow house")
+        for word in ("SITE PLAN", "ROAD", "FRONT 3000", "PEDESTRIAN GATE 1000", "VEHICLE GATE 3000", "2 STEPS + LANDING", "CHECK",
+                     "GROUND COVERAGE", "5 m", "ENTRANCE"):
+            self.assertIn(word, svg)
+
+    def test_a_side_entrance_and_a_front_balcony(self):
+        from architect_engine import site as SI
+        balcony = [(4500, -115), (7000, -115), (7000, -1615), (4500, -1615)]
+        st = SI.plan([9144, 24384], (0, -115, 7400, 20185), {"x": 0, "y": 750, "w": 1000, "side": "W"}, avoid=[balcony], facing="E")
+        ok = {c["id"]: c["pass"] for c in st["checks"]}
+        self.assertIn("along the wall", st["steps"]["layout"])  # a 1 m side margin cannot take steps straight out
+        self.assertFalse(ok["site.steps"])  # and the flight is narrower than 1.2 m: said
+        self.assertTrue(ok["site.clear"] and ok["site.walk_gate"], st["checks"])  # the drive clear of the balcony
+        wide = SI.plan([9144, 24384], (0, -115, 7400, 20185), {"x": 0, "y": 750, "w": 1000, "side": "W"},
+                       avoid=[[(2700, -115), (5700, -115), (5700, -1615), (2700, -1615)]])
+        self.assertFalse({c["id"]: c["pass"] for c in wide["checks"]}["site.clear"])  # no 3 m clear of it: said, not hidden
+        self.assertTrue(all(q[0] < 0 for q, _ in st["steps"]["parts"]))  # the steps stand in the west margin
+        self.assertIn("ENTRANCE", SI.sheet(st))
+
+    def test_asked_for_in_words_and_a_small_plot_is_refused(self):
+        from architect_engine import plan_edit as E
+        _, p = N.alternatives(P.from_brief(BRIEFS["1bhk"]))[0]
+        self.assertEqual(E.parse(p, "the plot is 40 x 60 ft"), {"op": "site", "plot_mm": [12192, 18288]})
+        self.assertEqual(E.parse(p, "site 12.5 by 20 m"), {"op": "site", "plot_mm": [12500, 20000]})
+        b = {}
+        self.assertIn("boundary wall", E.op_site(b, [p.W + 4000, p.D + 8000], p))
+        self.assertEqual(b["site"]["plot_mm"], [p.W + 4000, p.D + 8000])
+        with self.assertRaisesRegex(E.Refuse, "needs at least"):
+            E.op_site({}, [p.W + 2000, p.D + 4500], p)  # enough for the wall centres, not for the outer faces
+
+    def test_a_built_house_on_its_plot_carries_the_site(self):
+        import json
+        import tempfile
+        from architect_engine import cad_house as C
+        from architect_engine import layout_solver as S
+        from architect_engine import plan_edit as E
+        from tests.test_project import DUPLEX
+        d = tempfile.mkdtemp()
+        S.from_brief(DUPLEX, d)
+        b = E.load(d)
+        p = E.Plan.from_dict(b["floors"][0]["plan"])
+        E.op_site(b, [p.W + 3000, p.D + 7000], p)
+        paths = E.save(b, tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        self.assertIn("Site", [o["name"] for o in out["operations"]])
+        ok = {c["id"]: c["pass"] for c in out["report"]["site"]["checks"]}
+        self.assertTrue(ok["site.inside"] and ok["site.gates"] and ok["site.clear"], out["report"]["site"]["checks"])
