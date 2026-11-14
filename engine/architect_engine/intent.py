@@ -65,6 +65,8 @@ def system_prompt(rooms, design=None, history=(), selected=None):
         "while keeping one style; otherwise none.\n"
         "asks: one entry per concrete thing asked: area is one of " + ", ".join(assets.AREAS) + "; phrase is the words naming it "
         "('natural oak', 'sage green', 'cove', 'herringbone'); action is set, add or remove. floor/walls/feature_wall name a finish; "
+        "floor_border is a band along the walls ('200 mm walnut border'); 'darker', 'lighter', 'warmer', 'cooler' walls or floor are asks "
+        "with just those words as the phrase; "
         "ceiling is cove, false or flat; ceiling_feature is slats, beams, baffles, layered, grid, metal or vault; panels, skirting, rails, "
         "lighting, furniture and decor are what they say; use furniture or decor only for a named piece (sofa, rug, art), never for a mood or style word. "
         "Do not invent asks the request does not make.\n"

@@ -113,6 +113,16 @@ def _ask(a, scope, rooms):
     elif area == "floor_pattern":
         p = "chevron" if "chevron" in ws else "herringbone" if "herringbone" in ws else None
         put("floor_pattern", None if a["action"] == "remove" else p) if (p or a["action"] == "remove") else fail(f"'{phrase}' is not herringbone or chevron.")
+    elif area == "floor_border":  # a band of planks along the walls: width from the words (100..600, default 200), finish if named
+        if a["action"] == "remove":
+            put("floor_border", None)
+        else:
+            mm = next((int(w) for w in re.findall(r"\d+", phrase) if 100 <= int(w) <= 600), 200)
+            names = [w for w in ws if w not in {"border", "band", "inlay", "floor", "mm", "wide", "edge", "a", "with"} and not w.isdigit()]
+            r = assets.resolve("floor", " ".join(names)) if names else {}
+            put("floor_border", {"width_mm": mm, "finish": r.get("id")}, r.get("basis"))
+            if names and "id" not in r:
+                qs.append(f"the border's finish '{' '.join(names)}' is not in the library; the border uses the room's floor.")
     elif area == "ceiling":
         k = "cove" if "cove" in ws else "false" if ws & {"false", "recessed", "dropped", "drop"} else "flat" if ws & {"flat", "plain"} else None
         put("ceiling", CEILINGS[k]) if k else fail(f"'{phrase}' is not a cove, false or flat ceiling.", list(CEILINGS))
@@ -167,6 +177,44 @@ def _palette_edits(scope, rooms, intent_):
             for r, p in zip(targets, pals)], qs
 
 
+# words of an "avoid" (what the request says to leave alone) -> the design fields it protects
+AVOID_FIELDS = (("floor", ("floor", "floor_pattern", "floor_border")), ("flooring", ("floor", "floor_pattern", "floor_border")),
+                ("wall", ("walls", "wall_feature", "panels", "rails")), ("paint", ("walls",)), ("colour", ("walls",)), ("color", ("walls",)),
+                ("ceiling", ("ceiling",)), ("skirting", ("skirting",)), ("panel", ("panels",)), ("light", ("lighting",)),
+                ("style", ("style",)), ("furniture", ("style",)))
+RELATIVE_FILLER = {"a", "bit", "little", "lot", "more", "much", "slightly", "make", "it", "them", "the", "tone", "shade", "floor", "flooring",
+                   "wall", "paint", "colour", "color", "finish", "one", "step", "touch"}
+
+
+def avoided(intent_):
+    """The design fields the request says not to change ('without changing the floor' -> floor, pattern, border)."""
+    out = set()
+    for a in intent_.get("avoid") or []:
+        ws = set(assets.words(a))
+        for w, fields in AVOID_FIELDS:
+            if w in ws:
+                out.update(fields)
+    return out
+
+
+def _relative(a, scope, rooms, before):
+    """('darker walls', 'a bit lighter floor'): each room's own finish moved one step, or None when the phrase names a material."""
+    if a["area"] not in ("floor", "walls") or not assets.relative_words(a["phrase"]):
+        return None
+    rest = [w for w in assets.words(a["phrase"]) if w not in assets.RELATIVE and w not in RELATIVE_FILLER]
+    if rest:
+        return None  # 'darker oak' names a material: resolved as one
+    edits, qs = [], []
+    for r in _rooms_in(scope, rooms):
+        cur = DS.room(before, r["id"], r["type"]).get(a["area"])
+        new = assets.relative(a["area"], cur, a["phrase"])
+        if new:
+            edits.append({"target": f"room:{r['id']}", "field": a["area"], "value": new, "why": f"'{a['phrase']}': {cur} -> {new}"})
+        else:
+            qs.append(f"{r.get('name') or r['id']}: no {a['area']} finish of the same kind is '{a['phrase']}' than {cur}; name one instead.")
+    return edits, qs
+
+
 def make_plan(intent_, design, rooms):
     before = DS.complete(design)
     rooms = [r for r in rooms or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
@@ -179,14 +227,20 @@ def make_plan(intent_, design, rooms):
     elif not scope:
         qs.append("Which rooms is this for? (the whole house, a room type, or a named room)")
     else:
+        keep = avoided(intent_)
         cid = intent_.get("concept") or assets.mood_concept(intent_.get("mood") or [])
-        if cid:
-            cand += _concept_edits(cid, scope, rooms)
+        if cid:  # with fields to keep, a house concept goes room type by room type so those fields can stay
+            cand += _concept_edits(cid, [f"type:{t}" for t in DRY] if keep and "house" in scope else scope, rooms)
             notes.append(f"concept {cid}" + ("" if intent_.get("concept") else " (from the mood words)"))
         style = intent_.get("style")
         if style:
             cand += [{"target": t, "field": "style", "value": style, "why": f"style {style}"} for t in scope]
         for a in intent_.get("asks") or []:
+            rel = _relative(a, scope, rooms, before)
+            if rel is not None:
+                cand += rel[0]
+                qs += rel[1]
+                continue
             e, u, q, s = _ask(a, scope, rooms)
             cand += e
             unres += u
@@ -198,6 +252,10 @@ def make_plan(intent_, design, rooms):
             e, q = _palette_edits(scope, rooms, intent_)
             cand += e
             qs += q
+        if keep:
+            kept = sorted({e["field"] for e in cand if e["field"] in keep})
+            cand = [e for e in cand if e["field"] not in keep]
+            notes.append("kept as built (the request said so): " + (", ".join(kept) if kept else ", ".join(sorted(keep))))
         if not cand and not unres and not uns:
             qs.append("Nothing in the request maps to a design setting; say what to change (a finish, ceiling, style or lighting).")
     d, applied, rejected = copy.deepcopy(before), [], []

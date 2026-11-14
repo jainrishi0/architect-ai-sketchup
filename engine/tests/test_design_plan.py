@@ -204,6 +204,45 @@ def _live_model():
         return None
 
 
+B = {"expressible": True, "scope": [], "style": None, "concept": None, "mood": [], "variation": "none", "asks": [], "avoid": [], "unclear": []}
+
+
+class Words(unittest.TestCase):
+    def test_without_changing_the_floor_keeps_it(self):
+        p = P.make_plan(dict(B, scope=["house"], mood=["luxurious"], avoid=["changing the floor"]), None, ROOMS)
+        self.assertEqual(p["rejected"], [])
+        self.assertTrue(p["edits"])
+        self.assertFalse([e for e in p["edits"] if e["field"] in ("floor", "floor_pattern", "floor_border")])
+        for r in p["before_after"]:
+            self.assertNotIn("floor", r["changes"])
+        self.assertTrue(any("kept as built" in n for n in p["notes"]))
+
+    def test_darker_walls_from_each_rooms_own_finish(self):
+        d = DS.complete(None)
+        d["rooms"]["G-R1"] = {"walls": "white_paint", "sources": {"walls": "user"}}
+        p = P.make_plan(dict(B, scope=["room:G-R1"], asks=[{"area": "walls", "phrase": "a bit darker", "action": "set"}]), d, ROOMS)
+        self.assertEqual([(e["target"], e["field"], e["value"]) for e in p["edits"]], [("room:G-R1", "walls", "warm_grey_paint")])
+
+    def test_relative_never_jumps_category(self):
+        d = DS.complete(None)
+        d["rooms"]["G-R1"] = {"walls": "navy_paint", "sources": {"walls": "user"}}
+        p = P.make_plan(dict(B, scope=["room:G-R1"], asks=[{"area": "walls", "phrase": "darker", "action": "set"}]), d, ROOMS)
+        self.assertEqual(p["edits"], [])
+        self.assertTrue(any("no walls finish of the same kind" in q for q in p["questions"]))
+
+    def test_darker_oak_is_a_material_not_a_step(self):
+        p = P.make_plan(dict(B, scope=["room:G-R1"], asks=[{"area": "floor", "phrase": "dark oak", "action": "set"}]), None, ROOMS)
+        self.assertEqual(p["edits"][0]["value"], "parquet_dark")
+
+    def test_floor_border(self):
+        p = P.make_plan(dict(B, scope=["type:living"], asks=[{"area": "floor_border", "phrase": "250 mm walnut border", "action": "add"}]), None, ROOMS)
+        self.assertEqual(p["rejected"], [])
+        v = p["edits"][0]["value"]
+        self.assertEqual(v["width_mm"], 250)
+        self.assertIn(v["finish"], ("walnut_panel", "parquet_dark"))
+        DS.validate(p["design"])
+
+
 class Options(unittest.TestCase):
     INTENT = {"expressible": True, "scope": ["room:G-R1"], "style": None, "concept": None, "mood": ["luxurious"], "variation": "none",
               "asks": [{"area": "floor", "phrase": "natural oak", "action": "set"}], "avoid": [], "unclear": []}

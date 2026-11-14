@@ -17,7 +17,7 @@ from . import concepts as C
 from .furniture.finishes import FINISHES
 from .furniture.styles import STYLES
 
-AREAS = ("floor", "floor_pattern", "walls", "feature_wall", "ceiling", "ceiling_feature", "panels", "skirting", "rails",
+AREAS = ("floor", "floor_pattern", "floor_border", "walls", "feature_wall", "ceiling", "ceiling_feature", "panels", "skirting", "rails",
          "lighting", "furniture", "decor")
 
 _NOT_SURFACE = {"rcc", "aac_block", "paint_ext_cream", "gypsum", "gi_steel", "brick_red"}  # structure / exterior, not interior finishes
@@ -165,6 +165,42 @@ def mood_concept(mood_words):
         if any(w.startswith(prefix) for w in ws):
             return concept
     return None
+
+
+RELATIVE = {"darker": ("L", -1), "deeper": ("L", -1), "lighter": ("L", 1), "brighter": ("L", 1), "paler": ("L", 1),
+            "warmer": ("b", 1), "cooler": ("b", -1), "colder": ("b", -1)}
+RELATIVE_OFF_MAX = 12.0  # how far it may drift on the axes not asked about ("darker" grey may not turn sage)
+RELATIVE_MIN = 6.0  # CIELAB units the finish must move in the asked direction to count as "darker", "warmer" ...
+
+
+def relative_words(phrase):
+    """[(axis, sign)] for the comparative words in a phrase ('a bit darker' -> [('L', -1)]); [] when there are none."""
+    ws = re.findall(r"[a-z]+", str(phrase).lower())
+    return [RELATIVE[w] for w in ws if w in RELATIVE]
+
+
+def relative(area, current, phrase):
+    """The finish of `area`'s pool one step from `current` the way the phrase says ('darker', 'warmer'): the same category
+    (paint stays paint, wood stays wood), at least RELATIVE_MIN in that direction, and the nearest on the axes not asked
+    about (weighted 3x: 'darker' keeps the hue). None if there is none: the caller asks instead of jumping category."""
+    pool = POOLS.get(area) or []
+    if current not in FINISHES or not relative_words(phrase):
+        return None
+    from .reference import lab
+    L0, a0, b0 = lab([_rgb(current)])[0]
+    cat = FINISHES[current].get("category")
+    best = []
+    for f in pool:
+        if f == current or FINISHES[f].get("category") != cat:
+            continue
+        L, a, b = lab([_rgb(f)])[0]
+        d = {"L": L - L0, "a": a - a0, "b": b - b0}
+        asked = {ax for ax, _ in relative_words(phrase)}
+        off = sum(d[ax] ** 2 for ax in d if ax not in asked) ** 0.5
+        if off <= RELATIVE_OFF_MAX and all(d[ax] * s >= RELATIVE_MIN for ax, s in relative_words(phrase)):
+            dist = sum((d[ax] ** 2) * (1 if ax in asked else 9) for ax in d) ** 0.5
+            best.append((float(dist), f))
+    return min(best)[1] if best else None
 
 
 def palettes(n):
