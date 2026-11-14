@@ -96,7 +96,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Item | Status |
 |---|---|
 | Dashboard: projects, progress, activity, errors, backups, search | Done (AI13-M1); "new project" and "open project" buttons are open |
-| Workspace navigators and managers | Partial: the panel's tabs; floor and room navigators open |
+| Workspace navigators and managers | Done (2026-11-14): the panel's tabs, and a floor and room navigator on the Floor plan tab: lists the house's floors and rooms, shows one floor or one room on its own (the rest hidden, one Ctrl+Z restores), zooms to it, shows everything again (`House.navigator` / `navigator_show`; SketchUp self-test `ai13_navigator` passed, flow run 72/72) |
 | Central AI interface and contextual assistant | Partial: the AI5 assistant and selection actions |
 | Health checks, logs, recovery, backups, one-click setup | Done: health, setup check (installs nothing), load-error log, pipeline resume; automatic backups open |
 
@@ -117,7 +117,7 @@ Source: [ROADMAP_AI6_AI14.md](ROADMAP_AI6_AI14.md), the owner's command, condens
 | Sustainability: daylight, ventilation, orientation, shading, water | Partial: sun-based plan assessment, the window check |
 | Ergonomic profiles | Partial |
 | Offline collaboration: revisions, approvals, notes, change tracking | Partial: versions and history |
-| Interoperability: DXF/DWG, IFC, PDF, CSV/XLSX, Blender, LayOut, tested with real files | Partial: DXF, PDF, CSV/XLSX, Blender; IFC4 (2026-11-14, `ifc_export.py`: project, site, building, storeys with elevations, a space per room, walls, slabs, columns, beams and lintels, doors, windows, the stair, coverings, furniture, sanitary and light fittings as faceted B-reps; written with the standard library, re-read and checked: schema, every reference defined, entity counts; in every delivery package; `test_ai9.IfcExport`, `test_ai12`). Not yet opened in a third-party IFC viewer (none installed; uploading the model to a web viewer was not done for privacy). DWG and LayOut open |
+| Interoperability: DXF/DWG, IFC, PDF, CSV/XLSX, Blender, LayOut, tested with real files | Partial: DXF, PDF, CSV/XLSX, Blender; IFC4 (2026-11-14, `ifc_export.py`: project, site, building, storeys with elevations, a space per room, walls, slabs, columns, beams and lintels, doors, windows, the stair, coverings, furniture, sanitary and light fittings as faceted B-reps; written with the standard library, re-read and checked: schema, every reference defined, entity counts; in every delivery package; `test_ai9.IfcExport`, `test_ai12`). Not yet opened in a third-party IFC viewer (none installed; uploading the model to a web viewer was not done for privacy). LayOut (2026-11-14): one A3 page per AI scene, each a live viewport of a saved copy of the model, titled, re-opened and its pages counted (SketchUp self-test `interop_layout`: 25 pages). DWG waits for the ODA File Converter (the owner is installing it) |
 | Searchable knowledge library with provenance | Partial: the knowledge rules |
 | Security: no AI-generated code run; validated operations only | Done (by design, tested in AI4 and AI5) |
 

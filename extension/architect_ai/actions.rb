@@ -889,6 +889,7 @@ module ArchitectAI
     def self.project_pipeline(args, &done) = House.pipeline(args, &done)
     def self.dashboard(args, &done) = House.dashboard(args, &done)
     def self.navigator(args, &done) = guard(done) { House.navigator(args, &done) }
+    def self.house_layout(args, &done) = guard(done) { House.layout_document(args, &done) }
     def self.navigator_show(args, &done) = guard(done) { House.navigator_show(args, &done) }
 
     def self.gated(name)
@@ -909,7 +910,7 @@ module ArchitectAI
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change
                 room_generator_spaces room_generator_generate command_plan command_run command_attach ai_providers models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
-                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show]
+                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show house_layout]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

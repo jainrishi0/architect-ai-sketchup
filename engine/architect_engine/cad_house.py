@@ -2078,7 +2078,8 @@ def _detail_views(ops, storeys, limit=8):
         hit = next((lab for pre, lab in DETAILS if op["name"].startswith(pre)), None)
         if not hit or hit in seen or op.get("op") != "furniture":
             continue
-        vs = [v for vv, _, _ in _m(op) for v in vv]
+        group = [op] if hit != "kitchen counter" else             [o for o in ops if o["name"].startswith("Kitchen base cabinet") and (o.get("rot") or 0) == (op.get("rot") or 0)]  # the whole run, one wall
+        vs = [v for o in group for vv, _, _ in _m(o) for v in vv]
         if not vs:
             continue
         lo = [min(v[i] for v in vs) for i in range(3)]

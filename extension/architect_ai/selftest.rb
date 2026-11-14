@@ -2675,6 +2675,13 @@ module ArchitectAI
             f
           end
           [!files.empty? && files.all? { |f| File.file?(f) }, files.join(', ')]
+        end,
+        ->(nxt) do  # Interoperability: the AI scenes as a LayOut document, re-opened
+          Actions::PUBLIC['house_layout'].call('dir' => File.join(OUT_DIR, 'ai9_review', 'layout')) do |ok, msg, d|
+            n = model.pages.to_a.count { |pg| pg.name.start_with?('AI - ') }
+            check('interop_layout', ok && d && d['pages'] == [n, 40].min && File.file?(d['path'].to_s), msg)
+            nxt.call
+          end
         end
       ]
     end

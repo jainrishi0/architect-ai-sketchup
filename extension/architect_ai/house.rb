@@ -431,6 +431,43 @@ module ArchitectAI
       done.call(true, "#{rows.size} plan versions", 'versions' => rows)
     end
 
+    # ---- Interoperability: a LayOut document of the AI scenes ----------------------------------------------------------
+    # One A3 landscape page per "AI - " scene (the room views, axonometrics, details, walkthrough), each a live
+    # SketchUp viewport of a saved copy of this model, titled; written beside the model (or args['dir']) and re-opened
+    # to check its pages. Needs SketchUp Pro's LayOut API.
+    def self.layout_document(args, &done)
+      return done.call(false, "This SketchUp has no LayOut API (SketchUp Pro is needed)") unless defined?(Layout::Document)
+
+      house = find or return done.call(false, 'Build the house first')
+      pages = model.pages.to_a.select { |pg| pg.name.start_with?('AI - ') }
+      return done.call(false, 'Make the AI scenes first (Scenes)') if pages.empty?
+
+      dir = args['dir'] || (model.path.empty? ? File.join(Dir.tmpdir, 'architect_ai') : File.dirname(model.path))
+      FileUtils.mkdir_p(dir)
+      skp = File.join(dir, 'layout_model.skp')
+      model.save_copy(skp)
+      doc = Layout::Document.new
+      doc.page_info.width, doc.page_info.height = 16.535, 11.693 # A3 landscape, inches
+      layer = doc.layers.first
+      names = pages.first(40).map(&:name)
+      names.each_with_index do |name, i|
+        page = i.zero? ? doc.pages.first : doc.pages.add(name)
+        page.name = name
+        vp = Layout::SketchUpModel.new(skp, Geom::Bounds2d.new(0.6, 1.2, 15.3, 9.9))
+        vp.current_scene = vp.scenes.index(name) || 0
+        doc.add_entity(vp, layer, page)
+        title = Layout::FormattedText.new("#{model.title.empty? ? 'Residence' : model.title} - #{name.sub('AI - ', '')}", Geom::Point2d.new(0.6, 0.4),
+                                          Layout::FormattedText::ANCHOR_TYPE_TOP_LEFT)
+        doc.add_entity(title, layer, page)
+      end
+      path = File.join(dir, "#{model.title.empty? ? 'residence' : model.title}.layout")
+      doc.save(path)
+      back = Layout::Document.open(path)
+      ok = back.pages.length == names.size
+      done.call(ok, "#{names.size} LayOut pages (A3) written to #{path}#{ok ? '' : " but #{back.pages.length} read back"}",
+                'path' => path, 'pages' => back.pages.length)
+    end
+
     # ---- AI13: floor and room navigators ------------------------------------------------------------------------------
     # The house's storeys and their rooms (zones) for the panel; show one storey or one room (the others hidden, one
     # Ctrl+Z restores them), show everything again, or zoom to a room. Only visibility and the camera change.
