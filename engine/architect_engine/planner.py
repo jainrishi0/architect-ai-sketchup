@@ -35,6 +35,8 @@ from . import plan_quality as Q
 from .plan_edit import SIZES, WALL_ROT, Refuse, _against, _clear_of_doors, furnish, op_furniture, window_side
 from .rect_plan import NBC_MIN, Plan
 
+OUTSIDE = 225  # a plan line (wall centre) to the house's outer face as cad_house builds it (measured: a 6900 plan, 7350 footprint)
+
 G = 50
 LOB_W = 1200  # the lobby's centreline width: 1.05 m clear (NBC 1.0 m)
 WALL = 170  # centreline less clear, on average (150 inner / 230 outer walls, half each side)
@@ -131,9 +133,25 @@ def _spec(prog):
     if leaves["FOY"]["net"] > fm:
         leaves["FOY"].update(net=fm, area=(math.sqrt(fm) + WALL) ** 2)
     leaves["LOB"] = {"name": "Bedroom lobby", "kind": "hall", "zone": "semi-private", "net": 0, "area": LOB_W * 3000, "min": 1050}
+    # a house on its plot: the plan's lines are wall centres, the outer faces (half the external wall and its render)
+    # stand OUTSIDE further out each side, so the plan fits the buildable box less that; rooms are scaled down (at
+    # most to 80 %) when the plot cannot hold the programme (site.py found the faces over the setbacks)
+    build = [v - 2 * OUTSIDE for v in prog["buildable_mm"]] if prog.get("buildable_mm") else None
+    if build:
+        # a drawn plan is ~12 % over its leaves (passages, snapped walls). Ground coverage is left to site.py's check:
+        # squeezing rooms for it pushed circulation over its gate (tried at 60 % and 58 %)
+        cap = build[0] * build[1] * 0.985 / 1.24  # tried 1.12-1.24: 1.24 is the least squeeze that clears 1 m side margins
+        fixed = sum(v["area"] for k, v in leaves.items() if k in ("STR", "LFT", "LOB"))
+        rest = sum(v["area"] for k, v in leaves.items() if k not in ("STR", "LFT", "LOB"))
+        if fixed + rest > cap:
+            f_ = max(0.8, (cap - fixed) / rest)
+            for k, v in leaves.items():
+                if k not in ("STR", "LFT", "LOB"):
+                    net = (math.sqrt(v["area"] * f_) - WALL) ** 2
+                    v.update(net=net, area=v["area"] * f_)
     return {"leaves": leaves, "suites": suites, "extras": extras, "lob": lob_extras, "svc": svc,
             "carpet": prog.get("carpet_m2") and prog["carpet_m2"] / floors,  # G+1: each stacked floor half the carpet
-            "bhk": len(suites), "floors": floors, "upper": upper, "lounge": lounge, "buildable": prog.get("buildable_mm")}
+            "bhk": len(suites), "floors": floors, "upper": upper, "lounge": lounge, "buildable": build}
 
 
 def _rules(spec, split):
@@ -168,7 +186,7 @@ def _rules(spec, split):
         req.append([("UTL", "STF", 1050), ("KIT", "STF", 1050), ("PAN", "STF", 1050)])
     if "SWC" in spec["svc"]:
         req.append([("STF", "SWC", 1000), ("UTL", "SWC", 1000)])
-    outer = [("LIV", "SNWE" if spec.get("buildable") else "S", 2400), ("FOY", "SNWE", 1500),  # a house: the drawing room
+    outer = [("LIV", "SNWE" if spec.get("buildable") else "S", 2400), ("FOY", "S" if spec.get("buildable") else "SNWE", 1500),  # a house: the drawing room
              # may sit behind the foyer on a long side wall
              ("KIT", "SNWE", 1300), ("DIN", "SNWE", 1300)]
     outer += [(s["bed"], "SNWE", 1600) for s in spec["suites"]]
@@ -378,7 +396,7 @@ def search(spec, kind, aspects=None):
         rules = rulesets.setdefault(v.get("split", 0), _rules(spec, v.get("split", 0)))
         if v.get("plot"):  # the plot fixes the width: aspect = width^2 / area
             tot = sum(spec["leaves"][k_]["area"] for k_ in _leaves(v["tree"]) if k_ in spec["leaves"]) + LOB_W * 8000
-            aspects_v = [(spec["buildable"][0] - 400) ** 2 / tot]
+            aspects_v = [(spec["buildable"][0] - m) ** 2 / tot for m in (0, 200, 400)]  # the outer faces are already off it
         else:
             aspects_v = aspects or [x / 40 for x in range(20, 81, 3)]
         for asp in aspects_v:  # 0.5-2.0; the refinement tunes it further
@@ -1377,7 +1395,8 @@ def draw(spec, tree, geom, name="Plan"):
         ux0, _, ux1, _ = rects["UTL"]
         p.doors.append(("D-SVC", "OUT", "UTL", g((ux0 + ux1) / 2), D, 900))
     _windows(p)
-    _balcony(p)
+    if not spec.get("buildable"):  # a house on its plot: the living room opens on the front garden; a 1.5 m balcony slab
+        _balcony(p)                # would take half the 3 m setback the drive and the steps need (site.py)
     # fixtures and furniture
     for r in p.rooms:
         kind = p.kind(r)
@@ -1479,8 +1498,9 @@ def _measure(p, spec, tree, notes, arrangement):
     gates = {"all rule checks pass": not failed, f"circulation <= {lim} %": 100 * circ / carpet <= lim,
              "carpet within 10 % of the brief": m["carpet_ratio"] is None or abs(m["carpet_ratio"] - 1) <= 0.10,
              "every room furnished clear of its openings": not notes, "no span over 6.5 m": spans["max_mm"] <= 6500}
-    if spec.get("buildable"):  # a house on its plot: inside the buildable box
-        gates["inside the plot's buildable area"] = p.W <= spec["buildable"][0] and p.D <= spec["buildable"][1]
+    if spec.get("buildable"):  # a house on its plot: its outer faces inside the buildable box (the setbacks)
+        faces = spec.get("faces") or spec["buildable"]
+        gates["inside the plot's setbacks at its outer faces"] = p.W <= faces[0] + 1 and p.D <= faces[1] + 1
     return {"arrangement": arrangement, "title": ARRANGEMENTS[arrangement], "footprint_mm": [p.W, p.D],
             "carpet_m2": round(carpet, 1), "circulation_pct": round(100 * circ / carpet, 1), "checks_passed": len(checks) - len(failed),
             "checks": len(checks), "failing": failed, "quality": m, "spans": spans, "notes": notes, "score": round(score, 1),
@@ -1553,8 +1573,23 @@ def _stack_upper(p, spec):
 
 def alternatives(prog, seed=1, per=6):
     """Each arrangement's best variants drawn in full and measured; the best of each, best first: [(report, plan)].
-    A plan that fails a gate is still returned, last, with the gates it fails named (never shown as good)."""
+    A plan that fails a gate is still returned, last, with the gates it fails named (never shown as good). A house
+    whose plot cannot take any plan at its outer faces is planned on the wall centres instead, its setback gate
+    failing with the margins it leaves (named, never hidden; better than an unrelated fallback plan)."""
     spec = _spec(prog)
+    out = _alternatives(spec, prog, per)
+    if spec.get("buildable") and not any(r["gates_passed"] for r, _ in out):
+        loose = dict(spec, buildable=[v + 2 * OUTSIDE for v in spec["buildable"]], faces=spec["buildable"])
+        more = _alternatives(loose, prog, per)
+        for r, p in more:
+            r["setback_shortfall_mm"] = [round(max(0, p.W - spec["buildable"][0]) / 2), round(max(0, p.D - spec["buildable"][1]))]
+        legal = "inside the plot's setbacks at its outer faces"  # a byelaw breach outranks an efficiency gate
+        out = sorted(out + more, key=lambda t: (not t[0]["gates_passed"], not t[0]["gates"].get(legal, True),
+                                                sum(not v for v in t[0]["gates"].values()), t[0]["score"]))
+    return out
+
+
+def _alternatives(spec, prog, per):
     out = []
     for top in ARRANGEMENTS:
         drawn, labels = [], set()

@@ -374,6 +374,24 @@ def standardise_walls(tris, std):
     return out
 
 
+def _union_loops(pieces):
+    """(outline, rooms) of the union of wall triangles and closing quads, by shapely: outline counter-clockwise, rooms
+    clockwise (as boundary() gives them); None when the union is not one piece."""
+    from shapely.geometry import Polygon
+    from shapely.geometry.polygon import orient
+    from shapely.ops import unary_union
+    polys = [Polygon(p) for p in pieces if len(p) >= 3 and abs(_area(p)) > 1e-6]
+    u = unary_union([q if q.is_valid else q.buffer(0) for q in polys])
+    if u.geom_type == "MultiPolygon":
+        u = max(u.geoms, key=lambda q: q.area)
+    if u.geom_type != "Polygon":
+        return None
+    u = orient(u, 1.0)
+    outline = _simplify([tuple(c) for c in u.exterior.coords[:-1]])
+    rooms = [_simplify([tuple(c) for c in r.coords[:-1]]) for r in u.interiors]
+    return outline, [r for r in rooms if len(r) >= 3 and abs(_area(r)) > 1e6]
+
+
 def storey(dump, component, dx, door_points, std=None):
     """Walls, openings (classified), building outline and room loops of one storey."""
     tris = triangles(dump, component, dx)
@@ -388,6 +406,12 @@ def storey(dump, component, dx, door_points, std=None):
     lps = [lp for lp in lps if len(lp) >= 3]
     outline = max(lps, key=lambda lp: abs(_area(lp)))
     rooms = [lp for lp in lps if lp is not outline and abs(_area(lp)) > 1e6]
+    # boundary() cancels only identical triangle edges: a closing quad against a wall end that a junction vertex splits
+    # leaves stray edges and the room never closes (the planner's plans: living, dining, kitchen lost). The union of the
+    # same pieces finds every room; it is used when it finds more, so plans that already close keep their exact loops.
+    alt = _union_loops(closed)
+    if alt and len(alt[1]) > len(rooms):
+        outline, rooms = alt
     for o in ops:
         mid, u, t = o["centre"], o["u"], o["thickness"]
         probe = [(mid[0] + u[0] * s * (t / 2 + 300), mid[1] + u[1] * s * (t / 2 + 300)) for s in (-1, 1)]

@@ -428,3 +428,29 @@ Both critics verified that the structure is resolved in all four: every wall lin
   - an entrance ramp (ramps.py exists);
   - services (septic, sump, rainwater pit).
 
+## Milestone 18 (2026-11-14): the planner fixed for the site's findings
+
+The site's checks found the narrow-plot 2BHK over its setbacks, entered from a side wall, and with a front balcony in the drive's way. Each is fixed in the planner, not hidden in the site:
+
+- **Outer faces:** the planner fitted wall centrelines to the buildable box, but the model's outer face stands 225 mm out of the plan line on every side (measured). The plan now fits the box less that.
+  - When the plot is tight, the rooms are scaled down, at most to 80 %, enough to clear the side margins. A squeeze of 1.12-1.24 was tried; 1.24 is the least that clears 1 m.
+  - The "deep" arrangement now tries the full buildable width, not width less 400 (the old allowance double-counted).
+  - If no plan fits at the outer faces, the planner plans on the wall centres instead, its setback gate failing with the shortfall named (`setback_shortfall_mm`). That is better than an unrelated fallback plan. A plan inside the setbacks always ranks before one outside them.
+- **The entrance on the road:** a house on its plot keeps its foyer, and so its front door, on the road facade.
+- **No front balcony on a plot house:** the living room opens on the front garden; a 1.5 m balcony slab would take half the 3 m setback the drive and steps need. Flats and houses without a plot keep it.
+- **Result, the 30 x 80 ft 2BHK:**
+  - a 6.5 x 18.7 m plan, entered from the front;
+  - side margins 1097, rear 2234, ground coverage 60 %;
+  - every site check passes except parking, which is real: a 5 m car needs about 5.6 m inside the gate, and an 80 ft plot cannot give both that and the rear margin. It needs a porch or a stilt.
+  - Circulation is 18.3 %, just over its 18 % gate, and is reported as such. It is the cost of the narrower plan: the planner cannot meet both the 1 m margins and 18 % here, and the setbacks rank first.
+
+## Milestone 19 (2026-11-14): the planner's plans build every room in SketchUp
+
+- **Found by the roadmap session:** with the pipeline on the planner, the 3BHK built only 8 of its 17 rooms. Living, dining, kitchen, foyer and passages never closed, and their furniture was skipped as "outside any room".
+- **Cause** (`cad_house.storey`): rooms are the inner loops of the wall hatch with every opening closed. `boundary()` cancels only identical triangle edges, so a closing quad set against a wall end that a junction vertex splits left stray edges, and the loop never closed. The 31 stated openings were all right.
+- **Fix:** `_union_loops`, a shapely union of the same triangles and quads, finds every loop. It is used when it finds more rooms, so plans that already closed keep their exact loops.
+- **Result:**
+  - the 3BHK builds 17/17 rooms with nothing outside a room (was 8);
+  - the planner's 2BHK and 3BHK premium build every room (`test_planner.BuildsEveryRoom`).
+- The pipeline can go back to `planner.from_brief`, which is the roadmap session's switch. The SketchUp flow checks written for old-solver plans still need updating for planner plans.
+
