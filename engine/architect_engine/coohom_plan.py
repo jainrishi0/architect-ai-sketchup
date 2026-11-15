@@ -181,7 +181,8 @@ def load(plan):
         a, b = _mm(need(h, "start", f"hole {i}")), _mm(need(h, "end", f"hole {i}"))
         holes.append({"kind": "window" if "WINDOW" in t else "door", "coohom_type": t, "start": a, "end": b,
                       "width": ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5, "height": need(h, "height", f"hole {i}") * 1000,
-                      "sill": need(h, "groundClearance", f"hole {i}") * 1000, "open_side": h.get("openSide", "LEFT")})
+                      "sill": need(h, "groundClearance", f"hole {i}") * 1000, "open_side": h.get("openSide", "LEFT"),
+                      **({"style": h["style"]} if h.get("style") else {})})
     rooms = []
     for i, r in enumerate(plan.get("rooms", [])):
         tid = r.get("roomTypeId", 17)  # optional in the import schema: custom
@@ -224,7 +225,8 @@ def to_build(plans, storey_names=None, passages=None):
     loaded = [load(p) for p in plans]
     for ps in passages or []:  # our own export's open passages (not part of Coohom's schema): openings with no hole
         loaded[ps["plan"]]["holes"].append({"kind": "passage", "start": _mm(ps["start"]), "end": _mm(ps["end"]),
-                                            "thickness": ps["thickness"] * 1000, **({"screen": ps["screen"]} if ps.get("screen") else {})})
+                                            "thickness": ps["thickness"] * 1000, **({"screen": ps["screen"]} if ps.get("screen") else {}),
+                                            **({"frame": True} if ps.get("frame") else {})})
     span = max((abs(w[k][0]) for pl in loaded for w in pl["walls"] for k in ("start", "end")), default=0) + SHEET_GAP
     for k, pl in enumerate(loaded):
         ox, comp, name = k * span * 2, f"Component#{k + 1}", names[k]
@@ -261,14 +263,16 @@ def to_build(plans, storey_names=None, passages=None):
                           "c": (bx + u[0] * t / 2, by + u[1] * t / 2), "d": (bx - u[0] * t / 2, by - u[1] * t / 2),
                           "dir": d, "u": u, "width": round(L, 1), "thickness": round(t, 1),
                           "centre": [round((ax + bx) / 2, 1), round((ay + by) / 2, 1)], "sill": h.get("sill", 0),
-                          **({"screen": h["screen"]} if h.get("screen") else {})})
+                          **({"screen": h["screen"]} if h.get("screen") else {}),
+                          **({"style": h["style"], "head": h["sill"] + h["height"]} if h.get("style") and h.get("height") else {}),
+                          **({"frame": True} if h.get("frame") else {})})
             c = ((ax + bx) / 2 + ox, (ay + by) / 2)
             if h["kind"] == "door":
                 s = 1 if h["open_side"] == "LEFT" else -1
                 inserts.append({"id": len(inserts), "block": "door-handle", "tag": "furniture", "path": "coohom#0",
                                 "world_mm": [[c[0] - 20, c[1] - 20, 0], [c[0] + 20, c[1] + 20, 0]], "rot_deg": 0, "mirrored": False})
                 edges.append(["doors", "coohom#0", [c[0], c[1], 0], [c[0] + n[0] * s * 300, c[1] + n[1] * s * 300, 0]])
-            elif h["kind"] == "window":
+            elif h["kind"] == "window" and not h.get("style"):  # a French window or an opening has its own sill and head
                 sills.append(h["sill"])
                 heads.append(h["sill"] + h["height"])
         body = shapely.set_precision(body, 1.0).buffer(0).simplify(0.5, preserve_topology=True)  # one edge per wall end face

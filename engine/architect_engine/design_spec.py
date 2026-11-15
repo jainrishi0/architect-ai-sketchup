@@ -135,17 +135,56 @@ def _decision(field, v, where):
 
 # ---- AI4 NL: room-level decisions read from the owner's words (rooms only, never room types) --------------------------
 # light: {kelvin: 2200..6500, level: dim | normal | bright}   (colour of every lamp in the room; level scales its target lux)
-# furniture: {add: [decor piece], remove: [piece]}             (add: plant, art, mirror; remove: any piece the room was given)
+# furniture: {add: [piece], remove: [piece], use: {piece: "kind/file.skp"}}  (add: a decor piece or a main piece, built where it fits
+#            or refused with the reason; remove: any piece the room was given; use: the owner's own library model that stands
+#            in for the room's piece of that kind, the path below the model library folder)
 # materials: {floor | walls | feature_wall: "<a SketchUp material in the model>"} (Architextures, AmbientCG, Cosmos ...)
-AI4_ROOM = ("light", "furniture", "materials")
+# adjust: {piece: {delta_mm | set_mm | scale_pct: {width | length | depth | height: n}, params: {handle_style | material_*: ...}}}
+#         a piece the room has is regenerated from its template with those changes and put back where it stood, or refused
+#         with the reason (piece_edits.py reads the owner's words into it; ai4_furniture.adjust applies it)
+AI4_ROOM = ("light", "furniture", "materials", "adjust")
 LIGHT_LEVELS = ("dim", "normal", "bright")
 DECOR_ADD = ("plant", "art", "mirror")
+MAIN_ADD = ("bed", "sofa", "armchair", "wardrobe", "desk", "tv unit", "bedside", "dressing table", "console", "shoe rack", "bookcase",
+            "side table", "coffee table", "dining table")  # = ai4_furniture.MAIN (a test keeps them equal)
+ADDABLE = DECOR_ADD + MAIN_ADD
 REMOVABLE = ("sofa", "armchair", "coffee table", "side table", "tv unit", "bookcase", "rug", "plant", "art", "mirror", "console",
-             "dining table", "chair", "bed", "bedside", "wardrobe", "dresser", "desk", "curtains", "pendant", "wall light")
+             "dining table", "chair", "bed", "bedside", "wardrobe", "dresser", "desk", "curtains", "pendant", "wall light",
+             "dressing table", "shoe rack")
+USE_PIECES = ("sofa", "armchair", "bed", "bedside", "coffee table", "side table", "tv unit", "console", "dining table", "chair", "desk",
+              "plant", "art", "mirror", "rug")  # pieces a model-library kind exists for (models.KINDS)
+USE_FILE = re.compile(r"^(?!.*\.\.)[\w .()\-]+(/[\w .()\-]+)*\.skp$", re.I)  # kind/file.skp: never an absolute or parent path
+
+
+ADJUST_AXES = ("width", "length", "depth", "height")
+ADJUST_RANGE = {"delta_mm": (-3000, 3000), "set_mm": (100, 6000), "scale_pct": (-60, 200)}
+
+
+def _adjust(v, where):
+    from .furniture.catalog import HANDLES
+
+    if not isinstance(v, dict) or not v:
+        raise ValueError(f"{where}: {{piece: {{delta_mm | set_mm | scale_pct | params}}}}")
+    for piece, a in v.items():
+        if piece not in MAIN_ADD or not isinstance(a, dict) or not a or set(a) - {"delta_mm", "set_mm", "scale_pct", "params"}:
+            raise ValueError(f"{where}.{piece}: a piece of {', '.join(MAIN_ADD)} with delta_mm, set_mm, scale_pct or params")
+        for k, (lo, hi) in ADJUST_RANGE.items():
+            for axis, n in (a.get(k) or {}).items():
+                if axis not in ADJUST_AXES:
+                    raise ValueError(f"{where}.{piece}.{k}: axis must be one of {', '.join(ADJUST_AXES)}")
+                _range(n, lo, hi, f"{where}.{piece}.{k}.{axis}")
+        for name, val in (a.get("params") or {}).items():
+            if name == "handle_style":
+                if val not in HANDLES:
+                    raise ValueError(f"{where}.{piece}.params.handle_style: one of {', '.join(HANDLES)}")
+            elif not (name.startswith("material_") and val in FINISHES):
+                raise ValueError(f"{where}.{piece}.params.{name}: handle_style or material_<part> with a known finish")
 
 
 def _ai4(field, v, where):
-    if field == "light":
+    if field == "adjust":
+        _adjust(v, where)
+    elif field == "light":
         if not isinstance(v, dict) or set(v) - {"kelvin", "level"} or not v:
             raise ValueError(f"{where}: light is {{kelvin: 2200..6500, level: dim|normal|bright}}")
         if "kelvin" in v:
@@ -153,11 +192,14 @@ def _ai4(field, v, where):
         if "level" in v and v["level"] not in LIGHT_LEVELS:
             raise ValueError(f"{where}.level: one of {', '.join(LIGHT_LEVELS)}")
     elif field == "furniture":
-        if not isinstance(v, dict) or set(v) - {"add", "remove"}:
-            raise ValueError(f"{where}: furniture is {{add: [...], remove: [...]}}")
-        for k, allowed in (("add", DECOR_ADD), ("remove", REMOVABLE)):
+        if not isinstance(v, dict) or set(v) - {"add", "remove", "use"}:
+            raise ValueError(f"{where}: furniture is {{add: [...], remove: [...], use: {{piece: 'kind/file.skp'}}}}")
+        for k, allowed in (("add", ADDABLE), ("remove", REMOVABLE)):
             if not isinstance(v.get(k, []), list) or any(x not in allowed for x in v.get(k, [])):
                 raise ValueError(f"{where}.{k}: a list of {', '.join(allowed)}")
+        use = v.get("use", {})
+        if not isinstance(use, dict) or any(p not in USE_PIECES or not isinstance(f, str) or not USE_FILE.match(f) for p, f in use.items()):
+            raise ValueError(f"{where}.use: {{piece: 'kind/file.skp' (a model of your library)}} for a piece of {', '.join(USE_PIECES)}")
     elif field == "materials":
         if not isinstance(v, dict) or set(v) - {"floor", "walls", "feature_wall"} or \
                 any(not isinstance(x, str) or not 1 <= len(x) <= 80 or not x.isprintable() for x in v.values()):

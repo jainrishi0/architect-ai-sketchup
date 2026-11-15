@@ -32,11 +32,13 @@ import math
 import os
 import re
 
+from . import plan_features as PF
 from .rect_plan import EXT, INT, Plan, build_floors
 
 SIDE_WORDS = {"north": "N", "south": "S", "east": "E", "west": "W", "top": "N", "bottom": "S", "right": "E", "left": "W",
               "up": "N", "down": "S"}
 OPPOSITE = {"N": "S", "S": "N", "E": "W", "W": "E"}
+SIDES_OUT = ("S", "N", "W", "E")
 WALL_ROT = {"S": 0, "N": 180, "W": 90, "E": 270}  # a piece with its back to that wall (the solver's convention)
 BACK = {v: k for k, v in WALL_ROT.items()}
 PIECE_WORDS = [("dining table", "dining table"), ("dining chair", "dining chair"), ("coffee table", "coffee table"),
@@ -542,8 +544,113 @@ def op_furniture(p, action, word, room=None, side=None, by=None, turn=None, targ
     raise Ask(f"Where should the {nice(f[0])} go? (a wall: north / south / east / west, the window wall, the opposite wall, or a distance)")
 
 
-def op_door(p, room, action, by=None, side=None, width=None):
-    ds = [k for k, d in enumerate(p.doors) if room in (d[1], d[2])]
+def _neighbour(p, room, side, at=None):
+    """The room across the `side` wall of `room`: the one `at` mm along that wall from the room's low corner, else the
+    one sharing the longest stretch of it."""
+    x0, y0, x1, y1 = p.rect(room)
+    hz = side in ("S", "N")
+    best = None
+    for r in p.rooms:
+        if r == room or _shared_side(p, room, r) != side:
+            continue
+        rx0, ry0, rx1, ry1 = p.rect(r)
+        lo, hi = (max(x0, rx0), min(x1, rx1)) if hz else (max(y0, ry0), min(y1, ry1))
+        if at is not None and lo <= (x0 if hz else y0) + at <= hi:
+            return r
+        if best is None or hi - lo > best[0]:
+            best = (hi - lo, r)
+    if best is None or at is not None:
+        raise Refuse(f"no room across the {side} wall of {p.rooms[room][0]}" + (" at that point" if best else ""))
+    return best[1]
+
+
+def _slot(lo, hi, w, taken, at=None, gap=300):
+    """Centre of a `w` wide opening between lo and hi, `gap` clear of the `taken` (centre, width) openings: at `at`
+    when given, else the middle of the widest free stretch. None when it does not fit."""
+    if at is not None:
+        at = min(max(at, lo + w / 2), hi - w / 2)
+        return at if all(abs(at - c) >= (w + ow) / 2 + gap for c, ow in taken) else None
+    best, edge = None, lo
+    for c, ow in sorted(taken) + [(hi + gap, 0)]:
+        if c - ow / 2 - gap - edge >= w and (best is None or c - ow / 2 - gap - edge > best[1] - best[0]):
+            best = (edge, c - ow / 2 - gap)
+        edge = max(edge, c + ow / 2 + gap)
+    return (best[0] + best[1]) / 2 if best else None
+
+
+def _wall_span(p, room, side):
+    """(lo, hi) along the room's outer `side` wall where an opening can go: 400 mm in from the room's corners and
+    300 mm short of a chamfered corner."""
+    x0, y0, x1, y1 = p.rect(room)
+    a, b = (x0, x1) if side in ("S", "N") else (y0, y1)
+    lo, hi = a + 400, b - 400
+    for r, c, n in p.chamfers:
+        if r == room and side in c:
+            if c.replace(side, "") in ("W", "S"):
+                lo = max(lo, a + n + 300)
+            else:
+                hi = min(hi, b - n - 300)
+    return lo, hi
+
+
+def _outer_taken(p, room, side, skip=None):
+    """(centre, width) of the room's windows and outside doors on its outer `side` wall (window `skip` left out)."""
+    u = 1 if side in ("S", "N") else 2
+    out = [(w[u], w[3]) for k, w in enumerate(p.windows) if w[0] == room and k != skip and p._on_side(w, side)]
+    return out + [(d[2 + u], d[5]) for d in p.doors if room in (d[1], d[2]) and "OUT" in (d[1], d[2]) and p._on_side((0, d[3], d[4]), side)]
+
+
+def _door_add(p, room, side=None, width=None, to=None, offset=None):
+    """A door in the `side` wall of the room (or in the wall it shares with `to`), opening into the room: to the room
+    across that wall, or an outside door when the wall is an outer one. `offset`: its centre along the wall from the
+    room's low corner (west or south end); without one it takes the middle of the widest clear stretch."""
+    name = p.rooms[room][0]
+    w = int(width or 900)
+    if w < 700 or w > 1800:
+        raise Refuse(f"a {w} mm door is outside 700 to 1800 mm")
+    if side is None:
+        if to is None:
+            raise Ask(f"Which wall of {name} should the door go in? (north, south, east or west)")
+        side = _shared_side(p, room, to)
+        if side is None:
+            raise Refuse(f"{name} and {p.rooms[to][0]} do not share a wall")
+    elif to is not None and _shared_side(p, room, to) != side:
+        raise Refuse(f"{name} and {p.rooms[to][0]} do not share the {side} wall of {name}")
+    x0, y0, x1, y1 = p.rect(room)
+    hz = side in ("S", "N")
+    line = {"S": y0, "N": y1, "W": x0, "E": x1}[side]
+    at = None if offset is None else (x0 if hz else y0) + offset
+    if side in outer_sides(p, room):
+        if to is not None:
+            raise Refuse(f"the {side} wall of {name} is an outer wall: the door there goes outside")
+        if any(b[0] == room and b[1] == side for b in p.bays):
+            raise Refuse(f"{name} has a bay on its {side} wall")
+        other, gap = "OUT", 300
+        lo, hi = _wall_span(p, room, side)
+        taken = _outer_taken(p, room, side)
+    else:
+        other, gap = to or _neighbour(p, room, side, offset), 200
+        if any({d[1], d[2]} == {room, other} for d in p.doors):
+            raise Refuse(f"{name} and {p.rooms[other][0]} already have a door between them")
+        if any({q[0], q[1]} == {room, other} for q in p.passages):
+            raise Refuse(f"{name} and {p.rooms[other][0]} are already open to each other")
+        (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = p.inner_box(room), p.inner_box(other)
+        lo, hi = (max(ax0, bx0) + 100, min(ax1, bx1) - 100) if hz else (max(ay0, by0) + 100, min(ay1, by1) - 100)  # 100 mm nibs
+        taken = [(d[3] if hz else d[4], d[5]) for d in p.doors if (d[4] if hz else d[3]) == line and room in (d[1], d[2])]
+    c = _slot(lo, hi, w, taken, at, gap) if hi - lo >= w else None
+    if c is None:
+        raise Refuse(f"a {w} mm door does not fit {'there' if offset is not None else 'anywhere'} in the {side} wall of {name} "
+                     f"({max(hi - lo, 0):.0f} mm of wall, {gap} mm clear of other openings)")
+    did = next(i for i in (f"D-{room}-{k}" for k in range(2, 99)) if all(d[0] != i for d in p.doors))
+    p.doors.append((did, other, room, int(c) if hz else line, line if hz else int(c), w))
+    return (f"{did}: a {w} mm {'double ' if w > 1250 else ''}door in the {side} wall of {name}, "
+            + ("to the outside" if other == "OUT" else f"from {p.rooms[other][0]}"))
+
+
+def op_door(p, room, action, by=None, side=None, width=None, to=None, offset=None):
+    if action == "add":
+        return _door_add(p, room, side, width, to, offset)
+    ds = [k for k, d in enumerate(p.doors) if room in (d[1], d[2]) and (to is None or to in (d[1], d[2]))]
     if not ds:
         raise Refuse(f"{p.rooms[room][0]} has no door")
     if len(ds) > 1:
@@ -554,6 +661,18 @@ def op_door(p, room, action, by=None, side=None, width=None):
             raise Ask(f"Which door of {p.rooms[room][0]}? " + ", ".join(f"{p.doors[k][0]} (to {p.doors[k][1] if p.doors[k][2] == room else p.doors[k][2]})" for k in ds))
     k = ds[0]
     did, a, b, x, y, w = p.doors[k]
+    if action == "remove":
+        rest = p.doors[:k] + p.doors[k + 1:]
+        for r in (a, b):  # an open way does not stand in for a bedroom's or a bath's door
+            if r != "OUT" and p.kind(r) in ("bedroom", "bathroom") and not any(r in (d[1], d[2]) for d in rest):
+                raise Refuse(f"{did} is the only door of {p.rooms[r][0]}: a bedroom or a bath keeps its door even when it is open to another room")
+        if a == "OUT" and not any(d[1] == "OUT" for d in rest):
+            raise Refuse(f"{did} is the only entrance door: the house keeps one")
+        for r in (a, b):  # a room open to another by a passage is still reached without its door
+            if r != "OUT" and not any(r in (d[1], d[2]) for d in rest) and not any(r in (q[0], q[1]) for q in p.passages):
+                raise Refuse(f"{did} is the only door of {p.rooms[r][0]}: the room keeps one")
+        del p.doors[k]
+        return f"{did} ({p.rooms[room][0]}) taken out"
     if action == "widen":
         nw = width if width else w + (by or 100)
         if nw > 1800 or nw < 700:
@@ -569,6 +688,114 @@ def op_door(p, room, action, by=None, side=None, width=None):
     sgn = 1 if side in ("N", "E") else -1
     p.doors[k] = (did, a, b, x + sgn * step, y, w) if hz else (did, a, b, x, y + sgn * step, w)
     return f"{did} ({p.rooms[room][0]}) moved {step:.0f} mm {side}"
+
+
+def op_window(p, room, action, side=None, width=None, offset=None):
+    """Floor-plan tools: a window added to an outer wall of the room, or the room's window resized, moved along its
+    wall or taken out. `offset`: the window's centre along the wall from the room's low corner (west or south end).
+    A new window takes the plan's usual sill and head: the build draws every window at the house's sill and head."""
+    import statistics
+    name = p.rooms[room][0]
+    if action == "add":
+        sides = outer_sides(p, room)
+        if not sides:
+            raise Refuse(f"{name} has no outer wall: a window needs one")
+        if side is None:  # the outer wall with the fewest windows
+            side = min(sides, key=lambda s: sum(1 for w in p.windows if w[0] == room and p._on_side(w, s)))
+        if side not in sides:
+            raise Refuse(f"the {side} wall of {name} is not an outer wall")
+        if any(b[0] == room and b[1] == side for b in p.bays):
+            raise Refuse(f"{name} has a bay on its {side} wall")
+        k, w = None, int(width or 1200)
+        sill = statistics.median_low([v[4] for v in p.windows] or [900])
+        head = statistics.median_low([v[5] for v in p.windows] or [2100])
+    else:
+        ks = [k for k, v in enumerate(p.windows) if v[0] == room and (side is None or p._on_side(v, side))]
+        if not ks:
+            raise Refuse(f"{name} has no window" + (f" on its {side} wall" if side else ""))
+        on = {s for k in ks for s in SIDES_OUT if p._on_side(p.windows[k], s)}
+        if len(on) > 1:
+            raise Ask(f"Which window of {name}? Name its wall: {', '.join(sorted(on))}")
+        k = max(ks, key=lambda i: p.windows[i][3])  # several on one wall: the widest
+        side = on.pop()
+        w, sill, head = p.windows[k][3:6]
+        if action == "remove":
+            # said here too: the daylight check refuses only a failure that is new, not one the plan already has
+            if (p.kind(room) in ("bedroom", "living", "kitchen") and not p.is_open(p.windows[k])
+                    and sum(1 for v in p.glazed() if v[0] == room) == 1):  # a bay does not stand in for it
+                raise Refuse(f"that is the only window of {name}: a {p.kind(room)} keeps one")
+            del p.windows[k]
+            return f"window ({w:.0f} mm) taken out of the {side} wall of {name}"
+        if action == "resize":
+            if not width:
+                raise Ask(f"How wide should the window of {name} be?")
+            w = int(width)
+        elif offset is None:
+            raise Ask(f"Where along the {side} wall should the window of {name} go? (a distance from its {'west' if side in ('S', 'N') else 'south'} end)")
+    lo, hi = _wall_span(p, room, side)
+    if w < 450 or w > hi - lo:
+        raise Refuse(f"a {w} mm window does not fit the {side} wall of {name} (450 to {max(hi - lo, 0):.0f} mm)")
+    base = p.rect(room)[0 if side in ("S", "N") else 1]
+    at = base + offset if offset is not None else None
+    if at is None and k is not None:
+        at = p.windows[k][1 if side in ("S", "N") else 2]  # resized about its own centre
+    c = _slot(lo, hi, w, _outer_taken(p, room, side, skip=k), at)
+    if c is None:
+        raise Refuse(f"a {w} mm window does not fit {'there' if at is not None else 'anywhere'} on the {side} wall of {name} (300 mm clear of other openings)")
+    x, y = p._side_point(side, int(c))
+    if k is None:
+        p.windows.append((room, x, y, w, sill, head))
+        return f"window {w} mm wide on the {side} wall of {name}, centred {c - base:.0f} mm along it"
+    p.windows[k] = (room, x, y, w, sill, head)
+    return f"window on the {side} wall of {name} now {w} mm wide, centred {c - base:.0f} mm along it"
+
+
+ROOM_HEIGHT, SLAB = (2400, 4500), (100, 300)  # mm: clear room height (floor to slab soffit), slab thickness
+
+
+def op_heights(bundle, p, room_height=None, slab=None):
+    """Floor-plan screen: the clear room height and the slab thickness. They hold for every storey: the build has one
+    wall height and one slab for the house (coohom_plan.to_build). Refused when the openings would no longer fit under
+    the slab or the stair would get steeper than 190 mm risers."""
+    import statistics
+    from .coohom_plan import SLAB_MM
+    H0, S0 = int(p.ceiling), int(bundle.get("slab_mm") or SLAB_MM)
+    H, S = int(room_height or H0), int(slab or S0)
+    if (H, S) == (H0, S0):
+        raise Refuse(f"the room height is already {H0} mm and the slab {S0} mm")
+    if not ROOM_HEIGHT[0] <= H <= ROOM_HEIGHT[1]:
+        raise Refuse(f"a {H} mm room height is outside {ROOM_HEIGHT[0]} to {ROOM_HEIGHT[1]} mm")
+    if not SLAB[0] <= S <= SLAB[1]:
+        raise Refuse(f"a {S} mm slab is outside {SLAB[0]} to {SLAB[1]} mm")
+    plans = [fl["plan"] for fl in bundle["floors"]]
+    heads = [w[5] for q in plans for w in q["windows"]]
+    need = (statistics.median(heads) if heads else 2100) + 150  # the build's window head, and a lintel over it
+    if any(q.get("passages") or q.get("bays") for q in plans) or any(d[5] >= 1400 for q in plans for d in q["doors"]):
+        need = max(need, 2400 + 150)  # open passages, bay glazing and wide doors stand 2400 high
+    if H < need and H < H0:
+        raise Refuse(f"a {H} mm room height leaves no lintel over this plan's openings: {need:.0f} mm or more")
+    st = bundle.get("stair")
+    if st and len(plans) > 1 and H + S > H0 + S0:
+        rect = st["rect"] if isinstance(st, dict) else st
+        kind = (st.get("type") if isinstance(st, dict) else None) or "U"
+        if kind == "U":  # cad_house._stair: the flights are fixed by the stair room, the risers take up the height
+            x0, y0, x1, y1 = rect
+            n = max(1, int(round((y1 - (x1 - x0) / 2 - y0) / 280)))
+            riser = (H + S) / (2 * (n + 1))
+        else:
+            from . import stairs as ST
+            try:
+                riser = ST.plan(kind, rect, H + S)["riser"]
+            except ValueError as e:
+                raise Refuse(f"the {kind} stair does not reach {H + S} mm floor to floor: {e}")
+        if riser > 190:
+            raise Refuse(f"the stair would have {riser:.0f} mm risers at {H + S} mm floor to floor (190 mm at most): its stair room is too short")
+    p.ceiling = H
+    for q in plans:
+        q["ceiling"] = H
+    bundle["slab_mm"] = S
+    what = [f"{n} {a} -> {b} mm" for n, a, b in (("room height", H0, H), ("slab", S0, S)) if a != b]
+    return f"{', '.join(what)} on every storey ({H + S} mm floor to floor)"
 
 
 def op_use(p, room, use):
@@ -1105,7 +1332,11 @@ def _apply(p, op, bundle, floor=0):
         return p, op_furniture(p, op["action"], op["word"], op.get("room"), op.get("side"), op.get("by"), op.get("turn"),
                                op.get("target"), op.get("other"))
     if k == "door":
-        return p, op_door(p, op["room"], op["action"], op.get("by"), op.get("side"), op.get("width"))
+        return p, op_door(p, op["room"], op["action"], op.get("by"), op.get("side"), op.get("width"), op.get("to"), op.get("offset"))
+    if k == "window":
+        return p, op_window(p, op["room"], op["action"], op.get("side"), op.get("width"), op.get("offset"))
+    if k == "heights":
+        return p, op_heights(bundle, p, op.get("room_height"), op.get("slab"))
     if k == "use":
         return p, op_use(p, op["room"], op["use"])
     if k == "open":
@@ -1119,12 +1350,41 @@ def _apply(p, op, bundle, floor=0):
     if k == "site":
         return p, op_site(bundle, op.get("plot_mm"), p)
     if k == "balcony":
-        return p, op_balcony(p, op["room"], op.get("side"), op.get("depth"))
+        return p, op_balcony(p, op["room"], op.get("side"), op.get("depth"), op.get("length"))
     if k == "bay":
-        return p, op_bay(p, op["room"], op.get("side"), op.get("depth"), op.get("shape", "angled"))
+        return p, op_bay(p, op["room"], op.get("side"), op.get("depth"), op.get("shape", "angled"), op.get("length"))
     if k == "chamfer":
         return p, op_chamfer(p, op["room"], op.get("corner"), op.get("size"))
+    if k in PF.OPS:
+        return PF.apply(p, op, bundle, floor)
     raise Refuse(f"unknown operation {k}")
+
+
+# the operations the floor-plan screen sends (extension/architect_ai/floorplan.rb): the engine takes no other as data
+SCREEN_OPS = frozenset({"heights", "door", "window", "bay", "open", "balcony", "wall", "chamfer", "stair", "partition"}) | PF.OPS
+
+
+def _given(p, op):
+    """A structured operation (the floor-plan screen's tools, or a repeated one) checked before it runs: its rooms are
+    on this floor; two rooms may be given as a room and the wall between them (`room` + `side`, or `room` + `to`)."""
+    op = dict(op)
+    for key in ("room", "a", "b", "to"):
+        if op.get(key) is not None and not isinstance(op[key], str):
+            raise Refuse(f"{key}: a room's id, not {op[key]!r}")
+    for key in ("width", "offset", "by", "depth", "length", "size", "room_height", "slab", "sill", "height", "at", "grid"):
+        v = op.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)):
+            raise Refuse(f"{key}: a number of millimetres, not {v!r}")
+    for key in ("room", "a", "b", "to"):
+        if op.get(key) is not None and op[key] not in p.rooms:
+            raise Refuse(f"no room {op[key]} on this floor")
+    if op.get("op") in ("open", "partition") and "a" not in op:
+        if op.get("room") is None:
+            raise Ask("Which room?")
+        if op.get("to") is None and op.get("side") is None:
+            raise Ask(f"Which wall of {p.rooms[op['room']][0]}? (north, south, east or west)")
+        op["a"], op["b"] = op["room"], op.get("to") or _neighbour(p, op["room"], op["side"], op.get("offset"))
+    return op
 
 
 def _failing(p, entry):
@@ -1133,15 +1393,17 @@ def _failing(p, entry):
     return {n: d for n, ok, d in res if n in hard}
 
 
-def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0):
+def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0, ops_in=None):
     """Apply the instruction to a copy of the bundle. Each clause is one operation, checked on its own: it is kept
-    only if no check that passed before now fails. Returns {bundle, applied, refused, questions, changed, ops}."""
+    only if no check that passed before now fails. Returns {bundle, applied, refused, questions, changed, ops}.
+    `ops_in`: operations given as data (the floor-plan screen's tools) instead of words: the same checks apply."""
     b = json.loads(json.dumps(bundle))
     fl = b["floors"][floor]
     p = Plan.from_dict(fl["plan"])
     entry = fl["entry"]
     applied, refused, questions, ops, changed = [], [], [], [], set()
-    clauses = split(text)
+    clauses = [dict(o) for o in ops_in] if ops_in else split(text)
+    text = text or ("; ".join(json.dumps(o) for o in ops_in) if ops_in else text)
     same = re.match(r"^\s*(the )?same (in|for|to) (the )?(.+)$", (text or "").strip(), re.I)
     if same and history:  # "the same in the other bedroom": the last turn's operations, on the room named now
         last = next((h for h in reversed(history) if h.get("ops")), None)
@@ -1162,7 +1424,7 @@ def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0)
         label = c if isinstance(c, str) else json.dumps(c)
         try:
             if isinstance(c, dict):
-                op = c
+                op = _given(p, c)
             else:
                 hint = next((why for pat, why in UNSUPPORTED if re.search(pat, _norm(c))), None)
                 if hint:
@@ -1186,8 +1448,10 @@ def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0)
                 continue
             before = _failing(p, entry)
             q = p.copy()
-            q, msg = _apply(q, op, b, floor)
-            stack = _stacking_clash(b, floor, p, q)  # AI6: walls carry the floors above them
+            nb = json.loads(json.dumps(b))  # heights, stair, roof and site write to the bundle: a refused one leaves no trace
+            q, msg = _apply(q, op, nb, floor)
+            PF.resync(p, q)  # door, window and doorway styles follow what the operation moved
+            stack = _stacking_clash(nb, floor, p, q)  # AI6: walls carry the floors above them
             if stack:
                 raise Refuse(f"{msg}, but {stack}")
             after = _failing(q, entry)
@@ -1195,13 +1459,18 @@ def edit(bundle, text, ai=False, selected=None, history=(), model=None, floor=0)
             if new:
                 raise Refuse(f"{msg}, but then: " + "; ".join(f"{n} ({d})" for n, d in new.items()))
             changed |= {r for r in q.rooms if q.rooms[r] != p.rooms.get(r)} | _moved_rooms(p, q)
-            p = q
+            p, b = q, nb
+            fl = b["floors"][floor]
             applied.append({"text": label, "done": msg})
             ops.append(op)
         except Ask as e:
             questions.append(f"{label}: {e}")
         except Refuse as e:
             refused.append({"text": label, "why": str(e)})
+        except KeyError as e:  # a structured operation without a field it needs
+            refused.append({"text": label, "why": f"missing {e}"})
+        except (TypeError, ValueError) as e:  # a field of the wrong kind: this operation only, the rest of the batch runs
+            refused.append({"text": label, "why": f"not a valid operation: {e}"})
     fl["plan"] = p.to_dict()
     if applied:
         b["version"] = bundle.get("version", 1) + 1
@@ -1319,6 +1588,10 @@ def save(bundle, folder):
     plans = [Plan.from_dict(fl["plan"]) for fl in bundle["floors"]]
     bodies, passages, dump, profile = build_floors(plans, [fl["name"] for fl in bundle["floors"]], bundle.get("stair"),
                                                    [tuple(fl.get("origin") or (0, 0)) for fl in bundle["floors"]], bundle.get("terraces"))
+    if bundle.get("slab_mm"):  # op_heights: the slab's thickness, and each storey's level with it
+        profile["slab_mm"] = bundle["slab_mm"]
+        for k, st in enumerate(profile["storeys"]):
+            st["z"] = k * (profile["wall_height"] + bundle["slab_mm"])
     if bundle.get("roof"):
         profile["roof"] = bundle["roof"]  # a sloped roof over the top storey (op_roof)
     if bundle.get("site"):
@@ -1709,6 +1982,8 @@ def svg(plans, names=None, highlight=(), scale=0.05, mode="plan", stair=None):
             r_, a0, b0, a1, b1 = c
             g.append(f'<rect x="{sx(a0):.1f}" y="{sy(b1):.1f}" width="{(a1 - a0) * s:.1f}" height="{(b1 - b0) * s:.1f}" fill="none" stroke="{INK}" stroke-width="0.6"/>'
                      f'<line x1="{sx(a0):.1f}" y1="{sy(b0):.1f}" x2="{sx(a1):.1f}" y2="{sy(b1):.1f}" stroke="{INK}" stroke-width="0.4"/>')
+        if not rcp:
+            g.append(PF.svg_extras(p, sx, sy, s, INK))  # columns, beams, flues, niches
         for r, x, y, w, sill, head in p.windows:
             hz, t, a, b, cut = _opening_cut(p, x, y, w, sx, sy, s)
             g.append(cut)
@@ -1841,12 +2116,12 @@ def svg(plans, names=None, highlight=(), scale=0.05, mode="plan", stair=None):
             f'<rect width="100%" height="100%" fill="#ffffff"/>{"".join(parts)}{north}</svg>')
 
 
-def run(folder, text, ai=False, selected=None, out_dir=None, model=None, floor=0):
+def run(folder, text, ai=False, selected=None, out_dir=None, model=None, floor=0, ops=None):
     """Edit the bundle in `folder`; when anything was applied, the next version is saved to `out_dir` (default: a
     v<n> folder beside it) with before / after previews. Returns what the panel shows."""
     bundle = load(folder)
     floor = max(0, min(int(floor or 0), len(bundle["floors"]) - 1))
-    r = edit(bundle, text, ai=ai, selected=selected, history=bundle.get("log", []), model=model, floor=floor)
+    r = edit(bundle, text, ai=ai, selected=selected, history=bundle.get("log", []), model=model, floor=floor, ops_in=ops)
     res = {k: r[k] for k in ("applied", "refused", "questions", "changed", "ops")} | {"version": bundle.get("version", 1)}
     if not r["applied"]:
         return res

@@ -1,0 +1,190 @@
+# Panel actions: drawing intelligence (room sections, elevations, ceiling plan, schedules, sheet)
+
+File: `extension/architect_ai/drawings_ai.rb` (`ArchitectAI::DrawingsAI`, wrappers in `ArchitectAI::Actions`).
+All actions take `(args, &done)` and call `done.call(ok, text, data)` once. They need a built house (`House.find`, rooms
+drafted by `ai_plan` / `house_build`); otherwise `ok: false, "Build a house first ..."`.
+
+Existing code reused (nothing duplicated): the house rooms and levels (`House.read(house, 'rooms' | 'storeys' | 'schedule')`,
+`House.storey_groups`), the same room zone groups `Inspector.rooms` / `Layers` use (`type = zone`, `zone = room`, `room_id`),
+`Builder.operation` for the undo step, `Builder::PLAN_SYMBOLS` (door swings in the plan), `Units` (dimension text and areas), the
+Furniture Studio `schedule` attribute on furniture groups (the data `furniture_schedule` reads), and the `pdf_export` idea of the
+engine (headless Chrome / Edge prints SVG to PDF; done in Ruby so no engine call is needed). The older `drawings` action
+(whole-model plan / front / right / iso scenes) is unchanged.
+
+## How a drawing is made
+
+1. The room is found (see Room arguments).
+2. The visible geometry around it (walls, slabs, wall linings, floor and ceiling finishes, furniture, decor, doors, windows,
+   lights) is read from the real model, in world mm.
+3. For each view the faces are cut by the view's plane, projected on orthographic axes, hidden surfaces are removed by depth
+   order, and the faces cut by the plane are filled as poche (walls solid dark, slabs hatched, furniture grey).
+4. Dimensions and labels come from the model: room outline, the house opening schedule (width, height, sill), furniture bounds,
+   finishes. Nothing is typed.
+5. The same cut plane and parallel camera are also created as SketchUp scenes (section plane + scene named `AI Section - ...`,
+   `AI Elevation - ...`, `AI Plan - ...`, `AI RCP - ...`) with a PNG of each scene. The scenes replace earlier ones of the
+   same name; the user's camera and active section plane come back after the call. One undo step.
+
+Output per drawing: `.svg` (vector, A3 landscape, title block), `.dxf` (R12, layers `A-WALL-CUT`, `A-DIMS`, ... outlines, text),
+optional `.pdf`. Folder: `args.dir`, else `<model folder>/<model title>_drawings/<Room name>/`, else
+`%TEMP%/ArchitectAI/drawings/<Room name>/`.
+
+## Room arguments (all actions)
+
+One of:
+
+| arg | meaning |
+|---|---|
+| `room` or `room_id` | room id (`A-R5`) or name (`Bedroom 1`, case-insensitive, partial name accepted) |
+| `point_mm` | `[x, y]` or `[x, y, z]` world mm: the click point; the room whose outline contains it (z picks the storey) |
+| none | the current selection: a room group (zone), or any object / face inside a room (centre of the selection) |
+
+## Common optional arguments
+
+| arg | default | meaning |
+|---|---|---|
+| `dir` | see above | output folder (a room sub-folder is added unless `dir_exact` is true) |
+| `scenes` | true | create the SketchUp scenes and section planes; `false` writes files only |
+| `png` | true | write a PNG of every created scene (SketchUp export, 1600 px wide) |
+| `dxf` | true | write the DXF next to every SVG |
+| `pdf` | false (sheet: true) | PDF of each drawing (sheet: of the sheet) through the installed Chrome or Edge |
+
+## drawings_rooms `{}`
+
+Lists the rooms a drawing can be made for (for a room picker in the panel).
+`data.rooms = [{id, name, type, storey, area_m2, width_mm, depth_mm, height_mm}]`.
+
+## drawings_space_section `{room | point_mm, direction?, at_mm?}`
+
+`direction`: `both` (default: one section looking North and one looking East), or `N`, `E`, `S`, `W` (the direction the
+section looks). `at_mm`: where the plane cuts, along the looking axis (world mm; a number, or `{ "N": 1800 }`); default the
+room centre, or the `point_mm` click. The drawing shows the room cut: floor slab, side walls and ceiling in poche, the far wall
+with its doors / windows, furniture beyond the cut; dimensions: clear width, floor-to-ceiling height, opening widths, heights and
+sill heights; levels `FFL +0` / `FCL`; labels of furniture and decor with size; finish notes (floor, ceiling, wall).
+
+```json
+{"ok": true, "text": "2 section(s) of Bedroom 1: ...", "data": {
+  "room": {"id": "A-R5", "name": "Bedroom 1", "type": "bedroom", "storey": "Apartment", "area_m2": 11.3, "width_mm": 2998, "depth_mm": 3760, "height_mm": 3000},
+  "sections": [{"side": "N", "name": "SECTION A-A - BEDROOM 1", "scale": "1:25", "cut_at_mm": 1995,
+                "files": {"svg": ".../Bedroom_1_section_north.svg", "dxf": ".../Bedroom_1_section_north.dxf"},
+                "shapes": 410, "scene": {"scene": "AI Section - Bedroom 1 - looking North", "png": ".../Bedroom_1_section_north.png", "section_plane": "..."}}],
+  "scenes": [{"scene": "...", "png": "...", "section_plane": "..."}], "dir": "..."}}
+```
+
+## drawings_room_elevations `{room | point_mm, walls?}`
+
+The interior elevation (wall positioning view) of each wall, seen from inside the room, parallel projection, cropped to the
+room: floor line, ceiling line, wall faces, doors, windows, furniture, curtains, wall panels. Dimensions: overall width,
+floor-to-ceiling height, every opening's width above it, its sill height and its height beside it; labels of furniture and decor
+(name, width x height); notes of the floor, ceiling and wall finish. `walls`: any of `["N","E","S","W"]`, default all four.
+`data.elevations = [{wall, name, scale, files, openings}]`, `data.scenes` as above (scenes `AI Elevation - <room> - <Side> wall`).
+
+## drawings_room_ceiling `{room | point_mm}`
+
+Reflected ceiling plan (seen from below, drawn as a plan so left and right match the floor plan: the SketchUp scene is the true
+view from below, named `... (looking up)`) AND the floor plan with dimensions. Floor plan: cut 1200 mm above the floor, cut
+walls in poche, door swings, windows, furniture, floor pattern for wood / tile finishes; dimension chains along each wall
+(wall segment, opening, wall segment), the overall room size, opening tags, room name and area, north arrow. Ceiling plan:
+ceiling, coves, cornice, lights, a legend of the fittings, ceiling finish and FCL.
+`data = {ceiling_plan: {name, scale, files}, floor_plan: {...}, scenes, room, dir}`.
+
+## drawings_room_plan `{room | point_mm}`
+
+The floor plan only (same drawing as above). `data = {floor_plan: {...}, scenes, room, dir}`.
+
+## drawings_room_sheet `{room | point_mm, pdf?, png?, at_mm?}`
+
+One A1 landscape sheet (SVG, plus PDF and PNG when a browser is installed) with: floor plan, reflected ceiling plan,
+section A-A (looking North) and B-B (looking East), the four elevations, the finish schedule, the door / window schedule and the
+furniture and fittings schedule, border and title block (project, room, sheet number, scale, date, unit note). The scale is the
+first of 1:10 ... 1:200 at which everything fits. It also creates the scenes of all the views.
+`data = {room, files: {svg, pdf, png}, scale, paper, drawings: [{number, title, scale}], schedules: {finish|openings|furniture: {header, rows}}, dir}`.
+
+## schedules_finish `{room | point_mm | all: true, dir?}`
+
+Per room: floor finish (name, material, area), wall finishes (material and net area, measured on the room-side faces of the
+wall lining, openings already excluded; falls back to the wall faces), ceiling (type, material, area), skirting, cornice, light
+fittings. Areas are measured on the model's faces, not computed from the plan. Writes `<room>_finish_schedule.csv`
+(`house_finish_schedule.csv` with `all`).
+
+```json
+{"ok": true, "text": "Finish schedule: 1 room(s), 6 lines. ...csv", "data": {
+  "rooms": [{"room_id": "A-R5", "room": "Bedroom 1", "area_m2": 11.3, "height_mm": 3000,
+             "floor": {"finish": "Herringbone Oak Parquet", "material": "Herringbone Oak Parquet", "area_m2": 11.2},
+             "walls": [{"finish": "Warm Grey Paint", "area_m2": 31.4}], "walls_by_side": {"N": [...]},
+             "ceiling": {"finish": "(paint on slab soffit)", "material": "White Paint", "area_m2": 11.2},
+             "skirting": "yes", "cornice": "yes", "lights": {"Downlight": 4}}],
+  "totals": [{"surface": "Walls", "finish": "Warm Grey Paint", "area_m2": 31.4, "area_text": "31.4 m2"}],
+  "table": [["Bedroom 1", "Floor", "...", "...", 11.2]], "csv": "..."}}
+```
+
+## schedules_doors_windows `{room | point_mm | all: true}`
+
+Every door, window and passage standing in the room's walls, from the house opening schedule: ref, type, room, what it leads to
+(room name or Outside), width, height, sill height, head height, style, interior / exterior. `summary` groups equal openings
+with a count. CSV `<room>_door_window_schedule.csv`.
+`data = {openings: [...], summary: [{kind, width_mm, height_mm, sill_mm, family, count, refs}], table, csv}`.
+
+## schedules_furniture `{room | point_mm | all: true}`
+
+Furniture, soft furnishings (rug, curtains), decor and lighting in the room: name, type, width x depth x height (the object's own
+axes), materials and board count (the cutting list the Furniture Studio stored on the item, the data `furniture_schedule`
+uses). CSV `<room>_furniture_schedule.csv`. `data = {items, lighting: [{room, fitting, qty}], table, csv}`.
+
+## Registration (the lines to add; this file owns none of them)
+
+`main.rb`, the load list: add `drawings_ai` AFTER `floorplan` and BEFORE `actions`, so that `Actions.guard` exists when it
+loads and `Actions::PUBLIC` finds the methods:
+
+```ruby
+%w[bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai ai_design workspace render_studio actions ...
+```
+
+(`drawings_ai.rb` defines `ArchitectAI::Actions.drawings_*` itself; `Actions.guard` is looked up when an action RUNS, so loading
+before `actions.rb` is fine, but it must load after `house`, `builder` and `units`, whose constants it uses at run time.)
+
+`actions.rb`, `PUBLIC`: add after `floor_info floor_set floor_add floor_opacity plan_tools plan_tool_apply`:
+
+```
+drawings_rooms drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet schedules_finish schedules_doors_windows schedules_furniture
+```
+
+`actions.rb`, `NEEDS_UNITS` (these create scenes and section planes; the schedules only read and write CSV files):
+
+```
+drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet
+```
+
+`commander.rb` catalogue (id => [description, mutating, owner-style third value as the other rows]):
+
+```ruby
+'drawings_space_section' => ['Section drawing through the selected room (both directions or one), scenes + SVG/DXF', true, o],
+'drawings_room_elevations' => ['The four interior elevations of the selected room with dimensions and labels', true, o],
+'drawings_room_ceiling' => ['Reflected ceiling plan and dimensioned floor plan of the selected room', true, o],
+'drawings_room_plan' => ['Dimensioned floor plan of the selected room', true, o],
+'drawings_room_sheet' => ['One A1 sheet of the selected room: plan, ceiling plan, sections, elevations, schedules, title block', true, o],
+'schedules_finish' => ['Finish schedule (floor, walls, ceiling with measured areas) of the selected room or the whole house', false, o],
+'schedules_doors_windows' => ['Door and window schedule (sizes, sill heights, counts) of the selected room or the house', false, o],
+'schedules_furniture' => ['Furniture, decor and lighting schedule of the selected room or the house', false, o],
+'drawings_rooms' => ['List the rooms drawings can be made for', false, o],
+```
+
+`mcp.rb` (tool list, same shape as `'drawings' => ['Create plan and elevation scenes', true]`): the same ids, descriptions and
+mutating flags as above.
+
+Panel: a "Drawings" section needs a room picker (`drawings_rooms`), buttons for the five drawing actions, three schedule
+buttons, and to show `data.files.svg` / `data.files.png` and `data.scenes[].png` (use `Assets.url(file)` for the preview) and
+`data.schedules` / `data.table` as tables.
+
+## Test
+
+`A:\SKETCHUP\FurniMaker\review\drawings_test.rb` (loads `drawings_ai.rb` from the repo after ArchitectAI, drafts a 2BHK with
+`ai_plan`, then runs every action for a bedroom and the living room and checks scenes, files, dimensions and schedule rows).
+Run with `run_wait.ps1 -script ...drawings_test.rb -done ...drawings_result.json`. Samples: `A:\SKETCHUP\FurniMaker\review\drawings_out\`.
+
+## Known limits
+
+- Hidden surfaces use depth order of faces (painter), not exact per-pixel visibility: wrong only for faces that interpenetrate.
+- A room that is not a rectangle (nibs, L shape) gets elevations of its bounding rectangle; areas still use the real outline.
+- Wall thickness for the margins is 230 mm on an outer wall, 150 mm inside (read from the wall block's position), not measured per wall.
+- The DXF holds outlines on layers (no hatch fill); the SVG / PDF hold the fills.
+- The PDF / PNG of a sheet need Chrome or Edge installed (looked up in the usual Windows folders); without one the SVG is still written.

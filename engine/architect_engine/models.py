@@ -85,7 +85,8 @@ def kind_of(op):
     if item.get("kind") in ("finish", "ceiling", "trim", "lighting", "light", "structure"):
         return None
     for key, kind in (("bedside", "bedside"), ("single bed", "bed_single"), ("bed", "bed"), ("sofa", "sofa"), ("armchair", "armchair"),
-                      ("coffee table", None), ("dining table", "dining_table"), ("dining chair", "dining_chair"), ("office chair", "office_chair"),
+                      ("side table", "side_table"), ("console table", "console"), ("coffee table", None), ("dining table", "dining_table"),
+                      ("dining chair", "dining_chair"), ("office chair", "office_chair"),
                       ("desk", "desk"), ("tv unit", "tv_unit"), ("bench", "bench"), ("vase", "vase"), ("potted plant", "plant"),
                       ("books", "books"), ("floor lamp", "floor_lamp"), ("table lamp", "table_lamp"),
                       ("rug", "rug"), ("wall art", "art"), ("mirror", "mirror")):
@@ -204,17 +205,55 @@ def choose(models, kind, w, d, h, n=0, room=FACE_LIMIT):
     return m, sc
 
 
+def _forced(models, kind, rel, w, d, h):
+    """(model, scale, None) of the owner's named file (AI4: "use my grey sofa") standing in for a planned w x d x h piece, or
+    (None, None, reason). The owner chose the model, so it is not dropped for a size the automatic pick would refuse: it is
+    scaled uniformly (0.5 to 2) into the planned footprint, and refused only when it still overruns it by over 30 %."""
+    rel = rel.replace("\\", "/").lower().lstrip("/")
+    ms = sorted((m for m in models if m["kind"] == kind and m["path"].replace("\\", "/").lower().endswith("/" + rel)), key=lambda m: m["path"])
+    if not ms:
+        return None, None, f"{rel} is not in the model library index (it must stand in the {kind} folder; a file whose size or shape does not fit its kind is left out)"
+    m = ms[0]
+    got = _fit(m, kind, w, d, h)
+    if got:
+        return m, got[0], None
+    s = max(0.5, min(2.0, min(w / m["w"], d / m["d"])))
+    if m["w"] * s > 1.3 * w + 100 or m["d"] * s > 1.3 * d + 100:
+        return None, None, f"{rel} ({round(m['w'])} x {round(m['d'])} mm) is too large for the {round(w)} x {round(d)} mm place"
+    return m, (s, s, s), None
+
+
 def apply(ops, models):
-    """Mark every furniture op a library model fits. Returns {"used": {kind: count}, "no_fit": {kind: count}, "models": n}."""
+    """Mark every furniture op a library model fits. Returns {"used": {kind: count}, "no_fit": {kind: count}, "models": n}.
+    An op tagged op["_use"] = "sofa/grey.skp" (AI4: the owner's own choice, cad_house._ai4_rooms) takes that file when it is in
+    the library ("owner": {"used": n, "refused": [reasons]})."""
+    uses = {id(op): op.pop("_use") for op in ops if "_use" in op}
+    owner = {"used": 0, "refused": []}
     models = clean(models)
     used, no_fit, seen, faces = {}, {}, {}, 0
     if not models:
-        return {"used": used, "no_fit": no_fit, "models": 0}
+        owner["refused"] = [f"{r}: the model library is empty" for r in sorted(set(uses.values()))]
+        return {"used": used, "no_fit": no_fit, "models": 0, **({"owner": owner} if uses else {})}
     have = {m["kind"] for m in models}
     for op in ops:
         if op.get("op") != "furniture":
             continue
         kind = kind_of(op)
+        if id(op) in uses and kind:
+            lo, hi = tree_bounds(op["tree"])
+            m, sc, why = _forced(models, kind, uses[id(op)], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
+            if why:
+                owner["refused"].append(why)
+            else:
+                faces += m.get("faces", 0)
+                u = m.get("unit", 1.0)
+                op["model"] = {"path": m["path"], "kind": kind, "scale": [round(v * u, 6) for v in sc], "rot": m.get("rot", 0), "unit": u,
+                               "size_mm": [round(m["w"] * sc[0]), round(m["d"] * sc[1]), round(m["h"] * sc[2])], "owner_choice": True,
+                               "centre": [round((lo[0] + hi[0]) / 2, 1), round((lo[1] + hi[1]) / 2, 1)], "base": round(lo[2], 1)}
+                used[kind] = used.get(kind, 0) + 1
+                owner["used"] += 1
+                seen[kind] = seen.get(kind, 0) + 1
+                continue
         if kind not in have:
             continue
         lo, hi = tree_bounds(op["tree"])
@@ -232,7 +271,7 @@ def apply(ops, models):
                        "centre": [round((lo[0] + hi[0]) / 2, 1), round((lo[1] + hi[1]) / 2, 1)],
                        "base": round(hi[2] - m["h"] * sc[2] if kind == "pendant" else lo[2], 1)}  # a pendant hangs from its top
         used[kind] = used.get(kind, 0) + 1
-    return {"used": used, "no_fit": no_fit, "models": len(models), "faces": faces}
+    return {"used": used, "no_fit": no_fit, "models": len(models), "faces": faces, **({"owner": owner} if uses else {})}
 
 
 def from_library(root):

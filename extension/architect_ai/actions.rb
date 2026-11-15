@@ -716,8 +716,24 @@ module ArchitectAI
 
     def self.room_generator_generate(args, &done) = guard(done) { RoomGenerator.generate_action(args, &done) }
 
+    # Room references: images per room, each a room photo (the room is generated to match) or a mood board (its style
+    # is applied to that room); stored on the house, kept across rebuilds.
+    def self.room_refs_list(args, &done) = guard(done) { RoomRefs.list(args, &done) }
+
+    def self.room_refs_add(args, &done) = guard(done) { RoomRefs.add(args, &done) }
+
+    def self.room_refs_remove(args, &done) = guard(done) { RoomRefs.remove(args, &done) }
+
+    def self.room_refs_generate(args, &done) = guard(done) { RoomRefs.generate(args, &done) }
+
     # Command bar: plain words -> a plan of whitelisted actions (args text, provider, attached: photo paths).
-    def self.command_plan(args, &done) = guard(done) { Commander.plan(args['text'], args['provider'], args['attached'], &done) }
+    def self.command_plan(args, &done) = guard(done) { Commander.plan(args['text'], args['provider'], args['attached'], args, &done) }
+
+    # Copilot: the owner Project rules (args text saves them) and the conversation kept with the model (args add, clear).
+    def self.command_rules(args, &done) = guard(done) { done.call(true, 'Project rules', 'rules' => args.key?('text') ? Commander.set_rules(args['text']) : Commander.rules) }
+    def self.command_context(args, &done) = guard(done) { done.call(true, 'Context', Commander.context_chip(args)) }
+    def self.command_history(args, &done) = guard(done) { done.call(true, 'Copilot conversation', 'history' => Commander.history_action(args)) }
+    def self.ar_export(args, &done) = guard(done) { ArExport.run(args, &done) }
 
     # Command bar: run a plan's steps in order (args steps, attached); anything outside the action list is refused.
     def self.command_run(args, &done) = guard(done) { Commander.run(args['steps'], args['attached'], &done) }
@@ -825,6 +841,15 @@ module ArchitectAI
       end
     end
 
+    # The Assets library (assets.rb): furniture, materials and treatments, built-in and the owner's own
+    def self.assets_list(args, &done) = guard(done) { Assets.list(args, &done) }
+    def self.assets_add_material(args, &done) = guard(done) { Assets.add_material(args, &done) }
+    def self.assets_add_furniture(args, &done) = guard(done) { Assets.add_furniture(args, &done) }
+    def self.assets_import_folder(args, &done) = guard(done) { Assets.import_folder(args, &done) }
+    def self.assets_thumbs(args, &done) = guard(done) { Assets.thumbs_build(args, &done) }
+    def self.assets_use(args, &done) = guard(done) { Assets.use(args, &done) }
+    def self.assets_update(args, &done) = guard(done) { Assets.update(args, &done) }
+
     def self.ai_reference(args, &done)
       guard(done) { House.reference_ai(args, &done) }
     end
@@ -909,7 +934,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture furniture_brief house_documents house_scenes project_pipeline
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     house_apply_concept house_keep house_restore house_undo house_instruct house_design house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_budget].freeze
+                     floor_set floor_add plan_tool_apply presets_add presets_remove presets_import_folder presets_apply presets_previews_build object_flip object_rotate object_align object_duplicate object_replace object_delete layers_regenerate object_set object_material_replace object_material_adjust render_ai_cameras render_ai_walkthrough render_ai_storyboard sim_sun_set sim_shadow_study drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet house_apply_concept house_keep house_restore house_undo house_instruct house_design house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_budget room_refs_add room_refs_remove room_refs_generate assets_use].freeze
 
     def self.house_documents(args, &done) = House.documents(args, &done)
     def self.house_scenes(args, &done) = House.scenes(args, &done)
@@ -935,9 +960,20 @@ module ArchitectAI
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change
-                room_generator_spaces room_generator_generate command_plan command_run command_attach ai_providers ai_review models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
+                room_generator_spaces room_generator_generate room_refs_list room_refs_add room_refs_remove room_refs_generate command_plan command_run command_attach command_rules command_history command_context workspace ar_export ai_providers ai_review models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
-                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show house_layout]
+                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show model_snapshot concept_images panel_size house_layout
+                assets_list assets_add_material assets_add_furniture assets_import_folder assets_thumbs assets_use assets_update
+                object_selected object_set object_material_replace object_material_adjust viewport_look
+                presets_list presets_add presets_remove presets_import_folder presets_apply presets_previews_build
+                floor_info floor_set floor_add floor_opacity plan_tools plan_tool_apply
+                object_flip object_rotate object_align object_duplicate object_replace object_visibility object_delete
+                site_lookup site_last site_sun site_apply_sun site_open_map
+                layers_list layers_isolate layers_toggle layers_show_all layers_select layers_regenerate
+                drawings_rooms drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet schedules_finish schedules_doors_windows schedules_furniture
+                sim_report sim_sun_set sim_shadow_study
+                render_caps render_estimate render_start render_status render_cancel render_gallery render_open render_cameras
+                render_ai_caps render_ai_direct render_ai_status render_ai_cancel render_ai_cameras render_ai_walkthrough render_ai_storyboard render_ai_enhance]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

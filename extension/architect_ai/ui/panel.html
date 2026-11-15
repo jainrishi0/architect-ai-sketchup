@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark">
   <title>ARCHITECT AI</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
   <header>
-    <div class="brand"><span class="logo">A</span><div><strong>ARCHITECT AI</strong><small id="ext-version"></small></div></div>
+    <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20.5 12 3l9 17.5"/><path d="M7.2 20.5 12 11.6l2.6 4.9H10"/></svg></span><div><strong>ARCHITECT AI</strong><small id="ext-version"></small></div></div>
     <div class="row-tight">
       <button id="new-project" class="link" title="Start a new project (File > New)">New project</button>
       <button id="units-badge" class="pill" title="Project Settings: measurement system">Units: …</button>
@@ -31,14 +31,19 @@
       <button data-tab="drawings" title="Drawings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M4 20h6M4 20v-6M14 4h6v6M8 8l2 2M12 12l2 2"/></svg><span>Drawings</span></button>
       <button data-tab="boq" title="Quantities"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h3"/></svg><span>Quantities</span></button>
       <button data-tab="render" title="Render"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg><span>Render</span></button>
+      <button data-tab="site" title="Site and climate: surroundings, sun path, weather, wind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Site &amp; climate</span></button>
       <button data-tab="furnimaker" title="FurniMaker: a furniture photo to a model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h9v7H3zM5 10l2-2 2 2 1.5-1.5L12 10M15 14v-3a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v3M14 14h8v3h-8zM15 17v3M21 17v3"/></svg><span>FurniMaker</span></button>
       <button data-tab="roomgen" title="Room Generator: a room photo to that room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h9v7H3zM5 10l2-2 2 2 1.5-1.5L12 10M13 21V12l4.5-3 4.5 3v9zM15 21v-3h5v3"/></svg><span>Room Generator</span></button>
+      <button data-tab="inspector" title="Properties: size, place and materials of the selected object"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4"/></svg><span>Properties</span></button>
+      <button data-tab="presets" title="Inspiration library: room presets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v13h-15zM4.5 15.5l4.5-4.5 4 4 2.5-2.5 4 4M15 9.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span>Inspiration</span></button>
+      <button data-tab="floorplan" title="Floor plan: plan tools, floor heights, rooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h7M11 4v4M11 14v6M15 11h5"/></svg><span>Floor plan tools</span></button>
     </nav>
 
     <main>
       <section id="cmd" class="cmdbar" aria-label="Command" hidden>
+        <p id="cmd-ctx" class="cmd-ctx" aria-live="polite" title="What short requests apply to" hidden></p>
         <div class="row cmd-line">
-          <input id="cmd-text" placeholder="Tell ARCHITECT AI what to do…" aria-label="Command" autocomplete="off">
+          <textarea id="cmd-text" rows="2" maxlength="4000" placeholder="Describe what to do, how, and what to follow…" aria-label="Command" autocomplete="off"></textarea>
           <button id="cmd-attach" title="Attach a photo the steps may use">Attach photo…</button>
           <select id="cmd-ai" aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
           <button class="primary" id="cmd-go">Plan</button>
@@ -47,12 +52,44 @@
           <span id="cmd-files" class="hint"></span>
           <label class="cmd-auto"><input type="checkbox" id="cmd-auto"> Autonomous: run the steps at once</label>
         </div>
+        <p id="cmd-status" class="hint" aria-live="polite" hidden></p>
+        <div id="cmd-form" class="cmd-form" hidden>
+          <h3 id="cmd-form-title" class="sub">What should it create?</h3>
+          <select id="cmd-form-kind" aria-label="What to create">
+            <option value="plan">A floor plan from a brief</option><option value="room">A room design</option><option value="furniture">Furniture</option>
+            <option value="drawings">Drawings (plans, elevations, views)</option><option value="render">A render</option>
+          </select>
+          <div id="cmd-form-chips" class="row wrap"></div>
+          <textarea id="cmd-form-text" rows="3" maxlength="4000" placeholder="Say what, how and what to follow, e.g. 3 BHK on 30 x 50 ft, east facing, 230 mm outer walls, Vastu, Japandi"></textarea>
+          <div class="row"><button class="primary" id="cmd-form-go">Plan it</button></div>
+        </div>
+        <div id="cmd-question" class="cmd-question" hidden>
+          <p id="cmd-q"></p>
+          <div id="cmd-q-opts" class="row wrap"></div>
+        </div>
         <div id="cmd-plan" hidden>
           <p id="cmd-reply" class="hint"></p>
-          <ol id="cmd-steps"></ol>
-          <button class="primary" id="cmd-run">Run these steps</button>
+          <ol id="cmd-steps" class="cmd-steps"></ol>
+          <div class="row wrap">
+            <button class="primary" id="cmd-run">Run all</button>
+            <button id="cmd-edit" type="button">Edit text</button>
+            <button id="cmd-undo" type="button" hidden>Undo this run</button>
+          </div>
         </div>
+        <div id="cmd-comply" hidden></div>
+        <div id="cmd-out-wrap"><pre id="cmd-out" class="hint" hidden></pre><button id="cmd-out-fix" type="button" hidden>Turn the fixes into a plan</button></div>
         <ul id="cmd-log"></ul>
+        <details class="cmd-rules-box">
+          <summary>Project rules</summary>
+          <p class="hint">Standing instructions kept with this model and sent with every request, e.g. "230 mm outer walls, Vastu, kitchen south-east, Japandi, follow NBC".</p>
+          <textarea id="cmd-rules" rows="3" maxlength="2000" aria-label="Project rules"></textarea>
+          <div class="row"><button id="cmd-rules-save" type="button">Save rules</button></div>
+        </details>
+        <details class="cmd-hist-box">
+          <summary>Conversation</summary>
+          <ul id="cmd-hist"></ul>
+          <div class="row"><button id="cmd-hist-clear" type="button">Clear</button></div>
+        </details>
         <details>
           <summary>AI connections</summary>
           <p class="hint">The local AI (Ollama on this computer) plans by default. A cloud AI is used only when you pick it above,
@@ -86,8 +123,6 @@
       </section>
       <section id="tab-architecture" class="tab active">
         <h2>Floor plan</h2>
-        <p class="hint">Step 1 of the workflow: start from your CAD floor plan, or build a single room. Then Design, Catalog and
-          Furnish the interiors, Check the result, and issue Drawings, Quantities and Renders.</p>
         <p class="hint">Builds a room beside your existing model: floor slab, walls with a flush door (west) and sliding and casement windows (east, south), lintels, chajjas, and corner columns and beams of an RCC frame. The RCC frame is a visual representation only, not structural design. One Ctrl+Z undoes it.
           Type values in the project unit, or with a unit: 3000 mm, 300 cm, 3 m, 10 ft, 120 in, 10' 6".</p>
         <div class="grid">
@@ -158,6 +193,7 @@
 
       <section id="tab-roomgen" class="tab">
         <h2>Room Generator</h2>
+        <div id="room-refs-root"></div>
         <p class="hint">A photo of a whole room becomes that room in SketchUp: the local vision model lists every piece it sees,
           where it stands (beside the bed, at its foot, on the ceiling) and the floor, walls and feature wall; the photo gives
           every colour. The room is built at the size you give (or inside the room you select) and each piece is made by the
@@ -169,8 +205,25 @@
           holds one; otherwise it is listed as not built.</p>
       </section>
 
+      <section id="tab-inspector" class="tab">
+        <h2>Properties</h2>
+        <div id="inspector-root"></div>
+      </section>
+
+      <section id="tab-presets" class="tab">
+        <h2>Inspiration library</h2>
+        <div id="presets-root"></div>
+      </section>
+
+      <section id="tab-floorplan" class="tab">
+        <h2>Floor plan</h2>
+        <div id="floorplan-root"></div>
+      </section>
+
       <section id="tab-library" class="tab">
-        <h2>Model library</h2>
+        <h2>Assets</h2>
+        <div id="assets-root"></div>
+        <h2 class="sub">Model library by kind</h2>
         <p class="hint">Real furniture and decor models (.skp) on this computer, one folder per kind. Every house build uses
           the model that fits each planned piece first; pick one here to place it yourself.</p>
         <div class="row"><select id="lib-kind" aria-label="Kind"></select><span id="lib-count" class="hint"></span></div>
@@ -302,9 +355,7 @@
             <button id="plan-versions" class="link">Versions</button></div>
           <div id="plan-edit-result"></div>
           <h2 class="sub">Model library</h2>
-          <p class="hint">Real furniture and decor models (.skp) you collected, one folder per kind (sofa, bed, armchair,
-            vase, plant ...). A build uses the model that fits each planned piece instead of the built-in one.
-            <span id="models-status">checking…</span></p>
+          <p class="hint">Models in the Library are used first in every build. <span id="models-status">checking…</span></p>
           <div class="row"><button id="models-open" class="link">Open the models folder</button></div>
           <h2 class="sub">AI Design: from reference images</h2>
           <p class="hint">Select a room (or one wall, or a piece of furniture) in the house, add one or more reference photos and
@@ -349,10 +400,6 @@
           <h2 class="sub">Versions</h2>
           <div id="history"></div>
         </div>
-        <div class="notice"><strong>Local AI (AI4).</strong> With the box ticked, clauses the fixed phrasing cannot read
-          ("make the bedrooms feel warmer") go to a model running in Ollama on this computer. It can only choose from the
-          finishes, ceilings, styles and concepts the engine knows; every edit is validated, and anything it cannot do
-          is listed, never guessed. Nothing leaves the computer.</div>
       </section>
 
       <section id="tab-materials" class="tab">
@@ -412,14 +459,12 @@
 
       <section id="tab-render" class="tab">
         <h2>Render</h2>
-        <p class="hint">Exports the current SketchUp view as a 3840 × 2160 anti-aliased PNG (viewport quality).</p>
-        <button class="primary" data-action="render">Export 4K image…</button>
-        <h2 class="sub">Photoreal render (Blender Cycles)</h2>
-        <p class="hint">Renders the current view and every scene with real light, using the Blender already installed
-          on this computer. It runs in the background (a few minutes per view); the images are saved next to the model.
-          The geometry is exactly this model; lighting is daylight plus the model's LED lights. For D5 Render, use its
-          own LiveSync plugin: ARCHITECT AI materials and scenes are ready for it.</p>
-        <button data-action="render_photoreal">Photoreal render</button>
+        <div id="render-root"></div>
+      </section>
+
+      <section id="tab-site" class="tab">
+        <h2>Site &amp; climate</h2>
+        <div id="site-root"></div>
       </section>
     </main>
   </div>

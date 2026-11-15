@@ -3,7 +3,7 @@ require 'json'
 # runner) and the other files still load: one broken file never takes the whole extension down. The owner is told
 # which file failed once SketchUp is up. (tools/build_rbz.py --install checks every file before installing.)
 $architect_ai_load_errors = []
-%w[bridge engine jobs units builder models style house design_nl ai_design actions panel furnimaker room_generator design_reader vray_lights photo_match mcp commander render_export motion package procedural/procedural].each do |f|
+%w[bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai simulation ai_design workspace render_studio render_ai actions panel furnimaker room_generator room_refs design_reader vray_lights photo_match mcp commander ar_export render_export motion package procedural/procedural].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e
@@ -59,11 +59,13 @@ module ArchitectAI
   end
 
   class AppObserver < Sketchup::AppObserver
-    def onNewModel(_model)
+    def onNewModel(model)
+      Inspector.watch(model)
       Panel.model_changed
     end
 
-    def onOpenModel(_model)
+    def onOpenModel(model)
+      Inspector.watch(model)
       Panel.model_changed
     end
 
@@ -129,6 +131,7 @@ module ArchitectAI
     Engine.start
     when_model_ready do
       m = Sketchup.active_model
+      Inspector.watch(m)
       Sketchup.file_new if starter_model?(m) && !m.modified?
       Panel.show if open_on_start?
     end

@@ -279,7 +279,7 @@ class RoofDrainage(unittest.TestCase):
 class Site(unittest.TestCase):
     def test_a_plot_gets_its_wall_gates_drive_and_steps(self):
         import collections
-        from architect_engine import site as SI
+        from architect_engine import plot_site as SI
         from architect_engine.furniture import parts as PT
         self.assertEqual(SI.plot_from_brief({"plot_ft": [30, 80]}), [9144, 24384])
         st = SI.plan([9144, 24384], (0, 0, 7144, 16000), {"x": 3000, "y": 0, "w": 1000, "side": "S"})
@@ -308,7 +308,7 @@ class Site(unittest.TestCase):
             self.assertIn(word, svg)
 
     def test_a_side_entrance_and_a_front_balcony(self):
-        from architect_engine import site as SI
+        from architect_engine import plot_site as SI
         balcony = [(4500, -115), (7000, -115), (7000, -1615), (4500, -1615)]
         st = SI.plan([9144, 24384], (0, -115, 7400, 20185), {"x": 0, "y": 750, "w": 1000, "side": "W"}, avoid=[balcony], facing="E")
         ok = {c["id"]: c["pass"] for c in st["checks"]}

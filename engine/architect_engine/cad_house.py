@@ -226,14 +226,20 @@ def _split_t_junctions(tris):
     edge carries that vertex, so shared edges match exactly (the union then has no false inner boundary)."""
     verts = {p for t in tris for p in t}
     todo, out = list(tris), []
+    budget = 50 * len(tris) + 1000  # a vertex that sits within the tolerance of a sliver's edge could split it forever
     while todo:
         t = todo.pop()
+        budget -= 1
+        if budget < 0:
+            out.append(t)
+            continue
         for i in range(3):
             a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
             L = math.dist(a, b)
-            p = next((v for v in verts if v not in t and abs(math.dist(a, v) + math.dist(v, b) - L) < 0.05), None)
+            p = next((v for v in verts if v not in t and math.dist(a, v) > 0.05 and math.dist(v, b) > 0.05
+                      and abs(math.dist(a, v) + math.dist(v, b) - L) < 0.05), None)
             if p:
-                todo += [[a, p, c], [p, b, c]]
+                todo += [s for s in ([a, p, c], [p, b, c]) if abs(_area(s)) >= 0.01]  # no zero-area slivers
                 break
         else:
             out.append(t)
@@ -828,6 +834,19 @@ def prism(tris, z0, z1):
     return m
 
 
+def slab_cut(poly, cuts, z0, z1):
+    """A slab over `poly` with the boxes `cuts` (x0, y0, x1, y1) cut clean through it."""
+    import shapely
+    from shapely.geometry import Polygon as _SP, box as _box
+    body = _SP(poly).buffer(0)
+    for c in cuts:
+        body = body.difference(_box(*c))
+    tris_ = [[tuple(q) for q in t.exterior.coords[:3]] for pg in (getattr(body, "geoms", None) or [body])
+             if pg.geom_type == "Polygon" for t in shapely.constrained_delaunay_triangles(pg).geoms]
+    tris_ = [t if _area(t) > 0 else t[::-1] for t in tris_ if abs(_area(t)) > 1]
+    return prism(tris_, z0, z1)
+
+
 def slab(poly, z0, z1):
     pts = list(poly) if _area(poly) > 0 else list(poly)[::-1]
     return g.translate(g.extrude(pts, z1 - z0, "XY"), 0, 0, z0)
@@ -1050,36 +1069,54 @@ def build(dump, profile, lod=2, design=None):
                                   f"under the wall, {PLINTH_BEAM_D} mm deep below the slab; size is visual, not a structural design"))
         # slab under this storey: ground slab on grade, upper slabs the outline of the storey below (stair void cut)
         base = storeys[k - 1]["footprint"] if k else s["footprint"]
-        if k and void:  # one slab with the stair well as a real hole (four clipped pieces left seams across the slab)
-            import shapely
-            from shapely.geometry import Polygon as _SP, box as _box
-            body = _SP(base).buffer(0).difference(_box(*void))
-            tris_ = [[tuple(q) for q in t.exterior.coords[:3]] for pg in (getattr(body, "geoms", None) or [body])
-                     if pg.geom_type == "Polygon" for t in shapely.constrained_delaunay_triangles(pg).geoms]
-            tris_ = [t if _area(t) > 0 else t[::-1] for t in tris_ if abs(_area(t)) > 1]
-            ops.append(_solid(f"Floor slab - {name} 1", "Slab (RCC, visual)", prism(tris_, z - SL, z), "rcc"))
+        cuts = ([tuple(void)] if k and void else []) + [tuple(b["rect"]) for b in profile.get("flues", []) + profile.get("voids", [])
+                                                       if k and b["storey"] == k]  # the stair well, flue shafts, floor openings
+        if cuts:  # one slab with its holes as real holes (four clipped pieces left seams across the slab)
+            ops.append(_solid(f"Floor slab - {name} 1", "Slab (RCC, visual)", slab_cut(base, cuts, z - SL, z), "rcc"))
         elif len(base) >= 3 and abs(_area(base)) > 1e4:
             ops.append(_solid(f"Floor slab - {name} 1", "Slab (RCC, visual)", slab(base, z - SL, z), "rcc"))
+        for bi, bm in enumerate([b for b in profile.get("beams", []) if b["storey"] == k], 1):  # beams of the floor-plan tool
+            bq = [tuple(c_) for c_ in bm["poly"]]
+            if bm["width"] <= 230:  # as wide as its wall: kept 2 mm inside it, so no two faces share a plane
+                bq = [tuple(c_) for c_ in _offset(bq if _area(bq) > 0 else bq[::-1], 2)] or bq
+            ops.append(_solid(f"Beam B{bi:02d} - {name}", "Beam (RCC, visual - not structural design)",
+                              slab(bq if _area(bq) > 0 else bq[::-1], z + H - bm["depth"], z + H), "rcc",
+                              f"{bm['width']:.0f} x {bm['depth']:.0f} mm under the slab; size is visual, not a structural design"))
+        for ni, nc in enumerate([n_ for n_ in profile.get("niches", []) if n_["storey"] == k], 1):  # furred niches (floor-plan tool)
+            for pi, (rc, nz0, nz1) in enumerate(nc["pieces"], 1):
+                nq = [(rc[0], rc[1]), (rc[2], rc[1]), (rc[2], rc[3]), (rc[0], rc[3])]
+                ops.append(_solid(f"Wall niche N{ni:02d}.{pi} - {name}", "Wall niche (furred out, plasterboard on GI frame; visual)",
+                                  slab(nq, z + nz0, z + nz1), "paint_warm_white", "built out from the wall face: the wall behind is not cut"))
         # openings: infill above / below and the door or window
         for o in s["openings"]:
             q = _gap_quad(o)
             refs[o["kind"]] += 1  # opening reference for schedules: G-D1 = ground floor, door 1
             o["ref"] = ref = f"{s['initial']}-{o['kind'][0].upper()}{refs[o['kind']]}"
+            style = o.get("style")
             if o["kind"] == "window":
                 sill, head = profile.get("sill", 900), profile.get("head", 2100)
-                wtree = window("sliding" if o["width"] >= 1800 else "casement", 0, o["width"], sill, head - sill, o["thickness"], a,
-                               {"window_frame": "black_metal"})
+                if style and o.get("head"):  # a French window or an opening of its own sill and head
+                    sill, head = o.get("sill", sill), o["head"]
+                o["sill_mm"], o["head_mm"] = sill, head
+                wtree = None if style == "open" else window("french" if style == "french" else "sliding" if o["width"] >= 1800 else "casement",
+                                                            0, o["width"], sill, head - sill, o["thickness"], a, {"window_frame": "black_metal"})
                 parts = collections.defaultdict(list)  # every node of a name (frame and sash jambs share names)
-                for n, vs, _ in world_meshes(wtree):
+                for n, vs, _ in (world_meshes(wtree) if wtree else []):
                     parts[n["name"]] += vs
+                if wtree is None:  # an unglazed opening: a sill wall below, the lintel above, no frame
+                    parts["Window sill"] = [(0, 0, sill)]
+                    parts["Jamb left"] = parts["Jamb right"] = [(0, o["thickness"], sill)]
                 # the stone sill is bedded ON the sill wall (not sunk into it); the frame sits mid-wall: the inner reveal
                 # runs from the frame to the room face (AI2c)
                 o["sill_bottom"] = min(v[2] for v in parts["Window sill"])
                 o["frame_inner"] = max(v[1] for k in ("Jamb left", "Jamb right") for v in parts[k])
                 o["frame_outer"] = min(v[1] for k in ("Jamb left", "Jamb right") for v in parts[k])  # Q2: external reveal depth
+                if wtree is None:
+                    o["frame_outer"] = 0
                 ops.append(_solid(f"Sill wall under {ref}", "Wall - Masonry (plastered, painted)", slab(q, z, z + o["sill_bottom"]), "paint_warm_white"))
             else:
-                head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("passage_head", 2400)
+                head = profile.get("door_head", 2100) if o["kind"] == "door" or o.get("frame") else profile.get("passage_head", 2400)
+                o["head_mm"] = head
             ops.append(_solid(f"Lintel over {ref}", "Lintel (RCC, visual)", slab(q, z + head, z + H), "paint_warm_white"))
             if k == 0:  # the plinth beam runs on under the opening's gap in the wall hatch
                 ops.append(_solid(f"Plinth beam - {name} under {ref}", "Beam (RCC plinth beam, visual - not structural design)",
@@ -1094,12 +1131,16 @@ def build(dump, profile, lod=2, design=None):
                 # Q4: architraves on each room face (6 mm lining); an exterior door only on its inside face
                 ext_t = o["exterior"] and -o["inside_sign"] * (o["u"][0] * yax[0] + o["u"][1] * yax[1]) > 0  # y = t face is outside
                 faces = [f for f in ("t", "0") if not o["exterior"] or (f == "t") != ext_t]
-                fam = "double" if w > 1250 else "panelled" if o["exterior"] else "flush"  # Q5: a panelled entrance door, flush doors inside; pairs over 1250
+                fam = {"sliding": "sliding", "unequal": "unequal"}.get(style) or ("double" if w > 1250 else "panelled" if o["exterior"] else "flush")  # Q5: a panelled entrance door, flush doors inside; pairs over 1250
                 tree = door(fam, 0, w, profile.get("door_head", 2100), t, a, None, swing=swing,
                             architraves=[(f, PLASTER_IN) for f in faces], base=FIN)
                 ops.append({"op": "furniture", "tree": tree, "name": f"Door {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
                             "item": {"type": "opening", "kind": "door", "template": fam}})
             screen = None
+            if o["kind"] == "passage" and o.get("frame") and not o.get("screen"):  # a doorway with a timber frame and no leaf
+                tree = door("frame", 0, w, head, t, a, None, swing="in", architraves=[(f, PLASTER_IN) for f in ("t", "0")], base=FIN)
+                ops.append({"op": "furniture", "tree": tree, "name": f"Doorway frame {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
+                            "item": {"type": "opening", "kind": "door", "template": "frame"}})
             if o["kind"] == "passage" and o.get("screen"):  # AI7-M3: a glass or timber partition fills the passage
                 from . import partitions as PT
                 try:
@@ -1116,15 +1157,16 @@ def build(dump, profile, lod=2, design=None):
             report.setdefault("schedule", []).append({
                 "ref": ref, "storey": name, "kind": o["kind"], "exterior": o["exterior"], "width_mm": round(w), "wall_mm": round(t),
                 "centre": [round(o["centre"][0]), round(o["centre"][1])],  # AI9: opening tags on the plans
-                "family": "double" if o["kind"] == "door" and w > 1250 else "panelled" if o["kind"] == "door" and o["exterior"] else "flush" if o["kind"] == "door"
-                else ("sliding" if w >= 1800 else "casement") if o["kind"] == "window" else screen or "open passage",
-                "height_mm": profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) - profile.get("sill", 900)
-                if o["kind"] == "window" else profile.get("passage_head", 2400),
-                "sill_mm": profile.get("sill", 900) if o["kind"] == "window" else 0})
-            if o["kind"] == "window":
+                "family": ({"sliding": "sliding", "unequal": "unequal double"}.get(style) or ("double" if w > 1250 else "panelled" if o["exterior"] else "flush"))
+                if o["kind"] == "door" else ("french" if style == "french" else "open (unglazed)" if style == "open" else "sliding" if w >= 1800 else "casement")
+                if o["kind"] == "window" else screen or ("door frame" if o.get("frame") else "open passage"),
+                "height_mm": o["head_mm"] - o["sill_mm"] if o["kind"] == "window" else o["head_mm"],
+                "sill_mm": o["sill_mm"] if o["kind"] == "window" else 0,
+                "glazed": o["kind"] == "window" and style != "open"})
+            if o["kind"] == "window" and wtree is not None:
                 tree = wtree
                 ops.append({"op": "furniture", "tree": tree, "name": f"Window {ref}", "at": [org[0], org[1], z], "rot": rot, "tag": "AI Openings",
-                            "item": {"type": "opening", "kind": "window", "template": "sliding" if w >= 1800 else "casement"}})
+                            "item": {"type": "opening", "kind": "window", "template": "french" if style == "french" else "sliding" if w >= 1800 else "casement"}})
         render = _render(s, z, H, profile)
         if render:
             ops.append(render)
@@ -1137,7 +1179,7 @@ def build(dump, profile, lod=2, design=None):
             c, d_, hw = o["centre"], o["dir"], o["width"] / 2 + 150
             f = (c[0] + e[0] * (o["thickness"] / 2 + PLASTER_EXT), c[1] + e[1] * (o["thickness"] / 2 + PLASTER_EXT))
             quad = [(f[0] + d_[0] * a + e[0] * b, f[1] + d_[1] * a + e[1] * b) for a, b in ((-hw, 0), (hw, 0), (hw, 588), (-hw, 588))]
-            hz = z + profile.get("head", 2100)
+            hz = z + o.get("head_mm", profile.get("head", 2100))
             drain_avoid.append(quad)
             ops.append(_solid(f"Chajja over {o['ref']}", "Chajja (RCC sunshade, visual)", slab(quad, hz, hz + 100), "rcc",
                               "600 mm projection over the window, 150 mm past each side; visual, not structural design"))
@@ -1176,7 +1218,9 @@ def build(dump, profile, lod=2, design=None):
         report.setdefault("balconies", []).append({"room": b.get("room"), "storey": k, "area_m2": round(abs(_area(b["poly"])) / 1e6, 2) if b.get("slab", True) else None,
                                                    "guard_mm": GUARD_H, "note": "visual: slab, flat tile (lay to 1:100 fall on site), 1000 mm guard; not a structural or safety certification"})
     top = storeys[-1]
-    ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab(top["footprint"], top["z"] + H, top["z"] + H + SL), "rcc"))
+    top_cuts = [tuple(b["rect"]) for b in profile.get("flues", []) if b["storey"] == len(storeys) - 1]  # shafts run up through the roof slab
+    ops.append(_solid("Roof slab", "Slab (RCC, visual)", slab_cut(top["footprint"], top_cuts, top["z"] + H, top["z"] + H + SL) if top_cuts
+                      else slab(top["footprint"], top["z"] + H, top["z"] + H + SL), "rcc"))
     # Q3: parapet (115 mm, 1000 high: NBC guard height for an open terrace) with a 50 mm coping, and a screed laid to a 1:100 fall towards the lowest edge
     rz = top["z"] + H + SL
     pin, cout, cin = _offset(top["footprint"], 115), _offset(top["footprint"], -25), _offset(top["footprint"], 140)
@@ -1216,7 +1260,7 @@ def build(dump, profile, lod=2, design=None):
                          "limit": "0", "pass": dr["blocked"] == 0, "note": "pipes slide along their wall up to 3 m to find a clear run"})
     report["drainage"] = {k: dr[k] for k in ("kind", "area_m2", "pipes", "checks")}
     if (profile.get("site") or {}).get("plot_mm"):  # roadmap: the site round a house on its plot (site.py)
-        from . import site as SI
+        from . import plot_site as SI
         g0 = storeys[0]
         fx, fy = [q[0] for q in g0["footprint"]], [q[1] for q in g0["footprint"]]
         hb = (min(fx), min(fy), max(fx), max(fy))
@@ -1428,14 +1472,14 @@ def build(dump, profile, lod=2, design=None):
                     pal_keep, pal = pal, wf["finish"]  # this wall only
                 pieces = [(t0, t1, [(z + FIN, z + H - 6)]) for t0, t1 in _cut_spans(L, spans)]
                 for t0, t1, o in spans:
-                    head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window" \
-                        else profile.get("passage_head", 2400)
+                    head = o.get("head_mm") or (profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window"
+                                                else profile.get("passage_head", 2400))
                     pieces.append((t0, t1, [(z + head, z + H - 6)] + ([(z + FIN, z + o["sill_bottom"])] if o["kind"] == "window" else [])))
-                    if o["kind"] == "window" and t1 - t0 > 20:  # reveal returns from the frame to the room face
+                    if o["kind"] == "window" and t1 - t0 > 20 and o.get("style") != "open":  # reveal returns from the frame to the room face
                         dep = -(o["thickness"] - o["frame_inner"])
                         rmat = pal["upper"] if isinstance(pal, dict) else pal
-                        lining.append((strip(t0, t0 + PLASTER_IN, dep, z + profile.get("sill", 900), z + head - PLASTER_IN), rmat))
-                        lining.append((strip(t1 - PLASTER_IN, t1, dep, z + profile.get("sill", 900), z + head - PLASTER_IN), rmat))
+                        lining.append((strip(t0, t0 + PLASTER_IN, dep, z + o.get("sill_mm", profile.get("sill", 900)), z + head - PLASTER_IN), rmat))
+                        lining.append((strip(t1 - PLASTER_IN, t1, dep, z + o.get("sill_mm", profile.get("sill", 900)), z + head - PLASTER_IN), rmat))
                         lining.append((strip(t0, t1, dep, z + head - PLASTER_IN, z + head), rmat))
                 for t0, t1, bands in pieces:
                     for z0, z1 in bands:
@@ -2365,8 +2409,8 @@ def _zone_of(storeys, s, room):
 def _system(op):
     n, item = op["name"], op.get("item") or {}
     tpl = str(item.get("template", ""))
-    rules = (("Walls - ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
-             ("Roof slab", "AI Structure"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
+    rules = (("Walls - ", "AI Walls"), ("Wall niche ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
+             ("Roof slab", "AI Structure"), ("Beam ", "AI Structure"), ("Doorway frame ", "AI Doors"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
              ("Facade ", "AI Facade"), ("Louvres over ", "AI Facade"), ("Entrance canopy", "AI Facade"),
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),
@@ -2486,7 +2530,7 @@ def job(params, report=lambda p, m: None):
         raise ValueError("lod: 1, 2 or 3")
     report(0.2, "reading the plan")
     out = build(dump, profile, lod, design)
-    if params.get("models"):  # the owner's model library (.skp files, indexed by SketchUp): real models where one fits
+    if params.get("models") or any("_use" in o for o in out["operations"]):  # the owner's model library (.skp files, indexed by SketchUp): real models where one fits
         from . import models as M
         out["report"]["models"] = M.apply(out["operations"], params["models"])
     report(0.9, "done")
@@ -2663,6 +2707,7 @@ def _ai4_rooms(ops, storeys, decided, typed, lined, fin, H, lod, report):
     """design.rooms[rid] light / furniture / materials (design_spec AI4_ROOM): pieces removed by name, decor pieces added where
     they fit (the same placement as _decor), every lamp of the room given the asked colour, and the floor, wall lining or
     feature wall painted with a model material. Structure is never touched: a structural op is never removed or repainted."""
+    from . import ai4_furniture as AF
     from . import design_spec as DS
 
     extra, done = {}, report.setdefault("ai4_rooms", {})
@@ -2683,8 +2728,19 @@ def _ai4_rooms(ops, storeys, decided, typed, lined, fin, H, lod, report):
                     ops.remove(o)
                 out["removed"] = sorted({o["name"] for o in gone})
                 out["not_found"] = [p for p in fu["remove"] if not any(re.search(rf"\b{re.escape(p)}s?\b", o["name"], re.I) for o in gone)]
-            if fu.get("add"):
-                extra[id(r)] = tuple(p for p in fu["add"] if p not in (fu.get("remove") or []))
+            main = [p for p in (fu.get("add") or []) if p in AF.MAIN and p not in (fu.get("remove") or [])]  # main pieces: where they fit, or refused
+            main += [p for p in (fu.get("use") or {}) if typed.get(id(r)) in AF.HOME.get(p, ()) and p not in main and not AF.has_piece(ops, zone, p)]
+            if main:
+                AF.add_pieces(ops, s, zone, r, typed.get(id(r)), main, id(r) in lined, fin, lod, decided[id(r)]["style"], out)
+            if fu.get("use"):
+                AF.apply_use(ops, zone, fu["use"], out)
+            if dec.get("adjust"):  # AI4: "make the bed 200 mm wider", "the wardrobe walnut and handle-less"
+                from . import ai4_adjust as AA
+
+                AA.adjust(ops, zone, r, s["openings"], dec["adjust"], lod, decided[id(r)]["style"], out)
+            decor = tuple(p for p in (fu.get("add") or []) if p not in (fu.get("remove") or []) and p not in AF.MAIN)
+            if decor:
+                extra[id(r)] = decor
             k = (dec.get("light") or {}).get("kelvin")
             if k:
                 lamps = [o for o in mine if (o.get("item") or {}).get("kind") == "lighting"]
@@ -2734,7 +2790,7 @@ def _ai4_rooms(ops, storeys, decided, typed, lined, fin, H, lod, report):
                 if id(r) in extra:  # only the pieces this pass placed (a room that already had art reports it as already there)
                     new = set(count((si, ri)) - before[(si, ri)])
                     rec = done[f"{s['initial']}-R{ri + 1}"]
-                    rec["added"] = sorted(new)
+                    rec["added"] = sorted(set(rec.get("added", [])) | new)
                     missed = [p for p in extra[id(r)] if not any(p in n.lower() for n in new)]
                     if missed:
                         rec.setdefault("not_applied", []).append("no free place, or already there: " + ", ".join(missed))
@@ -3155,8 +3211,8 @@ def _facade(ops, s, k, z, H, profile, fa, report):
         fc = F.face(a, (a[0] + u[0] * L, a[1] + u[1] * L), nrm)
         spans = _edge_gaps(p0, u, nrm, L, gaps)
         heads = {"door": profile.get("door_head", 2100), "window": profile.get("head", 2100)}
-        opens = [{"offset": (t0 + t1) / 2, "width": t1 - t0, "sill": profile.get("sill", 900) - 50 if o["kind"] == "window" else 0,
-                  "head": heads.get(o["kind"], profile.get("passage_head", 2400)), "kind": o["kind"], "ref": o.get("ref")} for t0, t1, o in spans]
+        opens = [{"offset": (t0 + t1) / 2, "width": t1 - t0, "sill": o.get("sill_mm", profile.get("sill", 900)) - 50 if o["kind"] == "window" else 0,
+                  "head": o.get("head_mm") or heads.get(o["kind"], profile.get("passage_head", 2400)), "kind": o["kind"], "ref": o.get("ref")} for t0, t1, o in spans]
         want = sides.get(side) or {}
         d0 = F.CLAD[want["cladding"]]["t"] if want.get("cladding") else 0  # fixings start on the cladding's face
         trees = []
@@ -3203,12 +3259,12 @@ def _render(s, z, H, profile):
         spans = _edge_gaps(p0, u, nrm, L, gaps)
         parts = [(t0, t1, [(z, z + H)]) for t0, t1 in _cut_spans(L, spans)]
         for t0, t1, o in spans:
-            head = profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window" \
-                else profile.get("passage_head", 2400)
+            head = o.get("head_mm") or (profile.get("door_head", 2100) if o["kind"] == "door" else profile.get("head", 2100) if o["kind"] == "window"
+                                        else profile.get("passage_head", 2400))
             parts.append((t0, t1, [(z + head, z + H)] + ([(z, z + o["sill_bottom"])] if o["kind"] == "window" else [])))
             dep = o.get("frame_outer", 0)
             if o["kind"] == "window" and dep > 15 and t1 - t0 > 40:  # Q2: external reveal returns, outer face to the frame
-                sill = z + profile.get("sill", 900)
+                sill = z + o.get("sill_mm", profile.get("sill", 900))
 
                 def plate(a, b, z0, z1):
                     c = [(p0[0] + u[0] * t - nrm[0] * d, p0[1] + u[1] * t - nrm[1] * d) for t, d in ((a, 0), (b, 0), (b, dep), (a, dep))]

@@ -15,7 +15,7 @@ import copy
 import json
 import re
 
-from . import assets, intent as I
+from . import ai4_furniture as AF, assets, intent as I, piece_edits as PE
 from . import concepts as C
 from . import design_spec as DS
 
@@ -24,8 +24,8 @@ CEILINGS = {"flat": {"type": "flat"}, "false": {"type": "false", "drop_mm": 120}
 FEATURE_WORDS = {"slat": "slats", "slatted": "slats", "beamed": "beams", "exposed": "beams", "batten": "slats", "beam": "beams", "baffle": "baffles", "layered": "layered", "stepped": "layered", "tray": "layered",
                  "grid": "grid", "tiled": "grid", "metal": "metal", "aluminium": "metal", "aluminum": "metal", "vault": "vault", "barrel": "vault", "curved": "vault"}
 SHOWN = ("floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails",
-         "light", "furniture", "materials")
-UNSUPPORTED = {"furniture": "pieces can be removed by name and a plant, art or mirror added; adding or swapping other furniture is not built yet, and the layout stays as built",
+         "light", "furniture", "materials", "adjust")
+UNSUPPORTED = {"furniture": "pieces can be added (a bed, sofa, wardrobe, desk ... where it fits), removed by name, or swapped for a model of your library; the layout stays as built",
                "decor": "a plant, art or a mirror can be added and any piece removed; other decor is not built yet"}
 
 
@@ -64,10 +64,16 @@ def _apply(d, e):
     elif kind == "room" and f in DS.AI4_ROOM:  # AI4 room-level fields merge (two asks: add a plant, remove the rug)
         r = d["rooms"].setdefault(key, {})
         cur = copy.deepcopy(r.get(f) or {})
-        if f == "furniture":
+        if f == "adjust":
+            cur = _merge_adjust(cur, v)
+        elif f == "furniture":
             for k in ("add", "remove"):
                 cur[k] = [x for x in cur.get(k, []) if x not in v.get("remove" if k == "add" else "add", [])]
                 cur[k] += [x for x in v.get(k, []) if x not in cur[k]]
+            if v.get("use"):  # the owner's own models: one per piece, the latest ask wins
+                cur["use"] = {**cur.get("use", {}), **v["use"]}
+            if v.get("remove"):  # a removed piece needs no model of its own
+                cur["use"] = {p: f for p, f in cur.get("use", {}).items() if p not in v["remove"]}
             cur = {k: x for k, x in cur.items() if x}
         else:
             cur.update(v)
@@ -78,6 +84,26 @@ def _apply(d, e):
         r.setdefault("sources", {})[f] = "user"
     else:
         raise ValueError(f"target {t!r}")
+
+
+def _merge_adjust(cur, new):
+    """Two asks for the same piece add up: sizes in mm add, percentages compound, a set size replaces the others on that axis, finishes replace."""
+    out = copy.deepcopy(cur)
+    for piece, a in new.items():
+        c = out.setdefault(piece, {})
+        for axis, n in (a.get("set_mm") or {}).items():
+            c.setdefault("set_mm", {})[axis] = n
+            c.get("delta_mm", {}).pop(axis, None)
+            c.get("scale_pct", {}).pop(axis, None)
+        for axis, n in (a.get("delta_mm") or {}).items():
+            c.setdefault("delta_mm", {})[axis] = c.get("delta_mm", {}).get(axis, 0) + n
+        for axis, n in (a.get("scale_pct") or {}).items():
+            c.setdefault("scale_pct", {})[axis] = round(((1 + c.get("scale_pct", {}).get(axis, 0) / 100) * (1 + n / 100) - 1) * 100, 1)
+        if a.get("params"):
+            c.setdefault("params", {}).update(a["params"])
+        for k in [k for k, v in c.items() if not v]:
+            del c[k]
+    return {k: v for k, v in out.items() if v}
 
 
 def _concept_edits(cid, scope, rooms):
@@ -141,27 +167,62 @@ def _model_material(phrase, materials):
     return best and best[1]
 
 
-def _furniture(a, phrase, ws):
-    """(furniture value, questions, unsupported) for a furniture or decor ask: remove any piece by name, add plant, art or mirror."""
+SYNONYM = {"painting": "art", "artwork": "art", "artworks": "art", "frame": "art", "picture": "art", "plants": "plant", "greenery": "plant",
+           "tv": "tv unit", "television": "tv unit", "couch": "sofa", "settee": "sofa", "loveseat": "sofa", "nightstand": "bedside",
+           "cupboard": "wardrobe", "closet": "wardrobe", "bookshelf": "bookcase", "shelve": "bookcase", "sideboard": "console",
+           "vanity": "dressing table", "dresser": "dressing table"}
+NOISE = {"new", "another", "extra", "second", "one", "two", "three", "please", "want", "some", "also", "too", "there", "instead"}
+
+
+def _furniture(a, phrase, ws, library=()):
+    """(furniture value, questions, unsupported) for a furniture or decor ask: remove any piece by name; add a plant, art, a
+    mirror or a main piece (bed, sofa, wardrobe, desk ...: built where it fits at build time, or refused with the reason);
+    use one of the owner's own library models ('my grey sofa') for a piece."""
     low = phrase.lower()
-    named = [p for p in sorted(set(DS.REMOVABLE + DS.DECOR_ADD), key=len, reverse=True) if re.search(rf"\b{p}s?\b", low)]
+    named = [p for p in sorted(set(DS.REMOVABLE + DS.ADDABLE), key=len, reverse=True) if re.search(rf"\b{p}s?\b", low)]
     named = [p for p in named if not any(p != q and p in q for q in named)]  # 'table' inside 'dining table' is one piece
     if len(named) > 1:  # 'the rug near the dining table': which one is meant is asked, never guessed
         return None, [f"'{phrase}' names {' and '.join(named)}: which one should be {'removed' if a['action'] == 'remove' else 'added'}?"], []
     piece = named[0] if named else None
-    word = {"painting": "art", "artwork": "art", "artworks": "art", "frame": "art", "picture": "art", "plants": "plant", "greenery": "plant",
-            "tv": "tv unit", "television": "tv unit"}
-    piece = piece or next((word[w] for w in ws if w in word), None)
+    piece = piece or next((SYNONYM[w] for w in ws if w in SYNONYM), None)
+    own = None
+    if not piece:  # a model of the owner's named by its own words ('the Chesterfield'): its kind says the piece
+        own = next((i for i in library if i.get("type") == "furniture" and (set(assets.words(i["name"])) - assets.STOP)
+                    and (set(assets.words(i["name"])) - assets.STOP) <= set(ws)), None)
+        piece = own and next((p for p, k in AF.USE_KIND.items() if k == own.get("kind")), None)
     if not piece:
         return None, [], [{"area": a["area"], "phrase": phrase, "reason": "no piece named that the plan knows; " + UNSUPPORTED[a["area"]]}]
+    if piece == "dresser" and a["action"] != "remove":
+        piece = "dressing table"
     if a["action"] == "remove":
         return {"remove": [piece]}, [], []
-    if piece in DS.DECOR_ADD:
-        return {"add": [piece]}, [], []
-    return None, [], [{"area": a["area"], "phrase": phrase, "reason": f"adding a {piece} is not built yet (only {', '.join(DS.DECOR_ADD)} can be added; any piece can be removed)"}]
+    kind = AF.USE_KIND.get(piece)
+    cands = AF.owner_items(library, kind) if kind else []
+    qual = set(ws) - set(assets.words(piece)) - SOURCE_WORDS - NOISE - {"a", "an", "the"}
+    scored = sorted(((len(qual & (set(assets.words(i["name"])) - assets.STOP)), i["name"], i) for i in cands), key=lambda t: (-t[0], t[1]))
+    top = [t for t in scored if t[0] == scored[0][0]] if scored else []
+    if own is None and kind and (set(ws) & SOURCE_WORDS or (scored and scored[0][0] > 0)):  # the owner's own piece is meant
+        if not cands:
+            return None, [f"your library has no {piece} model to use: put a .skp in its '{kind}' folder."], []
+        if len(top) > 1:
+            return None, [f"which {piece} of yours: {', '.join(t[1] for t in top[:6])}?"], []
+        own = top[0][2]
+    if own is not None:
+        val = {"use": {piece: AF.rel_of(own["id"])}}
+        if a["action"] == "add" and piece in DS.ADDABLE:
+            val["add"] = [piece]
+        return val, [], []
+    if piece in DS.ADDABLE and (a["action"] == "add" or piece in DS.DECOR_ADD):
+        extra = sorted(qual - set(assets.words(" ".join(DS.ADDABLE))))
+        note = [f"the added {piece} is the engine's own design: '{' '.join(extra)}' is not applied (name a model of your library to choose one)."] if extra else []
+        return {"add": [piece]}, note, []
+    if piece in DS.MAIN_ADD:
+        return None, [], [{"area": a["area"], "phrase": phrase, "reason": f"a {piece} already in a room cannot be restyled or resized yet; say 'add a {piece}', "
+                                                                           f"'remove the {piece}' or 'use my <model of yours>'"}]
+    return None, [], [{"area": a["area"], "phrase": phrase, "reason": f"adding a {piece} is not built (it can be removed; addable: {', '.join(DS.ADDABLE)})"}]
 
 
-def _ask(a, scope, rooms, materials=()):
+def _ask(a, scope, rooms, materials=(), library=()):
     """(edits, unresolved, questions, unsupported) for one ask."""
     area, phrase, ws = a["area"], a["phrase"], set(assets.words(a["phrase"]))
     why = f"'{phrase}'"
@@ -179,7 +240,7 @@ def _ask(a, scope, rooms, materials=()):
     if own:  # a material the owner brought into the model (Architextures, AmbientCG, Cosmos ...), by its name
         put("materials", {area: own}, f"model material '{own}'")
     elif area in ("furniture", "decor"):
-        e2, q2, s2 = _furniture(a, phrase, ws)
+        e2, q2, s2 = _furniture(a, phrase, ws, library)
         if e2:
             put("furniture", e2)
         qs += q2
@@ -300,8 +361,11 @@ def _relative(a, scope, rooms, before):
     return edits, qs
 
 
-def make_plan(intent_, design, rooms, materials=()):
+def make_plan(intent_, design, rooms, materials=(), library=()):
     before = DS.complete(design)
+    library = [i for i in library or [] if isinstance(i, dict) and isinstance(i.get("name"), str)]
+    materials = list(materials or []) + [i["name"] for i in library if i.get("type") == "material"]  # the owner's library materials by name
+    pre = []  # edits refused before the build (a piece that does not belong in that room type), with the reason
     rooms = [r for r in rooms or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
     rooms = [{"id": r["id"], "name": r.get("name"), "type": r.get("type") or "room"} for r in rooms]
     intent_ = copy.deepcopy(intent_)
@@ -332,11 +396,19 @@ def make_plan(intent_, design, rooms, materials=()):
                 cand += rel[0]
                 qs += rel[1]
                 continue
-            e, u, q, s = _ask(a, scope, rooms, materials)
+            e, u, q, s = _ask(a, scope, rooms, materials, library)
             cand += e
             unres += u
             qs += q
             uns += s
+        if intent_.get("headboard_panel"):  # pa-behind-bed: a wooden panel on the bed wall (the longest wall is the bed wall in the builder)
+            beds = [t for t in scope if t.startswith("room:") and next((r["type"] for r in rooms if r["id"] == t[5:]), "") == "bedroom" or t == "type:bedroom"]
+            if "house" in scope:
+                beds = ["type:bedroom"]
+            cand += [{"target": t, "field": "wall_feature", "value": {"side": "longest", "finish": intent_["headboard_panel"]}, "why": "wooden panel behind the bed (rule pa-behind-bed)"} for t in beds]
+            notes.append("panel behind the bed: the longest wall of the bedroom, 2400 mm high with a slim LED strip (rule pa-behind-bed)")
+        for a in intent_.get("adjust") or []:  # a piece that stands in the room: "make the bed 200 mm wider"
+            cand += [{"target": t, "field": "adjust", "value": {a["piece"]: a["adjust"]}, "why": f"the {a['piece']} changed as asked"} for t in scope]
         if intent_.get("variation") == "per_room_palette":
             if not style and not cid and not before.get("style"):
                 qs.append("Which design language should every room share? No style is set and none was named.")
@@ -346,13 +418,31 @@ def make_plan(intent_, design, rooms, materials=()):
         # room-level decisions (light, furniture, model materials) live on each room, never on a room type
         cand = [x for e in cand for x in ([e] if e["field"] not in DS.AI4_ROOM or e["target"].startswith("room:") else
                                           [dict(e, target=f"room:{r['id']}") for r in _rooms_in([e["target"]], rooms)])]
+        types = {r["id"]: r["type"] for r in rooms}
+        ok_cand = []
+        for e in cand:
+            if e["field"] == "furniture" and e["target"].startswith("room:"):
+                add = []
+                for p in e["value"].get("add") or []:
+                    bad = AF.allowed(p, types.get(e["target"][5:], "room"))
+                    if bad:
+                        pre.append({"edit": dict(e, value={"add": [p]}), "reason": bad})
+                    else:
+                        add.append(p)
+                if add != (e["value"].get("add") or []):
+                    v = {k: x for k, x in {**e["value"], "add": add}.items() if x}
+                    if not v:
+                        continue
+                    e = dict(e, value=v)
+            ok_cand.append(e)
+        cand = ok_cand
         if keep:
             kept = sorted({e["field"] for e in cand if e["field"] in keep})
             cand = [e for e in cand if e["field"] not in keep]
             notes.append("kept as built (the request said so): " + (", ".join(kept) if kept else ", ".join(sorted(keep))))
         if not cand and not unres and not uns:
             qs.append("Nothing in the request maps to a design setting; say what to change (a finish, ceiling, style or lighting).")
-    d, applied, rejected = copy.deepcopy(before), [], []
+    d, applied, rejected = copy.deepcopy(before), [], pre
     for e in cand:
         trial = copy.deepcopy(d)
         try:
@@ -387,10 +477,10 @@ def _shown(plan):
     return {(r["id"], f): json.dumps(c["after"], sort_keys=True) for r in plan["before_after"] for f, c in r["changes"].items()}
 
 
-def options(intent_, design, rooms, n=3, main=None, materials=()):
+def options(intent_, design, rooms, n=3, main=None, materials=(), library=()):
     """Up to n alternative plans for the same request, each with a different concept (the words' own asks, palette and
     style kept), each differing from the main plan and from every other option in at least two room settings."""
-    main = main or make_plan(intent_, design, rooms, materials)
+    main = main or make_plan(intent_, design, rooms, materials, library)
     if not (intent_.get("scope") and intent_.get("expressible") is not False):
         return []
     picks, seen = [], [_shown(main)]
@@ -398,7 +488,7 @@ def options(intent_, design, rooms, n=3, main=None, materials=()):
     for cid in C.CONCEPTS:
         if cid == used:
             continue
-        p = make_plan(dict(intent_, concept=cid), design, rooms, materials)
+        p = make_plan(dict(intent_, concept=cid), design, rooms, materials, library)
         s = _shown(p)
         if not p["before_after"] or any(len(set(s.items()) ^ set(o.items())) < 4 for o in seen):  # < 2 settings apart (each side counts)
             continue
@@ -421,6 +511,38 @@ def before_after(before, after, rooms):
     return out
 
 
+def _library(raw):
+    """The owner's library as sent by SketchUp, reduced to well-formed entries: [{id, type, name, kind}], names only, never contents."""
+    out = []
+    for i in raw if isinstance(raw, list) else []:
+        if isinstance(i, dict) and isinstance(i.get("id"), str) and i["id"][:4] in ("skp:", "mat:") and isinstance(i.get("name"), str) and 1 <= len(i["name"]) <= 80:
+            kind = i.get("kind") if isinstance(i.get("kind"), str) else None
+            if i["id"].startswith("skp:") and (not kind or not DS.USE_FILE.match(i["id"][4:])):
+                continue  # a model the library has no kind for cannot stand in for a piece
+            out.append({"id": i["id"], "type": "material" if i["id"].startswith("mat:") else "furniture", "name": i["name"], "kind": kind})
+    return out[:400]
+
+
+PANEL_BEHIND_BED = re.compile(r"\b(panel\w*|cladding|slats?|fluted)\b.{0,40}\b(behind|back of|on|at|for)\b.{0,20}\b(bed|headboard)\b|\b(bed|headboard)\s*(wall|back)?\s*(panel\w*|cladding)\b", re.S)
+WOOD_PANEL = (("walnut", "walnut_panel"), ("wood", "walnut_panel"), ("oak", "oak"), ("teak", "teak"))
+
+
+def _headboard_panel(text):
+    """The finish of a panel the owner wants behind the bed ('a wooden panel behind the bed'), else None."""
+    low = PE.kb.normalize(text) if isinstance(text, str) else ""
+    if not PANEL_BEHIND_BED.search(low):
+        return None
+    return next((f for w, f in WOOD_PANEL if w in low), "walnut_panel")
+
+
+def _rules_followed(text):
+    """The interior-design rules that fit the request, to show with the plan: [{id, title, source}]."""
+    if not isinstance(text, str):
+        return []
+    topics = ("style", "recipe", "colour", "panelling", "ceiling", "lighting", "materials", "bedroom", "living", "kitchen", "bathroom", "study", "dining", "kids", "prayer")
+    return [{"id": c["id"], "title": c["title"], "source": c["source"]} for c in PE.kb.retrieve(text, k=3, max_chars=1500) if c["topic"] in topics][:3]
+
+
 def job(params, report=lambda p, m: None):
     """Engine job "design.plan": params text, design, rooms [{id, name, type}], history, optionally intent (skips the model)."""
     rooms = [r for r in params.get("rooms") or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
@@ -428,21 +550,45 @@ def job(params, report=lambda p, m: None):
     if design is not None:
         DS.validate(design)
     model, warnings = None, []
+    text = params.get("text")
+    pe = PE.parse(text) if isinstance(text, str) else {"edits": [], "rest": ""}
     if isinstance(params.get("intent"), dict):
         intent_, problems = I.clean(params["intent"], rooms)
         if intent_ is None or problems:
             raise ValueError("intent: " + "; ".join(problems))
+        if isinstance(params["intent"].get("adjust"), list):
+            pe = {"edits": [e for e in params["intent"]["adjust"] if isinstance(e, dict)], "rest": ""}
     else:
         report(0.1, "reading the request (local AI)")
-        r = I.read_intent(params.get("text"), rooms, design, params.get("history") or [], params.get("model"), params.get("selected"))
-        intent_, model, warnings = r["intent"], r["model"], r["warnings"]
+        lib = _library(params.get("library"))
+        rest = pe["rest"] if pe["edits"] else text
+        if pe["edits"] and not re.search(r"[a-z]{4,}", re.sub(r"\b(make|put|keep|set|the|room|please|also|with|them|all|house|this|that)\b", " ", rest or "")):
+            # only piece edits ("make the bed 200 mm wider"): read by rule, no model call
+            intent_, model = {"expressible": True, "scope": [], "style": None, "concept": None, "mood": [], "variation": "none", "asks": [], "avoid": [], "unclear": []}, "rules"
+            warnings = ["read by rule: a change to a piece that stands in the room"]
+        else:
+            r = I.read_intent(rest if pe["edits"] else text, rooms, design, params.get("history") or [], params.get("model"), params.get("selected"), lib)
+            intent_, model, warnings = r["intent"], r["model"], r["warnings"]
+        if pe["edits"] and not intent_.get("scope"):
+            intent_ = dict(intent_, scope=PE.resolve_scope(text, rooms, params.get("selected")))
+        if pe["edits"]:
+            intent_ = dict(intent_, expressible=True)
+    if pe["edits"]:
+        intent_ = dict(intent_, adjust=pe["edits"])
+    panel = _headboard_panel(text)
+    if panel and not intent_.get("headboard_panel"):
+        intent_ = dict(intent_, headboard_panel=panel, expressible=True)
+        if not intent_.get("scope"):
+            intent_ = dict(intent_, scope=PE.resolve_scope(text, rooms, params.get("selected")))
     if wants_options(params.get("text")) and intent_.get("scope") and intent_.get("expressible") is False \
             and not LAYOUT_RE.search(str(params.get("text")).lower()):  # options for moving a wall stay a layout request
         intent_ = dict(intent_, expressible=True)  # 'give me 3 options for the master bedroom' is a design request
         warnings = list(warnings) + ["read as a request for design options"]
     report(0.7, "planning")
     mats = [m for m in params.get("materials") or [] if isinstance(m, str) and 1 <= len(m) <= 80][:400]  # the model's own materials
-    plan = make_plan(intent_, design, rooms, mats)
+    lib = _library(params.get("library"))  # the owner's own library, compact: [{id: skp:... | mat:..., name, kind}]
+    plan = make_plan(intent_, design, rooms, mats, lib)
+    plan["rules"] = _rules_followed(text)
     n = params["options"] if isinstance(params.get("options"), int) else wants_options(params.get("text"))
-    plan["options"] = options(intent_, design, rooms, min(max(n, 0), 4), plan, mats) if n else []
+    plan["options"] = options(intent_, design, rooms, min(max(n, 0), 4), plan, mats, lib) if n else []
     return {"intent": intent_, "plan": plan, "before_after": plan["before_after"], "model": model, "warnings": warnings, "applied": False}

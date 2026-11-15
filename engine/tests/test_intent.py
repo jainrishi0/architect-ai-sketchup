@@ -195,5 +195,27 @@ class Tidy(unittest.TestCase):
         self.assertIn("functional", out["mood"])
 
 
+
+class OwnLibrary(unittest.TestCase):
+    LIB = [{"id": "skp:sofa/grey.skp", "type": "furniture", "name": "Grey Velvet Sofa", "kind": "sofa"},
+           {"id": "mat:1", "type": "material", "name": "White Marble", "kind": None}]
+
+    def test_the_prompt_teaches_main_pieces_and_names_the_library(self):
+        s = intent.system_prompt(ROOMS, None, (), None, self.LIB)
+        for word in ("wardrobe", "TWO asks", "use my grey sofa", "'Grey Velvet Sofa' (sofa)", "'White Marble'"):
+            self.assertIn(word, s)
+        self.assertNotIn("The owner's own library", intent.system_prompt(ROOMS))  # no library: no section
+
+    def test_the_library_reaches_the_model_and_a_swap_reads_as_two_asks(self):
+        swap = dict(GOOD, scope=["type:living"], concept=None, mood=[], asks=[{"area": "furniture", "phrase": "sofa", "action": "remove"},
+                                                                              {"area": "furniture", "phrase": "armchair", "action": "add"}])
+        post, calls = fake(swap)
+        with mock.patch.object(llm, "_post", post):
+            r = intent.read_intent("swap the living room sofa for an armchair", ROOMS, library=self.LIB)
+        self.assertIn("Grey Velvet Sofa", chats(calls)[0][1]["messages"][0]["content"])
+        self.assertEqual([(a["phrase"], a["action"]) for a in r["intent"]["asks"]], [("sofa", "remove"), ("armchair", "add")])
+        self.assertEqual(r["warnings"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

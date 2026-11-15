@@ -30,10 +30,11 @@ SYSTEM = {
 }
 FORM = ('Answer only with JSON: {"score": <0-10, 10 = nothing to fix>, "approve": <true only if you would sign it off as it is>, '
         '"findings": [{"severity": "high" | "medium" | "low", "where": "<room or element>", "problem": "<what is wrong, with the number>", '
-        '"fix": "<the change that fixes it>"}]}. List at most 8 findings, most serious first. Do not invent facts that are not given.')
+        '"fix": "<the change that fixes it>", "rule": "<the id of a rule from a RULES list in the facts that this rests on, else empty>"}]}. '
+        'List at most 8 findings, most serious first. Do not invent facts that are not given. A finding with no rule id is advisory only.')
 
 
-def reviewers(kinds=None):
+def reviewers(kinds=None, one_local=False):
     """[(label, provider request)] to ask: local first, a second local family if installed, then each connected cloud AI."""
     out = []
     for kind in kinds or list(C.DEFAULTS):
@@ -48,7 +49,7 @@ def reviewers(kinds=None):
                 out.append(("Local AI", {"kind": "local"}, str(e)))
                 continue
             out.append((f"Local AI ({first})", {"kind": "local", "model": first}, None))
-            second = _second_local(p["base_url"], first)
+            second = None if one_local else _second_local(p["base_url"], first)
             if second:
                 out.append((f"Local AI ({second})", {"kind": "local", "model": second}, None))
         else:
@@ -89,7 +90,8 @@ def clean(raw):
     for f in raw.get("findings") or []:
         if isinstance(f, dict) and isinstance(f.get("problem"), str) and f["problem"].strip():
             finds.append({"severity": f.get("severity") if f.get("severity") in ("high", "medium", "low") else "medium",
-                          "where": str(f.get("where") or "")[:80], "problem": f["problem"][:300], "fix": str(f.get("fix") or "")[:300]})
+                          "where": str(f.get("where") or "")[:80], "problem": f["problem"][:300], "fix": str(f.get("fix") or "")[:300],
+                          "rule": str(f.get("rule") or "")[:60]})
     approve = raw.get("approve") is True and score >= PASS and not any(f["severity"] == "high" for f in finds)
     return {"score": round(score, 1), "approve": approve, "findings": finds[:8]}
 
@@ -100,7 +102,7 @@ def review(req):
     if not facts:
         raise ValueError("facts: what is to be reviewed, as text")
     out = []
-    for label, prov, err in reviewers(req.get("kinds")):
+    for label, prov, err in reviewers(req.get("kinds"), req.get("one_local") is True):
         row = {"reviewer": label, "model": prov.get("model")}
         try:
             if err:

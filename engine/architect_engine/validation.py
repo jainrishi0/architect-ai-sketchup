@@ -200,16 +200,23 @@ def _rom4(ctx):
 def _opn1(ctx):
     """engine: report.schedule"""
     bad = [f"{r['ref']}: {r['width_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "door"
-           and not (ctx["params"]["double_door_mm"][0] <= r["width_mm"] <= ctx["params"]["double_door_mm"][1] if r.get("family") == "double"
+           and not (ctx["params"]["double_door_mm"][0] <= r["width_mm"] <= ctx["params"]["double_door_mm"][1] if r.get("family") in ("double", "unequal double", "sliding")
                     else ctx["params"]["door_min_mm"] <= r["width_mm"] <= ctx["params"]["door_max_mm"])]
     return _fail(bad) if bad else _pass()
+
+
+def glazed_windows(report):
+    """The schedule entries that are glass. An unglazed window or custom opening and a doorway (passage) are not glazing:
+    daylight and ventilation sums over a report (simulation) take this list, never report["schedule"] whole."""
+    return [r for r in report.get("schedule", []) if r["kind"] == "window" and r.get("glazed", r.get("family") != "open (unglazed)")]
 
 
 @rule("OPN-002", "openings", "warn", "Window sills 600-1200 mm above the floor", "sill_mm in 600..1200",
       "set the sill in the drawing profile", human_review=True, source="typical; fall protection below 900 needs a guard check", params=("sill_mm",))
 def _opn2(ctx):
     """engine: report.schedule"""
-    bad = [f"{r['ref']}: {r['sill_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "window" and not ctx["params"]["sill_mm"][0] <= r["sill_mm"] <= ctx["params"]["sill_mm"][1]]
+    bad = [f"{r['ref']}: {r['sill_mm']} mm" for r in ctx["report"].get("schedule", []) if r["kind"] == "window" and r.get("family") not in ("french", "open (unglazed)")
+           and not ctx["params"]["sill_mm"][0] <= r["sill_mm"] <= ctx["params"]["sill_mm"][1]]
     return _fail(bad) if bad else _pass()
 
 
@@ -217,7 +224,7 @@ def _opn2(ctx):
       "rebuild; report the duplicate")
 def _opn3(ctx):
     """engine: schedule refs vs Door / Window ops"""
-    refs = [r["ref"] for r in ctx["report"].get("schedule", []) if r["kind"] in ("door", "window")]
+    refs = [r["ref"] for r in ctx["report"].get("schedule", []) if r["kind"] in ("door", "window") and r.get("family") != "open (unglazed)"]  # an unglazed opening has no window part
     built = sorted(o["name"].split(" ", 1)[1] for o in ctx["ops"] if o["name"].startswith(("Door ", "Window ")) and o["op"] == "furniture")
     dup = [r for r, n in collections.Counter(refs).items() if n > 1]
     return _fail(dup + [f"schedule {len(refs)} vs built {len(built)}"]) if dup or sorted(refs) != built else _pass(f"{len(refs)} openings")

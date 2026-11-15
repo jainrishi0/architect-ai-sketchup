@@ -4,7 +4,7 @@ module ArchitectAI
   module Jobs
     POLL_S = 0.25
     MAX_POLL_FAILURES = 3 # tolerates a brief engine restart
-    MAX_WAIT_S = 600
+    MAX_WAIT_S = 1800 # a multi-storey apartment block builds for over 10 minutes when the GPU is busy
     @active = {}
 
     def self.active
@@ -53,7 +53,7 @@ module ArchitectAI
         job[:on_progress]&.call(s['progress'], s['message'])
         return poll(job) if Time.now - job[:started] < MAX_WAIT_S
 
-        cancel(job[:id])
+        Bridge.post("/v1/jobs/#{job[:id]}/cancel", {}) { |_ok, _d| } # stop the engine work; report the timeout, not "Cancelled"
         finish(job, false, "#{job[:label]} timed out after #{MAX_WAIT_S / 60} minutes")
       end
     end

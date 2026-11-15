@@ -131,10 +131,14 @@ def from_brief(brief):
     plot = brief.get("plot_m") or ([v * 0.3048 for v in brief["plot_ft"]] if brief.get("plot_ft") else None)
     # a plot (width along the road, depth): the buildable box after the usual small-plot margins (3 m front setback for
     # parking or a lawn, 1.5 m rear, 1 m side margins both sides, for windows); the city's own byelaws decide the real numbers
-    buildable = [round(plot[0] * 1000 - 2000), round(plot[1] * 1000 - 4500)] if plot else None
+    # small plots (under 120 m2, about 30 x 40 ft and below) take the small-plot margins most Indian byelaws allow: 1.5 m front,
+    # 1.0 m rear, 0.6 m each side (assumed: the city's byelaws and the plot's road side decide)
+    small = bool(plot) and plot[0] * plot[1] < 120
+    front, rear, side = (1500, 1000, 600) if small else (3000, 1500, 1000)
+    buildable = [round(plot[0] * 1000 - 2 * side), round(plot[1] * 1000 - front - rear)] if plot else None
     if buildable:
         warnings.append(f"plot {plot[0]:.1f} x {plot[1]:.1f} m: buildable {buildable[0] / 1000:.1f} x {buildable[1] / 1000:.1f} m "
-                        "after 3 m front, 1.5 m rear and 1 m side margins each side (assumed: check the local byelaws)")
+                        f"after {front / 1000:g} m front, {rear / 1000:g} m rear and {side / 1000:g} m side margins each side (assumed: check the local byelaws)")
     return {"rooms": rooms, "floors": floors, "carpet_m2": carpet, "plot_mm": [round(v * 1000) for v in plot] if plot else None,
             "buildable_mm": buildable, "rooms_m2": used, "circulation_m2": round((carpet or used / (1 - CIRCULATION)) - used, 1),
             "scale": round(scale, 2), "fits": fits, "warnings": warnings,

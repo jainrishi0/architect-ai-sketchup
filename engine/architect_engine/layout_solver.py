@@ -485,7 +485,7 @@ def _daylight(p):
         if p.kind(r) not in HABITABLE and not p.rooms[r][0].startswith("Staff room"):
             continue
         need = p.area(r) / 10 * 1.05
-        mine = [i for i, w in enumerate(p.windows) if w[0] == r]
+        mine = [i for i, w in enumerate(p.windows) if w[0] == r and not p.is_open(w)]  # an unglazed opening is not glazing
         have = sum(p.windows[i][3] * (p.windows[i][5] - p.windows[i][4]) for i in mine) / 1e6
         for i in sorted(mine, key=lambda i: -p.windows[i][3]):
             if have >= need:

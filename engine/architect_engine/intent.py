@@ -20,6 +20,7 @@ import os
 import re
 
 from . import assets, llm
+from .interior_kb import kb
 from . import concepts as C
 from . import design_spec as DS
 from .furniture.styles import STYLES
@@ -51,7 +52,7 @@ def schema(rooms):
         "avoid": text, "unclear": text}}
 
 
-def system_prompt(rooms, design=None, history=(), selected=None):
+def system_prompt(rooms, design=None, history=(), selected=None, library=(), knowledge=()):
     lines = "\n".join(f"- room:{r['id']} = {r.get('name') or r['type']} ({r['type']})" for r in rooms) or "- (no rooms named)"
     s = (
         "You read an interior designer's request for a house and fill a JSON form. Answer only with JSON.\n"
@@ -69,6 +70,10 @@ def system_prompt(rooms, design=None, history=(), selected=None):
         "with just those words as the phrase; "
         "ceiling is cove, false or flat; ceiling_feature is slats, beams, baffles, layered, grid, metal or vault; panels, skirting, rails, "
         "lighting, furniture and decor are what they say (lighting also takes lamp colour and level: 'warm light', '3000K', 'dimmer', 'brighter'; furniture/decor take a piece: 'remove the rug' = action remove, 'add a plant' = action add); a material the owner imported ('the Architextures oak', 'my AmbientCG travertine') keeps those words in the phrase; use furniture or decor only for a named piece (sofa, rug, art), never for a mood or style word. "
+        "furniture also takes a MAIN piece: sofa, armchair, bed, bedside table, wardrobe, desk, tv unit, dressing table, console, shoe rack, bookcase, "
+        "coffee table, side table, dining table. 'add a wardrobe to the master bedroom' = one ask, action add; 'replace / swap the sofa with an armchair' = "
+        "TWO asks (sofa remove, armchair add); 'use my grey sofa' (a piece in the owner's library below) = one furniture ask, phrase 'grey sofa', action set; "
+        "'put my marble on the kitchen floor' = one floor ask, phrase 'my marble'.\n"
         "Do not invent asks the request does not make.\n"
         "expressible: false only when the request is not about finishes, ceilings, lighting, style or furniture (moving walls, prices...). A request for options, ideas or alternatives for a room is expressible. "
         "A request not to change the layout is not a layout change: it is expressible, and layout stays as built.\n"
@@ -76,7 +81,14 @@ def system_prompt(rooms, design=None, history=(), selected=None):
         "Examples:\n"
         "'oak floors in all bedrooms' -> scope [type:bedroom], asks [{floor, oak, set}].\n"
         "'make the house japandi' -> scope [house], concept japandi_calm, style japandi, asks [].\n"
+        "'add a wardrobe to the bedroom' -> scope [type:bedroom], asks [{furniture, wardrobe, add}].\n"
+        "'swap the living room sofa for an armchair' -> scope [type:living], asks [{furniture, sofa, remove}, {furniture, armchair, add}].\n"
         "Rooms in this house:\n" + lines)
+    fur = [f"'{i['name']}' ({i.get('kind')})" for i in library or () if i.get("type") == "furniture"][:40]
+    mat = [f"'{i['name']}'" for i in library or () if i.get("type") == "material"][:40]
+    if fur or mat:  # names only, never file contents
+        s += "\nThe owner's own library (use their words when the request names one):" + (" furniture: " + ", ".join(fur) + "." if fur else "") + \
+             (" materials: " + ", ".join(mat) + "." if mat else "")
     said = "".join(f"- said: {h.get('said', '')}\n  applied: {'; '.join(h.get('applied') or []) or 'nothing'}\n" for h in list(history or [])[-4:])
     if said:
         s += "\nEarlier in this conversation (oldest first):\n" + said + "'it', 'there', 'that room' mean the rooms of the last turn."
@@ -84,6 +96,9 @@ def system_prompt(rooms, design=None, history=(), selected=None):
         s += f"\nThe house's current furniture style is {design['style']}."
     if selected:
         s += f"\nThe owner has room:{selected} selected: 'this room', 'here' and 'it' (with no earlier room) mean room:{selected}."
+    if knowledge:  # the few interior-design rules that fit this request (interior_kb), to choose the concept, style and finishes well
+        s += ("\nInterior design reference for this request (use it to pick the concept, style and finish words; never add an ask the request does not make): "
+              + " ".join(f"[{c['id']}] {c['text']}" for c in knowledge))
     return s
 
 
@@ -186,7 +201,7 @@ def _chat(model, messages, rooms):
     return (r.get("message") or {}).get("content", "")
 
 
-def read_intent(text, rooms, design=None, history=(), model=None, selected=None):
+def read_intent(text, rooms, design=None, history=(), model=None, selected=None, library=None):
     if not isinstance(text, str) or not text.strip() or len(text) > 2000:
         raise ValueError("request: 1 to 2000 characters of text")
     rooms = [r for r in rooms or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
@@ -195,7 +210,10 @@ def read_intent(text, rooms, design=None, history=(), model=None, selected=None)
     if not model:
         raise RuntimeError("no local model: start Ollama and install qwen3:8b or qwen3:14b")
     selected = selected if any(r["id"] == selected for r in rooms) else None
-    messages = [{"role": "system", "content": system_prompt(rooms, design, history, selected)}, {"role": "user", "content": "Request: " + text.strip()}]
+    plain = kb.normalize(text)
+    know = [c for c in kb.retrieve(text, k=2, max_chars=1000) if c["topic"] in ("style", "recipe", "colour", "panelling", "ceiling")]
+    said = "Request: " + text.strip() + (f"\n(in plain English: {plain})" if kb.translated(text) else "")
+    messages = [{"role": "system", "content": system_prompt(rooms, design, history, selected, library, know)}, {"role": "user", "content": said}]
     last, problems = None, []
     for attempt in (1, 2):
         answer = _chat(model, messages, rooms)

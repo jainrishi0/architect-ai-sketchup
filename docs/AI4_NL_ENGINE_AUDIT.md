@@ -47,8 +47,9 @@ style, colour palettes, decor and removing furniture, and applies them safely. I
 
 ## NOT IMPLEMENTED
 
-- Adding or swapping main furniture (sofa, bed, table, wardrobe): reported as not built yet.
-- A per-room engine build: every apply rebuilds the whole house (about 590 parts on the test house, seconds).
+- Main furniture (2026-11-15, done): AI4 adds, swaps and removes bed, sofa, armchair, wardrobe, desk, TV unit, bedside, dressing table, console, shoe rack, bookcase, coffee / side / dining table (with its chairs). `ai4_furniture.py` places a piece through the house build's own generators (`_gen`, `place`) on a free wall or floor spot: inside the room, clear of every door swing, of windows (tall pieces), of furniture (50 mm) and of its working space; a piece that does not fit, or does not belong in that room type, is refused with the reason (`report.ai4_rooms[rid].refused`, shown in the apply message). A swap is a remove and an add. Not done: restyling or resizing an existing piece by words ('a bigger sofa'): said, never guessed.
+- The owner's own library (done): Ruby sends names only (`design_nl.rb` library: skp furniture by model-library kind, mat: materials); the engine matches 'my grey sofa' / 'my marble' by name words, writes `furniture.use {piece: kind/file.skp}` and `materials`, and `models.apply` places that file (scaled into the planned footprint, refused with the reason if it still overruns). Library materials are loaded into the model before the rebuild. Only files in a model-library kind folder can stand in for a piece.
+- A per-room build: every apply still rebuilds the whole house (about 590 parts, seconds). `house_rebuild_room` exists but replaces only one zone, does not refresh the stored checks (the QA gate) or the version history, so AI4 does not use it.
 - A 3D preview: the preview is text.
 - The panel's "Draft a plan from a brief" on the new planner: still on the old solver (8 SketchUp flow checks are written for its plans).
 

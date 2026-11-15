@@ -8,8 +8,15 @@ ARCHITECT AI action from the catalog SketchUp sends. It only plans: SketchUp che
 The AI: the local model by default (Ollama on this computer). Cloud models only when the owner chose one and set its
 key (in %LOCALAPPDATA%/ArchitectAI/ai_providers.json from the panel, or OPENAI_API_KEY, GEMINI_API_KEY / GOOGLE_API_KEY,
 ANTHROPIC_API_KEY). Keys are never printed or written to the reply. Standard library only.
+
+Interior design first (architecture is support knowledge): the request is read against the local interior-design knowledge
+base (engine/architect_engine/interior_kb: clearances, ergonomics, room rules, styles, colour, lighting, materials, ceilings,
+panelling, storage, Vastu, NBC support); only the few chunks that fit go to the model, and the answer cites the rule ids it
+used. The model may choose the tool web_lookup (Wikipedia / DuckDuckGo, no key, the design question only); the reply says
+when the web was used.
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -110,7 +117,7 @@ def chat(p, system, user):
     base = p['base_url'].rstrip('/')
     if p['kind'] == 'local':
         p['model'] = p.get('model') or local_model(base)
-        r = post(base + '/api/chat', {'model': p['model'], 'stream': False, 'format': 'json', 'options': {'temperature': 0, 'seed': 7, 'num_predict': 1500},
+        r = post(base + '/api/chat', {'model': p['model'], 'stream': False, 'think': False, 'format': 'json', 'options': {'temperature': 0, 'seed': 7, 'num_predict': 1800, 'num_ctx': 16384},
                                       'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]}, {}, timeout=600)
         return r['message']['content']
     if p['kind'] == 'openai':
@@ -132,22 +139,117 @@ def chat(p, system, user):
     return ''.join(b.get('text', '') for b in r['content'] if b.get('type') == 'text')
 
 
-def prompts(text, catalog, context):
-    lines = '\n'.join(f'- {c["name"]}: {c.get("description", "")}{" [changes the model]" if c.get("changes_model") else ""}'
-                      + (f' args schema {json.dumps(c["schema"])}' if c.get('schema') else '') for c in catalog)
+MODES = {
+    'generate': 'The owner pressed Generate: create something new (a plan from a brief, a room design, furniture, drawings or a render) from the request.',
+    'modify': 'The owner pressed Modify: change what already exists. If an object is selected use the object_* actions; for a room or the house use house_design '
+              '(room_id when a room is selected) or plan_edit / plan_tool_apply for plan changes.',
+    'optimise': 'The owner pressed Optimise: improve what exists. Turn the findings in the request into the steps that fix them.',
+    'comply': 'The owner pressed Comply: fix the failing rules named in the request with the steps that change the plan or the design.',
+}
+
+
+KB_ENV = 'ARCHITECT_AI_KB_DIR'
+_KB = {}
+
+
+def load_kb(kb_dir=None):
+    """The interior knowledge module (kb.py), loaded from the engine folder SketchUp names, else the repo layout. None when absent."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (kb_dir, os.environ.get(KB_ENV), os.path.join(here, '..', '..', '..', 'engine', 'architect_engine', 'interior_kb')):
+        path = os.path.join(d, 'kb.py') if d else ''
+        if path and os.path.isfile(path):
+            if path not in _KB:
+                spec = importlib.util.spec_from_file_location('architect_interior_kb', path)
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules[spec.name] = mod
+                spec.loader.exec_module(mod)
+                _KB[path] = mod
+            return _KB[path]
+    return None
+
+
+WEB_TOOL = ('web_lookup: look a design question up on the internet (Wikipedia / DuckDuckGo, free, only this question is sent). '
+            'Use it ONLY when the knowledge below does not cover the question (a named designer, product, style or standard) or the owner says look up / search / google. '
+            'Args {"query": "the plain design question, no names or file paths"}. Its result comes back in a second round.')
+
+# (what the owner types, the action it needs or None for an answer, the plan) - only examples whose action is in the catalog are shown
+EXAMPLES = (
+    ('make bedroom more luxury with wooden panal behind bed', 'house_design', 'house_design {"text": <the whole request>, "room_id": <the bedroom id from the context rooms>, "apply": false}'),
+    ('sofa thoda bada karo', 'house_design', 'house_design {"text": "make the sofa bigger", "room_id": <selected room>, "apply": false}; a loose selected object: object_set'),
+    ('add study table near window', 'house_design', 'house_design {"text": <the request>, "room_id": <room named or selected>, "apply": false}'),
+    ('make the bed 200 mm wider', 'house_design', 'house_design {"text": "make the bed 200 mm wider", "room_id": <room of the bed>, "apply": false}'),
+    ('what is the best lux for kitchen', None, 'NO step: answer in reply from the knowledge with the number, and list its [id] in rules'),
+    ('kitchen ka layout kaisa hona chahiye', None, 'NO step: answer from the knowledge (work triangle), or ask one question if the kitchen shape is needed'),
+    ('render this room at night in 4k', 'render_start', 'render_start {"type": "photo", "settings": {"resolution": "2160p", "lighting": "night", "camera": "current"}}'),
+    ('show only the furniture', 'layers_isolate', 'layers_isolate {"layer": "furniture"} (one step; layers_toggle hides or shows ONE layer)'),
+    ('rooms ka naap batao', 'floor_info', 'floor_info {} (rooms, areas, heights; read-only)'),
+    ('dining table kitne seater ka hona chahiye', None, 'NO step: a size question (what size / kitna / how many seater); answer with the size and the rule'),
+    ('bathroom me wet dry zone kaise banaye', None, 'NO step: a how-question; answer from the knowledge with the sizes, cite the rule'),
+    ('luxary bedrrom with marbel floor', 'house_design', 'house_design {"text": <the request>, "room_id": <the only bedroom>}; apply_material is only for a selected object'),
+    ('make the walls 50 percent transparent', 'floor_opacity', 'floor_opacity {"walls_pct": 50} (see-through walls or floors; layers_toggle only hides a whole layer)'),
+    ('set the room height to 3 metre', 'floor_set', 'floor_set {"room_height_mm": 3000} (it applies to every storey: never ask which room)'),
+    ('hide the roof', 'layers_toggle', 'layers_toggle {"layer": "roof", "visible": false}'),
+    ('give me the furniture list', 'schedules_furniture', 'schedules_furniture {"all": true} (furniture_schedule only for pieces made by the Furniture Studio)'),
+    ('paint the selected piece sage green', 'apply_material', 'apply_material {"material": {"name": "Sage paint", "color": [156, 175, 136]}}'),
+)
+
+
+def room_type(context):
+    r = context.get('selected_room')
+    return str(r.get('type') or '') if isinstance(r, dict) else None
+
+
+def prompts(text, catalog, context, rules='', history=None, mode='', kb=None, found=(), web=None, lookup_ok=True):
+    names = {c['name'] for c in catalog}
+    lines = chr(10).join(f'- {c["name"]}: {c.get("description", "")}{" [changes the model]" if c.get("changes_model") else ""}'
+                      + (f' args {json.dumps(c["schema"].get("properties", c["schema"]), separators=(",", ":"))}' if c.get('schema') else '') for c in catalog)
     n = len(context.get('attached') or [])
-    system = (f'You are ARCHITECT AI\'s command planner inside SketchUp. Turn the request into at most {MAX_STEPS} steps, each ONE action '
-              f'from this catalog (name: what it does):\n{lines}\n'
-              'Answer ONLY with JSON {"reply": "one or two sentences to the user", "steps": [{"action": "catalog name", "args": {}, "why": "short"}]}. '
+    norm = kb.normalize(text) if kb else ''
+    shown = ' | '.join(f'"{q}" -> {plan_}' for q, act, plan_ in EXAMPLES if act is None or act in names)
+    system = (f"You are ARCHITECT AI's copilot inside SketchUp: an INTERIOR DESIGN specialist first (space planning, furniture, finishes, colour, lighting, ceilings, panelling, "
+              f'storage, styles); architecture (NBC India sizes, heights, ventilation) is supporting knowledge. You understand every command: what to do, how to do it, and what rules to follow. '
+              f'Turn the request into at most {MAX_STEPS} steps, each ONE action from this catalog (name: what it does):\n{lines}\n'
+              + (f'- {WEB_TOOL}\n' if lookup_ok else '')
+              + 'Answer ONLY with JSON {"reply": "one or two sentences to the user", "steps": [{"action": "catalog name", "args": {}, "why": "short"}], '
+              '"question": null, "rules": ["ids of the knowledge entries you used"]}. '
               'Use only catalog names; never invent an action; never write code. Args are plain JSON values as the description says. '
+              'The owner writes in plain English, Hinglish and with typos: read the meaning ("thoda bada karo" = make slightly bigger, "panal" = panel). '
+              'Steps that take text (ai_plan, house_design, plan_edit, house_instruct): put the WHOLE instruction in args.text, word for word, '
+              'with every how / what-to-follow detail (wall thickness, Vastu, style, codes, positions): never shorten it. '
+              'A change to a room, piece, finish, style, panelling, ceiling, lighting or furniture is house_design (apply false previews it, true builds it) with room_id of the room named or selected. '
+              'A relative size change of a piece ("200 mm wider", "bigger", "thoda bada", "shorter") or a restyle of it ("walnut", "handle-less") is house_design with the words in args.text (the engine builds the piece again): never object_set, which only sets an absolute size of the selected loose object. '
+              'When only one room of the named type exists in the context rooms, use it: never ask which one. A floor, wall or ceiling finish of a ROOM is house_design; apply_material only paints the selected objects. '
+              'A design QUESTION (what / which / how much / why / kaise) gets NO step: answer it in reply from the knowledge below, with the number, and list the ids in rules. '
+              'Never claim a rule that is not in the knowledge; when it does not cover the question say so' + (' or use web_lookup' if lookup_ok else '') + '. '
+              'Read-only actions (floor_info, plan_tools, presets_list, object_selected, assets_list) may come first to look things up, but give the '
+              'changing action itself with the arguments you can already know. '
               + (f'The user attached {n} file(s): write them as "@photo1"' + (f' to "@photo{n}"' if n > 1 else '') + ' in args; never write a file path. '
                  if n else 'No file is attached: plan no step that needs a photo, and say in reply that one must be attached. ')
-              + 'If nothing in the catalog does it, give no steps and say so in reply. Do not ask questions; plan with what you have.')
-    return system, f'Request: {text}\nThe open model: {json.dumps(context, ensure_ascii=False)}'
+              + 'Plan with sensible defaults; never ask what you can decide. Only when an essential fact is missing (which room, which object, how many floors '
+                'with no way to guess), give no steps and set "question": {"text": "one short question", "options": ["answer", "answer"]} (2 to 5 options). '
+              'If nothing in the catalog does it, give no steps and say so in reply. '
+              'Short requests ("make it warmer", "bigger", "change this") apply to the context: selected_object first, else selected_room, else active_material, else the whole house. '
+              'Examples (request -> plan): ' + shown)
+    if found:
+        system += '\nINTERIOR DESIGN KNOWLEDGE (follow these numbers and rules; cite by [id] in the rules list):\n' + kb.block(found)
+    elif kb:
+        system += '\nThe design knowledge base has nothing close to this request.'
+    if rules:
+        system += f'\nProject rules the owner set for every request (follow them in every step and keep them in args.text of the steps that take text): {rules[:2000]}'
+    if mode in MODES:
+        system += '\n' + MODES[mode]
+    user = f'Request: {text}\n' + (f'Understood as: {norm}\n' if norm and kb.translated(text) else '') + f'The open model: {json.dumps(context, ensure_ascii=False)}'
+    if web:
+        user += '\nWeb result (' + str(web.get('source')) + '): ' + str(web.get('text'))[:800] + '\nUse it in reply and say it came from the web. Do not call web_lookup again.'
+    elif web is not None:
+        user += '\nThe web lookup gave nothing (' + str(web.get('error')) + '): answer from the knowledge and say the web was not reachable. Do not call web_lookup again.'
+    if history:
+        user = 'Earlier in this conversation: ' + json.dumps([{'who': h.get('role'), 'said': str(h.get('text', ''))[:400]} for h in history], ensure_ascii=False) + '\n' + user
+    return system, user
 
 
-def check(answer, catalog, attached):
-    """The answer as {reply, steps, notes}: unknown actions, missing photos and steps past the cap dropped, with a note."""
+def check(answer, catalog, attached, found=()):
+    """The answer as {reply, steps, notes, rules}: unknown actions, missing photos and steps past the cap dropped, with a note."""
     if not isinstance(answer, dict):
         raise ValueError('the AI answer is not a JSON object')
     names, notes, steps = {c['name'] for c in catalog}, [], []
@@ -155,6 +257,8 @@ def check(answer, catalog, attached):
         if not isinstance(s, dict) or not isinstance(s.get('action'), str):
             notes.append('a step that was not an action was dropped')
             continue
+        if s['action'] == 'web_lookup':
+            continue  # a tool of this planner, answered before SketchUp sees the plan
         if s['action'] not in names:
             notes.append(f'"{s["action"]}" is not an ARCHITECT AI action: dropped')
             continue
@@ -167,17 +271,56 @@ def check(answer, catalog, attached):
     if len(steps) > MAX_STEPS:
         notes.append(f'only the first {MAX_STEPS} of {len(steps)} steps kept')
         steps = steps[:MAX_STEPS]
-    return {'reply': str(answer.get('reply', ''))[:1000], 'steps': steps, 'notes': notes}
+    q = answer.get('question')
+    if isinstance(q, dict) and str(q.get('text', '')).strip() and not steps:
+        q = {'text': str(q['text'])[:300], 'options': [str(o)[:80] for o in (q.get('options') or [])[:5] if str(o).strip()]}
+    else:
+        q = None
+    known = {c['id'] for c in found}
+    used = [r.strip('[] ') for r in answer.get('rules') or [] if isinstance(r, str)]
+    return {'reply': str(answer.get('reply', ''))[:1000], 'steps': steps, 'notes': notes, 'question': q, 'rules': [r for r in used if r in known][:6]}
 
 
-def plan(req):
+def wants_web(answer):
+    """The query when the model chose web_lookup, else None."""
+    for s in (answer.get('steps') or []) if isinstance(answer, dict) else []:
+        if isinstance(s, dict) and s.get('action') == 'web_lookup':
+            a = s.get('args') if isinstance(s.get('args'), dict) else {}
+            return str(a.get('query') or a.get('q') or a.get('text') or '')
+    return None
+
+
+def plan(req, lookup=None):
+    """lookup(query) -> web result dict; tests give a fake, SketchUp's run uses kb.lookup_web."""
     catalog = [c for c in req.get('catalog', []) if isinstance(c, dict) and isinstance(c.get('name'), str)]
     if not catalog:
         raise ValueError('no action catalog in the request')
     context = req.get('context') or {}
     p = provider_settings(req.get('provider'))
-    system, user = prompts(str(req.get('text', '')).strip()[:4000], catalog, context)
-    out = check(salvage(chat(p, system, user)), catalog, len(context.get('attached') or []))
+    text = str(req.get('text', '')).strip()[:4000]
+    kb = load_kb(req.get('kb_dir'))
+    rt = room_type(context)
+    found = kb.retrieve(text, room=kb.room_of(rt) if rt else None) if kb else []
+    look = lookup or (kb.lookup_web if kb else None)
+    args = (text, catalog, context, str(req.get('rules') or ''), req.get('history') or [], str(req.get('mode') or ''))
+    web = look(text) if kb and look and kb.LEAD.match(text) else None  # "look up ..." / "google ...": the owner asked for the web
+    system, user = prompts(*args, kb=kb, found=found, web=web, lookup_ok=bool(look) and web is None)
+    answer = salvage(chat(p, system, user))
+    query = wants_web(answer)
+    if query is not None and look and web is None:  # the model chose the tool: one lookup, then one more answer
+        web = look(query or text)
+        system, user = prompts(*args, kb=kb, found=found, web=web, lookup_ok=False)
+        answer = salvage(chat(p, system, user))
+    out = check(answer, catalog, len(context.get('attached') or []), found)
+    by = {c['id']: c for c in found}
+    out['sources'] = kb.cite([by[r] for r in out['rules']]) if kb else []
+    if out['sources']:
+        out['reply'] += '\n\nRule used: ' + '; '.join(out['sources'])
+    if web is not None:
+        out['web'] = {k: web.get(k) for k in ('used', 'source', 'title', 'url', 'query', 'error')}
+        out['reply'] += (f'\n\nThe web was used: {web["source"]}' + (f' ({web["url"]})' if web.get('url') else '') + ' answered this.') if web.get('used') else \
+            f'\n\nThe web could not be used ({web.get("error")}): answered from the built-in design knowledge.'
+    out['kb'] = [c['id'] for c in found]
     out['provider_used'] = f'{p["kind"]}: {p.get("model") or "?"}'
     return out
 

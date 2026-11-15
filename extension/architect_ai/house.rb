@@ -208,9 +208,13 @@ module ArchitectAI
           text += "; not placed: #{rep['not_placed'].join(', ')}" unless Array(rep['not_placed']).empty?
           opts = d['options'] || []
           text += "; option #{d['recommended']} of #{opts.size} built (compare them below)" if opts.size > 1
+          rv = d['review'] || {}
+          best = (opts.first || {})['review'] || {}
+          text += "; review: #{best['headline']}" if best['headline']
+          text += "; #{rv['fallback']['reason']}" if rv['fallback']
           done.call(true, "#{text}. A draft to review and edit (Ctrl+Z to undo)",
-                    'options' => opts.map { |o| o.slice('key', 'title', 'folder', 'svg_text', 'pros', 'cons', 'checks_passed', 'checks', 'carpet_m2', 'failing', 'floors') },
-                    'recommended' => d['recommended'],
+                    'options' => opts.map { |o| o.slice('key', 'title', 'folder', 'svg_text', 'pros', 'cons', 'checks_passed', 'checks', 'carpet_m2', 'failing', 'floors', 'review') },
+                    'recommended' => d['recommended'], 'review' => rv,
                     'parts' => b['operations'].size, 'rooms' => b['report']['rooms'], 'design' => b['design'], 'choices' => b['choices'],
                     'brief' => d['brief'], 'programme' => d['programme'], 'report' => rep, 'checks' => d['checks'], 'folder' => dir)
         end
@@ -287,7 +291,7 @@ module ArchitectAI
                            'parts' => ops.size, 'partial' => ids)
           end
         end
-        place(d, plan, label, history, 'plan_folder' => folder, 'plan_root' => root)
+        place(d, plan, label, history, { 'plan_folder' => folder, 'plan_root' => root, 'room_refs' => house.get_attribute(DICT, 'room_refs') }.compact)
         done.call(true, "#{label}: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)",
                   'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'])
       end
@@ -642,9 +646,10 @@ module ArchitectAI
         next done.call(false, d) unless ok
 
         place(d, plan, label, history, { 'plan_folder' => house.get_attribute(DICT, 'plan_folder'), 'plan_root' => house.get_attribute(DICT, 'plan_root'),
-                                         'ai_memory' => house.get_attribute(DICT, 'ai_memory'), 'budget_tier' => house.get_attribute(DICT, 'budget_tier') }.compact.merge(extra))
+                                         'ai_memory' => house.get_attribute(DICT, 'ai_memory'), 'budget_tier' => house.get_attribute(DICT, 'budget_tier'),
+                                         'room_refs' => house.get_attribute(DICT, 'room_refs') }.compact.merge(extra)) # room references survive a rebuild
         done.call(true, "#{label}: #{d['operations'].size} parts; #{summary(d['report'])} (Ctrl+Z to undo)",
-                  'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'],
+                  'parts' => d['operations'].size, 'rooms' => d['report']['rooms'], 'design' => d['design'], 'choices' => d['choices'], 'ai4' => d['report']['ai4_rooms'],
                   'history' => history_rows(history + [{ 'label' => label, 'time' => Time.now.strftime('%Y-%m-%d %H:%M') }]))
       end
     end

@@ -103,7 +103,7 @@ def architrave(x0, x1, h, fw, y_face, out_sign, z0, material):
                         "qty": round((2 * (h - z0) + (x1 - x0)) / 1000, 2), "unit": "m", "basis": "modelled"}])
 
 
-DOOR_KINDS = ("flush", "panelled", "glazed", "double", "sliding", "pivot", "bifold")
+DOOR_KINDS = ("flush", "panelled", "glazed", "double", "sliding", "pivot", "bifold", "unequal", "frame")  # unequal, frame: the floor-plan tools
 STILE, TOP_RAIL, LOCK_RAIL, BOTTOM_RAIL, PANEL_T, BEAD = 110, 110, 180, 220, 18, 12  # Q5: framed-leaf sections (mm)
 
 
@@ -171,6 +171,10 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0)
     kids.append(P.node("Threshold", [(g.box(x0 + fw, 0, 0, x1 - fw, t, th), False)], role="threshold", material=_mat(mats, "threshold"),
                        bom=[{"type": "item", "item": f"Stone threshold {round(x1 - x0 - 2 * fw)} x {round(t)} x {th} mm", "qty": 1,
                              "basis": "fabrication"}]))
+    if kind == "frame":  # a doorway with a timber frame and a threshold: no leaf, no hardware
+        for side, off in architraves:
+            kids.append(architrave(x0, x1, h, fw, t + off if side == "t" else -off, 1 if side == "t" else -1, base, wood))
+        return P.node("Door - frame", children=kids, role="door")
     zt = h - fw - 3
     if kind == "sliding":
         ly0, ly1 = (face + 15, face + 15 + st) if inward else (face - 15 - st, face - 15)  # 15 mm off the face: clears a lining
@@ -192,8 +196,8 @@ def door(kind, x0, x1, h, t, a, mats=None, swing="in", architraves=(), base=0.0)
     else:
         sx0, sx1 = x0 + fw + 3, x1 - fw - 3
         ys0, ys1 = (t - st - 5, t - 5) if inward else (5.0, 5 + st)
-        xm = (sx0 + sx1) / 2
-        leaves = [(sx0, xm - 1.5, "L"), (xm + 1.5, sx1, "R")] if kind in ("double", "bifold") else [(sx0, sx1, "L")]
+        xm = sx0 + (sx1 - sx0) * (0.65 if kind == "unequal" else 0.5)  # unequal: a wide active leaf and a narrow fixed-looking one
+        leaves = [(sx0, xm - 1.5, "L"), (xm + 1.5, sx1, "R")] if kind in ("double", "bifold", "unequal") else [(sx0, sx1, "L")]
         hinges, stops, curves = [], [], []
         own = [[_leaf(kind, lx0, lx1, gap, zt, ys0, ys1, mats)] for lx0, lx1, side in leaves]  # what moves with each leaf
         for lx0, lx1, side in leaves:

@@ -2,54 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FurniMaker</title>
-<link rel="stylesheet" href="panel.css">
-<style>
-  body { overflow: auto; }
-  main { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
-  h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
-  h2 { font-size: 13px; margin: 0 0 8px; }
-  .muted { color: var(--muted); font-size: 12px; }
-  #photo-box { position: relative; display: inline-block; margin-top: 10px; cursor: crosshair; user-select: none; touch-action: none; }
-  #photo-preview { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; border: 1px solid var(--line); background: #fff; pointer-events: none; }
-  #crop { position: absolute; border: 2px solid var(--accent); background: rgba(255, 255, 255, .12); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); display: none; }
-  #design-card[hidden] { display: none; }
-  input[type=color] { padding: 2px; height: 32px; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-  input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised); color: var(--text); }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: default; }
-  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-  #log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
-  #log li.err { color: var(--err); }
-  #log li.ok { color: var(--ok); }
-</style>
+<link rel="stylesheet" href="window.css">
 </head>
 <body>
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20.5 12 3l9 17.5"/><path d="M7.2 20.5 12 11.6l2.6 4.9H10"/></svg></span><div><strong>ARCHITECT AI</strong><small>FurniMaker</small></div></div>
+  <div class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="state">Checking…</span></div>
+</header>
 <main>
   <div>
-    <h1>FURNIMAKER</h1>
-    <div class="muted">A furniture photo becomes a SketchUp model at its real size, then joins your model library. Everything runs on this computer.</div>
-    <div class="muted" id="state">Checking…</div>
+    <h1>FurniMaker</h1>
+    <p class="hint">A furniture photo becomes a SketchUp model at its real size, then joins your model library. Runs on this computer.</p>
   </div>
 
   <section class="card">
-    <h2>1. Photo</h2>
-    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span>
+    <h2><span class="n">1</span>Photo</h2>
+    <div class="actions"><button id="pick">Choose a photo…</button>
       <button id="reader" title="Every element of the photo, close up, as a specification; then the model checked against it">Design Reader…</button></div>
+    <p class="muted" id="photo-name">No photo yet</p>
     <div id="photo-wrap"></div>
-    <div class="actions" style="margin-top:6px"><span class="muted" id="crop-state">A room photo: drag a box round the piece to make.</span>
+    <div class="actions" style="margin-top:10px"><span class="muted" id="crop-state">A room photo: drag a box round the piece to make.</span>
       <button id="crop-clear" disabled>Whole photo</button></div>
-    <p class="muted">Best: one piece, seen from the front or front three-quarter, in even light. JPG, PNG, WebP.</p>
+    <p class="hint">Best: one piece, front or front three-quarter, even light.</p>
   </section>
 
   <section class="card">
-    <h2>2. What it is and its real size</h2>
+    <h2><span class="n">2</span>What it is and its real size</h2>
     <div class="grid2">
       <label>Kind<select id="kind"></select></label>
       <label>Route<select id="route">
@@ -59,20 +39,16 @@
         <option value="parametric">Built from parts (parametric)</option>
       </select></label>
     </div>
-    <div class="grid3" style="margin-top:8px">
+    <div class="grid3" style="margin-top:10px">
       <label>Width (length)<input id="w" type="text" autocomplete="off" placeholder="e.g. 6' 3&quot; or 1900 mm"></label>
       <label>Depth<input id="d" type="text" autocomplete="off" placeholder="e.g. 1' 6&quot; or 460 mm"></label>
       <label>Height<input id="h" type="text" autocomplete="off" placeholder="e.g. 1' 10&quot; or 560 mm"></label>
     </div>
-    <div class="grid2" style="margin-top:8px">
+    <div class="grid2" style="margin-top:10px">
       <label>Detail (mesh)<select id="detail"><option value="light">Light, about 10 000 faces</option>
         <option value="standard" selected>Standard, about 25 000 faces</option><option value="fine">Fine, about 60 000 faces</option></select></label>
     </div>
-    <p class="muted">A photo has no scale: confirm the real width, depth and height (to the top of the arms or back), in any unit: 5' 3", 63 in,
-      1600 mm, 160 cm, or a bare number in the project's unit. The design route reads the
-      photo's style and colours and builds the piece from clean parts with real materials, like a library model (benches, side tables). The mesh
-      route copies the photo's shape as one smooth surface (sofas, armchairs, lamps, decor). The parametric route builds casework with editable
-      parts (tables, cabinets, beds).</p>
+    <p class="hint">A photo has no scale: confirm the real size in any unit (5' 3", 1600 mm, 160 cm, or a bare number in the project's unit). Design: clean parts with real materials (benches, tables). Mesh: the photo's shape as one surface (sofas, lamps, decor). Parametric: editable casework (cabinets, beds).</p>
   </section>
 
   <section class="card" id="size-card" hidden>
@@ -83,20 +59,19 @@
       <label>Height<input id="sh" type="text" autocomplete="off" placeholder="e.g. 1' 10&quot; or 560 mm"></label>
     </div>
     <div class="actions" style="margin-top:10px"><button class="primary" id="resize">Apply size</button></div>
-    <p class="muted">Any unit (5' 3", 1600 mm, 160 cm). A piece built from its design is rebuilt at the new size, its arms, legs and rolls
-      re-proportioned; a mesh is stretched to it. Copies already placed change with it.</p>
+    <p class="hint">A design is rebuilt at the new size; a mesh is stretched. Placed copies change with it.</p>
   </section>
 
   <section class="card" id="design-card" hidden>
     <h2>Its design (change anything, then rebuild)</h2>
     <div class="grid3" id="design-choices"></div>
-    <div class="grid3" id="design-colours" style="margin-top:8px"></div>
+    <div class="grid3" id="design-colours" style="margin-top:10px"></div>
     <div class="actions" style="margin-top:10px"><button class="primary" id="rebuild">Rebuild with these</button></div>
     <p class="muted" id="design-notes"></p>
   </section>
 
   <section class="card">
-    <h2>3. Make it</h2>
+    <h2><span class="n">3</span>Make it</h2>
     <div class="actions">
       <button class="primary" id="make" disabled>Make model</button>
       <button id="place" disabled>Place again</button>
@@ -105,23 +80,24 @@
     <ul id="log"></ul>
   </section>
 
-
   <section class="card" id="assets-card">
     <h2>Better models and textures</h2>
-    <p class="muted">Place a model from a source, select it, and add it to the model library under its kind: the Room Generator then uses it in place of the piece it would build. A texture from a source goes into the model's materials; paint it on the piece with SketchUp's Paint Bucket.</p>
-    <div class="actions"><select id="asset-kind" aria-label="Kind"></select>
+    <p class="hint">Place a model from a source, select it, add it to the library under its kind. A texture goes into the model's materials; paint with SketchUp's Paint Bucket.</p>
+    <div class="actions" style="margin-top:10px"><select id="asset-kind" aria-label="Kind"></select>
+      <button id="asset-add">Add the selected model to the library</button></div>
+    <div class="chips" style="margin-top:10px">
       <button data-asset="cosmos" title="Free with V-Ray: render-ready models, correctly scaled (V-Ray's own window)">Chaos Cosmos</button>
       <button data-asset="furnimesh">FurniMesh</button><button data-asset="3dwarehouse">3D Warehouse</button>
       <button data-asset="architextures" title="Seamless textures, size, pattern and colour adjustable">Architextures (textures)</button>
       <button data-asset="ambientcg" title="Free CC0 PBR textures">AmbientCG (textures)</button>
-      <button data-asset="identic" title="A model from one photo: set its real size before use">identic.ai</button>
-      <button id="asset-add">Add the selected model to the library</button></div>
+      <button data-asset="identic" title="A model from one photo: set its real size before use">identic.ai</button></div>
     <p class="muted" id="asset-text"></p>
   </section>
+
   <section class="card" id="match-card">
-    <h2>4. Render and compare with the photo</h2>
-    <p class="muted">The current view (turn it to look at the piece as the photo does) rendered with the model's own lights, then measured against the photo: how far apart, where, and what to change.</p>
-    <div class="actions"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
+    <h2><span class="n">4</span>Render and compare with the photo</h2>
+    <p class="hint">The current view, rendered with the model's own lights and measured against the photo.</p>
+    <div class="actions" style="margin-top:10px"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
       <button id="match" disabled>Render and compare</button></div>
     <p class="muted" id="match-text"></p>
     <div id="match-pics"></div>
@@ -160,6 +136,7 @@ const sizeOf = (ids) => ids.map((i) => $(i).value.trim());
 const editedSize = () => { const s = sizeOf(["#sw", "#sd", "#sh"]); return FM.shown && s.every((v, i) => v === FM.shown[i]) ? null : s; };
 FM.call("state", {}, (r) => {
   $("#state").textContent = r.text;
+  $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad");
   $("#kind").innerHTML = r.data.kinds.map((k) => `<option value="${k}">${k.replace(/_/g, " ")}</option>`).join("");
   FM.sizes = r.data.sizes;
   $("#kind").value = "armchair";

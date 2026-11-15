@@ -1,0 +1,2308 @@
+[
+  {
+    "name": "status",
+    "description": "Engine and model status",
+    "changes_model": false
+  },
+  {
+    "name": "project",
+    "description": "Project settings (units, preset)",
+    "changes_model": false
+  },
+  {
+    "name": "materials",
+    "description": "Finish library",
+    "changes_model": false
+  },
+  {
+    "name": "catalog",
+    "description": "Room and furniture catalogue",
+    "changes_model": false
+  },
+  {
+    "name": "furniture_catalog",
+    "description": "Furniture generators and their parameters",
+    "changes_model": false
+  },
+  {
+    "name": "model_info",
+    "description": "Read-only summary of the open model: house, storeys, rooms, tags, materials",
+    "changes_model": false
+  },
+  {
+    "name": "house_concepts",
+    "description": "Design concepts available for the house",
+    "changes_model": false
+  },
+  {
+    "name": "house_history",
+    "description": "Version history of the house",
+    "changes_model": false
+  },
+  {
+    "name": "house_from_drawing",
+    "description": "Build the whole house from the DWG / DXF already imported into this model",
+    "changes_model": true
+  },
+  {
+    "name": "house_apply_concept",
+    "description": "Apply a design concept to the house or one room (args: concept, room_id)",
+    "changes_model": true
+  },
+  {
+    "name": "house_alternatives",
+    "description": "Three design alternatives for a room (args: room_id)",
+    "changes_model": true
+  },
+  {
+    "name": "house_keep",
+    "description": "Keep an alternative (args: room_id, design)",
+    "changes_model": true
+  },
+  {
+    "name": "house_restore",
+    "description": "Restore a version from the history (args: index)",
+    "changes_model": true
+  },
+  {
+    "name": "house_undo",
+    "description": "Undo the last house change",
+    "changes_model": true
+  },
+  {
+    "name": "house_rcp",
+    "description": "Reflected ceiling plan scenes, one per floor",
+    "changes_model": true
+  },
+  {
+    "name": "house_coohom_import",
+    "description": "Build the whole house from a Coohom floor-plan JSON file (args: path)",
+    "changes_model": true
+  },
+  {
+    "name": "house_coohom_export",
+    "description": "Save the house plan as Coohom floor-plan import JSON next to the model (nothing is uploaded)",
+    "changes_model": true
+  },
+  {
+    "name": "house_instruct",
+    "description": "Change the design in plain language, e.g. \"cove ceiling in the bedrooms; dark parquet floor in G-R1\" (args: text, ai: true lets the local model read what fixed phrasing cannot)",
+    "changes_model": true
+  },
+  {
+    "name": "house_design",
+    "description": "Change the interior design of the built house from words, read by the local AI into checked design changes (finishes, ceilings, panelling, lighting, furniture style; structure never moves). text = the whole request including rules to follow. room_id limits it to one room (default: the selected room, else the whole house). apply false = preview only, true = rebuild in one undo step",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "room_id": {
+          "type": "string",
+          "description": "a room id from model_info rooms, e.g. G-R3"
+        },
+        "apply": {
+          "type": "boolean"
+        },
+        "option": {
+          "type": "number",
+          "description": "apply option n of a previewed set"
+        }
+      }
+    }
+  },
+  {
+    "name": "ai_review",
+    "description": "Cross-check with every connected AI (the local AIs and each cloud AI under AI connections): each scores the drafted plan or the interior design out of 10 and lists what to fix; approved only when all approve (args: what: plan | design | text, folder for a plan, text for facts)",
+    "changes_model": false
+  },
+  {
+    "name": "ai_status",
+    "description": "Local AI model status (Ollama on this computer): available, installed models, the one in use",
+    "changes_model": false
+  },
+  {
+    "name": "ai_brief",
+    "description": "Read a client brief into a structured form with the local AI, plus its room programme (args: text)",
+    "changes_model": false
+  },
+  {
+    "name": "models_status",
+    "description": "The model library: folder and how many .skp models of each kind it holds",
+    "changes_model": false
+  },
+  {
+    "name": "models_library",
+    "description": "The model library for a kind (args: kind): its models, and the sources to get more - Chaos Cosmos, FurniMesh, 3D Warehouse, Architextures, AmbientCG, identic.ai - with what each is best for (advice)",
+    "changes_model": false
+  },
+  {
+    "name": "models_source",
+    "description": "Open a source for a kind (args: source cosmos|furnimesh|3dwarehouse|architextures|ambientcg|identic, kind): Chaos Cosmos opens in V-Ray's own window, others in their window or the browser",
+    "changes_model": true
+  },
+  {
+    "name": "models_add",
+    "description": "Add the selected component (args: from selection, kind) or a downloaded .skp (from file) to the model library, so the Room Generator uses it for that kind",
+    "changes_model": true
+  },
+  {
+    "name": "assets_list",
+    "description": "The Assets library: furniture, materials and wall / partition / ceiling treatments, built-in and the owner own, with thumbnails and facets (args: type furniture|material|treatment|all, room, category, colour, source mine|builtin|all, search, sort name|recent|colour|size, favourites, limit, offset)",
+    "changes_model": false
+  },
+  {
+    "name": "assets_add_material",
+    "description": "Add a material to the Assets library so it is there in every project (args: name, category wood|stone|tile|paint|glass|metal|fabric|laminate|plaster|wallpaper|concrete|other, from selection|model|file, material for model, path of a jpg/png for file, tile_mm [w, h], colour [r, g, b])",
+    "changes_model": true
+  },
+  {
+    "name": "assets_add_furniture",
+    "description": "Add furniture to the Assets library (args: from selection|files, paths [.skp], room, category, name): copied under its engine kind where one fits, else under its category",
+    "changes_model": true
+  },
+  {
+    "name": "assets_import_folder",
+    "description": "Add every new .skp of a folder to the Assets library, room and category guessed from the file name (args: folder, default the download folders; room, category; dry_run: true only lists); sources are copied, never moved",
+    "changes_model": true
+  },
+  {
+    "name": "assets_thumbs",
+    "description": "Build missing Assets library thumbnails in a small batch (args: ids, limit)",
+    "changes_model": true
+  },
+  {
+    "name": "assets_use",
+    "description": "Use an asset (args: id, target selection or {room_id, area floor|walls|feature_wall}): a material is applied to the selection, a library model goes to the place tool, a treatment returns its room design edit",
+    "changes_model": true
+  },
+  {
+    "name": "assets_update",
+    "description": "Change an asset of the owner (args: id, name, room, category, favourite, remove: true deletes its library copy); a built-in one can only be made a favourite",
+    "changes_model": true
+  },
+  {
+    "name": "ai_reference",
+    "description": "Read a reference photo with the local vision AI (args: image_path, kind room|furniture, target house|type:<t>|room:<id>): a room photo restyles the house, a furniture photo builds that piece",
+    "changes_model": true
+  },
+  {
+    "name": "room_refs_list",
+    "description": "Every room of the house with its reference images (each a room photo or a mood board) and counts",
+    "changes_model": false
+  },
+  {
+    "name": "room_refs_add",
+    "description": "Attach reference images to a room (args: room_id, kind photo|moodboard, paths [image files]; without paths one file is picked in a dialog): a photo is how the room should look, a mood board gives its colours, materials and style",
+    "changes_model": true
+  },
+  {
+    "name": "room_refs_remove",
+    "description": "Remove a room reference (args: room_id, path; or all: true for every reference of that room)",
+    "changes_model": true
+  },
+  {
+    "name": "room_refs_generate",
+    "description": "Generate rooms from their references (args: room_id, or all: true): mood boards and further photos restyle the room through the house design (local vision AI, house rebuilt), then the first room photo is built by the Room Generator; one report with every image used and every failure",
+    "changes_model": true
+  },
+  {
+    "name": "ai_plan",
+    "description": "Draft a floor plan (options A-C, one or more floors) from a brief and build it. Give text = the WHOLE instruction in the owner words, including every rule to follow (wall thickness, Vastu, room positions, style, codes); the local AI reads it. Or brief = the form (no AI): bhk 0-10, carpet_sqft, floors 1-5, facing N|E|S|W, plot_ft [width, depth], rooms [{type, count, note}], style, concept, must_have [words], avoid [words]. Room types: living dining kitchen bedroom bathroom study hall landing garage shaft room wardrobe theatre utility pantry",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "the whole brief and rules"
+        },
+        "brief": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_edit",
+    "description": "Edit the drafted plan in words (rooms, sizes, doors, windows, balconies, furniture); text = the whole instruction. apply true builds it, false = preview version",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "ai": {
+          "type": "boolean"
+        },
+        "floor": {
+          "type": "number"
+        },
+        "apply": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_use",
+    "description": "Build a drafted plan version or option (args: folder from plan_versions or the draft options)",
+    "changes_model": true
+  },
+  {
+    "name": "plan_versions",
+    "description": "List the drafted plan versions and options of the house",
+    "changes_model": false
+  },
+  {
+    "name": "project_record",
+    "description": "AI6: the whole-house project record (brief, rooms, relations: shared walls, links, rooms over rooms, furniture; decisions) saved as project.json; args changed: [\"0:KIT\"] also returns what a change to those plan rooms reaches",
+    "changes_model": false
+  },
+  {
+    "name": "project_budget",
+    "description": "AI6: room-wise quantities from the drafted plan and costs where the owner set rates (rates.json); args tier economy|standard|premium|luxury (apply: true rebuilds with it), compare: [tier, tier]",
+    "changes_model": true
+  },
+  {
+    "name": "ai_design_status",
+    "description": "AI Design: the selected room / wall / piece and the reference photos added",
+    "changes_model": false
+  },
+  {
+    "name": "ai_design_add_ref",
+    "description": "AI Design: add a reference photo (args: image_path)",
+    "changes_model": false
+  },
+  {
+    "name": "ai_design_clear",
+    "description": "AI Design: clear the reference photos",
+    "changes_model": false
+  },
+  {
+    "name": "ai_design_run",
+    "description": "AI Design: three alternatives for the selected room from the references (args: text, e.g. \"ceiling from the first, panelling from the second\"; scope room|wall)",
+    "changes_model": false
+  },
+  {
+    "name": "ai_design_apply",
+    "description": "AI Design: build alternative A, B or C in the selected room (args: key)",
+    "changes_model": true
+  },
+  {
+    "name": "ai_design_chat",
+    "description": "AI Design assistant: one message (args: message, e.g. \"make it more luxurious\", \"use the same design in the other bedrooms\")",
+    "changes_model": true
+  },
+  {
+    "name": "ai_furniture_photo",
+    "description": "AI Design: a furniture photo built as an editable piece once its sizes are confirmed (args: image_path, dims {width: 2100, ...}, save: true adds it to the model library)",
+    "changes_model": true
+  },
+  {
+    "name": "ai_design_set_ref",
+    "description": "AI Design: one reference image's roles (ceiling, walls, floor, furniture, lighting, palette) and crop (left|right|top|bottom|centre|whole or [x0,y0,x1,y1]) (args: index, roles, crop)",
+    "changes_model": false
+  },
+  {
+    "name": "ai_design_add_pieces",
+    "description": "AI Design: add the pieces the references show and the room lacks, as a previewed plan edit (args: pieces)",
+    "changes_model": false
+  },
+  {
+    "name": "ai_restyle_piece",
+    "description": "AI Design: restyle the selected generated piece from a furniture photo, sizes kept (args: image_path)",
+    "changes_model": true
+  },
+  {
+    "name": "ai_piece_sheet",
+    "description": "AI Design: front, side, top and 3D scenes of the selected piece and a CSV of its parts and boards",
+    "changes_model": true
+  },
+  {
+    "name": "house_rebuild_room",
+    "description": "Rebuild one room with its design (args: room_id, design)",
+    "changes_model": true
+  },
+  {
+    "name": "build_demo_room",
+    "description": "Build the demonstration room",
+    "changes_model": true
+  },
+  {
+    "name": "build_room",
+    "description": "Build a room shell (args: width_mm, depth_mm, height_mm)",
+    "changes_model": true
+  },
+  {
+    "name": "drawings",
+    "description": "Create plan and elevation scenes",
+    "changes_model": true
+  },
+  {
+    "name": "presentation_views",
+    "description": "Create presentation camera scenes",
+    "changes_model": true
+  },
+  {
+    "name": "boq",
+    "description": "Bill of quantities of the model",
+    "changes_model": false
+  },
+  {
+    "name": "proc_cabinet",
+    "description": "Procedural engine: a construction-grade cabinet (18 mm carcass, 6 mm back in a groove, recessed plinth, shelves, drawers on runners, shutters on cup hinges, bar handles, cut list). Doors and drawers open on click.",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 4000,
+          "default": 1200,
+          "description": "overall width, mm"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 2800,
+          "default": 2100,
+          "description": "overall height, mm"
+        },
+        "depth": {
+          "type": "number",
+          "minimum": 250,
+          "maximum": 800,
+          "default": 600,
+          "description": "carcass depth, mm"
+        },
+        "plinth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "default": 100,
+          "description": "plinth height, mm"
+        },
+        "bays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 2,
+          "description": "equal bays side by side"
+        },
+        "doors": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 2,
+          "description": "shutters per bay"
+        },
+        "shelves": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "default": 3,
+          "description": "adjustable shelves per bay"
+        },
+        "drawers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 0,
+          "description": "200 mm drawers per bay, at the bottom"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "fluted",
+            "glass"
+          ],
+          "default": "flat",
+          "description": "shutter style"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "name of the new group"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_shape",
+    "description": "Procedural engine: a solid primitive - rounded box, superellipsoid (cushion, pebble, pouf), torus or cylinder; positioned by its base centre",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "rounded_box",
+            "superellipsoid",
+            "torus",
+            "cylinder"
+          ],
+          "default": "rounded_box",
+          "description": "primitive"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 10000,
+          "default": 600,
+          "description": "mm"
+        },
+        "depth": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 10000,
+          "default": 600,
+          "description": "mm"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 10000,
+          "default": 400,
+          "description": "mm"
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000,
+          "default": 30,
+          "description": "corner radius (rounded box) or tube radius (torus), mm"
+        },
+        "roundness": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1.0,
+          "default": 0.3,
+          "description": "superellipsoid exponent: 0.05 boxy .. 1 round"
+        },
+        "color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "description": "colour as [r, g, b]"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "name of the new group"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_pattern",
+    "description": "Procedural engine: a pattern - herringbone floor (whole planks), fluted panel, slat screen or coffered ceiling",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "herringbone",
+            "fluted_panel",
+            "slat_screen",
+            "coffered_ceiling"
+          ],
+          "default": "herringbone",
+          "description": "pattern"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 20000,
+          "default": 2400,
+          "description": "mm (x)"
+        },
+        "length": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 20000,
+          "default": 2400,
+          "description": "mm: floor/ceiling depth (y) or panel height"
+        },
+        "plank_len": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 1500,
+          "default": 600,
+          "description": "herringbone plank length, mm"
+        },
+        "plank_wid": {
+          "type": "number",
+          "minimum": 40,
+          "maximum": 250,
+          "default": 100,
+          "description": "herringbone plank width, mm"
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": 15,
+          "maximum": 100,
+          "default": 30,
+          "description": "flute pitch, mm"
+        },
+        "slat": {
+          "type": "number",
+          "minimum": 15,
+          "maximum": 150,
+          "default": 40,
+          "description": "slat width, mm"
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 200,
+          "default": 30,
+          "description": "slat gap, mm"
+        },
+        "cells_x": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "default": 3,
+          "description": "coffers across"
+        },
+        "cells_y": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "default": 3,
+          "description": "coffers along"
+        },
+        "color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "description": "colour as [r, g, b]"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "name of the new group"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_moulding",
+    "description": "Procedural engine: a moulding (cornice, skirting, dado) swept along points with mitred corners",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "cornice_cove",
+            "cornice_classic",
+            "skirting_ogee",
+            "dado_rail"
+          ],
+          "default": "skirting_ogee",
+          "description": "profile"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -100000,
+              "maximum": 100000
+            }
+          },
+          "description": "the run, [[x, y, z], ...] mm"
+        },
+        "closed": {
+          "type": "boolean",
+          "default": false,
+          "description": "join the last point to the first"
+        },
+        "color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "description": "colour as [r, g, b]"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "name of the new group"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_stair",
+    "description": "Procedural engine: a stair - straight flight (treads with nosing, risers, stringers, optional railing) or spiral round a column; risers kept at or under max_riser; reports riser, going, 2R+G, headroom",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "straight",
+            "spiral"
+          ],
+          "default": "straight",
+          "description": "stair type"
+        },
+        "rise": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 6000,
+          "default": 3000,
+          "description": "floor to floor, mm"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 600,
+          "maximum": 2000,
+          "default": 1000,
+          "description": "straight flight width, mm"
+        },
+        "going": {
+          "type": "number",
+          "minimum": 220,
+          "maximum": 350,
+          "default": 270,
+          "description": "straight flight going, mm"
+        },
+        "max_riser": {
+          "type": "number",
+          "minimum": 150,
+          "maximum": 200,
+          "default": 175,
+          "description": "largest allowed riser, mm"
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 600,
+          "maximum": 1500,
+          "default": 900,
+          "description": "spiral radius, mm"
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": 180,
+          "maximum": 720,
+          "default": 360,
+          "description": "spiral turn, degrees"
+        },
+        "railing": {
+          "type": "boolean",
+          "default": true,
+          "description": "railing on a straight flight"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_opening",
+    "description": "Procedural engine: a door (lining, architraves both faces, 40 mm leaf on three hinges, lever; opens on click) or a window (aluminium frame, mullions and transoms, 6 mm glass, sill board) for a wall whose room face is at y",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "door",
+            "window"
+          ],
+          "default": "door",
+          "description": "opening type"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 400,
+          "maximum": 3000,
+          "default": 900,
+          "description": "clear width, mm"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 3000,
+          "default": 2100,
+          "description": "clear height, mm"
+        },
+        "sill": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500,
+          "default": 900,
+          "description": "window sill height, mm"
+        },
+        "wall_t": {
+          "type": "number",
+          "minimum": 75,
+          "maximum": 450,
+          "default": 230,
+          "description": "wall thickness, mm"
+        },
+        "panes_x": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 2,
+          "description": "window lights across"
+        },
+        "panes_y": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1,
+          "description": "window lights up"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_furniture",
+    "description": "Procedural engine: a furniture piece built from named parts with their construction record - dining table, dining chair or sofa; reports the ergonomic numbers (heights, seat depth, knee clearance)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "dining_table",
+            "dining_chair",
+            "sofa"
+          ],
+          "default": "dining_table",
+          "description": "piece"
+        },
+        "length": {
+          "type": "number",
+          "minimum": 900,
+          "maximum": 3600,
+          "default": 1800,
+          "description": "table length, mm"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 600,
+          "maximum": 1400,
+          "default": 900,
+          "description": "table width, mm"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 700,
+          "maximum": 780,
+          "default": 750,
+          "description": "table height, mm"
+        },
+        "seats": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 3,
+          "description": "sofa seats"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_kitchen",
+    "description": "Procedural engine: a modular kitchen from a brief - straight or L-shaped runs of construction-grade units (blind corner, hob, sink, drawer, base and tall pantry units; wall units, a chimney unit whose shutters hide the hood flue and duct, a bridge over the fridge), quartz worktop with sink and hob cut-outs, undermount sink, tap, gas hob, chimney hood, splashback, LED strips. Standard widths fill the runs. Reports the units and the planning checks (work triangle, landings, hood and wall-unit clearances). The corner (or left end) is at x, y: run a goes +x along a back wall with fronts facing -y, run b goes -y along the side wall",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "type": "string",
+          "enum": [
+            "l_shape",
+            "straight"
+          ],
+          "default": "l_shape",
+          "description": "run arrangement"
+        },
+        "run_a": {
+          "type": "number",
+          "minimum": 2400,
+          "maximum": 7000,
+          "default": 3900,
+          "description": "back-wall run from the corner (L) or the left end, mm"
+        },
+        "run_b": {
+          "type": "number",
+          "minimum": 1500,
+          "maximum": 5000,
+          "default": 2600,
+          "description": "L only: side-wall run from the corner, mm"
+        },
+        "sink_run": {
+          "type": "string",
+          "enum": [
+            "b",
+            "a"
+          ],
+          "default": "b",
+          "description": "L only: the run carrying the sink (a straight kitchen has it on a)"
+        },
+        "tall_unit": {
+          "type": "boolean",
+          "default": true,
+          "description": "tall pantry unit at the end of run a"
+        },
+        "fridge": {
+          "type": "boolean",
+          "default": true,
+          "description": "750 space for a refrigerator"
+        },
+        "wall_units": {
+          "type": "boolean",
+          "default": true,
+          "description": "wall units, chimney unit and bridge over run a; floating shelves over run b"
+        },
+        "worktop_height": {
+          "type": "number",
+          "minimum": 850,
+          "maximum": 900,
+          "default": 860,
+          "description": "mm"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "olive_oak",
+            "white_walnut",
+            "graphite_brass"
+          ],
+          "default": "olive_oak",
+          "description": "finish set"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "name of the new group"
+        },
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position, mm"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "default": 0,
+          "description": "position (base), mm"
+        },
+        "rotate": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "default": 0,
+          "description": "turn about the vertical axis, degrees"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_cut_list",
+    "description": "Procedural engine: cut list of the selected cabinet - every part with board, thickness, size and edge banding, and board totals",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "proc_check",
+    "description": "Procedural engine: solid check of the selection - closed (manifold), volume and size of each selected group",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "room_generator_spaces",
+    "description": "The open project's spaces (rooms) the Room Generator can build: id, name, type, storey",
+    "changes_model": false
+  },
+  {
+    "name": "room_generator_generate",
+    "description": "Build one space of the open project from a room photo with the local vision AI: its furniture, finishes and fittings placed in that space (args: space: its id or name, e.g. \"Bedroom 3\"; photo: \"@photo1\"; type: bedroom|living room|dining room|study|kitchen|bathroom, optional)",
+    "changes_model": true
+  },
+  {
+    "name": "furnimaker_open",
+    "description": "Open FurniMaker (a furniture photo to an editable model)",
+    "changes_model": false
+  },
+  {
+    "name": "room_generator_open",
+    "description": "Open the Room Generator window",
+    "changes_model": false
+  },
+  {
+    "name": "room_generator_change",
+    "description": "Change only the named things in the room last generated and rebuild it in place (args: finishes {floor, walls, rug_size mm, rug_shape, ceiling, bedding_colour [r,g,b], rug_colour [r,g,b], wall_colour [r,g,b], floor_colour [r,g,b] ...}; drop [piece kinds to leave out]; set [{kind, colour [r,g,b]}])",
+    "changes_model": true
+  },
+  {
+    "name": "design_reader_open",
+    "description": "Open the Design Reader window: read every detail of a photo before modelling it, then check the model against it",
+    "changes_model": false
+  },
+  {
+    "name": "house_qa",
+    "description": "Check the house against every planning, structure and comfort rule; lists failing rules with their fix",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "house_package",
+    "description": "Build the issue package of the house (drawings, schedules, documents)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "house_documents",
+    "description": "Export the house documents (plans, schedules) next to the saved model",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "house_scenes",
+    "description": "Create the AI scenes (one camera scene per floor and room view)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "house_layout",
+    "description": "Make a LayOut sheet set from the AI scenes (SketchUp Pro)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "project_pipeline",
+    "description": "Run the project pipeline tasks and report their status",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "navigator",
+    "description": "List the floors and rooms of the house that can be shown or zoomed to",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "navigator_show",
+    "description": "Show one floor (floor = its name) and optionally zoom to a room (room = room id)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "floor": {
+          "type": "string"
+        },
+        "room": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "render",
+    "description": "Save a 4K picture of the current view (a Save dialog opens for the file name)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "render_photoreal",
+    "description": "Photoreal render of the model with V-Ray; dry_run true only checks it can run",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "boq_export",
+    "description": "Save the bill of quantities as a file (a Save dialog opens)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "upgrade_room",
+    "description": "Rebuild the selected plain ARCHITECT AI room as a finished room (size and openings kept)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "furnish_room",
+    "description": "Furnish the selected ARCHITECT AI room; room_type bedroom|living|dining|study|kitchen|bathroom",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room_type": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "insert_furniture",
+    "description": "Build one piece of furniture in the selected room (item = a name from furniture_catalog)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "presets_list",
+    "description": "List the Inspiration library presets (looks) for a room type and the rooms of the house they fit",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room_type": {
+          "type": "string",
+          "enum": [
+            "living",
+            "bedroom",
+            "kitchen",
+            "bathroom",
+            "dining",
+            "kids",
+            "office",
+            "balcony",
+            "prayer"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "builtin",
+            "mine"
+          ]
+        },
+        "q": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "presets_apply",
+    "description": "Apply a preset to a room (room_id) or to every room that fits it (all_of_type true); apply false previews; force true for a room of another type. A text preset takes seconds, a photo or mood board preset minutes per room (local AI). Built-in ids: living_warm_contemporary (living contemporary), living_japandi_calm (living japandi), living_modern_luxury (living contemporary), living_industrial_loft (living industrial), living_art_deco (living neoclassical), bedroom_japandi_rest (bedroom japandi), bedroom_modern_luxury (bedroom contemporary), bedroom_scandi_light (bedroom scandinavian), bedroom_classic_elegance (bedroom neoclassical), bedroom_biophilic (bedroom japandi), kitchen_modern_indian (kitchen modern), kitchen_minimalist (kitchen modern), kitchen_scandi (kitchen scandinavian), kitchen_industrial (kitchen industrial), bathroom_japandi_spa (bathroom japandi), bathroom_modern_luxury (bathroom contemporary), bathroom_mediterranean (bathroom contemporary), bathroom_minimalist (bathroom modern), dining_warm_contemporary (dining contemporary), dining_art_deco (dining neoclassical), dining_mediterranean (dining contemporary), dining_transitional (dining contemporary), kids_scandi_sage (kids scandinavian), kids_navy_oak (kids contemporary), kids_sunny (kids contemporary), office_minimalist (office modern), office_classic (office neoclassical), office_industrial (office industrial), office_japandi (office japandi), balcony_biophilic (balcony japandi), balcony_mediterranean (balcony contemporary), balcony_scandi (balcony scandinavian), prayer_traditional (prayer neoclassical), prayer_marble_calm (prayer modern), prayer_teak (prayer modern)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "preset id from presets_list"
+        },
+        "room_id": {
+          "type": "string"
+        },
+        "all_of_type": {
+          "type": "boolean"
+        },
+        "force": {
+          "type": "boolean"
+        },
+        "apply": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "presets_add",
+    "description": "Add inspiration images to the library; a file dialog opens to pick them (args: room_type, kind photo|moodboard, name, style)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room_type": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "photo",
+            "moodboard"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "presets_remove",
+    "description": "Remove one of the owner presets (never a built-in one)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "object_flip",
+    "description": "Mirror the selected furniture piece in place along its own x, y or z axis",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      },
+      "required": [
+        "axis"
+      ]
+    }
+  },
+  {
+    "name": "object_rotate",
+    "description": "Turn the selected furniture piece by deg degrees about its own x, y or z axis (z = turn on the floor)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "deg": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "axis",
+        "deg"
+      ]
+    }
+  },
+  {
+    "name": "object_align",
+    "description": "Put the selected piece on the floor, back against the nearest wall of its room, or in the centre of the room",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "enum": [
+            "floor",
+            "wall",
+            "centre_room"
+          ]
+        }
+      },
+      "required": [
+        "to"
+      ]
+    }
+  },
+  {
+    "name": "object_duplicate",
+    "description": "Copy the selected piece beside itself; offset_mm [x, y] optional",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "offset_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "object_replace",
+    "description": "Swap the selected piece for a library furniture item (asset_id from assets_list); fit keep_size or keep_scale",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "keep_size",
+            "keep_scale"
+          ]
+        }
+      },
+      "required": [
+        "asset_id"
+      ]
+    }
+  },
+  {
+    "name": "object_visibility",
+    "description": "Hide / show or lock / unlock the selected piece",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "hide": {
+          "type": "boolean"
+        },
+        "lock": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "object_delete",
+    "description": "Delete the selected furniture piece (never structure); needs confirm true",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "confirm"
+      ]
+    }
+  },
+  {
+    "name": "site_lookup",
+    "description": "Site and climate of a place: surroundings, 10-year climate, rain, wind rose, sun path, overshadowing at a floor height, design advice (query = address or lat,lon; floor or height_m; facing_deg)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "floor": {
+          "type": "number"
+        },
+        "height_m": {
+          "type": "number"
+        },
+        "facing_deg": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "site_apply_sun",
+    "description": "Set the model shadows (latitude, longitude, time zone) from the last site lookup",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "site_open_map",
+    "description": "Open the site of the last lookup in Google Maps / OpenStreetMap in the browser",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "layers_list",
+    "description": "List the building layers (roof, walls, structure, openings, finishes, ceilings, furniture, decor, lighting, landscape) with counts",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "layers_isolate",
+    "description": "Show only one building layer (view only); storey optional",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "storey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer"
+      ]
+    }
+  },
+  {
+    "name": "layers_show_all",
+    "description": "Show every building layer again exactly as before",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "layers_select",
+    "description": "Select all parts of one layer (then Modify applies to them)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "storey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer"
+      ]
+    }
+  },
+  {
+    "name": "layers_regenerate",
+    "description": "Rebuild only one layer: finishes, ceilings, furniture, decor or lighting (room_id optional); structure is never rebuilt",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "room_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer"
+      ]
+    }
+  },
+  {
+    "name": "render_caps",
+    "description": "What the renderers on this computer can do: engines (V-Ray, Blender Cycles / Eevee, viewport), max resolution, ffmpeg",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "render_start",
+    "description": "Render: type photo | panorama | video | walkthrough | top | tour; settings: resolution 720p|1080p|1440p|2160p|4320p|16k|18k, aspect, quality fast|draft|standard|high|ultra, fps 24|25|30|50|60, duration_s, lighting day|golden_hour|dusk|night|overcast|site_sun, camera (current, a scene name, or a room), post; or from = a gallery item id to render it again bigger",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "photo",
+            "panorama",
+            "video",
+            "walkthrough",
+            "top",
+            "tour"
+          ]
+        },
+        "settings": {
+          "type": "object"
+        },
+        "from": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "render_gallery",
+    "description": "List past renders (images, panoramas, videos, tours) with their settings",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "render_cameras",
+    "description": "Cameras for rendering: saved scenes, one per room, and the walkthrough path",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "floor_info",
+    "description": "Read the storeys: levels, room heights, slabs, false ceilings, rooms and areas, wall / floor opacity",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "floor_set",
+    "description": "Set storey heights: room_height_mm 2400-4500 and slab_mm 100-300 apply to EVERY storey (rebuilds the plan); ceiling_mm sets a false ceiling on the named storey (100-600 below the slab). storey = a name or index (default 0)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "storey": {
+          "type": "string"
+        },
+        "room_height_mm": {
+          "type": "number"
+        },
+        "slab_mm": {
+          "type": "number"
+        },
+        "ceiling_mm": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "floor_opacity",
+    "description": "Make walls and/or floors transparent to see inside: walls_pct / floors_pct 0-100 (100 opaque), reset true restores. Edits the model materials",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "walls_pct": {
+          "type": "number"
+        },
+        "floors_pct": {
+          "type": "number"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "plan_tools",
+    "description": "List the plan tools (doors, windows, balcony, wall move, partition, staircase ...) with their variants and what each needs",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "plan_tool_apply",
+    "description": "Edit the drafted plan with one tool: tool and variant from plan_tools, room_id (e.g. G-R3), wall n|e|s|w, offset_mm, width_mm, depth_mm, size_mm, corner, to_room_id, floor. Examples: tool door variant single room_id G-R2 wall s; tool window variant bay room_id G-R1 wall e",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        },
+        "room_id": {
+          "type": "string"
+        },
+        "wall": {
+          "type": "string",
+          "enum": [
+            "n",
+            "e",
+            "s",
+            "w"
+          ]
+        },
+        "offset_mm": {
+          "type": "number"
+        },
+        "width_mm": {
+          "type": "number"
+        },
+        "depth_mm": {
+          "type": "number"
+        },
+        "size_mm": {
+          "type": "number"
+        },
+        "corner": {
+          "type": "string"
+        },
+        "to_room_id": {
+          "type": "string"
+        },
+        "floor": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "object_selected",
+    "description": "Read the one selected group or component: size mm, height above floor, rotation, materials, whether it can be edited",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "object_set",
+    "description": "Resize / lift / turn the selected object (not structure): length_mm, width_mm, height_mm 10-20000, uniform true scales all sides from the first size, floor_mm lowest point above the floor, rotation_deg absolute",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "length_mm": {
+          "type": "number"
+        },
+        "width_mm": {
+          "type": "number"
+        },
+        "height_mm": {
+          "type": "number"
+        },
+        "uniform": {
+          "type": "boolean"
+        },
+        "floor_mm": {
+          "type": "number"
+        },
+        "rotation_deg": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "object_material_replace",
+    "description": "Replace one material of the selected object (from = a material name from object_selected, to = an asset id from assets_list or a model material). scope object|same_in_model",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "object",
+            "same_in_model"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "object_material_adjust",
+    "description": "Move / scale / turn the texture of one material on the selected object: angle_deg, offset_u_pct, offset_v_pct, scale_u_pct, scale_v_pct (100 = as is), reset true",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "material": {
+          "type": "string"
+        },
+        "angle_deg": {
+          "type": "number"
+        },
+        "offset_u_pct": {
+          "type": "number"
+        },
+        "offset_v_pct": {
+          "type": "number"
+        },
+        "scale_u_pct": {
+          "type": "number"
+        },
+        "scale_v_pct": {
+          "type": "number"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "viewport_look",
+    "description": "SketchUp view look: studio (textures, soft shadows, no edges clutter), plain (back to before), status",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "studio",
+            "plain",
+            "status"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "model_snapshot",
+    "description": "A picture of the model view: view current|2d|3d|exploded (exploded: floor = a floor name)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "enum": [
+            "current",
+            "2d",
+            "3d",
+            "exploded"
+          ]
+        },
+        "floor": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "panel_size",
+    "description": "Resize this panel: mode full|half|compact",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "full",
+            "half",
+            "compact"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "ar_export",
+    "description": "Export the model for AR / VR viewing (a .glb or .usdz file next to the project) and open its folder",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "glb",
+            "usdz"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "furniture_schedule",
+    "description": "Furniture schedule of every ARCHITECT AI furniture piece in the model: items, sizes, boards, hardware, upholstery totals (read-only)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "furniture_schedule_export",
+    "description": "Save the last furniture schedule as a CSV file (a Save dialog opens); run furniture_schedule first",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "apply_material",
+    "description": "Apply one material to the selected faces, groups or components: material {name, color [r, g, b] 0-255, alpha 0-1 optional}, e.g. walnut brown [92, 64, 51]",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "material": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "alpha": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "name",
+            "color"
+          ]
+        }
+      },
+      "required": [
+        "material"
+      ]
+    }
+  },
+  {
+    "name": "layers_toggle",
+    "description": "Hide or show one building layer (roof, walls, structure, openings, finishes, ceilings, furniture, decor, lighting, landscape): visible true shows, false hides; storey or room_id optional",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "storey": {
+          "type": "string"
+        },
+        "room_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer",
+        "visible"
+      ]
+    }
+  },
+  {
+    "name": "floor_add",
+    "description": "Add a floor above or below the drafted plan (where above|below). Not available yet: it explains why and what to do (draft the plan again with more floors)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "string",
+          "enum": [
+            "above",
+            "below"
+          ]
+        }
+      },
+      "required": [
+        "where"
+      ]
+    }
+  },
+  {
+    "name": "drawings_rooms",
+    "description": "List the rooms that drawings and schedules can be made for",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+      }
+    }
+  },
+  {
+    "name": "drawings_space_section",
+    "description": "Section drawing through a room (the selected one, or room = id or name), looking N, E, S, W or both directions: scenes + SVG/DXF",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string",
+          "description": "room id like F-R1 or name; default the selected room"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "both",
+            "N",
+            "E",
+            "S",
+            "W"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "drawings_room_elevations",
+    "description": "The four interior elevations of a room (selected, or room = id or name) with dimensions and labels",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "drawings_room_ceiling",
+    "description": "Reflected ceiling plan and dimensioned floor plan of a room (selected, or room = id or name)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "drawings_room_plan",
+    "description": "Dimensioned floor plan of a room (selected, or room = id or name)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "drawings_room_sheet",
+    "description": "One A1 sheet of a room: plan, ceiling plan, sections, elevations, schedules, title block (room = id or name; default the selected room)",
+    "changes_model": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "schedules_finish",
+    "description": "Finish schedule (floor, walls, ceiling with measured areas) of a room (room = id or name) or the whole house (all true)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        },
+        "all": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "schedules_doors_windows",
+    "description": "Door and window schedule (sizes, sill heights, counts) of a room (room = id or name) or the house (all true)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        },
+        "all": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "schedules_furniture",
+    "description": "Furniture, decor and lighting schedule of a room (room = id or name) or the house (all true)",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "string"
+        },
+        "all": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "site_sun",
+    "description": "Sun position (altitude, azimuth, compass) for a place and time: lat, lon (or the last site lookup), date YYYY-MM-DD, time HH:MM, utc_offset_h; read-only",
+    "changes_model": false,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        },
+        "utc_offset_h": {
+          "type": "number"
+        }
+      }
+    }
+  }
+]

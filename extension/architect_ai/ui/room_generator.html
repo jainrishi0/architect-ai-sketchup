@@ -2,108 +2,107 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Room Generator</title>
-<link rel="stylesheet" href="panel.css">
-<style>
-  body { overflow: auto; }
-  main { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 680px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
-  h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
-  h2 { font-size: 13px; margin: 0 0 8px; }
-  .muted { color: var(--muted); font-size: 12px; }
-  #photo-preview { display: block; max-width: 100%; max-height: 260px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-  label.inline { flex-direction: row; align-items: center; gap: 6px; }
-  input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised); color: var(--text); }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: default; }
-  #items-card[hidden] { display: none; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  td, th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
-  th { color: var(--muted); font-weight: 600; }
-  td select { width: 100%; }
-  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-  #log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
-  #log li.err { color: var(--err); }
-  #log li.ok { color: var(--ok); }
-</style>
+<link rel="stylesheet" href="window.css">
 </head>
 <body>
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20.5 12 3l9 17.5"/><path d="M7.2 20.5 12 11.6l2.6 4.9H10"/></svg></span><div><strong>ARCHITECT AI</strong><small>Room Generator</small></div></div>
+  <div class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="state">Checking…</span></div>
+</header>
 <main>
   <div>
-    <h1>ROOM GENERATOR</h1>
-    <div class="muted">A photo of a whole room becomes that room in SketchUp, furnished to the plan the photo shows. Everything runs on this computer.</div>
-    <div class="muted" id="state">Checking…</div>
+    <h1>Room Generator</h1>
+    <p class="hint">A photo of a whole room becomes that room in SketchUp, furnished to the plan the photo shows. Runs on this computer.</p>
   </div>
 
   <section class="card">
-    <h2>1. The room photo</h2>
-    <div class="actions"><button id="pick">Choose a photo…</button><span class="muted" id="photo-name">No photo yet</span>
+    <h2><span class="n">1</span>The room photo</h2>
+    <div class="actions"><button id="pick">Choose a photo…</button>
       <button id="reader" title="Every element of the photo, close up, as a specification; then the model checked against it">Design Reader…</button></div>
+    <p class="muted" id="photo-name">No photo yet</p>
     <div id="photo-wrap"></div>
-    <p class="muted">Best: the whole room from its open side, in even light, the main piece (bed, sofa or dining table) in view.</p>
+    <p class="hint">Best: the whole room from its open side, even light, the main piece in view.</p>
   </section>
 
   <section class="card">
-    <h2>2. The room to build it in</h2>
+    <h2><span class="n">2</span>The room to build it in</h2>
     <label>A space of this project
       <select id="space" aria-label="Project space"><option value="">A new room of this size (below)</option></select></label>
-    <div id="space-opts" hidden style="margin-top:6px">
+    <div id="space-opts" hidden style="margin-top:10px">
       <label>Back wall (the bed's head, the kitchen's run)
         <select id="wall" aria-label="Back wall"><option value="auto">Auto: across from the door</option><option value="north">North</option>
           <option value="east">East</option><option value="south">South</option><option value="west">West</option></select></label>
-      <p class="muted">Built inside that space at its floor level, in its type (a kitchen as a kitchen, a bathroom as a bathroom); the house's own
-        pieces there are moved to a hidden tag, never deleted.</p>
-      <div class="actions"><button id="spaces-refresh">Refresh the spaces</button></div>
+      <p class="hint">Built inside that space at its floor level, in its type; the house's own pieces there move to a hidden tag, never deleted.</p>
+      <div class="actions" style="margin-top:10px"><button id="spaces-refresh">Refresh the spaces</button></div>
     </div>
-    <div class="grid3" id="size-grid">
+    <div class="grid3" id="size-grid" style="margin-top:10px">
       <label>Width<input id="w" type="text" autocomplete="off" placeholder="e.g. 15' 9&quot; or 4800 mm"></label>
       <label>Depth<input id="d" type="text" autocomplete="off" placeholder="e.g. 14' 9&quot; or 4500 mm"></label>
       <label>Height<input id="h" type="text" autocomplete="off" placeholder="e.g. 9' 10&quot; or 3000 mm"></label>
     </div>
-    <label class="inline" style="margin-top:8px"><input id="sel" type="checkbox"> Furnish the room I have selected instead (its footprint, inside its walls)</label>
-    <p class="muted">A new room is built beside the model, its floor and walls in the photo's finishes, the back wall where the photo's
-      back wall is. Width runs across the photo, depth into it.</p>
+    <label class="inline" style="margin-top:10px"><input id="sel" type="checkbox"> Furnish the room I have selected instead (its footprint, inside its walls)</label>
+    <p class="hint">A new room is built beside the model, finishes and back wall as the photo shows. Width runs across the photo, depth into it.</p>
   </section>
 
   <section class="card">
-    <h2>3. Generate</h2>
+    <h2><span class="n">3</span>Generate</h2>
     <div class="actions"><button class="primary" id="go" disabled>Generate the room</button></div>
     <ul id="log"></ul>
   </section>
 
   <section class="card" id="items-card" hidden>
     <h2>What it read (change anything, then rebuild)</h2>
-    <table><thead><tr><th>Keep</th><th>Piece</th><th>Where</th></tr></thead><tbody id="items"></tbody></table>
+    <div class="tscroll"><table><thead><tr><th>Keep</th><th>Piece</th><th>Where</th></tr></thead><tbody id="items"></tbody></table></div>
     <p class="muted" id="finishes"></p>
-    <div class="actions" style="margin-top:8px"><button class="primary" id="rebuild">Rebuild with these</button></div>
+    <div class="actions" style="margin-top:10px"><button class="primary" id="rebuild">Rebuild with these</button></div>
     <p class="muted" id="notes"></p>
   </section>
 
-
   <section class="card" id="assets-card">
     <h2>Better models and textures</h2>
-    <p class="muted">Place a model from a source, select it, and add it to the model library under its kind: the Room Generator then uses it in place of the piece it would build. A texture from a source goes into the model's materials; name it in the room's reading as <code>floor_material</code>, <code>wall_material</code> or <code>feature_material</code> and the room is built with it.</p>
-    <div class="actions"><select id="asset-kind" aria-label="Kind"></select>
+    <p class="hint">Place a model from a source, select it, add it to the library under its kind: the Room Generator then uses it in place of the piece it would build. Name a texture in the room's reading as <code>floor_material</code>, <code>wall_material</code> or <code>feature_material</code> to build with it.</p>
+    <div class="actions" style="margin-top:10px"><select id="asset-kind" aria-label="Kind"></select>
+      <button id="asset-add">Add the selected model to the library</button>
+      <button id="asset-use" title="Rebuild the room with the library's model in place of each piece it has one for">Use library models in this room</button></div>
+    <div class="chips" style="margin-top:10px">
       <button data-asset="cosmos" title="Free with V-Ray: render-ready models, correctly scaled (V-Ray's own window)">Chaos Cosmos</button>
       <button data-asset="furnimesh">FurniMesh</button><button data-asset="3dwarehouse">3D Warehouse</button>
       <button data-asset="architextures" title="Seamless textures, size, pattern and colour adjustable">Architextures (textures)</button>
       <button data-asset="ambientcg" title="Free CC0 PBR textures">AmbientCG (textures)</button>
-      <button data-asset="identic" title="A model from one photo: set its real size before use">identic.ai</button>
-      <button id="asset-add">Add the selected model to the library</button>
-      <button id="asset-use" title="Rebuild the room with the library's model in place of each piece it has one for">Use library models in this room</button></div>
+      <button data-asset="identic" title="A model from one photo: set its real size before use">identic.ai</button></div>
     <p class="muted" id="asset-text"></p>
   </section>
+
   <section class="card" id="match-card">
-    <h2>4. Render and compare with the photo</h2>
-    <p class="muted">The room, from the photo's own viewpoint (the scene "Photo's viewpoint"), rendered with the room's own lights, then measured against the photo: how far apart, where, and what to change.</p>
-    <div class="actions"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
+    <h2><span class="n">4</span>Render and compare with the photo</h2>
+    <p class="hint">The room from the photo's own viewpoint (scene "Photo's viewpoint"), rendered with its own lights and measured against the photo.</p>
+    <div class="actions" style="margin-top:10px"><select id="renderer" aria-label="Renderer"><option value="vray">V-Ray</option><option value="blender">Blender (Cycles)</option></select>
       <button id="match" disabled>Render and compare</button></div>
     <p class="muted" id="match-text"></p>
     <div id="match-pics"></div>
+  </section>
+
+  <section class="card" id="cmd">
+    <h2>Command</h2>
+    <p class="hint">Say what to build, e.g. "make Bedroom 3 like this photo". The photo above is @photo1. Every step is an ARCHITECT AI action, shown before it runs.</p>
+    <div class="actions" style="margin-top:10px">
+      <input id="cmd-text" placeholder="Tell ARCHITECT AI what to do…" aria-label="Command" autocomplete="off" style="flex: 1 1 200px">
+      <button id="cmd-attach">Attach photo…</button>
+      <select id="cmd-ai" aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
+      <button class="primary" id="cmd-go">Plan</button>
+    </div>
+    <div class="actions" style="margin-top:8px">
+      <span class="muted" id="cmd-files"></span>
+      <label class="inline" style="margin-left: auto"><input type="checkbox" id="cmd-auto"> Autonomous: run at once</label>
+    </div>
+    <div id="cmd-plan" hidden style="margin-top:8px">
+      <div class="muted" id="cmd-reply"></div>
+      <ol id="cmd-steps"></ol>
+      <button class="primary" id="cmd-run">Run these steps</button>
+    </div>
+    <ul id="cmd-log"></ul>
   </section>
 </main>
 <script>
@@ -133,6 +132,7 @@ const label = (k) => String(k).replace(/_/g, " ");
 const options = (list, value) => list.map((o) => `<option value="${o}"${o === value ? " selected" : ""}>${label(o)}</option>`).join("");
 RG.call("state", {}, (r) => {
   $("#state").textContent = r.text;
+  $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad");
   RG.kinds = r.data.kinds || [];
   RG.roles = r.data.roles || [];
   [$("#w").value, $("#d").value, $("#h").value] = r.data.size || ["", "", ""];
@@ -215,27 +215,6 @@ $("#rebuild").addEventListener("click", () => {
   RG.call("rebuild", { items }, done);
 });
 </script>
-<section class="card" id="cmd" style="margin: 0 16px 16px; max-width: 648px">
-  <h2>Command</h2>
-  <div class="muted">Say what to build, e.g. "make Bedroom 3 like this photo". The photo chosen above is @photo1. The local AI plans by default
-    (AI connections in the ARCHITECT AI panel add others); every step is an ARCHITECT AI action, shown before it runs.</div>
-  <div class="actions" style="margin-top: 8px">
-    <input id="cmd-text" placeholder="Tell ARCHITECT AI what to do…" aria-label="Command" autocomplete="off" style="flex: 1; min-width: 220px">
-    <button id="cmd-attach">Attach photo…</button>
-    <select id="cmd-ai" aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
-    <button class="primary" id="cmd-go">Plan</button>
-  </div>
-  <div class="actions" style="margin-top: 6px">
-    <span class="muted" id="cmd-files"></span>
-    <label class="inline" style="margin-left: auto"><input type="checkbox" id="cmd-auto"> Autonomous: run at once</label>
-  </div>
-  <div id="cmd-plan" hidden>
-    <div class="muted" id="cmd-reply"></div>
-    <ol id="cmd-steps" style="font-size: 12px"></ol>
-    <button class="primary" id="cmd-run">Run these steps</button>
-  </div>
-  <ul id="cmd-log" style="list-style: none; padding: 0; font-size: 12px"></ul>
-</section>
 <script>
 "use strict";
 const CMD = {

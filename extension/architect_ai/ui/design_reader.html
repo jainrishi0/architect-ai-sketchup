@@ -2,71 +2,49 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design Reader</title>
-<link rel="stylesheet" href="panel.css">
-<style>
-  body { overflow: auto; }
-  main { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
-  h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
-  h2 { font-size: 13px; margin: 0 0 8px; }
-  .muted { color: var(--muted); font-size: 12px; }
-  #photo-preview { display: block; max-width: 100%; max-height: 240px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
-  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-  select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised); color: var(--text); }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: default; }
-  [hidden] { display: none !important; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  td, th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; }
-  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); vertical-align: -2px; margin-right: 4px; }
-  #log { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-  #log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
-  #log li.err { color: var(--err); }
-  #log li.ok { color: var(--ok); }
-</style>
+<link rel="stylesheet" href="window.css">
 </head>
 <body>
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20.5 12 3l9 17.5"/><path d="M7.2 20.5 12 11.6l2.6 4.9H10"/></svg></span><div><strong>ARCHITECT AI</strong><small>Design Reader</small></div></div>
+  <div class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="state">Checking…</span></div>
+</header>
 <main>
   <div>
-    <h1>DESIGN READER</h1>
-    <div class="muted">Study a photo before modelling it: every element, close up, as a specification to build from. Then check the model against the photo.</div>
-    <div class="muted" id="state">Checking…</div>
+    <h1>Design Reader</h1>
+    <p class="hint">Study a photo before modelling it, then check the model against it.</p>
   </div>
 
   <section class="card">
-    <h2>1. The photo</h2>
+    <h2><span class="n">1</span>The photo</h2>
     <div class="actions">
       <button id="pick">Choose a photo…</button>
-      <label>It shows <select id="kind" aria-label="What the photo shows"><option value="room">a room</option><option value="furniture">a piece of furniture</option></select></label>
-      <span class="muted" id="photo-name">No photo yet</span>
+      <label class="inline">It shows <select id="kind" aria-label="What the photo shows"><option value="room">a room</option><option value="furniture">a piece of furniture</option></select></label>
     </div>
+    <p class="muted" id="photo-name">No photo yet</p>
     <div id="photo-wrap"></div>
   </section>
 
   <section class="card">
-    <h2>2. Read every detail</h2>
+    <h2><span class="n">2</span>Read every detail</h2>
     <div class="actions"><button class="primary" id="read" disabled>Read the photo</button><button id="sheet" disabled>Open the spec sheet</button></div>
-    <p class="muted">Zone by zone, then each element close up: parts, form, edges, proportions, material, finish, fixing, light, measured colour. Read by the
-      best vision model on this computer, or by a cloud AI when you saved its key under AI connections (the photo is then sent to it).</p>
+    <p class="hint">Zone by zone, then each element close up. Read by the best local vision model, or by your cloud AI (the photo is then sent to it).</p>
   </section>
 
   <section class="card" id="spec-card" hidden>
     <h2 id="spec-title">The specification</h2>
-    <table><thead><tr><th>Element</th><th>Form and parts</th><th>Material, finish, colour</th><th>Fixing, light</th></tr></thead><tbody id="spec"></tbody></table>
+    <div class="tscroll"><table><thead><tr><th>Element</th><th>Form and parts</th><th>Material, finish, colour</th><th>Fixing, light</th></tr></thead><tbody id="spec"></tbody></table></div>
     <p class="muted" id="notes"></p>
   </section>
 
   <section class="card">
-    <h2>3. Check the model against the photo</h2>
+    <h2><span class="n">3</span>Check the model against the photo</h2>
     <div class="actions"><button class="primary" id="compare" disabled>Check this SketchUp view</button></div>
-    <p class="muted">Stand the camera where the photo's stood first. Each zone is compared by eye and by measurement (colour, edge structure); the match is
-      the lowest score, and it is a match only at 90 % with no differences listed.</p>
-    <table id="zones-table" hidden><thead><tr><th>Zone</th><th>Colour</th><th>Structure</th><th>By eye</th><th>Match</th></tr></thead><tbody id="zones"></tbody></table>
-    <table id="diff-table" hidden><thead><tr><th>Zone</th><th>Element</th><th>Problem</th><th>Detail</th></tr></thead><tbody id="diffs"></tbody></table>
+    <p class="hint">Stand the camera where the photo's stood. A match is 90 % or more with no differences listed.</p>
+    <div class="tscroll"><table id="zones-table" hidden><thead><tr><th>Zone</th><th>Colour</th><th>Structure</th><th>By eye</th><th>Match</th></tr></thead><tbody id="zones"></tbody></table></div>
+    <div class="tscroll"><table id="diff-table" hidden><thead><tr><th>Zone</th><th>Element</th><th>Problem</th><th>Detail</th></tr></thead><tbody id="diffs"></tbody></table></div>
   </section>
 
   <section class="card"><ul id="log"></ul></section>
@@ -100,7 +78,7 @@ function row(cells) { // text only: an AI's words never become markup
   return tr;
 }
 function busy(on) { ["#read", "#compare"].forEach((b) => ($(b).disabled = on || !DR.photo)); }
-DR.call("state", {}, (r) => { $("#state").textContent = r.text; });
+DR.call("state", {}, (r) => { $("#state").textContent = r.text; $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad"); });
 $("#pick").addEventListener("click", () => DR.call("photo", {}, (r) => {
   if (!r.ok) return log(false, r.text);
   DR.photo = r.data.path;

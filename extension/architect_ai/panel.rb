@@ -24,8 +24,8 @@ module ArchitectAI
     end
 
     def self.create
-      d = UI::HtmlDialog.new(dialog_title: 'ARCHITECT AI', preferences_key: 'ArchitectAI_Panel',
-                             width: 760, height: 620, min_width: 600, min_height: 480,
+      d = UI::HtmlDialog.new(dialog_title: 'ARCHITECT AI', preferences_key: 'ArchitectAI_Studio',
+                             width: 1360, height: 820, min_width: 1000, min_height: 640,
                              resizable: true, scrollable: false, style: UI::HtmlDialog::STYLE_DIALOG)
       d.set_file(File.join(__dir__, 'ui', 'panel.html'))
       d.add_action_callback('ready') { |_ctx, _| on_ready }
@@ -41,6 +41,7 @@ module ArchitectAI
       js("App.init(#{JSON.generate(version: VERSION)})")
       engine_status(Engine.status)
       project_changed
+      Inspector.push_selected rescue nil
       Jobs.active.each { |j| js("App.job(#{JSON.generate(id: j[:id], label: j[:label], status: 'running', progress: 0)})") }
     end
 

@@ -60,7 +60,7 @@ def tree_bounds(tree):
     return [min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]
 
 
-def _validate(tree, lod):
+def _validate(tree, lod, scale=1.0):
     faces = 0
     for n, vs, fs in world_meshes(tree):
         m = geom.Mesh()
@@ -69,8 +69,8 @@ def _validate(tree, lod):
         if not (closed and outward):
             raise RuntimeError(f"generator bug: mesh of {n['name']!r} is not a closed outward solid")
         faces += len(fs)
-    if faces > FACE_BUDGET[lod]:
-        raise RuntimeError(f"generator bug: {faces} faces exceeds the LOD {lod} budget {FACE_BUDGET[lod]}")
+    if faces > FACE_BUDGET[lod] * scale:
+        raise RuntimeError(f"generator bug: {faces} faces exceeds the LOD {lod} budget {FACE_BUDGET[lod] * scale:g}")
     return faces
 
 
@@ -127,12 +127,18 @@ ROLES = {  # finish roles each template exposes (material_<role> params)
 }
 
 
+from . import library as _library  # noqa: E402  (registers the library templates, see library.py)
+
+_library.register_all(TEMPLATES, FIELDS, ROLES)
+
+
 def catalog():
     from .finishes import FINISHES
     from .styles import STYLES
 
     return {"templates": [{"id": k, "category": c, "name": label, "roles": ROLES.get(k, []),
-                           "fields": [{"key": a, "label": b, "kind": t, "choices": ch} for a, b, t, ch in FIELDS.get(k, [])]}
+                           "fields": [{"key": a, "label": b, "kind": t, "choices": ch} for a, b, t, ch in FIELDS.get(k, [])],
+                           **_library.meta(k)}
                           for k, (c, label, _, _) in TEMPLATES.items()],
             "styles": list(STYLES), "finishes": list(FINISHES.values()), "lods": [1, 2, 3]}
 
@@ -179,7 +185,7 @@ def generate(template, params=None, lod=2, style=None, standards="india", overri
     spec = Spec(template, category, {**fixed, **(params or {})}, standards, overrides, style, lod,
                 style_values=_variant_values(template, style, variant))
     tree, (w, d) = fn(spec, spec.std, spec.lod)
-    faces = _validate(tree, spec.lod)
+    faces = _validate(tree, spec.lod, _library.budget_scale(template))
     lo, hi = tree_bounds(tree)
     size = [round(hi[i] - lo[i], 1) for i in range(3)]
     # plan size must equal what the spec says (handles may stand off the front by design)

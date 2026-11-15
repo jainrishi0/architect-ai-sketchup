@@ -78,3 +78,47 @@ def style_values(template, style, variant=0):
 
 def variant_count(template, style):
     return len(STYLES[style][GROUP[template]]) if style else 1
+
+
+# ---- the library group ("lib", used by the library templates in lib_a / lib_b / lib_c) ---------------------------
+# One palette row per variant: (body, front, metal, fabric, wood, top, counter, ceramic, shade, cord, handle, leg).
+_PAL_COLS = ("body", "front", "metal", "fabric", "wood", "top", "counter", "ceramic", "shade", "cord", "handle", "leg")
+_PAL = {
+    "modern": [("laminate_white", "laminate_grey", "black_metal", "fabric_grey", "oak", "quartz_white", "quartz_white", "porcelain_white", "lampshade_linen", "black_metal", "profile", "block"),
+               ("laminate_grey", "laminate_white", "chrome", "fabric_charcoal", "walnut", "marble_white", "granite_black", "porcelain_white", "frosted_glass", "chrome", "none", "metal_round"),
+               ("laminate_white", "laminate_oak", "brushed_steel", "fabric_beige", "teak", "oak", "marble_white", "porcelain_beige", "lampshade_linen", "brushed_steel", "bar", "tapered_square")],
+    "contemporary": [("laminate_white", "laminate_white", "brass", "fabric_boucle", "walnut", "marble_white", "marble_white", "porcelain_white", "lampshade_linen", "brass", "bar", "tapered_round"),
+                     ("laminate_oak", "walnut", "brass", "fabric_beige", "walnut", "walnut", "quartz_white", "porcelain_beige", "frosted_glass", "black_metal", "knob", "block"),
+                     ("laminate_grey", "laminate_white", "chrome", "fabric_boucle", "oak", "marble_white", "granite_black", "porcelain_white", "lampshade_linen", "chrome", "profile", "tapered_square")],
+    "scandinavian": [("laminate_white", "laminate_white", "chrome", "fabric_beige", "oak", "oak", "quartz_white", "porcelain_white", "lampshade_linen", "black_metal", "knob", "tapered_round"),
+                     ("laminate_oak", "laminate_white", "brushed_steel", "fabric_grey", "oak", "oak", "marble_white", "porcelain_white", "frosted_glass", "brushed_steel", "bar", "tapered_square"),
+                     ("laminate_white", "oak", "black_metal", "fabric_boucle", "teak", "teak", "quartz_white", "porcelain_beige", "lampshade_linen", "black_metal", "none", "block")],
+    "japandi": [("laminate_oak", "laminate_oak", "black_metal", "fabric_beige", "oak", "oak", "quartz_white", "porcelain_beige", "lampshade_linen", "black_metal", "none", "block"),
+                ("laminate_white", "oak", "brushed_steel", "fabric_boucle", "oak", "walnut", "marble_beige", "porcelain_white", "lampshade_linen", "brushed_steel", "profile", "tapered_round"),
+                ("laminate_grey", "laminate_oak", "brass", "fabric_beige", "teak", "teak", "travertine", "porcelain_beige", "frosted_glass", "brass", "knob", "block")],
+    "industrial": [("laminate_grey", "laminate_grey", "black_metal", "leather_tan", "teak", "teak", "granite_black", "porcelain_white", "lampshade_linen", "black_metal", "bar", "metal_round"),
+                   ("laminate_grey", "walnut", "black_metal", "fabric_charcoal", "walnut", "walnut", "concrete", "porcelain_white", "frosted_glass", "black_metal", "profile", "block"),
+                   ("laminate_oak", "laminate_grey", "brushed_steel", "leather_tan", "oak", "teak", "granite_black", "porcelain_white", "lampshade_linen", "brushed_steel", "bar", "tapered_square")],
+    "mid_century": [("laminate_oak", "walnut", "brass", "fabric_green", "walnut", "walnut", "quartz_white", "porcelain_white", "lampshade_linen", "brass", "knob", "tapered_round"),
+                    ("walnut", "laminate_oak", "brass", "fabric_beige", "walnut", "teak", "marble_white", "porcelain_beige", "frosted_glass", "black_metal", "knob", "tapered_square"),
+                    ("laminate_white", "walnut", "chrome", "leather_tan", "teak", "walnut", "quartz_white", "porcelain_white", "lampshade_linen", "chrome", "profile", "tapered_round")],
+    "neoclassical": [("laminate_white", "walnut", "brass", "fabric_weave", "walnut", "marble_statuario", "marble_statuario", "porcelain_white", "lampshade_linen", "brass", "knob", "block"),
+                     ("laminate_white", "laminate_white", "brass", "fabric_beige", "walnut", "marble_beige", "marble_beige", "porcelain_beige", "frosted_glass", "brass", "bar", "tapered_square"),
+                     ("walnut", "walnut", "brass", "fabric_boucle", "rosewood", "marble_black", "marble_black", "porcelain_white", "lampshade_linen", "brass", "knob", "turned")],
+}
+_LIB_MAP = {"material_carcass": "body", "material_shutter": "front", "material_hardware": "metal", "material_fitting": "metal", "material_metal": "metal",
+            "material_fabric": "fabric", "material_legs": "wood", "material_wood": "wood", "material_top": "top", "material_counter": "counter",
+            "material_ceramic": "ceramic", "material_shade": "shade", "material_cord": "cord", "handle_style": "handle", "leg_style": "leg"}
+_POOL = {"metal": ("brass", "black_metal", "chrome", "brushed_steel"), "cord": ("brass", "black_metal", "chrome", "brushed_steel"),
+         "wood": ("oak", "walnut", "teak", "rosewood"), "top": ("oak", "walnut", "teak", "marble_white"),
+         "shade": ("lampshade_linen", "frosted_glass", "fluted_glass"), "ceramic": ("porcelain_white", "porcelain_beige", "laminate_white"),
+         "handle": ("bar", "knob", "profile", "none"), "leg": ("block", "metal_round", "tapered_square", "tapered_round", "turned")}
+for _s, _rows in _PAL.items():
+    _rows = [list(r) for r in _rows]
+    for _c, _pool in _POOL.items():  # the three variants of a style differ in every one of these choices
+        _i = _PAL_COLS.index(_c)
+        for _k in range(1, 3):
+            _used = {r[_i] for r in _rows[:_k]}
+            if _rows[_k][_i] in _used:
+                _rows[_k][_i] = next(p for p in _pool + _pool if p not in _used)
+    STYLES[_s]["lib"] = [{k: dict(zip(_PAL_COLS, r))[v] for k, v in _LIB_MAP.items()} for r in _rows]

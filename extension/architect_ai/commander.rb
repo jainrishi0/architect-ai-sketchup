@@ -30,18 +30,219 @@ module ArchitectAI
     }.freeze
 
     # name => [description, changes the model?, schema or nil]
-    def self.catalog = MCP.tools.merge(EXTRA.transform_values { |d, w| [d, w, nil] })
+    def self.catalog = MCP.tools.merge(EXTRA.transform_values { |d, w, s| [d, w, s] }).merge(more)
 
-    # What the AI may know of the open model: its house and rooms, the selection, the attached files' names.
+    # ---- the rest of the actions the owner can ask for in words: precise descriptions + argument schemas ----
+    # Only plain JSON values; a file-like argument (path, file, dir, photo, image) is never listed: the file dialog opens instead.
+    def self.t(d = nil) = { 'type' => 'string', 'description' => d }.compact
+    def self.n(d = nil) = { 'type' => 'number', 'description' => d }.compact
+    def self.b(d = nil) = { 'type' => 'boolean', 'description' => d }.compact
+    def self.e(*v) = { 'type' => 'string', 'enum' => v }
+    def self.o(props = {}, req = []) = { 'type' => 'object', 'properties' => props, 'required' => req }.reject { |_, v| v == [] }
+
+    # id (room type, style) of the built-in presets, so "the Japandi bedroom preset" needs no lookup step
+    def self.preset_ids
+      Presets.all.select { |p| p['source'] == 'builtin' }.map { |p| "#{p['id']} (#{p['room_type']} #{p['style']})" }.join(', ')
+    rescue StandardError
+      'see presets_list'
+    end
+
+    def self.more
+      @more ||= {
+        'ai_plan' => ['Draft a floor plan (options A-C, one or more floors) from a brief and build it. Give text = the WHOLE instruction in the owner words, ' \
+                      'including every rule to follow (wall thickness, Vastu, room positions, style, codes); the local AI reads it. Or brief = the form (no AI): bhk 0-10, ' \
+                      'carpet_sqft, floors 1-5, facing N|E|S|W, plot_ft [width, depth], rooms [{type, count, note}], style, concept, must_have [words], avoid [words]. ' \
+                      'Room types: living dining kitchen bedroom bathroom study hall landing garage shaft room wardrobe theatre utility pantry', true,
+                      o('text' => t('the whole brief and rules'), 'brief' => { 'type' => 'object' })],
+        'house_design' => ['Change the interior design of the built house from words, read by the local AI into checked design changes (finishes, ceilings, panelling, ' \
+                           'lighting, furniture style; structure never moves). text = the whole request including rules to follow. room_id limits it to one room (default: the selected room, else the whole house). ' \
+                           'apply false = preview only, true = rebuild in one undo step', true,
+                           o('text' => t, 'room_id' => t('a room id from model_info rooms, e.g. G-R3'), 'apply' => b, 'option' => n('apply option n of a previewed set'))],
+        'plan_edit' => ['Edit the drafted plan in words (rooms, sizes, doors, windows, balconies, furniture); text = the whole instruction. apply true builds it, false = preview version', true,
+                        o('text' => t, 'ai' => b, 'floor' => n, 'apply' => b)],
+        'house_qa' => ['Check the house against every planning, structure and comfort rule; lists failing rules with their fix', false, o],
+        'house_package' => ['Build the issue package of the house (drawings, schedules, documents)', true, o],
+        'house_documents' => ['Export the house documents (plans, schedules) next to the saved model', true, o],
+        'house_scenes' => ['Create the AI scenes (one camera scene per floor and room view)', true, o],
+        'house_layout' => ['Make a LayOut sheet set from the AI scenes (SketchUp Pro)', true, o],
+        'project_pipeline' => ['Run the project pipeline tasks and report their status', true, o],
+        'navigator' => ['List the floors and rooms of the house that can be shown or zoomed to', false, o],
+        'navigator_show' => ['Show one floor (floor = its name) and optionally zoom to a room (room = room id)', true, o('floor' => t, 'room' => t)],
+        'render' => ['Save a 4K picture of the current view (a Save dialog opens for the file name)', false, o],
+        'render_photoreal' => ['Photoreal render of the model with V-Ray; dry_run true only checks it can run', false, o('dry_run' => b)],
+        'boq_export' => ['Save the bill of quantities as a file (a Save dialog opens)', false, o],
+        'upgrade_room' => ['Rebuild the selected plain ARCHITECT AI room as a finished room (size and openings kept)', true, o],
+        'furnish_room' => ['Furnish the selected ARCHITECT AI room; room_type bedroom|living|dining|study|kitchen|bathroom', true, o('room_type' => t)],
+        'insert_furniture' => ['Build one piece of furniture in the selected room (item = a name from furniture_catalog)', true, o('item' => t)],
+        'presets_list' => ['List the Inspiration library presets (looks) for a room type and the rooms of the house they fit', false,
+                           o('room_type' => e('living', 'bedroom', 'kitchen', 'bathroom', 'dining', 'kids', 'office', 'balcony', 'prayer'), 'source' => e('builtin', 'mine'), 'q' => t)],
+        'presets_apply' => ['Apply a preset to a room (room_id) or to every room that fits it (all_of_type true); apply false previews; force true for a room of another type. ' \
+                            'A text preset takes seconds, a photo or mood board preset minutes per room (local AI). Built-in ids: ' + preset_ids, true,
+                            o('id' => t('preset id from presets_list'), 'room_id' => t, 'all_of_type' => b, 'force' => b, 'apply' => b), ['id']],
+        'presets_add' => ['Add inspiration images to the library; a file dialog opens to pick them (args: room_type, kind photo|moodboard, name, style)', true,
+                          o('room_type' => t, 'kind' => e('photo', 'moodboard'), 'name' => t, 'style' => t), %w[room_type kind]],
+        'presets_remove' => ['Remove one of the owner presets (never a built-in one)', true, o('id' => t), ['id']],
+        'object_flip' => ['Mirror the selected furniture piece in place along its own x, y or z axis', true, o({ 'axis' => e('x', 'y', 'z') }, ['axis'])],
+        'object_rotate' => ['Turn the selected furniture piece by deg degrees about its own x, y or z axis (z = turn on the floor)', true, o({ 'axis' => e('x', 'y', 'z'), 'deg' => n }, %w[axis deg])],
+        'object_align' => ['Put the selected piece on the floor, back against the nearest wall of its room, or in the centre of the room', true, o({ 'to' => e('floor', 'wall', 'centre_room') }, ['to'])],
+        'object_duplicate' => ['Copy the selected piece beside itself; offset_mm [x, y] optional', true, o('offset_mm' => { 'type' => 'array', 'items' => n })],
+        'object_replace' => ['Swap the selected piece for a library furniture item (asset_id from assets_list); fit keep_size or keep_scale', true, o({ 'asset_id' => t, 'fit' => e('keep_size', 'keep_scale') }, ['asset_id'])],
+        'object_visibility' => ['Hide / show or lock / unlock the selected piece', true, o('hide' => b, 'lock' => b)],
+        'object_delete' => ['Delete the selected furniture piece (never structure); needs confirm true', true, o({ 'confirm' => b }, ['confirm'])],
+        'sim_report' => ['Live simulation of the built house for its site: daylight (glazing to floor, orientation, direct sun hours 21 Mar / 21 Jun / 21 Dec), ventilation (openable area, cross ventilation, prevailing wind), carpet and built-up areas, and the house QA rules merged into pass / warn / fail with fixes', false, o('north_angle' => n)],
+        'sim_sun_set' => ['Set SketchUp shadows to the site for a date and time (date YYYY-MM-DD, time HH:MM, north_angle)', true, o('date' => t, 'time' => t, 'north_angle' => n)],
+        'sim_shadow_study' => ['Hourly shadow study as images or scenes (dates, hours, mode images|scenes|both, folder, width)', true, o('mode' => t, 'folder' => t, 'width' => n)],
+        'site_lookup' => ['Site and climate of a place: surroundings, 10-year climate, rain, wind rose, sun path, overshadowing at a floor height, design advice (query = address or lat,lon; floor or height_m; facing_deg)', false, o('query' => t, 'floor' => n, 'height_m' => n, 'facing_deg' => n)],
+        'site_apply_sun' => ['Set the model shadows (latitude, longitude, time zone) from the last site lookup', true, o],
+        'site_open_map' => ['Open the site of the last lookup in Google Maps / OpenStreetMap in the browser', false, o],
+        'layers_list' => ['List the building layers (roof, walls, structure, openings, finishes, ceilings, furniture, decor, lighting, landscape) with counts', false, o],
+        'layers_isolate' => ['Show only one building layer (view only); storey optional', false, o({ 'layer' => t, 'storey' => t }, ['layer'])],
+        'layers_show_all' => ['Show every building layer again exactly as before', false, o],
+        'layers_select' => ['Select all parts of one layer (then Modify applies to them)', false, o({ 'layer' => t, 'storey' => t }, ['layer'])],
+        'layers_regenerate' => ['Rebuild only one layer: finishes, ceilings, furniture, decor or lighting (room_id optional); structure is never rebuilt', true, o({ 'layer' => t, 'room_id' => t }, ['layer'])],
+        'render_caps' => ['What the renderers on this computer can do: engines (V-Ray, Blender Cycles / Eevee, viewport), max resolution, ffmpeg', false, o],
+        'render_ai_caps' => ['What the AI render layer can do here: art director model, camera planner, local enhancers and upscalers, cloud keys, missing renderer hooks', false, o],
+        'render_ai_direct' => ['Art-directed render of a view: draft rounds judged by the local vision model and tuned (exposure, white balance, contrast, lens, verticals), then the final; mode fast = low samples + OIDN + local upscale. camera (scene / room / current), settings (resolution, quality, lighting), rounds', false, o({ 'camera' => { 'type' => 'object' }, 'settings' => { 'type' => 'object' }, 'rounds' => n, 'mode' => e('directed', 'fast'), 'type' => e('photo', 'panorama') })],
+        'render_ai_status' => ['Progress and result of an AI render or storyboard job (id)', false, o({ 'id' => t }, ['id'])],
+        'render_ai_cancel' => ['Cancel an AI render job (id)', false, o({ 'id' => t }, ['id'])],
+        'render_ai_cameras' => ['Plan interior cameras per room (hero, corner, 360 panorama point) and a smooth walkthrough path through the doors; creates SketchUp scenes (AI ...)', true, o({ 'rooms' => { 'type' => 'array' }, 'scenes' => b, 'walk' => b, 'pano' => b })],
+        'render_ai_walkthrough' => ['Render the AI walkthrough path as a video (or a 360 tour, or the house route): type video | tour | walkthrough, duration_s, fast, settings (resolution, fps, lighting)', true, o({ 'type' => e('video', 'tour', 'walkthrough'), 'duration_s' => n, 'fast' => b, 'settings' => { 'type' => 'object' } })],
+        'render_ai_storyboard' => ['Camera director: text like "90-second walkthrough, start aerial, entrance, living, kitchen, master bedroom, terrace, end sunset" -> a storyboard (shots, path, duration, speed, transitions, estimate) to approve; then { id, approve: true } renders it', true, o({ 'text' => t, 'id' => t, 'approve' => b, 'settings' => { 'type' => 'object' } })],
+        'render_ai_enhance' => ['Enhance a finished render picture with the local models (hybrid / cloud only with a key and consent), geometry-gated; saves a separate AI-enhanced / AI-upscaled file, the render is never overwritten', false, o({ 'image' => t, 'id' => t, 'mode' => e('local', 'hybrid', 'cloud'), 'consent' => b, 'scale' => n })],
+        'render_start' => ['Render: type photo | panorama | video | walkthrough | top | tour; settings: resolution 720p|1080p|1440p|2160p|4320p|16k|18k, aspect, quality fast|draft|standard|high|ultra, fps 24|25|30|50|60, duration_s, lighting day|golden_hour|dusk|night|overcast|site_sun, camera (current, a scene name, or a room), post; or from = a gallery item id to render it again bigger', false, o({ 'type' => e('photo', 'panorama', 'video', 'walkthrough', 'top', 'tour'), 'settings' => { 'type' => 'object' }, 'from' => t })],
+        'render_gallery' => ['List past renders (images, panoramas, videos, tours) with their settings', false, o],
+        'render_cameras' => ['Cameras for rendering: saved scenes, one per room, and the walkthrough path', false, o],
+        'floor_info' => ['Read the storeys: levels, room heights, slabs, false ceilings, rooms and areas, wall / floor opacity', false, o],
+        'floor_set' => ['Set storey heights: room_height_mm 2400-4500 and slab_mm 100-300 apply to EVERY storey (rebuilds the plan); ceiling_mm sets a false ceiling on the named storey ' \
+                        '(100-600 below the slab). storey = a name or index (default 0)', true,
+                        o('storey' => t, 'room_height_mm' => n, 'slab_mm' => n, 'ceiling_mm' => n)],
+        'floor_opacity' => ['Make walls and/or floors transparent to see inside: walls_pct / floors_pct 0-100 (100 opaque), reset true restores. Edits the model materials', true,
+                            o('walls_pct' => n, 'floors_pct' => n, 'reset' => b)],
+        'plan_tools' => ['List the plan tools (doors, windows, balcony, wall move, partition, staircase ...) with their variants and what each needs', false, o],
+        'plan_tool_apply' => ['Edit the drafted plan with one tool: tool and variant from plan_tools, room_id (e.g. G-R3), wall n|e|s|w, offset_mm, width_mm, depth_mm, size_mm, corner, to_room_id, floor. ' \
+                              'Examples: tool door variant single room_id G-R2 wall s; tool window variant bay room_id G-R1 wall e', true,
+                              o('tool' => t, 'variant' => t, 'room_id' => t, 'wall' => e('n', 'e', 's', 'w'), 'offset_mm' => n, 'width_mm' => n, 'depth_mm' => n, 'size_mm' => n,
+                                'corner' => t, 'to_room_id' => t, 'floor' => n), ['tool']],
+        'object_selected' => ['Read the one selected group or component: size mm, height above floor, rotation, materials, whether it can be edited', false, o],
+        'object_set' => ['Resize / lift / turn the selected object (not structure): length_mm, width_mm, height_mm 10-20000, uniform true scales all sides from the first size, floor_mm lowest point above the floor, rotation_deg absolute', true,
+                         o('length_mm' => n, 'width_mm' => n, 'height_mm' => n, 'uniform' => b, 'floor_mm' => n, 'rotation_deg' => n)],
+        'object_material_replace' => ['Replace one material of the selected object (from = a material name from object_selected, to = an asset id from assets_list or a model material). scope object|same_in_model', true,
+                                      o('from' => t, 'to' => t, 'scope' => e('object', 'same_in_model')), %w[from to]],
+        'object_material_adjust' => ['Move / scale / turn the texture of one material on the selected object: angle_deg, offset_u_pct, offset_v_pct, scale_u_pct, scale_v_pct (100 = as is), reset true', true,
+                                     o('material' => t, 'angle_deg' => n, 'offset_u_pct' => n, 'offset_v_pct' => n, 'scale_u_pct' => n, 'scale_v_pct' => n, 'reset' => b), ['material']],
+        'viewport_look' => ['SketchUp view look: studio (textures, soft shadows, no edges clutter), plain (back to before), status', false, o('mode' => e('studio', 'plain', 'status'))],
+        'model_snapshot' => ['A picture of the model view: view current|2d|3d|exploded (exploded: floor = a floor name)', false, o('view' => e('current', '2d', '3d', 'exploded'), 'floor' => t)],
+        'panel_size' => ['Resize this panel: mode full|half|compact', false, o('mode' => e('full', 'half', 'compact'))],
+        'ar_export' => ['Export the model for AR / VR viewing (a .glb or .usdz file next to the project) and open its folder', false, o('format' => e('glb', 'usdz'))],
+        'furniture_schedule' => ['Furniture schedule of every ARCHITECT AI furniture piece in the model: items, sizes, boards, hardware, upholstery totals (read-only)', false, o],
+        'furniture_schedule_export' => ['Save the last furniture schedule as a CSV file (a Save dialog opens); run furniture_schedule first', false, o],
+        'apply_material' => ['Apply one material to the selected faces, groups or components: material {name, color [r, g, b] 0-255, alpha 0-1 optional}, e.g. walnut brown [92, 64, 51]', true,
+                             o({ 'material' => o({ 'name' => t, 'color' => { 'type' => 'array', 'items' => n }, 'alpha' => n }, %w[name color]) }, ['material'])],
+        'layers_toggle' => ['Hide or show one building layer (roof, walls, structure, openings, finishes, ceilings, furniture, decor, lighting, landscape): visible true shows, false hides; storey or room_id optional', true,
+                            o({ 'layer' => t, 'visible' => b, 'storey' => t, 'room_id' => t }, %w[layer visible])],
+        'floor_add' => ['Add a floor above or below the drafted plan (where above|below). Not available yet: it explains why and what to do (draft the plan again with more floors)', false, o({ 'where' => e('above', 'below') }, ['where'])],
+        'drawings_rooms' => ['List the rooms that drawings and schedules can be made for', false, o],
+        'drawings_space_section' => ['Section drawing through a room (the selected one, or room = id or name), looking N, E, S, W or both directions: scenes + SVG/DXF', true,
+                                     o('room' => t('room id like F-R1 or name; default the selected room'), 'direction' => e('both', 'N', 'E', 'S', 'W'))],
+        'drawings_room_elevations' => ['The four interior elevations of a room (selected, or room = id or name) with dimensions and labels', true, o('room' => t)],
+        'drawings_room_ceiling' => ['Reflected ceiling plan and dimensioned floor plan of a room (selected, or room = id or name)', true, o('room' => t)],
+        'drawings_room_plan' => ['Dimensioned floor plan of a room (selected, or room = id or name)', true, o('room' => t)],
+        'drawings_room_sheet' => ['One A1 sheet of a room: plan, ceiling plan, sections, elevations, schedules, title block (room = id or name; default the selected room)', true, o('room' => t)],
+        'schedules_finish' => ['Finish schedule (floor, walls, ceiling with measured areas) of a room (room = id or name) or the whole house (all true)', false, o('room' => t, 'all' => b)],
+        'schedules_doors_windows' => ['Door and window schedule (sizes, sill heights, counts) of a room (room = id or name) or the house (all true)', false, o('room' => t, 'all' => b)],
+        'schedules_furniture' => ['Furniture, decor and lighting schedule of a room (room = id or name) or the house (all true)', false, o('room' => t, 'all' => b)],
+        'site_sun' => ['Sun position (altitude, azimuth, compass) for a place and time: lat, lon (or the last site lookup), date YYYY-MM-DD, time HH:MM, utc_offset_h; read-only', false,
+                       o('lat' => n, 'lon' => n, 'date' => t, 'time' => t, 'utc_offset_h' => n)]
+      }
+    end
+
+    # What the AI may know of the open model: its house and rooms, the selection, the attached files' names, the project rules.
     def self.context(attached)
-      sel = Sketchup.active_model.selection.first(5).map { |e| e.respond_to?(:name) && !e.name.to_s.empty? ? e.name : e.typename }
-      MCP.model_info.slice('title', 'house', 'storeys', 'rooms').merge('selection' => sel, 'attached' => attached.map { |p| File.basename(p) })
+      m = Sketchup.active_model
+      sel = m.selection.to_a.first(5).map { |e| e.respond_to?(:name) && !e.name.to_s.empty? ? e.name : e.typename }
+      ctx = MCP.model_info.slice('title', 'house', 'storeys', 'rooms').merge('selection' => sel, 'attached' => attached.map { |p| File.basename(p) })
+      room = (AIDesign.context(House.find)&.dig('room') rescue nil)
+      ctx['selected_room'] = room.slice('id', 'name', 'type') if room.is_a?(Hash)
+      one = m.selection.size == 1 ? m.selection.first : nil
+      ctx['selected_object'] = (one.name.to_s.empty? ? one.definition.name : one.name).to_s if one.respond_to?(:definition)
+      mat = m.materials.current
+      ctx['active_material'] = mat.display_name if mat
+      ctx['screen'] = @screen.to_s unless @screen.to_s.empty?
+      ctx
+    end
+
+    # The copilot's context chip: what short prompts like "make it warmer" or "bigger" apply to. args screen = the open tab.
+    def self.context_chip(args)
+      @screen = args['screen'].to_s[0, 40]
+      c = context([])
+      { 'room' => c.dig('selected_room', 'name'), 'room_id' => c.dig('selected_room', 'id'), 'object' => c['selected_object'],
+        'material' => c['active_material'], 'screen' => c['screen'] }
+    end
+
+    # ---- the owner's standing "Project rules" and the conversation, kept in the model ----
+    RULES_KEY = 'copilot_rules'
+    HISTORY_KEY = 'copilot_history'
+    HISTORY_MAX = 20
+    RULES_MAX = 2000
+    TEXT_ACTIONS = %w[ai_plan house_design plan_edit house_instruct].freeze
+
+    def self.rules = Sketchup.active_model.get_attribute(DICT, RULES_KEY, '').to_s
+
+    def self.set_rules(text)
+      m = Sketchup.active_model
+      m.start_operation('ARCHITECT AI: project rules', true, false, true)
+      m.set_attribute(DICT, RULES_KEY, text.to_s.strip[0, RULES_MAX])
+      m.commit_operation
+      rules
+    end
+
+    def self.history
+      JSON.parse(Sketchup.active_model.get_attribute(DICT, HISTORY_KEY, '[]'))
+    rescue JSON::ParserError
+      []
+    end
+
+    def self.save_history(list)
+      m = Sketchup.active_model
+      m.start_operation('ARCHITECT AI: copilot', true, false, true)
+      m.set_attribute(DICT, HISTORY_KEY, JSON.generate(list.last(HISTORY_MAX)))
+      m.commit_operation
+      list.last(HISTORY_MAX)
+    end
+
+    # args: add {role, text, ...} appends a turn; clear true empties; otherwise just reads
+    def self.history_action(a)
+      return save_history([]) if a['clear'] == true
+      return save_history(history + [a['add'].slice('role', 'text', 'steps', 'ok', 'at').transform_values { |v| v.is_a?(String) ? v[0, 1500] : v }]) if a['add'].is_a?(Hash)
+
+      history
+    end
+
+    # The whole instruction stays in the steps that take text: a plan that cut the request short gets it back, and the
+    # project rules travel with it ("what to follow").
+    def self.carry_text(steps, request, rules)
+      texts = steps.select { |s| TEXT_ACTIONS.include?(s['action']) && s['args'].is_a?(Hash) && !s['args'].key?('brief') }
+      texts.each do |s|
+        got = s['args']['text'].to_s.strip
+        full = texts.size == 1 ? request : got # one text step: the owner's own words, never the planner's paraphrase
+        s['args']['text'] = rules.empty? || full.include?(rules) ? full : "#{full}\nRules to follow: #{rules}"
+      end
+      steps
+    end
+
+    # The interior-design knowledge folder (engine/architect_engine/interior_kb): the copilot loads it for the rules it cites.
+    def self.kb_dir
+      d = Engine.config&.dig('engine_dir')
+      d && File.directory?(File.join(d, 'architect_engine', 'interior_kb')) ? File.join(d, 'architect_engine', 'interior_kb') : nil
+    rescue StandardError
+      nil
     end
 
     def self.python = File.file?(FurniMaker.python) ? FurniMaker.python : 'pythonw' # stdlib only: any Python 3.10+ will do
 
-    # Plan a request; done.(ok, text, {reply, steps, notes, provider_used}) on SketchUp's thread.
-    def self.plan(text, provider, attached, &done)
+    # Plan a request; done.(ok, text, {reply, steps, notes, question, provider_used}) on SketchUp's thread.
+    # opts: mode generate|modify|optimise|comply (what the button asked for). The project rules and the last turns go with it.
+    def self.plan(text, provider, attached, opts = {}, &done)
       raise ArgumentError, 'type what ARCHITECT AI should do' if text.to_s.strip.empty?
 
       attached = photos(attached)
@@ -53,13 +254,19 @@ module ArchitectAI
       File.write(File.join(HOME, 'catalog.json'), JSON.generate(cat)) # the command line plans with the same list
       job, out = FurniMaker.new_job('command.json')
       req = File.join(job, 'request.json')
-      File.write(req, JSON.generate('text' => text.to_s, 'catalog' => cat, 'context' => context(attached), 'provider' => { 'kind' => kind }))
+      @screen = opts['screen'].to_s[0, 40] if opts.is_a?(Hash) && opts['screen']
+      rl = rules
+      talk = history.last(6).map { |h| h.slice('role', 'text') }
+      File.write(req, JSON.generate('text' => text.to_s, 'catalog' => cat, 'context' => context(attached), 'provider' => { 'kind' => kind },
+                                    'rules' => rl, 'history' => talk, 'mode' => opts.is_a?(Hash) ? opts['mode'].to_s : '', 'kb_dir' => kb_dir))
       FurniMaker.start_job([python, SCRIPT, req, out], FurniMaker::ENV_VARS, job, out) do |res, j|
         if res['error'] || !res['steps'].is_a?(Array)
           done.call(false, "Planning: #{res['error'] || 'no plan'} (log: #{j})")
         else
+          carry_text(res['steps'], text.to_s.strip, rl)
+          q = res['question'].is_a?(Hash) && !res['question']['text'].to_s.empty?
           said = res['steps'].empty? ? (res['reply'].to_s.empty? ? 'Nothing in ARCHITECT AI does that' : res['reply']) : res['reply']
-          done.call(true, "#{said} (#{res['steps'].size} step(s), #{res['provider_used']})", res)
+          done.call(true, q ? res['question']['text'].to_s : "#{said} (#{res['steps'].size} step(s), #{res['provider_used']})", res)
         end
       end
     end
@@ -165,6 +372,9 @@ module ArchitectAI
       fails = checks.is_a?(Array) ? checks.reject { |c| c['pass'] }.map { |c| c['check'] } : []
       out << "The planner's own checks: #{rep['checks_passed']}/#{rep['checks']} pass#{fails.empty? ? '' : "; failing: #{fails.first(10).join('; ')}"}. " \
              "Carpet #{rep['carpet_m2']} m2, circulation #{rep['circulation_pct']} %."
+      # the rules the reviewers must cite (written beside the plan by the engine's plan_review): a finding without a rule id is advisory
+      rules = [folder, File.dirname(folder), File.dirname(File.dirname(folder))].map { |d| File.join(d, 'review_rules.txt') }.find { |f| File.file?(f) }
+      out << File.read(rules, encoding: 'utf-8') if rules
       out.join("\n")
     end
 
@@ -181,7 +391,7 @@ module ArchitectAI
         rows = res['reviews'].map do |r|
           r['error'] ? "#{r['reviewer']}: did not answer (#{r['error'][0, 80]})" : "#{r['reviewer']}: #{r['score']}/10#{r['approve'] ? ', approves' : ''}"
         end
-        top = res['reviews'].flat_map { |r| (r['findings'] || []).first(3).map { |f| "[#{r['reviewer'][0, 24]}] #{f['where']}: #{f['problem']} Fix: #{f['fix']}" } }
+        top = res['reviews'].flat_map { |r| (r['findings'] || []).first(3).map { |f| "[#{r['reviewer'][0, 24]}] #{f['where']}: #{f['problem']} #{f['rule'].to_s.empty? ? '(advisory: no rule cited)' : "(rule #{f['rule']})"} Fix: #{f['fix']}" } }
         head = res['approved'] ? "Approved by all #{res['answered']} reviewer(s), lowest score #{res['score']}/10" :
                                  "Not approved (#{res['answered']} of #{res['asked']} answered, lowest score #{res['score'] || '-'}/10, pass mark #{res['pass_mark']})"
         done.call(true, ([head] + rows + top.first(9)).join("\n"), res)

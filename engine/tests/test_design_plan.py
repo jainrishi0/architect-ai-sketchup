@@ -145,11 +145,11 @@ class Plan(unittest.TestCase):
         self.assertEqual(len(plan["unresolved"][0]["candidates"]), 3)
         self.assertIn("Options", plan["questions"][0])
 
-    def test_warm_light_is_planned_and_a_new_sofa_is_reported(self):
-        plan = P.make_plan(self.mk(asks=[{"area": "lighting", "phrase": "warm light", "action": "set"}, {"area": "furniture", "phrase": "a bigger sofa", "action": "add"}]), None, ROOMS)
+    def test_warm_light_is_planned_and_a_piano_is_reported(self):
+        plan = P.make_plan(self.mk(asks=[{"area": "lighting", "phrase": "warm light", "action": "set"}, {"area": "furniture", "phrase": "a grand piano", "action": "add"}]), None, ROOMS)
         self.assertEqual([(e["field"], e["value"]) for e in plan["edits"]], [("light", {"kelvin": 2700})])
         self.assertEqual(plan["unsupported"][0]["area"], "furniture")
-        self.assertIn("not built yet", plan["unsupported"][0]["reason"])
+        self.assertIn("no piece named that the plan knows", plan["unsupported"][0]["reason"])
 
     def test_validator_rejection_is_listed_and_design_unchanged(self):
         bad = dict(BASE, scope=["room:ZZZ"], asks=[{"area": "floor", "phrase": "natural oak", "action": "set"}])  # not an id like G-R1
@@ -259,10 +259,10 @@ class RoomLevel(unittest.TestCase):
         self.assertEqual(p["rejected"], [])
         self.assertEqual(DS.room(p["design"], "G-R4", "living")["furniture"], {"remove": ["coffee table"], "add": ["plant", "art"]})
 
-    def test_adding_a_sofa_is_reported_not_faked(self):
+    def test_adding_a_sofa_is_planned_and_its_look_is_said_not_faked(self):
         p = self.plan(["room:G-R4"], ("furniture", "a leather sofa", "add"))
-        self.assertEqual(p["edits"], [])
-        self.assertIn("not built yet", p["unsupported"][0]["reason"])
+        self.assertEqual([(e["field"], e["value"]) for e in p["edits"]], [("furniture", {"add": ["sofa"]})])
+        self.assertTrue(any("leather" in q and "not applied" in q for q in p["questions"]), p["questions"])
 
     def test_model_material_by_name(self):
         mats = ["Architextures Oak Herringbone 01", "AmbientCG Travertine 004", "white_paint"]
@@ -272,7 +272,8 @@ class RoomLevel(unittest.TestCase):
         self.assertEqual(p["edits"][0]["value"], "oak_floor")
 
     def test_validator_refuses_bad_room_values(self):
-        for bad in ({"light": {"kelvin": 9000}}, {"light": {"level": "blinding"}}, {"furniture": {"add": ["sofa"]}}, {"materials": {"ceiling": "x"}}):
+        for bad in ({"light": {"kelvin": 9000}}, {"light": {"level": "blinding"}}, {"furniture": {"add": ["piano"]}}, {"furniture": {"use": {"sofa": "/etc/x.skp"}}},
+                    {"furniture": {"use": {"sofa": "sofa/../../x.skp"}}}, {"furniture": {"use": {"wardrobe": "wardrobe/a.skp"}}}, {"materials": {"ceiling": "x"}}):
             with self.assertRaises(ValueError):
                 DS.validate({"rooms": {"G-R1": bad}})
 
@@ -359,6 +360,127 @@ class Live(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(results, f, indent=1)
         self.assertEqual(len(results), 5)
+
+
+
+LIB = [{"id": "skp:sofa/grey_velvet_sofa.skp", "type": "furniture", "name": "Grey Velvet Sofa", "kind": "sofa"},
+       {"id": "skp:sofa/tan_leather_sofa.skp", "type": "furniture", "name": "Tan Leather Sofa", "kind": "sofa"},
+       {"id": "skp:armchair/blue_chair.skp", "type": "furniture", "name": "Blue Armchair", "kind": "armchair"},
+       {"id": "mat:abc", "type": "material", "name": "White Marble Carrara", "kind": None}]
+
+
+class MainPieces(unittest.TestCase):
+    """AI4 can add, swap and remove main furniture, and use the owner's own library (plan stage: data only)."""
+
+    def plan(self, scope, *asks, library=LIB, design=None, rooms=ROOMS):
+        return P.make_plan(dict(B, scope=scope, asks=[{"area": ar, "phrase": ph, "action": ac} for ar, ph, ac in asks]), design, rooms, (), library)
+
+    def furn(self, p, rid):
+        return DS.room(p["design"], rid, "x").get("furniture")
+
+    def test_add_a_wardrobe_to_the_master_bedroom(self):
+        p = self.plan(["room:G-R1"], ("furniture", "a wardrobe", "add"))
+        self.assertEqual(p["rejected"], [])
+        self.assertEqual(self.furn(p, "G-R1"), {"add": ["wardrobe"]})
+        DS.validate(p["design"])
+
+    def test_every_main_piece_is_addable_and_validated(self):
+        anyroom = ROOMS + [{"id": "G-R9", "name": "Spare room", "type": "room"}]  # type "room" takes every main piece
+        for piece in DS.MAIN_ADD:
+            p = self.plan(["room:G-R9"], ("furniture", f"a {piece}", "add"), rooms=anyroom)
+            self.assertIn(piece, (self.furn(p, "G-R9") or {}).get("add", []), (piece, p["unsupported"], p["rejected"]))
+        for said, piece in (("a couch", "sofa"), ("a nightstand", "bedside"), ("a shoe rack", "shoe rack"), ("a dressing table", "dressing table"), ("a cupboard", "wardrobe")):
+            self.assertEqual(self.furn(self.plan(["room:G-R9"], ("furniture", said, "add"), rooms=anyroom), "G-R9")["add"], [piece])
+
+    def test_swap_is_a_remove_and_an_add(self):
+        p = self.plan(["room:G-R4"], ("furniture", "sofa", "remove"), ("furniture", "armchair", "add"))
+        self.assertEqual(self.furn(p, "G-R4"), {"remove": ["sofa"], "add": ["armchair"]})
+        p = self.plan(["room:G-R4"], ("furniture", "armchair", "add"), ("furniture", "sofa", "remove"), design=p["design"])  # a later turn: both stay
+        self.assertEqual(self.furn(p, "G-R4"), {"remove": ["sofa"], "add": ["armchair"]})
+
+    def test_a_piece_that_does_not_belong_is_refused_with_the_reason(self):
+        p = self.plan(["room:G-R6"], ("furniture", "a bed", "add"))
+        self.assertEqual(p["edits"], [])
+        self.assertIn("bathroom", p["rejected"][0]["reason"])
+        p = self.plan(["type:bedroom", "room:G-R6"], ("furniture", "a wardrobe", "add"))  # the bedrooms take it, the bathroom does not
+        self.assertEqual({e["target"] for e in p["edits"]}, {"room:G-R1", "room:G-R2", "room:G-R3"})
+        self.assertIn("bathroom", p["rejected"][0]["reason"])
+
+    def test_the_added_pieces_look_is_never_faked(self):
+        p = self.plan(["room:G-R4"], ("furniture", "a leather sofa", "add"), library=())
+        self.assertEqual(self.furn(p, "G-R4"), {"add": ["sofa"]})
+        self.assertTrue(any("leather" in q and "not applied" in q for q in p["questions"]), p["questions"])
+
+    def test_use_my_own_sofa_by_its_words(self):
+        p = self.plan(["room:G-R4"], ("furniture", "grey sofa", "set"))
+        self.assertEqual(self.furn(p, "G-R4"), {"use": {"sofa": "sofa/grey_velvet_sofa.skp"}})
+        self.assertEqual(p["questions"], [])
+        p = self.plan(["room:G-R4"], ("furniture", "tan leather sofa", "set"))
+        self.assertEqual(self.furn(p, "G-R4"), {"use": {"sofa": "sofa/tan_leather_sofa.skp"}})
+        DS.validate(p["design"])
+
+    def test_use_my_sofa_with_two_to_choose_from_asks(self):
+        p = self.plan(["room:G-R4"], ("furniture", "my sofa", "set"))
+        self.assertEqual(p["edits"], [])
+        self.assertIn("Grey Velvet Sofa", p["questions"][0])
+        self.assertIn("Tan Leather Sofa", p["questions"][0])
+        p = self.plan(["room:G-R4"], ("furniture", "my armchair", "set"))  # one armchair: that one
+        self.assertEqual(self.furn(p, "G-R4"), {"use": {"armchair": "armchair/blue_chair.skp"}})
+
+    def test_use_my_model_when_there_is_none(self):
+        p = self.plan(["room:G-R4"], ("furniture", "my desk", "set"))
+        self.assertEqual(p["edits"], [])
+        self.assertIn("no desk model", p["questions"][0])
+
+    def test_add_my_own_sofa_adds_it_and_names_the_model(self):
+        p = self.plan(["room:G-R4"], ("furniture", "my grey sofa", "add"))
+        self.assertEqual(self.furn(p, "G-R4"), {"use": {"sofa": "sofa/grey_velvet_sofa.skp"}, "add": ["sofa"]})
+
+    def test_a_model_named_by_its_own_words(self):
+        p = self.plan(["room:G-R4"], ("furniture", "the blue armchair", "set"))
+        self.assertEqual(self.furn(p, "G-R4"), {"use": {"armchair": "armchair/blue_chair.skp"}})
+
+    def test_removing_a_piece_drops_its_model(self):
+        p = self.plan(["room:G-R4"], ("furniture", "grey sofa", "set"))
+        p = self.plan(["room:G-R4"], ("furniture", "sofa", "remove"), design=p["design"])
+        self.assertEqual(self.furn(p, "G-R4"), {"remove": ["sofa"]})
+
+    def test_my_marble_is_the_owners_library_material(self):
+        p = self.plan(["type:kitchen"], ("floor", "my marble", "set"))
+        self.assertEqual(DS.room(p["design"], "G-R5", "kitchen")["materials"], {"floor": "White Marble Carrara"})
+        p = self.plan(["room:G-R5"], ("floor", "natural oak", "set"))  # plain words still mean the engine's own finish
+        self.assertEqual(p["edits"][0]["value"], "oak_floor")
+
+    def test_unsupported_is_still_listed(self):
+        p = self.plan(["room:G-R4"], ("furniture", "a piano", "add"), ("furniture", "the lounge chair", "set"))
+        self.assertEqual(p["edits"], [])
+        self.assertTrue(p["unsupported"])
+        p = self.plan(["room:G-R4"], ("furniture", "the sofa", "set"))  # restyling an existing piece is not built: said, not guessed
+        self.assertIn("cannot be restyled", p["unsupported"][0]["reason"])
+
+    def test_the_library_crosses_the_job_boundary_as_names_only(self):
+        bad = [{"id": "skp:../../x.skp", "name": "Evil", "kind": "sofa"}, {"id": "skp:sofa/a.skp", "name": "A" * 200, "kind": "sofa"},
+               {"id": "skp:sofa/ok.skp", "name": "Ok Sofa", "kind": "sofa", "path": "C:/secret.skp"}, {"id": "skp:nokind.skp", "name": "No Kind"},
+               {"id": "file:x", "name": "X"}, "junk", {"id": "mat:m", "name": "Mat", "kind": None}]
+        got = P._library(bad)
+        self.assertEqual([i["id"] for i in got], ["skp:sofa/ok.skp", "mat:m"])
+        self.assertEqual(set(got[0]), {"id", "type", "name", "kind"})  # nothing else is carried
+
+    def test_job_reads_the_library_into_the_prompt_and_the_plan(self):
+        seen = []
+        post = fake({"expressible": True, "scope": ["room:G-R4"], "style": None, "concept": None, "mood": [], "variation": "none",
+                     "asks": [{"area": "furniture", "phrase": "grey sofa", "action": "set"}], "avoid": [], "unclear": []})
+
+        def spy(path, body, timeout=0):
+            seen.append(body)
+            return post(path, body, timeout)
+        with mock.patch.object(llm, "_post", spy):
+            out = P.job({"text": "use my grey sofa in the living room", "rooms": ROOMS, "library": LIB})
+        system = [b for b in seen if isinstance(b, dict) and b.get("messages")][0]["messages"][0]["content"]
+        self.assertIn("Grey Velvet Sofa", system)
+        self.assertIn("White Marble Carrara", system)
+        self.assertNotIn("grey_velvet_sofa.skp", system)  # names, never paths or contents
+        self.assertEqual(out["plan"]["edits"][0]["value"], {"use": {"sofa": "sofa/grey_velvet_sofa.skp"}})
 
 
 if __name__ == "__main__":

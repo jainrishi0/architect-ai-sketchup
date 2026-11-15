@@ -173,15 +173,21 @@ def _design(action):
             if not isinstance(brief, dict):
                 read = llm.extract_brief(params.get("text"))
                 brief = read["brief"]
-            return planner.from_brief(brief, out_dir) | {"brief": brief, "model": read and read["model"]}
+            from . import plan_review  # CI-002: every option reviewed (rules + AI cross-check), ranked; a smaller plan when it cannot fit
+            return plan_review.draft(brief, out_dir, ai=params.get("review") is not False, report=job.report) | {"brief": brief, "model": read and read["model"]}
         if action == "plan_edit":  # AI4-1 / AI4-6: a drafted plan edited by instruction -> the next version on disk
 
             from . import plan_edit
             folder = params.get("folder")
             if not isinstance(folder, str) or not os.path.isfile(os.path.join(folder, "plan.json")):
                 raise ValueError("folder: a drafted plan's folder (with plan.json)")
+            ops = params.get("ops")  # the floor-plan screen's tools: operations as data instead of words
+            if ops is not None and not (isinstance(ops, list) and ops and all(isinstance(o, dict) and isinstance(o.get("op"), str) for o in ops)):
+                raise ValueError("ops: a list of operations, each {op: ...}")
+            if ops is not None and (len(ops) > 20 or any(o["op"] not in plan_edit.SCREEN_OPS for o in ops)):
+                raise ValueError(f"ops: at most 20, each one of {', '.join(sorted(plan_edit.SCREEN_OPS))}")
             return plan_edit.run(folder, params.get("text") or "", ai=params.get("ai") is True, selected=params.get("selected"),
-                                 floor=params.get("floor") or 0)
+                                 floor=params.get("floor") or 0, ops=ops)
         if action == "vision":  # AI5: a reference image read by the local vision model -> design edits or a furniture spec
             from . import reference, vision
             kind = params.get("kind", "room")
@@ -333,6 +339,8 @@ KINDS = {
     "interior.layout": _direct(interior.layout),
     "furniture.item": _direct(interior.item),
     "boq": _direct(boq.boq),
+    "site.lookup": lambda params, job: __import__("architect_engine.site", fromlist=["job"]).job(params, job.report),  # Site and climate page
+    "site.sun": _direct(lambda d: __import__("architect_engine.site", fromlist=["sun_job"]).sun_job(d)),
 }
 if os.environ.get("ARCHITECT_ENGINE_TEST") == "1":
     KINDS["test.slow"] = _slow

@@ -54,7 +54,7 @@ class Plan:
                                                   sides) or "curved" (an arc, built as facets as SketchUp draws arcs)"""
 
     def __init__(self, name, W, D, rooms, doors, passages, windows, columns=(), shafts=(), furniture=(), blocks=None,
-                 acoustic=(), ceiling=3000, balconies=(), bays=(), chamfers=(), screens=()):
+                 acoustic=(), ceiling=3000, balconies=(), bays=(), chamfers=(), screens=(), extras=None):
         self.name, self.W, self.D, self.ceiling = name, W, D, ceiling
         self.rooms, self.doors, self.passages, self.windows = dict(rooms), list(doors), list(passages), list(windows)
         self.columns, self.shafts, self.furniture = list(columns), list(shafts), list(furniture)
@@ -62,6 +62,8 @@ class Plan:
         self.balconies, self.bays = [tuple(b) for b in balconies], [tuple(b) for b in bays]
         self.chamfers = [tuple(c) for c in chamfers]  # (room, corner "SW" | "SE" | "NW" | "NE", size): an outer corner cut at 45 deg
         self.screens = [(a, b, dict(s)) for a, b, s in screens]  # AI7-M3: (room a, room b, partition spec) filling their passage
+        from .plan_features import blank
+        self.extras = blank(extras)  # the floor-plan tools' columns, beams, door and window styles, flues (plan_features.py)
 
     # ---- saving and loading (a drafted plan is edited later: plan_edit.py) ----------------------------------------------
     def to_dict(self):
@@ -71,14 +73,15 @@ class Plan:
                 "columns": [list(c) for c in self.columns], "shafts": [list(s) for s in self.shafts],
                 "furniture": [list(f) for f in self.furniture], "blocks": self.blocks, "acoustic": sorted(self.acoustic),
                 "balconies": [list(b) for b in self.balconies], "bays": [list(b) for b in self.bays],
-                "chamfers": [list(c) for c in self.chamfers], "screens": [[a, b, dict(s)] for a, b, s in self.screens]}
+                "chamfers": [list(c) for c in self.chamfers], "screens": [[a, b, dict(s)] for a, b, s in self.screens],
+                "extras": {**self.extras, "dstyle": {k: list(v) for k, v in self.extras["dstyle"].items()}}}
 
     @classmethod
     def from_dict(cls, d):
         t = lambda xs: [tuple(x) for x in xs or []]  # noqa: E731
         return cls(d["name"], d["W"], d["D"], {k: tuple(v) for k, v in d["rooms"].items()}, t(d["doors"]), t(d["passages"]),
                    t(d["windows"]), t(d.get("columns")), t(d.get("shafts")), t(d.get("furniture")), d.get("blocks"),
-                   d.get("acoustic", ()), d.get("ceiling", 3000), t(d.get("balconies")), t(d.get("bays")), t(d.get("chamfers")), d.get("screens") or ())
+                   d.get("acoustic", ()), d.get("ceiling", 3000), t(d.get("balconies")), t(d.get("bays")), t(d.get("chamfers")), d.get("screens") or (), d.get("extras"))
 
     def copy(self):
         return Plan.from_dict(self.to_dict())
@@ -116,6 +119,8 @@ class Plan:
         p.balconies = [(r, side[s], *along(s, a, b), dp) for r, s, a, b, dp in self.balconies]
         p.bays = [(r, side[s], *along(s, a, b), dp, sh) for r, s, a, b, dp, sh in self.bays]
         p.chamfers = [(r, _corner(side[c[0]] + side[c[1]]), n) for r, c, n in self.chamfers]
+        from .plan_features import transform_extras
+        p.extras = transform_extras(self.extras, f, rect, side)
         return p
 
     def mirrored(self):
@@ -134,6 +139,8 @@ class Plan:
         p.balconies = [(r, side[s], *flip(s, a, b), d) for r, s, a, b, d in self.balconies]
         p.bays = [(r, side[s], *flip(s, a, b), d, sh) for r, s, a, b, d, sh in self.bays]
         p.chamfers = [(r, c[0] + side[c[1]], n) for r, c, n in self.chamfers]
+        from .plan_features import transform_extras
+        p.extras = transform_extras(self.extras, lambda x, y: (W - x, y), lambda x0, y0, x1, y1: (W - x1, y0, W - x0, y1), side)
         return p
 
     def chamfer_points(self, ch):
@@ -160,6 +167,13 @@ class Plan:
                     for t in (-half + 2 * half * i / n for i in range(n + 1))]
         d = min(depth, (b - a) / 2 - 300)  # angled: 45 degree cheeks, a flat front at least 600 wide
         return [(a, 0), (a + d, d), (b - d, d), (b, 0)]
+
+    def is_open(self, w):
+        """True for an unglazed opening (plan_features): it lets light and air through but is not glazing."""
+        return any((q[0], q[1]) == (w[1], w[2]) and q[2] == "open" for q in self.extras["wstyle"])
+
+    def glazed(self):
+        return [w for w in self.windows if not self.is_open(w)]
 
     def _on_side(self, win, side):
         return {"S": win[2] == 0, "N": win[2] == self.D, "W": win[1] == 0, "E": win[1] == self.W}[side]
@@ -316,16 +330,22 @@ class Plan:
             plan["walls"].append({"start": pt(x0, y0), "end": pt(x1, y1), "type": "LINE", "thickness": m(t)})
         for did, a, b, x, y, w in self.doors:
             s, e = ((x - w / 2, y), (x + w / 2, y)) if self.door_horiz(x, y) else ((x, y - w / 2), (x, y + w / 2))
+            st = self.extras["dstyle"].get(did)
+            if st and st[1] in ("W", "S"):
+                s, e = e, s  # a sliding leaf parks on the west / south side: the opening is read the other way round
             bx, by = (self.rect(b)[0] + self.rect(b)[2]) / 2, (self.rect(b)[1] + self.rect(b)[3]) / 2
             d = (e[0] - s[0], e[1] - s[1])
             left = (-d[1], d[0])
             side = "LEFT" if left[0] * (bx - x) + left[1] * (by - y) > 0 else "RIGHT"
             plan["holes"].append({"start": pt(*s), "end": pt(*e), "openSide": side, "height": 2.1 if w < 1400 else 2.4,
-                                  "groundClearance": 0, "type": "DOUBLE_DOOR" if w >= 1200 else "DOOR"})
+                                  "groundClearance": 0, "type": "SLIDE_DOOR" if st and st[0] == "sliding" else "DOUBLE_DOOR" if w >= 1200 else "DOOR",
+                                  **({"style": st[0]} if st else {})})
         for r, x, y, w, sill, head in self.windows:
             s, e = ((x - w / 2, y), (x + w / 2, y)) if y in (0, self.D) else ((x, y - w / 2), (x, y + w / 2))
+            ws = next((q[2] for q in self.extras["wstyle"] if (q[0], q[1]) == (x, y)), None)
             plan["holes"].append({"start": pt(*s), "end": pt(*e), "openSide": "LEFT", "height": m(head - sill),
-                                  "groundClearance": m(sill), "type": "FRENCH_WINDOW" if sill <= 300 else "WINDOW"})
+                                  "groundClearance": m(sill), "type": "FRENCH_WINDOW" if sill <= 300 else "WINDOW",
+                                  **({"style": ws} if ws else {})})
         for bay in self.bays:
             sill, head = BAY_GLASS
             for s, e in self.bay_glass(bay):
@@ -349,6 +369,16 @@ class Plan:
             if any((x, y) == self.chamfer_points(ch)[0] for ch in self.chamfers):
                 continue  # no column in a corner that is cut away
             plan["pillars"].append({"polygon": [pt(x - 225, y - 225), pt(x + 225, y - 225), pt(x + 225, y + 225), pt(x - 225, y + 225)]})
+        from .plan_features import FLUE_WALL as FW
+        rect4 = lambda a, b, c, d: {"polygon": [pt(a, b), pt(c, b), pt(c, d), pt(a, d)]}  # noqa: E731
+        for x0, y0, x1, y1 in self.extras["posts"]:  # a column of the floor-plan tool: wall hatch, like the engine's own
+            plan["pillars"].append(rect4(x0, y0, x1, y1))
+        for x0, y0, x1, y1 in self.extras["flues"]:  # a shaft: four brick walls round a clear void (the void stays open)
+            plan["pillars"] += [rect4(x0 - FW, y0 - FW, x1 + FW, y0), rect4(x0 - FW, y1, x1 + FW, y1 + FW),
+                                rect4(x0 - FW, y0, x0, y1), rect4(x1, y0, x1 + FW, y1)]
+            plan["flues"].append({"polygon": [pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)]})
+        for x0, y0, x1, y1, bw, bd in self.extras["beams"]:
+            plan["beams"].append({"start": pt(x0, y0), "end": pt(x1, y1), "width": m(bw), "depth": m(bd)})
         from .coohom_plan import ROOM_TYPE_IDS
         for rid, (name, kind, zone, x0, y0, x1, y1) in self.rooms.items():
             plan["rooms"].append({"name": f"{rid} {kind}", "roomTypeId": ROOM_TYPE_IDS.get(kind, 17), "position": pt((x0 + x1) / 2, (y0 + y1) / 2)})
@@ -356,6 +386,7 @@ class Plan:
         segs = self.walls() if self.passages else []
         for a, b, x0, y0, x1, y1 in self.passages:
             sc = self.screen(a, b)
+            fr = [x0, y0, x1, y1] in self.extras["pframes"]  # a doorway with a door frame and no leaf
             if True:  # AI7-M3 / M5 (CI-014): every opening stops at a cross wall's face (not its centreline), so it no longer
                 # notches the cross wall and a partition's frame meets plaster; an end where the wall simply carries on (no
                 # cross wall) stays where it is, or the rooms would leak together
@@ -368,7 +399,8 @@ class Plan:
                     return max(ts, default=0) / 2
                 e0, e1 = half(x0, y0), half(x1, y1)
                 x0, y0, x1, y1 = (x0 + e0, y0, x1 - e1, y1) if h else (x0, y0 + e0, x1, y1 - e1)
-            passages.append({"plan": 0, "start": pt(x0, y0), "end": pt(x1, y1), "thickness": m(INT), **({"screen": sc} if sc else {})})
+            passages.append({"plan": 0, "start": pt(x0, y0), "end": pt(x1, y1), "thickness": m(INT), **({"screen": sc} if sc else {}),
+                             **({"frame": True} if fr else {})})
         return plan, passages
 
     def build_input(self):
@@ -542,7 +574,7 @@ class Plan:
         dark = []
         for r in R:
             if self.kind(r) in HABITABLE or self.rooms[r][0].lower().startswith("staff room"):
-                wa = sum(w * (head - sill) for rr, x, y, w, sill, head in self.windows if rr == r) / 1e6
+                wa = sum(w * (head - sill) for rr, x, y, w, sill, head in self.glazed() if rr == r) / 1e6
                 wa += sum(math.dist(s, e) * (BAY_GLASS[1] - BAY_GLASS[0]) for b in self.bays if b[0] == r for s, e in self.bay_glass(b)) / 1e6
                 if wa < self.area(r) / 10:
                     dark.append(f"{r} {wa:.1f} m2 for {self.area(r):.1f}")
@@ -609,7 +641,7 @@ class Plan:
             return ax0 <= bx1 and bx0 <= ax1 and ay0 <= by1 and by0 <= ay1
         alone = [r for r in wet if not any(touch(r, o) for o in wet if o != r) and r not in {s[0] for s in self.shafts}]
         check("services: every wet room pairs with another or has its own shaft", not alone, f"{alone}")
-        nov = [r for r in R if self.kind(r) == "bathroom" and not any(w[0] == r for w in self.windows) and r not in {s[0] for s in self.shafts}]
+        nov = [r for r in R if self.kind(r) == "bathroom" and not any(w[0] == r for w in self.glazed()) and r not in {s[0] for s in self.shafts}]
         check("ventilation: every bath without a window has its own shaft", not nov, f"{nov}")
         # beds: 600 mm on both long sides
         tb = []
@@ -792,6 +824,17 @@ def build_floors(plans, names, stair=None, origins=None, terraces=()):
         for i, (blk, x0, y0, x1, y1, rot) in enumerate(p.furniture):
             dump["inserts"].append({"id": 10_000 * (k + 1) + i, "block": blk, "tag": "furniture", "path": "plan#0",
                                     "world_mm": [[x0 + fx + ox, y0 + fy, 0], [x1 + fx + ox, y1 + fy, 0]], "rot_deg": rot, "mirrored": False})
+        from .plan_features import beam_rect, niche_pieces
+        for n in p.extras["niches"]:
+            profile.setdefault("niches", []).append({"storey": k, "pieces": [([r_[0] + fx, r_[1] + fy, r_[2] + fx, r_[3] + fy], z0, z1)
+                                                                         for r_, z0, z1 in niche_pieces(p, n)]})
+        for bm in p.extras["beams"]:
+            r_ = beam_rect(bm)
+            profile.setdefault("beams", []).append({"storey": k, "width": bm[4], "depth": bm[5],
+                                                   "poly": [(r_[0] + fx, r_[1] + fy), (r_[2] + fx, r_[1] + fy), (r_[2] + fx, r_[3] + fy), (r_[0] + fx, r_[3] + fy)]})
+        for key in ("flues", "voids"):
+            for v in p.extras[key]:
+                profile.setdefault(key, []).append({"storey": k, "rect": [v[0] + fx, v[1] + fy, v[2] + fx, v[3] + fy]})
         for bal in p.balconies:
             poly, rail = p.balcony_outline(bal)
             profile.setdefault("balconies", []).append({"storey": k, "room": bal[0], "poly": [(x + fx, y + fy) for x, y in poly],
