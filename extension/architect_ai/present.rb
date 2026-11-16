@@ -33,7 +33,7 @@ module ArchitectAI
     # ------------------------------------------------------------------ style
     BASE = {
       'DrawHorizon' => false, 'DrawGround' => false, 'DrawUnderground' => false, 'DisplayFog' => false,
-      'EdgeDisplayMode' => 1, 'EdgeColorMode' => 1, 'DrawSilhouettes' => true, 'SilhouetteWidth' => 2, 'DrawDepthQue' => false,
+      'EdgeDisplayMode' => 1, 'EdgeColorMode' => 1, 'DrawSilhouettes' => false, 'SilhouetteWidth' => 1, 'DrawDepthQue' => false,
       'ExtendLines' => false, 'DrawLineEnds' => false, 'JitterEdges' => false, 'DrawBackEdges' => false, 'DrawProfilesOnly' => false,
       'DrawHidden' => false, 'DrawHiddenGeometry' => false, 'DrawHiddenObjects' => false,
       'DisplaySketchAxes' => false, 'HideConstructionGeometry' => true, 'DisplayInstanceAxes' => false, 'DisplayWatermarks' => false,

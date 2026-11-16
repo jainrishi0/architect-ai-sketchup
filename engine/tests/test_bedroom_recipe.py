@@ -39,11 +39,12 @@ class Generators(unittest.TestCase):
 
     def test_bed_has_every_soft_part(self):
         n = names(BF.platform_bed())
-        for want in ("Bed base", "Bed plinth", "Headboard pad lower", "Headboard pad upper", "Duvet", "Throw", "Pillow 1", "Pillow 2", "Bolster", "Mattress"):
+        for want in ("Bed tray", "Bed plinth", "Headboard back pad", "Headboard inner pad", "Duvet", "Throw", "Pillow 1", "Pillow 2", "Bolster", "Mattress"):
             self.assertIn(want, n)
 
     def test_duvet_has_real_folds(self):
-        duv = next(c for c in BF.platform_bed()["children"] if c["name"] == "Duvet")
+        bedding = next(c for c in BF.platform_bed()["children"] if c["name"] == "Bedding")  # generated fallback inside the kit wrapper
+        duv = next(c for c in bedding["children"] if c["name"] == "Duvet")
         zs = [v[2] for v in duv["meshes"][0]["v"]]
         self.assertGreater(max(zs) - min(zs), 120)  # roll over the sides plus folds across the top
         top = sorted({round(z) for z in zs})
@@ -63,7 +64,12 @@ class Generators(unittest.TestCase):
     def test_swirl_is_geometry_with_ribbons(self):
         sw = BS.swirl_panel(500, 2700)
         rib = next(c for c in sw["children"] if c["name"] == "Swirl ribbons")
-        self.assertGreater(len(rib["meshes"]), 100)
+        self.assertGreaterEqual(len(rib["meshes"]), 6)  # smooth contoured ribbons (curved polygons), not raster runs
+        self.assertGreater(sum(len(m["f"]) for m in rib["meshes"]), 300)
+        from architect_engine.furniture import geom as g
+        for m in rib["meshes"]:
+            mm = g.Mesh(); mm.v, mm.f = m["v"], m["f"]
+            self.assertEqual(g.check(mm), (True, True))  # closed and outward
         xs = [v[0] for m in rib["meshes"] for v in m["v"]]
         self.assertGreaterEqual(min(xs), 0)
         self.assertLessEqual(max(xs), 500)  # the ribbons stay inside the panel
@@ -148,8 +154,9 @@ class RoomLevel(unittest.TestCase):
         notes = BR.finish_room(ops, (0, 0), 0.0, 2900.0, feature, [feature, west, east], face, {"ceiling": {"type": "cove"}}, place, 2, tree_bounds, AT.build)
         got = [o["name"] for o in ops]
         self.assertNotIn("Table lamp", got)
-        for want in ("Platform bed", "Pendant - loop", "Mirror - full height", "Bench - oval boucle", "Glass wardrobe - side wall"):
+        for want in ("Platform bed", "Pendant - loop", "Mirror - full height", "Bench - oval boucle"):
             self.assertIn(want, got)
+        self.assertNotIn("Glass wardrobe - side wall", got)  # never on a side wall: the wardrobe is in the bed-wall recess
         self.assertTrue(any(n.startswith("Downlight") for n in got))
         self.assertTrue(all(not n.startswith(("Wall ", "Beam ")) for n in got), got)
         self.assertIsInstance(notes, list)

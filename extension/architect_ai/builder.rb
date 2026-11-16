@@ -217,6 +217,13 @@ module ArchitectAI
       # hardware-only node: in the schedule, no geometry
       return nil if n['meshes'].empty? && n['children'].empty? && !n['curves']
 
+      # a kit of real parts (bedding) replaces this node's generated children when its file is there
+      if n['model'] && (kit = Models.place_kit(model, entities, n['model']))
+        kit.name = n['name']
+        kit.layer = tag
+        return kit
+      end
+
       grained = grain?(n['material'])
       # grain is painted into the definition, so the same part in two woods needs two definitions
       key = n['key'] && (grained ? "#{n['key']}|#{n['material']['id']}" : n['key'])

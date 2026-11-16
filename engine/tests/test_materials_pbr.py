@@ -29,7 +29,8 @@ class PbrRecordsTest(unittest.TestCase):
                 self.assertTrue(all(Path(p).is_file() for p in t["maps"].values()), fid)
             else:
                 self.assertNotIn("maps", t)
-        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 64)  # +10 bedroom-39 finishes inherit a library scan (2026-11-16); 37 Poly Haven + 14 ambientCG (2026-11-09) + 3 brushed metals (2026-11-15)
+        from architect_engine import bedroom_furn, bedroom_suite  # noqa: F401  (register the bedroom-39 finishes counted below)
+        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 69)  # +15 bedroom-39 finishes carry a library scan (2026-11-16: 11 fabrics are the raw scan tinted to the finish colour, 3 keep the baked picture; bedroom_furn registers them on import); 37 Poly Haven + 14 ambientCG (2026-11-09) + 3 brushed metals (2026-11-15)
         self.assertEqual(FINISHES["chrome"]["metallic"], 1)
         self.assertNotIn("texture", FINISHES["white_paint"])
 

@@ -358,6 +358,9 @@ module ArchitectAI
       v = model.active_view
       persp = cam.perspective?
       { 'name' => name, 'eye' => mm(cam.eye), 'target' => mm(cam.target), 'hfov' => persp ? hfov_of(cam).round(2) : nil, 'perspective' => persp,
+        # SketchUp keeps the VERTICAL field of view when it writes a picture of another shape than the viewport; a render of the same
+        # view must too (hfov alone re-derived a wider vertical angle for a portrait picture: the render showed far more than the viewport)
+        'vfov' => persp && cam.fov_is_height? ? cam.fov.round(3) : nil,
         'height_mm' => persp ? nil : cam.height.to_mm.round, 'aspect' => (v.vpwidth.to_f / v.vpheight).round(3) }
     end
 
@@ -679,6 +682,7 @@ module ArchitectAI
       base['eye'][2] = c['eye_height_mm'].to_f if c['eye_height_mm'] && src != 'top'
       base['hfov'] = (2 * Math.atan(18.0 / c['focal_mm'].to_f)).radians if c['focal_mm'] && base['perspective']
       base['hfov'] = c['fov'].to_f if c['fov'] && base['perspective']
+      base = base.merge('vfov' => nil) if (c['fov'] || c['focal_mm']) && base['perspective'] # an explicit lens overrides the viewport's
       base['hfov'] ||= 60
       base
     end
@@ -1005,7 +1009,7 @@ module ArchitectAI
       m = ->(p) { p.map { |v| (v / 1000.0).round(4) } }
       aspect = cfg['width'].to_f / cfg['height']
       vfov = ->(h) { hfov_to_vfov(h, cfg['width'], cfg['height']).round(3) }
-      cams = cam ? [{ 'eye' => m.call(cam['eye']), 'target' => m.call(cam['target']), 'fov' => cam['perspective'] ? vfov.call(cam['hfov']) : 50,
+      cams = cam ? [{ 'eye' => m.call(cam['eye']), 'target' => m.call(cam['target']), 'fov' => cam['perspective'] ? (cam['vfov'] || vfov.call(cam['hfov'])) : 50,
                       'ortho_height_m' => cam['perspective'] ? nil : (cam['height_mm'] / 1000.0).round(3) }] : [{ 'eye' => [0, 0, 1.6], 'target' => [0, 1, 1.6], 'fov' => vfov.call((cfg['camera']['fov'] || 70).to_f) }]
       if frames
         fv = vfov.call((cfg['camera']['focal_mm'] ? (2 * Math.atan(18.0 / cfg['camera']['focal_mm'].to_f)).radians : (cfg['camera']['fov'] || 70)).to_f)

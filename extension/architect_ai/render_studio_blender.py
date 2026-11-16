@@ -230,6 +230,7 @@ _WOODFLOOR = _re.compile(r"parquet|herringbone|laminate|oak|walnut|teak|rosewood
 _PAINTED = _re.compile(r"paint|microcement|plaster|gypsum", _re.I)
 _BRONZE = _re.compile(r"bronze|smoked.*mirror|mirror.*smoked|antique.*mirror", _re.I)
 _METAL = _re.compile(r"brass|gold|bronze|steel|chrome|aluminium|aluminum|copper|nickel|metal|iron|black_?frame|profile", _re.I)
+_LACQUER = _re.compile(r"lacquer|gloss", _re.I)
 _VELVET = _re.compile(r"velvet|plush", _re.I)
 _BOUCLE = _re.compile(r"boucle|terry|shearling|textured_?fabric|knit", _re.I)
 _SMOKED = _re.compile(r"smoked|tinted|bronze.*glass|grey.*glass|black.*glass|dark.*glass|glass.*(smoke|tint|bronze|dark|black)", _re.I)
@@ -285,7 +286,7 @@ def upgrade_materials():
         if _MIRROR.search(nm):
             _set(b, "Metallic", 1.0)
             _set(b, "Roughness", 0.012)
-            _set(b, "Base Color", (0.62, 0.47, 0.34, 1) if _BRONZE.search(nm) else (0.92, 0.93, 0.94, 1))  # a bronze mirror reflects in bronze
+            _set(b, "Base Color", (0.44, 0.39, 0.34, 1) if _BRONZE.search(nm) else (0.92, 0.93, 0.94, 1))  # a bronze mirror reflects in bronze
             done["mirror"] += 1
             continue
         if _METAL.search(nm) and not _FABRIC.search(nm) and not any(x.type == "TEX_IMAGE" for x in nt.nodes):  # a real metal: reflective, a little brushed
@@ -293,6 +294,9 @@ def upgrade_materials():
             if not b.inputs["Roughness"].is_linked:
                 _set(b, "Roughness", 0.22)
             done["metal"] = done.get("metal", 0) + 1
+        if _LACQUER.search(nm) and not _FABRIC.search(nm) and _set(b, "Coat Weight", 0.4):  # lacquered panel: a subtle sheen that catches the wash lights
+            _set(b, "Coat Roughness", 0.14)
+            done["lacquer"] = done.get("lacquer", 0) + 1
         if _STONE.search(nm) and not _FABRIC.search(nm):  # polished stone and tile: a clear coat that mirrors the window and the lamps
             if _set(b, "Coat Weight", 0.55):
                 _set(b, "Coat Roughness", 0.06)
@@ -312,6 +316,18 @@ def upgrade_materials():
                 nt.links.new(mxr.outputs[0], rb_)
             _set(b, "Specular IOR Level", 0.35)
             done["coat"] = done.get("coat", 0) + 1
+        if _FABRIC.search(nm) and not _re.search(r"jacket|shirt|knit|dress|shoes|hair|nails|pearls|watch|laptop", nm, _re.I):
+            # the library roughness map of a velour or a wool can be near zero: a throw then renders as black chrome. Cloth is never below 0.7.
+            rb_ = b.inputs["Roughness"]
+            if rb_.is_linked:
+                mxr = nt.nodes.new("ShaderNodeMath")
+                mxr.operation = "MAXIMUM"
+                mxr.inputs[1].default_value = 0.7
+                src_ = rb_.links[0].from_socket
+                nt.links.new(src_, mxr.inputs[0])
+                nt.links.new(mxr.outputs[0], rb_)
+            else:
+                rb_.default_value = max(float(rb_.default_value), 0.7)
         if _FABRIC.search(nm):  # cloth: a soft sheen at the grazing edges
             if _set(b, "Sheen Weight", 0.55):
                 _set(b, "Sheen Roughness", 0.45)
@@ -322,6 +338,15 @@ def upgrade_materials():
                 _set(b, "Sheen Roughness", 0.30)
                 _set(b, "Sheen Tint", (1.0, 0.96, 0.9, 1))
                 _set(b, "Roughness", 0.78)
+            elif _BOUCLE.search(nm) and any(x.type == "TEX_IMAGE" for x in nt.nodes):  # boucle with a picture: the loops stand out as relief
+                _set(b, "Roughness", 0.92)
+                tx_ = next(x for x in nt.nodes if x.type == "TEX_IMAGE")
+                bp4 = nt.nodes.new("ShaderNodeBump")
+                bp4.inputs["Strength"].default_value, bp4.inputs["Distance"].default_value = 1.2, 0.006
+                nt.links.new(tx_.outputs["Color"], bp4.inputs["Height"])
+                if not b.inputs["Normal"].is_linked:
+                    nt.links.new(bp4.outputs["Normal"], b.inputs["Normal"])
+                done["boucle"] = done.get("boucle", 0) + 1
             elif _BOUCLE.search(nm) and not any(x.type == "TEX_IMAGE" for x in nt.nodes):  # boucle: curly loops, a matt cloth with a fine relief
                 _set(b, "Roughness", 0.92)
                 ns2 = nt.nodes.new("ShaderNodeTexNoise")
@@ -443,7 +468,209 @@ def texture_pass():
     return n
 
 
+# A dark red-brown parquet record reads as a dark red floor; the owner's rooms have narrow greige-brown oak planks. The library's plank scan
+# (assets/textures/wood_floor, 9 boards per 1.75 m tile = ~195 mm boards, with its roughness and normal maps) replaces that colour picture,
+# desaturated and tinted to a mid greige-brown, satin-matt. Not applied when the scan is missing.
+_PLANK_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(job["cycles_script"]))), "assets", "textures", "wood_floor")
+_DARK_PARQUET = _re.compile(r"dark.?parquet|parquet_dark", _re.I)
+
+
+def plank_floor_pass():
+    diff = os.path.join(_PLANK_DIR, "wood_floor_diff_1k.jpg")
+    if not os.path.isfile(diff):
+        return 0
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0 or not _DARK_PARQUET.search(mat.name):
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        if b is None:
+            continue
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (1.0 / 1.75,) * 3
+        nt.links.new(geo.outputs["Position"], mp.inputs["Vector"])
+
+        def img(path, data):
+            t = nt.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(path, check_existing=True)
+            t.image.colorspace_settings.is_data = data
+            t.projection, t.projection_blend = "BOX", 0.0
+            nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+            return t
+        d = img(diff, False)
+        hs = nt.nodes.new("ShaderNodeHueSaturation")  # the scan is a saturated brown: greige-brown, a little lighter
+        hs.inputs["Saturation"].default_value, hs.inputs["Value"].default_value = 0.7, 0.3
+        nt.links.new(d.outputs["Color"], hs.inputs["Color"])
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1.0
+        mx.inputs[7].default_value = (0.96, 0.72, 0.5, 1.0)
+        nt.links.new(hs.outputs["Color"], mx.inputs[6])
+        nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+        rp = os.path.join(_PLANK_DIR, "wood_floor_rough_1k.jpg")
+        if os.path.isfile(rp):
+            r = img(rp, True)
+            rng = nt.nodes.new("ShaderNodeMapRange")
+            rng.inputs["To Min"].default_value, rng.inputs["To Max"].default_value = 0.42, 0.7
+            nt.links.new(r.outputs["Color"], rng.inputs["Value"])
+            nt.links.new(rng.outputs["Result"], b.inputs["Roughness"])
+        bump = nt.nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.4, 0.003
+        nt.links.new(d.outputs["Color"], bump.inputs["Height"])
+        for l in list(b.inputs["Normal"].links):
+            nt.links.remove(l)
+        bev = next((x for x in nt.nodes if x.type == "BEVEL"), None)
+        if bev is not None:
+            nt.links.new(bump.outputs["Normal"], bev.inputs["Normal"])
+        else:
+            nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+        n += 1
+    return n
+
+
+def tint_normalise():
+    """A tinted picture finish (rug, velvet, linen, boucle) multiplies the library photo by the finish colour. The photos are dark (the wool
+    herringbone averages ~0.4), so every such finish came out far darker and greyer than its record colour: a flat grey rug, a black throw.
+    The picture's mean brightness is divided out, so the finish colour is the colour and the picture only adds the weave."""
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0:
+            continue
+        rec = records.get(norm(_re.sub(r"(\.\d{3}|\d+_)$", "", mat.name)))
+        tex = (rec or {}).get("texture") or {}
+        if not tex.get("tint"):
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        tx = next((x for x in nt.nodes if x.type == "TEX_IMAGE" and x.image and not x.image.colorspace_settings.is_data), None)
+        if b is None or tx is None or not b.inputs["Base Color"].is_linked:
+            continue
+        key = tx.image.name
+        if key not in _MEAN_CACHE:
+            im = tx.image
+            w_, h_ = im.size
+            buf = np.empty(w_ * h_ * 4, dtype=np.float32)
+            im.pixels.foreach_get(buf)
+            px = buf.reshape(-1, 4)[:: max(1, (w_ * h_) // 40000), :3]
+            _MEAN_CACHE[key] = float((px[:, 0] * 0.2126 + px[:, 1] * 0.7152 + px[:, 2] * 0.0722).mean())
+        mean = max(0.05, _MEAN_CACHE[key])
+        gain = min(3.0, 1.0 / mean)
+        if gain < 1.1:
+            continue
+        src = b.inputs["Base Color"].links[0].from_socket
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1.0
+        mx.inputs[7].default_value = (gain, gain, gain, 1.0)
+        nt.links.new(src, mx.inputs[6])
+        nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+        n += 1
+    return n
+
+
+_MEAN_CACHE = {}
+
+
+# Albedo grading toward the sampled tones of the owner's picture (measured as mean RGB of the same regions in the render and in the
+# reference, SPEC_v2): the lacquer / greige wall field is a warm greige, not cream white; the throw is darker. (name regex, sRGB multiplier)
+_TONES = [(_re.compile(r"pale.?greige", _re.I), (0.58, 0.55, 0.60)), (_re.compile(r"greige.?velvet", _re.I), (0.52, 0.50, 0.46)), (_re.compile(r"(beige|cream).?lacquer", _re.I), (0.62, 0.58, 0.62)),
+          (_re.compile(r"charcoal.?velvet.?throw|throw", _re.I), (0.86, 0.86, 0.86)),
+          (_re.compile(r"duvet|percale|sheet|jacquard", _re.I), (0.96, 1.0, 1.1)),
+          (_re.compile(r"rug|loop.?pile", _re.I), (1.25, 1.22, 1.12))]
+
+
+def tone_pass():
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0:
+            continue
+        f = next((t for rx, t in _TONES if rx.search(mat.name)), None)
+        b = _principled(mat.node_tree) if f else None
+        if b is None:
+            continue
+        lin = tuple(v ** 2.2 for v in f)
+        nt = mat.node_tree
+        bc = b.inputs["Base Color"]
+        if bc.is_linked:
+            src = bc.links[0].from_socket
+            mx = nt.nodes.new("ShaderNodeMix")
+            mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+            mx.inputs[0].default_value = 1.0
+            mx.inputs[7].default_value = (*lin, 1.0)
+            nt.links.new(src, mx.inputs[6])
+            nt.links.new(mx.outputs[2], bc)
+        else:
+            c = list(bc.default_value)
+            bc.default_value = (c[0] * lin[0], c[1] * lin[1], c[2] * lin[2], c[3])
+        n += 1
+    return n
+
+
+_RUG = _re.compile(r"rug|carpet", _re.I)
+
+
+def rug_pass():
+    """A loop-pile wool rug: a fine two-tone tweed speckle in the colour, a high-frequency loop relief, and a low wavy embossed line
+    (not stripes). Object coordinates, so the pile has a real scale."""
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0 or not _RUG.search(mat.name):
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        if b is None:
+            continue
+        co = nt.nodes.new("ShaderNodeTexCoord")
+        fine = nt.nodes.new("ShaderNodeTexNoise")  # the loops: ~3 mm
+        fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value, fine.inputs["Roughness"].default_value = 90.0, 6.0, 0.7
+        nt.links.new(co.outputs["Object"], fine.inputs["Vector"])
+        vor = nt.nodes.new("ShaderNodeTexVoronoi")  # the tweed flecks
+        vor.inputs["Scale"].default_value = 70.0
+        nt.links.new(co.outputs["Object"], vor.inputs["Vector"])
+        wav = nt.nodes.new("ShaderNodeTexWave")  # slow wavy embossed lines
+        wav.wave_type, wav.bands_direction = "BANDS", "Y"
+        wav.inputs["Scale"].default_value, wav.inputs["Distortion"].default_value, wav.inputs["Detail"].default_value = 3.0, 6.0, 1.0
+        nt.links.new(co.outputs["Object"], wav.inputs["Vector"])
+        mix_h = nt.nodes.new("ShaderNodeMath")
+        mix_h.operation = "MULTIPLY_ADD"
+        mix_h.inputs[1].default_value, mix_h.inputs[2].default_value = 0.5, 0.0
+        nt.links.new(fine.outputs["Fac"], mix_h.inputs[0])
+        add_w = nt.nodes.new("ShaderNodeMath")
+        add_w.operation = "MULTIPLY_ADD"
+        add_w.inputs[1].default_value = 0.9
+        nt.links.new(wav.outputs["Fac"], add_w.inputs[0])
+        nt.links.new(mix_h.outputs["Value"], add_w.inputs[2])
+        bump = nt.nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 1.0, 0.012
+        nt.links.new(add_w.outputs["Value"], bump.inputs["Height"])
+        for l in list(b.inputs["Normal"].links):
+            nt.links.remove(l)
+        nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+        if not b.inputs["Base Color"].is_linked:  # two-tone flecks around the finish colour
+            c = list(b.inputs["Base Color"].default_value)
+            mx = nt.nodes.new("ShaderNodeMix")
+            mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+            mx.inputs[0].default_value = 0.55
+            mx.inputs[6].default_value = c
+            rp = nt.nodes.new("ShaderNodeMapRange")
+            rp.inputs["To Min"].default_value, rp.inputs["To Max"].default_value = 1.0, 1.35
+            nt.links.new(vor.outputs["Distance"], rp.inputs["Value"])
+            cm = nt.nodes.new("ShaderNodeCombineColor")
+            for k in ("Red", "Green", "Blue"):
+                nt.links.new(rp.outputs["Result"], cm.inputs[k])
+            nt.links.new(cm.outputs["Color"], mx.inputs[7])
+            nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+        n += 1
+    return n
+
+
 TEX_LAID = texture_pass()
+PLANK_FLOORS = plank_floor_pass()
+TINT_NORM = tint_normalise()
+TONED = tone_pass()
+RUGS = rug_pass()
 MAT_UPGRADES = upgrade_materials()
 
 # ---- glass: per object, a thin sheet (pane, table top, curtain) or a solid ---------------------------------------------------
@@ -601,7 +828,7 @@ def glass_pass():
                 mm = m.copy()
                 mm.name = f"{m.name}.{kind}"
                 if kind == "thin":
-                    _thin_glass(mm, tint_amount=0.62 if _SMOKED.search(m.name) else 0.35, nd=WINDOW_ND if min(d.x, d.y) < 0.06 and d.z > 0.5 else 1.0)  # a vertical pane is a window; a table top is not
+                    _thin_glass(mm, tint_amount=0.48 if _SMOKED.search(m.name) else 0.35, nd=WINDOW_ND if min(d.x, d.y) < 0.06 and d.z > 0.5 else 1.0)  # a vertical pane is a window; a table top is not
                 elif kind == "sheer":
                     _sheer(mm)
                 else:
@@ -877,7 +1104,7 @@ def aim_sun(default=(115.0, 40.0)):
 
 PRESET = {  # meter (median display grey), white balance (kelvin of a lamp made neutral), contrast, bloom
     "day": (0.50, 7600.0, 0.14, 0.10), "site_sun": (0.50, 7600.0, 0.14, 0.10), "overcast": (0.50, 5600.0, 0.03, 0.06),
-    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.58, 2950.0, 0.32, 0.30), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
+    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.62, 3000.0, 0.45, 0.30), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
 }
 METER, _WB, _CON, _BLOOM = PRESET.get(MODE, PRESET["day"])
 METER = float(LIGHT.get("meter", METER))
@@ -1060,6 +1287,10 @@ def build_fixtures():
         r = min(0.45 * g["w"], 0.3)
         z = g["lo"].z
         _lamp("POINT", (g["c"].x, g["c"].y, z - 0.03), 800 * 0.5, 2700, "Pendant", radius=0.05)
+        if _re.search(r"loop|rod|bar|linear|cable", g["o"].name, _re.I) or g["w"] > 0.9:
+            # rods, loops and light bars carry their own emissive bars: a drum's glowing shade / diffuser disc here made a 0.6 m white
+            # oval on the ceiling (the disc sat at the lowest point of a rod group) and made matt black rods glow
+            continue
         _emit_material(g["o"], 2700, lm_to_strength(800 * 0.3, _area(g["o"])), "pend")  # the shade glows
         # a glowing diffuser disc under the drum (what the camera sees and what lights the table)
         me = bpy.data.meshes.new("PendantDisc")
@@ -1127,7 +1358,30 @@ def add_rig_fixtures():
 
 
 TAKEN_ALL = []
+_GARMENT = _re.compile(r"shirt|jacket|knit|garment|hanger|folded|trouser|coat|towel", _re.I)
+
+
+def wardrobe_fill():
+    """Shelf LEDs are thin strips: a hung shirt or a folded stack in the middle of a smoked-glass wardrobe stays dark behind the glass.
+    A soft warm 2700 K area light above the garments (not seen by the camera) lights them, so they read through the glass."""
+    if not LAMPS_ON:
+        return 0
+    pts = []
+    for o in scene.objects:
+        if o.type == "MESH" and _GARMENT.search(o.name):
+            pts += [o.matrix_world @ Vector(c) for c in o.bound_box]
+    if len(pts) < 8:
+        return 0
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    sx, sy = max(0.3, hi.x - lo.x), max(0.3, hi.y - lo.y)
+    L = _lamp("AREA", ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z + 0.12), 900, 2700, "WardrobeFill", direction=(0, 0, -1), size=(sx, sy))
+    L.visible_camera = False
+    return 1
+
+
 FIX = build_fixtures()
+WARDROBE_FILL = wardrobe_fill()
 for _o in scene.objects:
     if _o.type == "LIGHT" and _o.name.startswith(("Downlight", "Sconce", "Lamp", "Pendant")):
         TAKEN_ALL.append((_o.name, _o.location.copy()))
@@ -1685,7 +1939,7 @@ def paused():
 # ---- the job ------------------------------------------------------------------------------------------------------------
 cams = job["cameras"]
 bands = int(job.get("bands", 1))
-result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "samples": job["samples"], "bands": bands,
+result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "toned": TONED, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
           "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal, "fixtures": FIX, "lamps_on": LAMPS_ON, "ceiling_cap": CEILING_CAP}, "sun_aim": SUN_AIM, "window_nd": WINDOW_ND, "fast": FAST,
           "backdrop_trees": BACKDROP, "passes": PASSES})
 def pick_hero(hero, aspect):
@@ -1958,6 +2212,31 @@ else:
         set_night_view()
     scene.view_settings.exposure += float(POST.get("exposure", 0.0))
     result["metered_stops"] = round(step, 2)
+    if job.get("debug_mats"):  # tuning aid: principled values of the materials whose name matches the regex
+        rx_ = _re.compile(job["debug_mats"], _re.I)
+        for m_ in bpy.data.materials:
+            b_ = _principled(m_.node_tree) if m_.use_nodes and rx_.search(m_.name) else None
+            if b_ is not None:
+                print("DBGM", m_.name, {k_: (round(float(b_.inputs[k_].default_value), 2) if not b_.inputs[k_].is_linked and hasattr(b_.inputs[k_].default_value, "real") else "linked" if b_.inputs[k_].is_linked else "col") for k_ in ("Metallic", "Roughness", "Coat Weight", "Sheen Weight", "Specular IOR Level", "Transmission Weight") if k_ in b_.inputs}, "users", m_.users)
+    if job.get("debug_screen"):  # tuning aid: which objects (and lights) project into a screen rectangle [x0, y0, x1, y1] (0..1, y down)
+        from bpy_extras.object_utils import world_to_camera_view as _w2c
+        x0_, y0_, x1_, y1_ = job["debug_screen"]
+        for o_ in scene.objects:
+            if o_.type == "LIGHT":
+                d_ = o_.data
+                vc_ = getattr(o_, "visible_camera", None)
+                sc0_ = _w2c(scene, scene.camera, o_.matrix_world.translation)
+                print("DBGL", o_.name, d_.type, getattr(d_, "shape", ""), round(getattr(d_, "size", 0), 2), round(getattr(d_, "size_y", 0), 2), "radius", round(getattr(d_, "shadow_soft_size", 0), 3), "W", round(d_.energy), "cam", vc_, "scr", round(sc0_.x, 2), round(1 - sc0_.y, 2))
+        for o_ in scene.objects:
+            if o_.type not in ("MESH", "LIGHT"):
+                continue
+            pts_ = [o_.matrix_world @ Vector(c_) for c_ in o_.bound_box] if o_.type == "MESH" else [o_.matrix_world.translation]
+            sc_ = [_w2c(scene, scene.camera, p_) for p_ in pts_]
+            cx_ = sum(q.x for q in sc_) / len(sc_)
+            cy_ = 1.0 - sum(q.y for q in sc_) / len(sc_)
+            if x0_ <= cx_ <= x1_ and y0_ <= cy_ <= y1_ and sc_[0].z > 0:
+                print("DBG", o_.type, o_.name, [m_.name for m_ in getattr(o_.data, "materials", [])][:3], "emit" if o_.type == "MESH" and any(any(n.type == "EMISSION" for n in m_.node_tree.nodes) for m_ in o_.data.materials if m_ and m_.use_nodes) else "", round(cx_, 2), round(cy_, 2),
+                      ("W=%.0f" % o_.data.energy) if o_.type == "LIGHT" else "")
     img = render_tiles("still")
     progress("post", 0, 1)
     result["post_s"] = post(img)

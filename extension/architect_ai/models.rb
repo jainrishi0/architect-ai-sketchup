@@ -286,6 +286,46 @@ module ArchitectAI
       nil
     end
 
+    # A kit of real parts (bedding) inside a generated node (spec: path, at, scale, parts). The file's groups named duvet /
+    # sheet / pillow1 ... are painted with the finish spec['parts'][name without digits], then the kit is scaled and placed at
+    # spec['at'] (mm). Nil when the file is missing, so the caller builds the generated children instead.
+    def self.place_kit(model, entities, spec)
+      path = File.expand_path(spec['path'].to_s)
+      return nil unless library_file?(path) && File.file?(path)
+
+      defn = model.definitions.load(path)
+      sx, sy, sz = Array(spec['scale']).map(&:to_f)
+      t = Geom::Transformation.translation(Geom::Vector3d.new(*Array(spec['at']).map { |v| v.to_f.mm })) * Geom::Transformation.scaling(sx, sy, sz)
+      inst = entities.add_instance(defn, t)
+      inst.make_unique
+      parts = spec['parts'] || {}
+      paint = lambda do |ents, mat|
+        ents.each do |e|
+          if e.is_a?(Sketchup::Face)
+            e.material = mat
+            e.back_material = mat
+          elsif e.is_a?(Sketchup::Group)
+            paint.call(e.entities, mat)
+          elsif e.is_a?(Sketchup::ComponentInstance)
+            paint.call(e.definition.entities, mat)
+          end
+        end
+      end
+      inst.definition.entities.grep(Sketchup::Group).each do |g|
+        finish = parts[g.name.sub(/\d+\z/, '')]
+        next unless finish
+
+        mat = Builder.material(model, finish)
+        g.material = mat
+        paint.call(g.entities, mat)
+      end
+      inst.set_attribute(DICT, 'role', 'library kit')
+      inst
+    rescue StandardError => e
+      warn "ARCHITECT AI kit #{spec['path']}: #{e.class}: #{e.message}"
+      nil
+    end
+
     INDEX_V = 6 # bump to re-measure every model (2: extras stripped into a cleaned copy)
     # people, and the scale figures SketchUp's templates ship (named after people)
     FIGURE = /\b(person|people|figure|human|man|woman|girl|boy|scale|derrick|susan|lisa|chris|steve|nancy|jeff|bryce|niraj|josephine|mahjabeen|ayesha|sophie|paula|emily|peter|kate|lourdes|tina|stan|bob|wang|marissa|raymond)\b/i

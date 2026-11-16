@@ -1514,6 +1514,8 @@ def build(dump, profile, lod=2, design=None):
                                                                     for m, mat in lining], role="wall finish"),
                             "item": {"type": "part", "category": "Finish - wall lining", "kind": "finish"}})
             ceil = dec["ceiling"]
+            if (PANEL_STYLES.get(dec.get("panels")) or (None, None))[1] == "beige_glass_bedroom":  # that recipe's ceiling is flat warm white (no cove), as the reference
+                ceil = {**ceil, "type": "flat"}
             ctype = "flat" if "ceiling" in dec["unresolved"] else ceil["type"]
             wall_face = (_offset(r, PLASTER_IN) if pal else r) or r  # the finished wall face: ceilings start at the lining
             if _offset(wall_face, 300) is None and _orthogonal(wall_face):  # door reveals notch the outline: ceilings follow the wall planes
@@ -2749,7 +2751,7 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                 is_f = feature is not None and (a, t0) == (feature[0], feature[3])
                 make = feat if is_f else plain
                 if make:  # a style without a plain treatment (niche) leaves the other walls painted
-                    kw = BR.wall_kw(rbeds, a, u, t0) if is_f and make == BR.RECIPE else {}  # the beige glass-wardrobe bedroom wants the bed's place on the wall
+                    kw = BR.wall_kw(rbeds, a, u, t0, nn, face=face) if is_f and make == BR.RECIPE else {}  # the beige glass-wardrobe bedroom wants the bed's place on the wall
                     tree = AT.build(make, t1 - t0, H, lod, **kw) if make in AT.TREATMENTS else getattr(FX, make)(t1 - t0, H, lod)
                     tm = (t0 + t1) / 2
                     lo_, hi_ = tree_bounds(tree)

@@ -52,7 +52,127 @@ module ArchitectAI
         set |= pset
         missing = (missing | pmiss) - set
       end
+      polish(model, set, missing)
       { 'set' => set, 'missing' => missing }
+    end
+
+    # The viewport finish without any render (owner, 2026-11-16: "always look exact same and professional without
+    # renders"): no profile outlines, soft pale edges, soft ambient occlusion, a graded sun, soft curved surfaces and
+    # materials graded to the reference palette. Runs last so no earlier variant can bring the black outline back.
+    POLISH = { 'DrawSilhouettes' => false, 'SilhouetteWidth' => 1, 'DrawProfilesOnly' => false, 'EdgeColorMode' => 0,
+               'ForegroundColor' => Sketchup::Color.new(168, 160, 150),
+               'AmbientOcclusion' => true, 'AmbientOcclusionIntensity' => 0.8, 'AmbientOcclusionDistance' => 30.0,
+               'AmbientOcclusionMultiplier' => 1.0 }.freeze
+    POLISH_SUN = { 'UseSunForAllShading' => true, 'Light' => 70, 'Dark' => 62, 'EdgesCastShadows' => false }.freeze
+    # a single room or a piece of furniture sits under its own ceiling: sun shadows would put all of it in shade (flat grey), so
+    # its depth comes from face shading and ambient occlusion; a house or building keeps sun shadows
+    ROOM_MAX_MM = 12_000
+    SOFT_DEG = 20.0
+    # rugs, bedding and cushions are drawn as ribs and folds: wider angle so they read as one soft wavy surface
+    SOFT_PARTS = /rug|rib|duvet|throw|pillow|cushion|bolster|blanket|boucle|quilt|sheet|mattress/i
+    SOFT_PARTS_DEG = 75.0
+    SOFT_MAX_EDGES = 600_000
+    # finish name => tint colour: the texture keeps its grain and tone, the hue is the reference's (greige oak, not red)
+    GRADE = { 'AI Dark Parquet' => [158, 138, 116], 'AI Natural Oak' => [182, 154, 120], 'AI Teak' => [150, 118, 84],
+              'AI Light Oak Planks' => [190, 166, 134], 'AI Textured White Duvet' => [228, 224, 214] }.freeze
+
+    def self.polish(model, set, missing)
+      ro, si = model.rendering_options, model.shadow_info
+      POLISH.each { |k, v| ro.keys.include?(k) ? (ro[k] = v; set << k) : missing << k }
+      POLISH_SUN.each { |k, v| si.keys.include?(k) ? (si[k] = v; set << k) : missing << k }
+      # low late-afternoon sun: sloped faces (folds, ribs, cushions) shade from Light to Dark instead of one flat tone
+      si['ShadowTime'] = Time.utc(2026, 3, 21, 16, 30) if si.keys.include?('ShadowTime')
+      si['DisplayShadows'] = false if si.keys.include?('DisplayShadows')
+      set << "soft edges: #{soften(model)}"
+      set << "graded materials: #{grade(model)}"
+    rescue StandardError => e
+      warn "ARCHITECT AI polish: #{e.class}: #{e.message}"
+    end
+
+    # Edges between near-coplanar faces become soft + smooth, so curved or padded parts read as one surface instead of
+    # facets, and grid lines inside a flat wall vanish. Sharp edges (box corners, joinery > SOFT_DEG) stay.
+    def self.soften(model)
+      lim = SOFT_DEG.degrees
+      n = 0
+      seen = {}
+      walk = lambda do |ents, lm = lim|
+        ents.each do |e|
+          if e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+            d = e.respond_to?(:definition) ? e.definition : nil
+            next if d && seen[d.object_id]
+
+            seen[d.object_id] = true if d
+            soft = ([e.name, e.material && e.material.name, d && d.name].join(' ')) =~ SOFT_PARTS
+            walk.call(d ? d.entities : e.entities, soft ? SOFT_PARTS_DEG.degrees : lm)
+          end
+        end
+        ents.grep(Sketchup::Edge).each do |ed|
+          next if ed.soft? && ed.smooth?
+          next unless ed.faces.size == 2
+          next if n > SOFT_MAX_EDGES
+
+          f1, f2 = ed.faces
+          next unless f1.normal.angle_between(f2.normal) < lm
+
+          ed.soft = true
+          ed.smooth = true
+          n += 1
+        end
+      end
+      walk.call(model.entities)
+      n
+    end
+
+    # A dark red-brown parquet scan reads as a dark red floor; the owner's rooms use greige oak planks, so those finishes take
+    # the light oak scan (when the model has it) at plank scale, tinted greige. Other graded finishes only change tint.
+    FLOOR_FROM = { 'AI Dark Parquet' => 'AI Natural Oak' }.freeze
+
+    # Library scan with real plank joints (9 boards per tile, boards ~195 mm wide, matt greige-brown oak)
+    FLOOR_PLANKS = { 'AI Dark Parquet' => true, 'AI Natural Oak' => false }.freeze
+    PLANK_TILE_MM = 1750
+
+    def self.plank_file
+      rel = 'assets/textures/wood_floor/wood_floor_diff_1k.jpg'
+      [File.expand_path("../../../#{rel}", __FILE__), File.join(ENV['ARCHITECT_AI_ASSETS'].to_s, rel)].find { |f| File.file?(f) }
+    end
+
+    # plain finishes: warm white ceilings and paint (a grey Dark-level cast on a cool white reads as a grey ceiling)
+    COLOR_GRADE = { 'AI Gypsum Board' => [255, 250, 238], 'AI Warm White Paint' => [255, 249, 237], 'AI White Paint' => [255, 250, 240] }.freeze
+
+    def self.grade(model)
+      n = 0
+      COLOR_GRADE.each do |name, rgb|
+        m = model.materials[name]
+        next unless m && !m.texture
+
+        m.color = Sketchup::Color.new(*rgb)
+        n += 1
+      end
+      GRADE.each do |name, rgb|
+        m = model.materials[name]
+        next unless m && m.texture
+
+        planks = FLOOR_PLANKS[name] && plank_file
+        donor = model.materials[FLOOR_FROM[name].to_s]
+        file = planks || (donor && donor.texture && donor.texture.filename)
+        m.texture = [file, (planks ? PLANK_TILE_MM : 1200).mm, (planks ? PLANK_TILE_MM : 1200).mm] if file && File.file?(file)
+        m.color = Sketchup::Color.new(*rgb)
+        m.colorize_type = Sketchup::Material::COLORIZE_TINT
+        n += 1
+      end
+      model.materials.each do |m|
+        if m.name =~ /smoked glass/i then m.color = Sketchup::Color.new(58, 46, 38); m.alpha = 0.55; n += 1 # dark bronze, translucent
+        elsif m.name =~ /clear glass|^ai glass/i && m.alpha > 0.4 then m.alpha = 0.3; n += 1
+        elsif m.name =~ /mirror/i && m.name !~ /smoked bronze/i
+          # the photo's mirrors are smoked warm-grey bronze, not orange/tan: the four bands of a bronze mirror wall differ only slightly
+          idx = m.name[/(\d+)\s*$/, 1].to_i
+          base = [[120, 109, 97], [112, 102, 91], [128, 116, 104], [116, 106, 95], [122, 111, 99]][idx % 5]
+          m.color = Sketchup::Color.new(*base)
+          m.alpha = 1.0
+          n += 1
+        end
+      end
+      n
     end
 
     # Image-based lighting (SketchUp 2025+): a soft sky environment lights the model and shows in reflections, so

@@ -41,7 +41,7 @@ class TestTreatments(unittest.TestCase):
                     self.assertGreaterEqual(min(xs), -1, name)
                     self.assertLessEqual(max(xs), L + 1, name)
                     self.assertLessEqual(max(ys), 21, f"{name} sticks into the wall")
-                    self.assertGreaterEqual(min(ys), -520, name)
+                    self.assertGreaterEqual(min(ys), -2600 if name == "beige_glass_bedroom" else -520, name)  # that recipe's panels stand 2142 in front of the wall (walk-in alcove), drapes further
 
     def test_curves_are_real_faces(self):
         n = sum(len(m["f"]) for _nm, m in meshes(A.build("fluted", 3000, 2800, 2)))
