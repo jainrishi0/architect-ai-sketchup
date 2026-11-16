@@ -337,8 +337,8 @@ def upgrade_materials():
                 _set(b, "Sheen Tint", (0.95, 0.95, 0.95, 1))
                 done["sheen"] += 1
             if _VELVET.search(nm):  # velvet: a strong, wide sheen that brightens at the edges and in the folds
-                _set(b, "Sheen Weight", 0.55)  # soft, wide falloff: a hard sheen read as glossy streaks on the throw folds
-                _set(b, "Sheen Roughness", 0.65)
+                _set(b, "Sheen Weight", 0.9 if _re.search(r"throw|runner", nm, _re.I) else 0.55)  # soft, wide falloff (a hard sheen read as glossy streaks); the runner shows its velvet sheen
+                _set(b, "Sheen Roughness", 0.55)
                 _set(b, "Sheen Tint", (1.0, 0.96, 0.9, 1))
                 _set(b, "Roughness", 0.78)
             elif _re.search(r"linen", nm, _re.I) and any(x.type == "TEX_IMAGE" for x in nt.nodes):  # linen / oak-linen pillar: the vertical grain as relief
@@ -593,16 +593,16 @@ _MEAN_CACHE = {}
 
 # Albedo grading toward the sampled tones of the owner's picture (measured as mean RGB of the same regions in the render and in the
 # reference, SPEC_v2): the lacquer / greige wall field is a warm greige, not cream white; the throw is darker. (name regex, sRGB multiplier)
-_TONES = [(_re.compile(r"boucle|stone.?bench|teddy", _re.I), (0.32, 0.31, 0.30)),
+_TONES = [(_re.compile(r"boucle|stone.?bench|teddy", _re.I), (1.0, 1.0, 1.0)),  # light oat boucle: the library tint untouched (never a lever for a zone mean)
           (_re.compile(r"gypsum|warm.?white.?paint|^ai.?white.?paint", _re.I), (0.90, 0.89, 0.88)),
           (_re.compile(r"wardrobe.?back|dark.?smoked.?oak", _re.I), (0.60, 0.60, 0.66)),
-          (_re.compile(r"pale.?greige", _re.I), (0.70, 0.66, 0.60)), (_re.compile(r"greige.?velvet", _re.I), (0.62, 0.59, 0.55)), (_re.compile(r"(beige|cream).?lacquer", _re.I), (0.58, 0.55, 0.52)),
+          (_re.compile(r"pale.?greige", _re.I), (1.25, 1.15, 1.05)), (_re.compile(r"greige.?velvet", _re.I), (0.82, 0.78, 0.72)), (_re.compile(r"(beige|cream).?lacquer", _re.I), (0.58, 0.55, 0.52)),
           (_re.compile(r"charcoal.?velvet.?throw|throw", _re.I), (0.50, 0.50, 0.52)),
-          (_re.compile(r"jacquard", _re.I), (0.55, 0.54, 0.52)),
-          (_re.compile(r"duvet|percale|sheet", _re.I), (1.3, 1.26, 1.22)),
-          (_re.compile(r"travertine", _re.I), (0.30, 0.29, 0.28)),
-          (_re.compile(r"travesseiro|pillow", _re.I), (0.66, 0.65, 0.63)),
-          (_re.compile(r"rug|loop.?pile", _re.I), (2.9, 2.75, 2.5))]
+          (_re.compile(r"jacquard", _re.I), (1.0, 1.0, 1.0)),
+          (_re.compile(r"duvet|percale|sheet", _re.I), (1.45, 1.42, 1.38)),
+          (_re.compile(r"travertine", _re.I), (0.6, 0.58, 0.55)),
+          (_re.compile(r"travesseiro|pillow", _re.I), (1.0, 1.0, 1.0)),
+          (_re.compile(r"rug|loop.?pile", _re.I), (2.5, 2.35, 2.1))]
 
 
 def tone_pass():
@@ -762,12 +762,56 @@ for _o in scene.objects:  # the wall team's viewport-only mirror reflections (a 
         _o.hide_render = True
         _o.hide_viewport = True
         _HIDDEN_REFL.append(_o.name)
+_QUILT = _re.compile(r"duvet|coverlet|percale|jacquard|travesseiro|pillow|quilt", _re.I)
+
+
+def quilt_pass():
+    """A quilted coverlet and pillows: a diamond lattice of soft puffs (two crossed sine waves, object space, ~9 cm cells) as relief on the
+    cloth, on top of the library weave. Real geometry keeps its folds; the quilting only shades them."""
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0 or not _QUILT.search(mat.name):
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        if b is None:
+            continue
+        co = nt.nodes.new("ShaderNodeTexCoord")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(45.0))
+        mp.inputs["Scale"].default_value = (1.0 / 0.09,) * 3
+        nt.links.new(co.outputs["Object"], mp.inputs["Vector"])
+        sp = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(mp.outputs["Vector"], sp.inputs["Vector"])
+        sx = nt.nodes.new("ShaderNodeMath")
+        sx.operation = "SINE"
+        nt.links.new(sp.outputs["X"], sx.inputs[0])
+        sy = nt.nodes.new("ShaderNodeMath")
+        sy.operation = "SINE"
+        nt.links.new(sp.outputs["Y"], sy.inputs[0])
+        mu = nt.nodes.new("ShaderNodeMath")
+        mu.operation = "MULTIPLY"
+        nt.links.new(sx.outputs["Value"], mu.inputs[0])
+        nt.links.new(sy.outputs["Value"], mu.inputs[1])
+        bp = nt.nodes.new("ShaderNodeBump")
+        bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = 0.9, 0.006
+        nt.links.new(mu.outputs["Value"], bp.inputs["Height"])
+        nrm = b.inputs["Normal"]
+        if nrm.is_linked:  # chain after the weave bump
+            bp.inputs["Normal"].default_value = bp.inputs["Normal"].default_value
+            nt.links.new(nrm.links[0].from_socket, bp.inputs["Normal"])
+        nt.links.new(bp.outputs["Normal"], nrm)
+        n += 1
+    return n
+
+
 TEX_LAID = texture_pass()
 PLANK_FLOORS = plank_floor_pass()
 TINT_NORM = tint_normalise()
 TONED = tone_pass()
 RUGS = rug_pass()
 SWIRL = swirl_pass()
+QUILTED = quilt_pass()
 MAT_UPGRADES = upgrade_materials()
 
 # ---- glass: per object, a thin sheet (pane, table top, curtain) or a solid ---------------------------------------------------
@@ -1201,7 +1245,7 @@ def aim_sun(default=(115.0, 40.0)):
 
 PRESET = {  # meter (median display grey), white balance (kelvin of a lamp made neutral), contrast, bloom
     "day": (0.50, 7600.0, 0.14, 0.10), "site_sun": (0.50, 7600.0, 0.14, 0.10), "overcast": (0.50, 5600.0, 0.03, 0.06),
-    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.50, 2950.0, 0.45, 0.22), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
+    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.50, 2650.0, 0.45, 0.22), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
 }
 METER, _WB, _CON, _BLOOM = PRESET.get(MODE, PRESET["day"])
 METER = float(LIGHT.get("meter", METER))
@@ -1715,7 +1759,7 @@ def aim(cam, eye, target, two_point=False, level=False):
 
 WARM_EVENING_PIN = None  # (a fixed number could not follow a changed model: see meter_clay)
 CLAY_TARGET = 0.30
-CLAY_OFFSET = 0.4  # calibrated on the reference bedroom: clay stops + offset = the exposure that gave the owner-approved material tones
+CLAY_OFFSET = 0.12  # calibrated on the reference bedroom: clay stops + offset = the exposure that gave the owner-approved material tones
 
 
 def meter_clay(target_grey):
@@ -2086,7 +2130,7 @@ def paused():
 # ---- the job ------------------------------------------------------------------------------------------------------------
 cams = job["cameras"]
 bands = int(job.get("bands", 1))
-result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "toned": TONED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
+result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "toned": TONED, "quilted": QUILTED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
           "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal, "fixtures": FIX, "lamps_on": LAMPS_ON, "ceiling_cap": CEILING_CAP}, "sun_aim": SUN_AIM, "window_nd": WINDOW_ND, "fast": FAST,
           "backdrop_trees": BACKDROP, "passes": PASSES})
 def pick_hero(hero, aspect):

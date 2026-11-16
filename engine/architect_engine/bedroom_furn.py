@@ -21,7 +21,7 @@ SEG = {1: 4, 2: 8, 3: 12}  # round segments by LOD
 # library (never in git). When the file is missing the generated bedding below is used.
 KIT_DIR = os.path.join(os.environ.get("ARCHITECT_AI_MODELS") or r"A:\SKETCHUP\ArchitectAI Models", "_kits")
 KIT = os.path.join(KIT_DIR, "bedding_kit.skp")
-KIT_MATTRESS = (1600.0, 1950.0)  # the mattress the kit was cut from (x, y)
+KIT_MATTRESS = (1500.0, 1850.0)  # the mattress the kit was cut from (x, y)
 _KIT_H = []
 
 
@@ -54,7 +54,7 @@ def _kit_height():
 LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "marble_white"}  # baked library picture carried over
 # Fabric finishes take the library's scanned weave, recoloured (tint) to the finish colour at its real tile size.
 TINT = {"velvet_greige": "bedding_sand", "velvet_deep": "bedding_sand", "velvet_cream": "bedding_sand", "throw_charcoal": "bedding_sand",
-        "bolster_greige": "bedding_sand", "duvet_white": "fabric_beige", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave",
+        "bolster_greige": "bedding_sand", "duvet_white": "fabric_weave", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave",
         "boucle_oat": "fabric_boucle", "bench_pad": "fabric_boucle", "rug_ribbed": "rug_wool"}
 
 
@@ -75,9 +75,9 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
     return fid
 
 
-for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (212, 202, 186), 0.9), ("duvet_white", "Crinkled Grey-Beige Duvet", "Fabric", (164, 158, 150), 1.0),
-           ("sheet_cream", "Cream Percale", "Fabric", (236, 226, 208), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
-           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (216, 208, 196), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (200, 188, 174), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
+for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (212, 202, 186), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
+           ("sheet_cream", "Cream Percale", "Fabric", (206, 198, 186), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
+           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (232, 226, 216), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (200, 188, 174), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
            ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (226, 216, 198), 1.0),
            ("cream_stone", "Cream Stone", "Stone", (232, 224, 208), 0.7), ("cream_lacquer", "Cream Lacquer", "Paint", (226, 216, 198), 0.35),
            ("timber_dark", "Dark Smoked Oak", "Wood", (88, 66, 50), 0.55), ("black_gloss", "Black Gloss", "Paint", (26, 24, 24), 0.2),
@@ -244,139 +244,161 @@ def _ruched(length, r, seg, at):
     return _fix(g.translate(m, *at))
 
 
+def _slab_cells(xs, ys, top, bottom, include):
+    """Closed height-field solid over the grid cells where include(i, j) is true (walls where a neighbouring cell is left out)."""
+    nx, ny = len(xs), len(ys)
+    T = [[(xs[i], ys[j], top(xs[i], ys[j])) for j in range(ny)] for i in range(nx)]
+    B = [[(xs[i], ys[j], min(bottom(xs[i], ys[j]), T[i][j][2] - 1.0)) for j in range(ny)] for i in range(nx)]
+    inc = [[include(i, j) for j in range(ny - 1)] for i in range(nx - 1)]
+    ok = lambda i, j: 0 <= i < nx - 1 and 0 <= j < ny - 1 and inc[i][j]  # noqa: E731
+    m = g.Mesh()
+    for i in range(nx - 1):
+        for j in range(ny - 1):
+            if not inc[i][j]:
+                continue
+            m.poly([T[i][j], T[i + 1][j], T[i + 1][j + 1], T[i][j + 1]])
+            m.poly([B[i][j], B[i][j + 1], B[i + 1][j + 1], B[i + 1][j]])
+            if not ok(i, j - 1):
+                m.poly([B[i][j], B[i + 1][j], T[i + 1][j], T[i][j]])
+            if not ok(i, j + 1):
+                m.poly([B[i + 1][j + 1], B[i][j + 1], T[i][j + 1], T[i + 1][j + 1]])
+            if not ok(i - 1, j):
+                m.poly([B[i][j + 1], B[i][j], T[i][j], T[i][j + 1]])
+            if not ok(i + 1, j):
+                m.poly([B[i + 1][j], B[i + 1][j + 1], T[i + 1][j + 1], T[i + 1][j]])
+    return _fix(m)
+
+
+def _ruched_radial(length, r, at, nz=36, nth=48):
+    """Bolster along x with radial gathers (ruching) that grow toward both ends, pinched ends, smooth middle."""
+    rings = []
+    for k in range(nz + 1):
+        t = -1 + 2 * k / nz
+        a = abs(t)
+        pinch = 1.0 if a < 0.78 else max(0.2, 1 - ((a - 0.78) / 0.22) ** 1.5 * 0.8)
+        ga = 0.11 * r * _smooth((a - 0.3) / 0.65)
+        z = t * length / 2
+        ring = []
+        for q in range(nth):
+            th = 2 * math.pi * q / nth
+            rr = r * pinch + ga * math.cos(14 * th + 0.4 * t)
+            ring.append((z, rr * math.cos(th), rr * math.sin(th)))
+        rings.append(ring)
+    m = g.Mesh()
+    for a_, b_ in zip(rings, rings[1:]):
+        for q in range(nth):
+            q2 = (q + 1) % nth
+            m.poly([a_[q], a_[q2], b_[q2], b_[q]])
+    m.poly(list(reversed(rings[0])))
+    m.poly(rings[-1])
+    return _fix(g.translate(m, *at))
+
+
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
-    """Bed of reference 39: a deep upholstered tray (flat 150 mm rim all round, foot radius 400, piped seam) on a recessed
-    bronze-gold plinth band, a separate radiused mattress block, a wide back pad with rounded top corners and an inner pad with
-    a raised frame, rumpled grey-beige duvet, a long charcoal-taupe velvet throw with parallel folds spilling over the foot and
-    the left side, two leaning jacquard pillows and a ruched bolster. Origin at the foot-left corner of the tray; the head is at +y."""
+    """Bed of reference 39, built from the zoomed photo: a thick rounded upholstered bumper frame (250 high, top edge radius 90, stadium foot)
+    on a recessed plinth with a bronze-gold band; a crisp mattress block in a darker grey knit cover standing 150 above the frame; a thin
+    quilted coverlet folded back diagonally over the head and right half; a dark velvet runner with long parallel folds laid diagonally to
+    the foot-right and falling over the foot edge; two large quilted (matelasse) pillows with pointed ears and a ruched bolster; a wide back
+    pad with large rounded top corners and a proud inner pad. Origin at the foot-left corner of the frame; the head is at +y."""
     s = SEG[lod]
-    mw, ml = min(float(mw), 1600.0), min(float(ml), 1950.0)  # photo: mattress about 1.6 x 1.95 on a tray with a 120 rim
-    X0, Y0 = 120.0, 120.0
-    BW, BD = mw + 240.0, ml + 210.0
-    ztop = 660.0
+    mw, ml = min(float(mw), 1500.0), min(float(ml), 1850.0)
+    X0, Y0 = 110.0, 160.0
+    BW, BD = mw + 220.0, ml + 260.0
+    mt = 400.0  # mattress top: 150 above the frame top
     kids = []
-    kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, 560, 60, 36, 350, 58, 4 * s, 5)], "velvet_cream", role="bed", smooth=True))
+    kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, 560, 60, 36, 250, 90, 4 * s, 6)], "velvet_cream", role="bed", smooth=True))
     kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, 524, 40, 0, 38, 4, 3 * s, 1)], "bronze_gold", role="bed"))
-    pip = [(*p, 351.0) for p in _rr_pts(36, 36, BW - 36, BD - 36, 524, 40, 4 * s)]
-    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, 563, 63, 98, 136, 2, 3 * s, 1)], "bronze_gold", role="bed"))  # flat 38 mm band on the tray wall
-    kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, 562, 62, 138, 146, 2, 3 * s, 1)], "black_gloss", role="bed"))
-    kids.append(_grp("Rim piping", [tube(pip + pip[:1], 8.0, 6)], "velvet_deep", role="bed", smooth=True))
-    kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, 330, 40, 342, ztop, 50, 3 * s)], "sheet_cream", role="bed", smooth=True))
-    # headboard: wide back pad, then an inner pad with a raised frame
-    bx0, bx1 = 60.0, 2460.0  # photo: the tray is left-aligned in the 2.4 m back pad (tray starts 60 mm left of it); the right wing holds the bedside
-    kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, 36, 1150, BD + 10, BD + 150, 120, 30, 50, 3 * s)], "velvet_greige", role="bed", smooth=True))
-    ix0, ix1 = BW / 2 - (mw + 120) / 2, BW / 2 + (mw + 120) / 2
-    kids.append(_grp("Headboard inner pad", [_vpad(ix0, ix1, 190, 1010, BD - 45, BD + 40, 100, 40, 30, 3 * s)], "velvet_greige", role="bed", smooth=True))
-    kids.append(_grp("Headboard frame", [_vpad(ix0 + 62, ix1 - 62, 250, 950, BD - 70, BD - 40, 60, 30, 12, 2 * s)], "velvet_greige", role="bed", smooth=True))
-    kids.append(_grp("Reading light fitting", [g.frustum((bx1 - 210, BD + 12, 1075), (bx1 - 210, BD - 10, 1075), 26, 26, 12)], "black_gloss", role="bed"))
-    # duvet: crinkled, a few big folds, rumpled side drop, corners folding onto the rim
-    xa, xb, ya, yb = X0 - 6.0, X0 + mw + 6.0, Y0 - 6.0, Y0 + 1180.0
-    DD, HH = 130.0, 290.0
+    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, 563, 63, 76, 112, 2, 3 * s, 1)], "bronze_gold", role="bed"))
+    kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, 562, 62, 114, 122, 2, 3 * s, 1)], "black_gloss", role="bed"))
+    kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, 120, 40, 200, mt, 14, 3 * s, 3)], "mattress_cover", role="bed", smooth=True))
+    mp_ = [(*p_, mt - 9.0) for p_ in _rr_pts(X0 + 7, Y0 + 7, X0 + mw - 7, Y0 + ml - 7, 113, 33, 3 * s)]
+    kids.append(_grp("Mattress piping", [tube(mp_ + mp_[:1], 6.0, 6)], "mattress_cover", role="bed", smooth=True))
+    # headboard: wide back pad (large rounded top corners) and a proud inner pad inset 60 from its top and sides
+    bx0, bx1 = 60.0, 2460.0  # the frame is left-aligned in the 2.4 m pad; the right wing holds the bedside
+    kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, 36, 1150, BD + 10, BD + 150, 150, 30, 50, 3 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Headboard inner pad", [_vpad(bx0 + 60, bx1 - 60, 150, 1090, BD - 70, BD + 40, 100, 30, 34, 3 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Reading light fitting", [g.frustum((bx1 - 210, BD + 12, 1120), (bx1 - 210, BD - 10, 1120), 22, 22, 12)], "black_gloss", role="bed"))
+    # coverlet: thin light quilted cover folded back diagonally; it covers the head and right half and drops over the right side
+    xa, xb, ya, yb = X0 - 6.0, X0 + mw + 6.0, Y0 - 6.0, Y0 + ml - 20.0
+    DD, HH = 120.0, 140.0
 
-    def duv(x, y):
-        ox = max(xa - x, x - xb, 0.0)
-        oy = max(ya - y, 0.0)
-        ot = max(y - yb, 0.0)
+    def y_edge(x):
+        return Y0 + ml * (0.62 - 0.45 * (x - X0) / mw) + 55 * math.sin(x / 75 + 0.4) + 28 * math.sin(x / 33 + 1.7)
+
+    def cov(x, y):
+        return _smooth((y - y_edge(x)) / 70.0 + 0.5)
+
+    def cover_top(x, y):
+        ox, oy = max(xa - x, x - xb, 0.0), max(ya - y, 0.0)
         o = math.hypot(ox, oy)
-        pl = 1 + 0.22 * (1 + math.sin((x if oy >= ox else y) / 41.0 + 1.1 * math.sin(y / 90.0 + x / 120.0))) * min(1.0, o / 30.0)
-        corner = 1 + 0.5 * min(1.0, ox * oy / 2600.0)  # the corner hangs deeper and folds onto the rim
-        drop = pl * corner * max(HH * (1 - math.sqrt(max(0.0, 1 - min(1.0, o / DD) ** 2))),
-                                 46 * (1 - math.sqrt(max(0.0, 1 - min(1.0, ot / 40) ** 2))))
-        e = min(x - xa, xb - x, y - ya)
-        calm = 1 - 0.7 * _smooth((y - 900) / 320)
-        edge_gain = 1 + 1.0 * (1 - _smooth(e / 320))
-        big = (28 * math.sin(x / 95 + y / 170) + 20 * math.sin(x / 60 - y / 85 + 1.3) + 11 * math.sin(y / 35 + x / 110)
-               + 22 * math.sin(y / 220 - 0.6) * math.cos(x / 200))
-        crease = 12 * (1 - abs(math.sin((x * 0.55 + y) / 150.0))) ** 3 + 9 * (1 - abs(math.sin((x - y * 0.4) / 210.0 + 1))) ** 3
-        wrinkle = 20 * math.sin(x / 41 + y / 63 + 0.4) * math.exp(-((y - Y0 - 250) / 240) ** 2) * math.exp(-((x - (X0 + mw * 0.62)) / 520) ** 2)
-        small = _wrinkle(x, y, 22.0, 130.0) * (0.7 + 0.3 * edge_gain / 2)
-        slump = -26 * math.exp(-((y - Y0 - 300) / 330) ** 2) * math.cos((x - (X0 + mw / 2)) / (mw / 2))
-        z = ztop + 56 + (big * calm * edge_gain + crease + wrinkle + small + slump) * _smooth(e / 50 + 0.65) - drop
-        return max(z, ztop + 24) if drop < 2 else max(z, 354.0)
+        drop = HH * (1 - math.sqrt(max(0.0, 1 - min(1.0, o / DD) ** 2))) * (1 + 0.05 * math.sin((x if oy >= ox else y) / 90.0))
+        fold = 12 * math.sin(x / 160 + y / 260) + 8 * math.sin(x / 70 - y / 110 + 1.3) + 10 * math.sin(y / 380 - 0.6) * math.cos(x / 230) + _wrinkle(x, y, 3.0, 150.0)
+        c = cov(x, y)
+        return mt + 2 + c * (16 + fold) - drop * _smooth(c * 3)
 
-    bedding = []
-    bedding.append(_grp("Duvet", [slab(_axis(xa, xb, int(mw / 30), DD, 8), _axis(ya, yb, 40, DD, 8, 40.0), duv, lambda x, y: duv(x, y) - 36)],
-                     "duvet_white", role="bed", smooth=True))
-    # turned-back top sheet band across the bed under the pillows
-    sx0, sx1, sy0, sy1 = X0 - 4.0, X0 + mw + 4.0, Y0 + 1120.0, Y0 + 1990.0
+    def surf(x, y):  # what a thing laid on the bed rests on
+        return cover_top(x, y) if cov(x, y) > 0.03 else mt + 2.0
 
-    def sheet(x, y):
-        e = min(x - sx0, sx1 - x, y - sy0)
-        lip = 26 * math.exp(-((y - (Y0 + 1180)) / 55) ** 2)
-        lean = 26 * _smooth((y - Y0 - 1450) / 400)
-        return (ztop + 66 + lip + lean + 9 * math.sin(x / 90 + y / 150) + _wrinkle(x, y, 7.0, 130.0) - 60 * (1 - _smooth(e / 40)))
+    xs = _axis(xa, xb, int(mw / 20), DD, 8)
+    ys = _axis(ya, yb, int((yb - ya) / 20), DD, 8, 0.0)
+    inc = lambda i, j: cov((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2) > 0.03  # noqa: E731
+    cover = _slab_cells(xs, ys, cover_top, lambda x, y: cover_top(x, y) - 14.0, inc)
+    wrap = _wrap("Bedding", [_grp("Duvet", [cover], "duvet_white", role="bed", smooth=True)], role="bed")
+    kids.append(wrap)
+    # pillows: two large quilted (matelasse) pillows leaning on the inner pad, the right one larger, pointed ears, small diamond relief
+    pd = 340.0
+    for k, (pcx, pw) in enumerate(((X0 + mw * 0.29, 620.0), (X0 + mw * 0.71, 700.0))):
+        px, py0 = pcx - pw / 2, Y0 + ml - 350.0
 
-    bedding.append(_grp("Top sheet", [slab(_grid(sx0, sx1, int(mw / 30)), _grid(sy0, sy1, 28), sheet, lambda x, y: ztop + 8)],
-                     "sheet_cream", role="bed", smooth=True))
-    # pillows: two big grey-beige jacquard pillows leaning on the inner pad, rumpled corners, diamond relief
-    pw, pd, py0 = 760.0, 340.0, Y0 + 1600.0
-    for k, px in enumerate((X0 + mw * 0.27 - pw / 2, X0 + mw * 0.73 - pw / 2)):
-        def pil(x, y, k=k, px=px):
+        def pil(x, y, k=k, px=px, pw=pw, py0=py0):
             ux, t = (x - px) / pw, (y - py0) / pd
             sx = max(0.0, 1 - abs(2 * ux - 1) ** 6) ** (1 / 6)
             body = 0.82 * t + 0.18 * math.sqrt(max(0.0, 1 - (1 - t) ** 2))
-            ears = 85 * (math.exp(-(ux / 0.05) ** 2) + math.exp(-((1 - ux) / 0.05) ** 2)) * t ** 1.5 - 38 * (math.exp(-(ux / 0.13) ** 2) + math.exp(-((1 - ux) / 0.13) ** 2)) * math.exp(-((t - 0.45) / 0.18) ** 2)
-            diamond = -1.6 * abs(math.sin(math.pi * (x + y * 1.6) / 90)) - 1.6 * abs(math.sin(math.pi * (x - y * 1.6) / 90))  # subtle weave relief, no stripes
-            return ztop + 48 + (540 * body + ears) * (0.25 + 0.75 * sx) + diamond + _wrinkle(x, y, 6.0, 140.0 + 20 * k)
-        kids.append(_grp(f"Pillow {k + 1}", [slab(_grid(px, px + pw, 38 + 2 * s), _grid(py0, py0 + pd, 24), pil, lambda x, y: ztop + 30)],
+            ears = 100 * (math.exp(-(ux / 0.04)) + math.exp(-((1 - ux) / 0.04))) * t ** 1.6
+            diamond = -1.8 * (abs(math.sin(math.pi * (x + y * 1.6) / 28.0)) + abs(math.sin(math.pi * (x - y * 1.6) / 28.0)))  # 28 mm diamond pitch
+            crease = 5 * math.sin(x / 55 + k) * t + _wrinkle(x, y, 3.0, 130.0 + 20 * k)
+            return mt + 36 + (540 * body + ears) * (0.25 + 0.75 * sx) + diamond + crease
+        kids.append(_grp(f"Pillow {k + 1}", [slab(_grid(px, px + pw, int(pw / 6)), _grid(py0, py0 + pd, int(pd / 6)), pil, lambda x, y: mt + 20)],
                          "pillow_greige", role="bed", smooth=True))
-    wrap = _wrap("Bedding", bedding, role="bed")
-    hk_f = _kit_height()
-    if hk_f:  # real modelled bedding replaces the generated duvet / sheet / pillows (the generated ones stay as the fallback)
-        wrap["model"] = {"path": KIT, "at": [X0, Y0, ztop], "scale": [mw / KIT_MATTRESS[0], ml / KIT_MATTRESS[1], 1.0],
-                         "parts": {"duvet": FINISHES["duvet_white"]}}
-
-    def hk(x, y):
-        """Top of the real bedding at (x, y) in the bed frame, or None."""
-        if not hk_f:
-            return None
-        h = hk_f((x - X0) * KIT_MATTRESS[0] / mw, (y - Y0) * KIT_MATTRESS[1] / ml)
-        return None if h is None else ztop + h
-    kids.append(wrap)
-    bxm = X0 + mw * 0.62
-    kids.append(_grp("Bolster", [_ruched(500, 75, 4 * s, (bxm, Y0 + 1470, (hk(bxm, Y0 + 1470) or ztop + 66 + 26) + 66))], "bolster_greige", role="bed", smooth=True))
-    # throw: charcoal-taupe velvet runner from the left side across the foot, long parallel folds, spilling over the foot and the left side
-    th, tw, tl = 8.0, 800.0, 2200.0
-    cx, cy = X0 + mw * 0.50, Y0 + 520.0
-    ang = math.radians(215)  # u runs from the right side near the pillows to the foot-left corner
+    bxm, bym = X0 + mw * 0.55, Y0 + ml - 400.0
+    kids.append(_grp("Bolster", [_ruched_radial(500, 62, (bxm, bym, surf(bxm, bym) + 62))], "bolster_greige", role="bed", smooth=True))
+    # runner: dark velvet, from the top-left across the bed to the foot-right, mostly flat with long parallel folds, falling over the foot edge
+    th, tw, tl = 8.0, 800.0, 2100.0
+    cx, cy = X0 + mw * 0.50, Y0 + 430.0
+    ang = math.radians(-32)
     c, sn = math.cos(ang), math.sin(ang)
 
     def tmap(u, v):
         return cx + (u - tl / 2) * c - (v - tw / 2) * sn, cy + (u - tl / 2) * sn + (v - tw / 2) * c
 
-    DT, HT = 160.0, 380.0
+    DT, HT = 190.0, 170.0
 
     def tpos(u, v):
-        x, y = tmap(u, tw / 2 + (v - tw / 2) * (0.62 + 0.38 * _smooth(min(u, tl - u) / 450.0)))  # the ends taper
+        x, y = tmap(u, tw / 2 + (v - tw / 2) * (0.7 + 0.3 * _smooth(min(u, tl - u) / 450.0)))  # the ends taper a little
         e = min(u, tl - u, v, tw - v)
-        ph = v / 130.0 + 0.18 * math.sin(u / 420.0)  # folds run along the runner (constant along u, slowly wandering)
+        ph = v / 130.0 + 0.18 * math.sin(u / 420.0)  # long parallel folds
         fr = ph - math.floor(ph)
         fl_ = 1 - abs(2 * fr - 1)
-        cr = 0.25 * fl_ ** 2 + 0.75 * _smooth(fl_)  # rounded crests (radius about 20 mm) and troughs
-        lines = (0.8 + 0.4 * math.sin(u / 500.0 + 1)) * 34 * (cr - 0.4)
-        bunch = 1 + 0.5 * math.exp(-((u - tl * 0.5) / 450) ** 2)
+        cr = 0.25 * fl_ ** 2 + 0.75 * _smooth(fl_)  # rounded crests
+        lines = (0.8 + 0.4 * math.sin(u / 500.0 + 1)) * 26 * (cr - 0.4)
         cxm = min(max(x, xa), xb)
         ox, oy = x - cxm, min(0.0, y - ya)
         o = math.hypot(ox, oy)
         d0 = min(o, DT)
-        fold = lines * bunch * (1 + 0.9 * d0 / DT) + _wrinkle(x, y, 3.0, 110.0)
-        if o > DT:  # beyond the drape the cloth hangs straight down
-            k = DT / o
-            x, y = cxm + ox * k, ya + oy * k
-        pl = 28 * (cr - 0.4) * _smooth(d0 / 50)  # the same folds carry on over the edge
+        fold = lines * (1 + 1.6 * d0 / DT)  # deeper folds where it falls
+        if o > DT:  # beyond the shelf the cloth hangs straight down
+            k_ = DT / o
+            x, y = cxm + ox * k_, ya + oy * k_
+        pl = 34 * (cr - 0.4) * _smooth(d0 / 50)  # the same folds carry on down the frame
         if abs(oy) >= abs(ox):
             y -= pl
         else:
             x += pl * (1 if ox > 0 else -1)
         drop = HT * (1 - math.sqrt(max(0.0, 1 - (d0 / DT) ** 2))) + max(0.0, o - DT)
-        xc, yc = min(max(x, xa), xb), max(y, ya + 1)
-        real = hk(xc, yc)
-        zb = (real if real is not None else duv(xc, yc)) + 32
-        gain, lift = (1.0, 16.0) if real is not None else (0.9, 60.0)  # on real bedding the folds ride its own relief
-        z = zb + (gain * fold + lift) * _smooth(e / 40 + 0.2) - drop - 7 * (1 - _smooth(e / 22))
-        z = max(z, zb + 4.0) if o < 1.0 else z
-        zmin = 360.0 if (0 <= x <= BW and 0 <= y <= BD) else 300.0
-        d_ = (z - zmin) / 14.0  # soft floor: the hem settles on the rim instead of ending in a flat slab
+        zb = surf(min(max(x, xa), xb), max(y, ya + 1)) + 12.0
+        z = zb + fold * _smooth(e / 40 + 0.2) - drop - 6 * (1 - _smooth(e / 22))
+        zmin = 262.0 if (0 <= x <= BW and 0 <= y <= BD) else 110.0
+        d_ = (z - zmin) / 14.0
         return x, y, zmin + 14.0 * ((d_ + math.log1p(math.exp(-d_))) if d_ > 0 else math.log1p(math.exp(d_)))
 
     us, vs = _grid(0, tl, 110 + 4 * s), _grid(0, tw, 56 + 2 * s)
@@ -397,8 +419,8 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
             a, b = T[i][j], T[i][j + 1]
             q = [(a[0], a[1], a[2] - th), a, b, (b[0], b[1], b[2] - th)]
             tm.poly(q if sg > 0 else list(reversed(q)))
-    kids.append(_grp("Throw", [_fix(tm)], "throw_charcoal", role="bed", smooth=True))  # authored folds, draped over the real duvet surface
-    return _wrap("Platform bed", kids, role="bed", bom=f"Platform bed {mw} x {ml}: tray, mattress, headboard pads, bedding and throw")
+    kids.append(_grp("Throw", [_fix(tm)], "throw_charcoal", role="bed", smooth=True))
+    return _wrap("Platform bed", kids, role="bed", bom=f"Platform bed {mw:.0f} x {ml:.0f}: bumper frame, mattress, headboard pads, coverlet, runner and pillows")
 
 
 # ---- bedside, lamp, bust ----------------------------------------------------------------------------------------
