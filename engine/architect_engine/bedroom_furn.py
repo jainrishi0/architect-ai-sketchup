@@ -21,7 +21,7 @@ SEG = {1: 4, 2: 8, 3: 12}  # round segments by LOD
 # library (never in git). When the file is missing the generated bedding below is used.
 KIT_DIR = os.path.join(os.environ.get("ARCHITECT_AI_MODELS") or r"A:\SKETCHUP\ArchitectAI Models", "_kits")
 KIT = os.path.join(KIT_DIR, "bedding_kit.skp")
-KIT_MATTRESS = (1600.0, 2000.0)  # the mattress the kit was cut from (x, y)
+KIT_MATTRESS = (1600.0, 1950.0)  # the mattress the kit was cut from (x, y)
 _KIT_H = []
 
 
@@ -53,8 +53,8 @@ def _kit_height():
 
 LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "marble_white"}  # baked library picture carried over
 # Fabric finishes take the library's scanned weave, recoloured (tint) to the finish colour at its real tile size.
-TINT = {"velvet_greige": "fabric_green", "velvet_deep": "fabric_green", "velvet_cream": "fabric_green", "throw_charcoal": "fabric_green",
-        "bolster_greige": "fabric_green", "duvet_white": "fabric_beige", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave",
+TINT = {"velvet_greige": "bedding_sand", "velvet_deep": "bedding_sand", "velvet_cream": "bedding_sand", "throw_charcoal": "bedding_sand",
+        "bolster_greige": "bedding_sand", "duvet_white": "fabric_beige", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave",
         "boucle_oat": "fabric_boucle", "bench_pad": "fabric_boucle", "rug_ribbed": "rug_wool"}
 
 
@@ -68,23 +68,27 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
         if fid in TINT and m["texture"].get("maps", {}).get("diff_src"):
             m["texture"]["maps"]["diff"] = m["texture"]["maps"].pop("diff_src")  # the raw scan, recoloured by the tint (not a baked picture)
             m["texture"]["tint"], m["texture"]["baked"] = True, False
+            if fid == "rug_ribbed":  # own manifest set (textures.json "poly_wool_fine"): the same scan at half scale, a fine loop pile
+                m["texture"]["set"], m["texture"]["tile_mm"] = "poly_wool_fine", [135.1, 137.8]
     FINISHES.setdefault(fid, m)
     PBR.setdefault(fid, (rough, metal, None, False))  # every finish has a PBR record (test_materials_pbr)
     return fid
 
 
-for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (192, 180, 166), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (232, 226, 218), 0.9), ("duvet_white", "Crinkled Grey-Beige Duvet", "Fabric", (232, 220, 200), 1.0),
-           ("sheet_cream", "Cream Percale", "Fabric", (236, 226, 208), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (120, 102, 86), 0.6),
-           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (204, 196, 184), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (200, 188, 174), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (212, 198, 178), 0.85),
-           ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (200, 190, 172), 1.0),
+for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (212, 202, 186), 0.9), ("duvet_white", "Crinkled Grey-Beige Duvet", "Fabric", (164, 158, 150), 1.0),
+           ("sheet_cream", "Cream Percale", "Fabric", (236, 226, 208), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
+           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (216, 208, 196), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (200, 188, 174), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
+           ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (226, 216, 198), 1.0),
            ("cream_stone", "Cream Stone", "Stone", (232, 224, 208), 0.7), ("cream_lacquer", "Cream Lacquer", "Paint", (226, 216, 198), 0.35),
            ("timber_dark", "Dark Smoked Oak", "Wood", (88, 66, 50), 0.55), ("black_gloss", "Black Gloss", "Paint", (26, 24, 24), 0.2),
-           ("rug_ribbed", "Loop-Pile Tweed Rug", "Fabric", (210, 200, 184), 1.0), ("rug_base", "Rug Wave Lines", "Fabric", (170, 162, 148), 1.0), ("bust_plaster", "Plaster Bust", "Stone", (234, 230, 222), 0.8)):
+           ("rug_ribbed", "Loop-Pile Tweed Rug", "Fabric", (196, 190, 180), 1.0), ("rug_base", "Rug Wave Lines", "Fabric", (178, 172, 162), 1.0), ("bust_plaster", "Plaster Bust", "Stone", (234, 230, 222), 0.8)):
     _reg(*_a)
 _reg("bronze_metal", "Smoked Bronze Metal", "Metal", (92, 70, 48), 0.3, 1.0)
 _reg("bronze_gold", "Brushed Bronze Gold", "Metal", (128, 110, 74), 0.4, 1.0)
 _reg("bronze_sphere", "Polished Bronze", "Metal", (156, 112, 66), 0.12, 1.0)
+_reg("led_white", "LED White Emitter", "Lighting", (255, 255, 255), 0.5)
 _reg("opal_glass", "Opal Glass", "Glass", (246, 238, 220), 0.4, 0.0, 0.9)
+_reg("champagne_glass", "Champagne Glass", "Glass", (232, 208, 168), 0.35, 0.0, 0.92)
 _reg("smoked_glass", "Smoked Glass", "Glass", (34, 30, 28), 0.05, 0.0, 0.78)
 _reg("bronze_mirror", "Smoked Bronze Mirror", "Glass", (74, 58, 48), 0.04, 1.0)
 _reg("mirror_clear", "Mirror", "Glass", (190, 196, 200), 0.02, 1.0)
@@ -233,7 +237,7 @@ def _ruched(length, r, seg, at):
         z = -half + length * j / n
         t = abs(z) / half
         pinch = 1.0 if t < 0.8 else max(0.34, 1 - ((t - 0.8) / 0.2) ** 1.6 * 0.66)
-        prof.append((r * pinch * (1 + 0.045 * math.cos(z / 27.5 * math.pi)), z))
+        prof.append((r * pinch * (1 + 0.012 * math.cos(z / 27.5 * math.pi)), z))
     prof += [(r * 0.26, half + 18), (0.0, half + 30)]
     m = g.lathe(prof, max(12, seg * 3))
     m = m.transformed(lambda p: (p[2], p[1], p[0]))
@@ -246,21 +250,25 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     a raised frame, rumpled grey-beige duvet, a long charcoal-taupe velvet throw with parallel folds spilling over the foot and
     the left side, two leaning jacquard pillows and a ruched bolster. Origin at the foot-left corner of the tray; the head is at +y."""
     s = SEG[lod]
-    X0, Y0 = 150.0, 150.0
-    BW, BD = mw + 300.0, ml + 260.0
+    mw, ml = min(float(mw), 1600.0), min(float(ml), 1950.0)  # photo: mattress about 1.6 x 1.95 on a tray with a 120 rim
+    X0, Y0 = 120.0, 120.0
+    BW, BD = mw + 240.0, ml + 210.0
     ztop = 660.0
     kids = []
-    kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, 400, 60, 36, 400, 30, 3 * s)], "velvet_cream", role="bed", smooth=True))
-    kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, 366, 40, 0, 38, 4, 3 * s, 1)], "bronze_gold", role="bed"))
-    pip = [(*p, 401.0) for p in _rr_pts(36, 36, BW - 36, BD - 36, 364, 40, 3 * s)]
+    kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, 560, 60, 36, 350, 58, 4 * s, 5)], "velvet_cream", role="bed", smooth=True))
+    kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, 524, 40, 0, 38, 4, 3 * s, 1)], "bronze_gold", role="bed"))
+    pip = [(*p, 351.0) for p in _rr_pts(36, 36, BW - 36, BD - 36, 524, 40, 4 * s)]
+    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, 563, 63, 98, 136, 2, 3 * s, 1)], "bronze_gold", role="bed"))  # flat 38 mm band on the tray wall
+    kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, 562, 62, 138, 146, 2, 3 * s, 1)], "black_gloss", role="bed"))
     kids.append(_grp("Rim piping", [tube(pip + pip[:1], 8.0, 6)], "velvet_deep", role="bed", smooth=True))
-    kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, 250, 40, 392, ztop, 50, 3 * s)], "sheet_cream", role="bed", smooth=True))
+    kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, 330, 40, 342, ztop, 50, 3 * s)], "sheet_cream", role="bed", smooth=True))
     # headboard: wide back pad, then an inner pad with a raised frame
-    bx0, bx1 = BW / 2 - 1200, BW / 2 + 1200
+    bx0, bx1 = 60.0, 2460.0  # photo: the tray is left-aligned in the 2.4 m back pad (tray starts 60 mm left of it); the right wing holds the bedside
     kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, 36, 1150, BD + 10, BD + 150, 120, 30, 50, 3 * s)], "velvet_greige", role="bed", smooth=True))
     ix0, ix1 = BW / 2 - (mw + 120) / 2, BW / 2 + (mw + 120) / 2
-    kids.append(_grp("Headboard inner pad", [_vpad(ix0, ix1, 190, 1010, BD - 70, BD + 40, 100, 40, 38, 3 * s)], "velvet_deep", role="bed", smooth=True))
-    kids.append(_grp("Headboard frame", [_vpad(ix0 + 62, ix1 - 62, 250, 950, BD - 112, BD - 60, 60, 30, 20, 2 * s)], "velvet_deep", role="bed", smooth=True))
+    kids.append(_grp("Headboard inner pad", [_vpad(ix0, ix1, 190, 1010, BD - 45, BD + 40, 100, 40, 30, 3 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Headboard frame", [_vpad(ix0 + 62, ix1 - 62, 250, 950, BD - 70, BD - 40, 60, 30, 12, 2 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Reading light fitting", [g.frustum((bx1 - 210, BD + 12, 1075), (bx1 - 210, BD - 10, 1075), 26, 26, 12)], "black_gloss", role="bed"))
     # duvet: crinkled, a few big folds, rumpled side drop, corners folding onto the rim
     xa, xb, ya, yb = X0 - 6.0, X0 + mw + 6.0, Y0 - 6.0, Y0 + 1180.0
     DD, HH = 130.0, 290.0
@@ -284,7 +292,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
         small = _wrinkle(x, y, 22.0, 130.0) * (0.7 + 0.3 * edge_gain / 2)
         slump = -26 * math.exp(-((y - Y0 - 300) / 330) ** 2) * math.cos((x - (X0 + mw / 2)) / (mw / 2))
         z = ztop + 56 + (big * calm * edge_gain + crease + wrinkle + small + slump) * _smooth(e / 50 + 0.65) - drop
-        return max(z, ztop + 24) if drop < 2 else max(z, 404.0)
+        return max(z, ztop + 24) if drop < 2 else max(z, 354.0)
 
     bedding = []
     bedding.append(_grp("Duvet", [slab(_axis(xa, xb, int(mw / 30), DD, 8), _axis(ya, yb, 40, DD, 8, 40.0), duv, lambda x, y: duv(x, y) - 36)],
@@ -301,23 +309,22 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     bedding.append(_grp("Top sheet", [slab(_grid(sx0, sx1, int(mw / 30)), _grid(sy0, sy1, 28), sheet, lambda x, y: ztop + 8)],
                      "sheet_cream", role="bed", smooth=True))
     # pillows: two big grey-beige jacquard pillows leaning on the inner pad, rumpled corners, diamond relief
-    pw, pd, py0 = 760.0, 340.0, Y0 + 1655.0
+    pw, pd, py0 = 760.0, 340.0, Y0 + 1600.0
     for k, px in enumerate((X0 + mw * 0.27 - pw / 2, X0 + mw * 0.73 - pw / 2)):
         def pil(x, y, k=k, px=px):
             ux, t = (x - px) / pw, (y - py0) / pd
             sx = max(0.0, 1 - abs(2 * ux - 1) ** 6) ** (1 / 6)
             body = 0.82 * t + 0.18 * math.sqrt(max(0.0, 1 - (1 - t) ** 2))
-            ears = 36 * (math.exp(-(ux / 0.06) ** 2) + math.exp(-((1 - ux) / 0.06) ** 2)) * t ** 2
-            diamond = -3.0 * abs(math.sin(math.pi * (x + y * 1.6) / 64)) - 3.0 * abs(math.sin(math.pi * (x - y * 1.6) / 64))
-            return ztop + 48 + (510 * body + ears) * (0.25 + 0.75 * sx) + diamond + _wrinkle(x, y, 6.0, 140.0 + 20 * k)
-        bedding.append(_grp(f"Pillow {k + 1}", [slab(_grid(px, px + pw, 38 + 2 * s), _grid(py0, py0 + pd, 24), pil, lambda x, y: ztop + 30)],
+            ears = 85 * (math.exp(-(ux / 0.05) ** 2) + math.exp(-((1 - ux) / 0.05) ** 2)) * t ** 1.5 - 38 * (math.exp(-(ux / 0.13) ** 2) + math.exp(-((1 - ux) / 0.13) ** 2)) * math.exp(-((t - 0.45) / 0.18) ** 2)
+            diamond = -1.6 * abs(math.sin(math.pi * (x + y * 1.6) / 90)) - 1.6 * abs(math.sin(math.pi * (x - y * 1.6) / 90))  # subtle weave relief, no stripes
+            return ztop + 48 + (540 * body + ears) * (0.25 + 0.75 * sx) + diamond + _wrinkle(x, y, 6.0, 140.0 + 20 * k)
+        kids.append(_grp(f"Pillow {k + 1}", [slab(_grid(px, px + pw, 38 + 2 * s), _grid(py0, py0 + pd, 24), pil, lambda x, y: ztop + 30)],
                          "pillow_greige", role="bed", smooth=True))
     wrap = _wrap("Bedding", bedding, role="bed")
     hk_f = _kit_height()
     if hk_f:  # real modelled bedding replaces the generated duvet / sheet / pillows (the generated ones stay as the fallback)
         wrap["model"] = {"path": KIT, "at": [X0, Y0, ztop], "scale": [mw / KIT_MATTRESS[0], ml / KIT_MATTRESS[1], 1.0],
-                         "parts": {"duvet": FINISHES["duvet_white"], "sheet": FINISHES["sheet_cream"], "pillow": FINISHES["pillow_greige"],
-                                   "throw": FINISHES["throw_charcoal"]}}
+                         "parts": {"duvet": FINISHES["duvet_white"]}}
 
     def hk(x, y):
         """Top of the real bedding at (x, y) in the bed frame, or None."""
@@ -329,30 +336,34 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     bxm = X0 + mw * 0.62
     kids.append(_grp("Bolster", [_ruched(500, 75, 4 * s, (bxm, Y0 + 1470, (hk(bxm, Y0 + 1470) or ztop + 66 + 26) + 66))], "bolster_greige", role="bed", smooth=True))
     # throw: charcoal-taupe velvet runner from the left side across the foot, long parallel folds, spilling over the foot and the left side
-    th, tw, tl = 16.0, 800.0, 2300.0
-    cx, cy = X0 + mw * 0.46, Y0 + 520.0
-    ang = math.radians(-38)
+    th, tw, tl = 8.0, 800.0, 2200.0
+    cx, cy = X0 + mw * 0.50, Y0 + 520.0
+    ang = math.radians(215)  # u runs from the right side near the pillows to the foot-left corner
     c, sn = math.cos(ang), math.sin(ang)
 
     def tmap(u, v):
         return cx + (u - tl / 2) * c - (v - tw / 2) * sn, cy + (u - tl / 2) * sn + (v - tw / 2) * c
 
-    DT, HT = 170.0, 300.0
+    DT, HT = 160.0, 380.0
 
     def tpos(u, v):
-        x, y = tmap(u, v)
+        x, y = tmap(u, tw / 2 + (v - tw / 2) * (0.62 + 0.38 * _smooth(min(u, tl - u) / 450.0)))  # the ends taper
         e = min(u, tl - u, v, tw - v)
-        lines = 44 * math.sin(v / 40 + 0.25 * math.sin(u / 260)) + 20 * math.sin(v / 23 + 0.6 + u / 500) + 10 * math.sin(u / 120 + v / 60)
+        ph = v / 130.0 + 0.18 * math.sin(u / 420.0)  # folds run along the runner (constant along u, slowly wandering)
+        fr = ph - math.floor(ph)
+        fl_ = 1 - abs(2 * fr - 1)
+        cr = 0.25 * fl_ ** 2 + 0.75 * _smooth(fl_)  # rounded crests (radius about 20 mm) and troughs
+        lines = (0.8 + 0.4 * math.sin(u / 500.0 + 1)) * 34 * (cr - 0.4)
         bunch = 1 + 0.5 * math.exp(-((u - tl * 0.5) / 450) ** 2)
         cxm = min(max(x, xa), xb)
         ox, oy = x - cxm, min(0.0, y - ya)
         o = math.hypot(ox, oy)
         d0 = min(o, DT)
-        fold = lines * bunch * (1 + 0.9 * d0 / DT) + _wrinkle(x, y, 10.0, 110.0)
+        fold = lines * bunch * (1 + 0.9 * d0 / DT) + _wrinkle(x, y, 3.0, 110.0)
         if o > DT:  # beyond the drape the cloth hangs straight down
             k = DT / o
             x, y = cxm + ox * k, ya + oy * k
-        pl = 32 * math.sin(v / 40 + 0.25 * math.sin(u / 260)) * _smooth(d0 / 50)  # the folds carry on over the edge
+        pl = 28 * (cr - 0.4) * _smooth(d0 / 50)  # the same folds carry on over the edge
         if abs(oy) >= abs(ox):
             y -= pl
         else:
@@ -361,13 +372,14 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
         xc, yc = min(max(x, xa), xb), max(y, ya + 1)
         real = hk(xc, yc)
         zb = (real if real is not None else duv(xc, yc)) + 32
-        gain, lift = (0.5, 30.0) if real is not None else (0.8, 80.0)  # on real bedding the folds ride its own relief
+        gain, lift = (1.0, 16.0) if real is not None else (0.9, 60.0)  # on real bedding the folds ride its own relief
         z = zb + (gain * fold + lift) * _smooth(e / 40 + 0.2) - drop - 7 * (1 - _smooth(e / 22))
         z = max(z, zb + 4.0) if o < 1.0 else z
-        zmin = 410.0 if (0 <= x <= BW and 0 <= y <= BD) else 300.0
-        return x, y, max(z, zmin)
+        zmin = 360.0 if (0 <= x <= BW and 0 <= y <= BD) else 300.0
+        d_ = (z - zmin) / 14.0  # soft floor: the hem settles on the rim instead of ending in a flat slab
+        return x, y, zmin + 14.0 * ((d_ + math.log1p(math.exp(-d_))) if d_ > 0 else math.log1p(math.exp(d_)))
 
-    us, vs = _grid(0, tl, 92 + 4 * s), _grid(0, tw, 34 + 2 * s)
+    us, vs = _grid(0, tl, 110 + 4 * s), _grid(0, tw, 56 + 2 * s)
     T = [[tpos(u, v) for v in vs] for u in us]
     tm = g.Mesh()
     for i in range(len(us) - 1):
@@ -385,7 +397,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
             a, b = T[i][j], T[i][j + 1]
             q = [(a[0], a[1], a[2] - th), a, b, (b[0], b[1], b[2] - th)]
             tm.poly(q if sg > 0 else list(reversed(q)))
-    wrap["children"].append(_grp("Throw", [_fix(tm)], "throw_charcoal", role="bed", smooth=True))  # fallback: the kit carries a simulated throw
+    kids.append(_grp("Throw", [_fix(tm)], "throw_charcoal", role="bed", smooth=True))  # authored folds, draped over the real duvet surface
     return _wrap("Platform bed", kids, role="bed", bom=f"Platform bed {mw} x {ml}: tray, mattress, headboard pads, bedding and throw")
 
 
@@ -393,13 +405,13 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
 def table_lamp_stone(lod=2, **_):
     """Cream travertine block with an arched U cut-out, black rod with two black balls, tall linen cone shade with a black finial."""
     s = SEG[lod]
-    bw, bh, ar, az = 150.0, 330.0, 66.0, 170.0  # half width, height, arch radius, arch centre height
+    bw, bh, ar, az = 190.0, 330.0, 80.0, 170.0  # half width, height, arch radius, arch centre height
     arc = [(ar * math.cos(math.radians(a)), az - ar * math.sin(math.radians(a))) for a in range(0, 181, 15)]
     prof = [(-bw, 0), (bw, 0), (bw, bh), (ar, bh)] + arc + [(-ar, bh), (-bw, bh)]
     blk = g.translate(g.extrude(prof, 140, "XZ"), 0, -70, 0)
     rod = g.frustum((0, 0, az - ar + 10), (0, 0, 690), 7, 7, 8)
     beads = [sphere(23, 6, (-20, 0, 300)), sphere(23, 6, (26, 0, 358))]
-    shade = g.frustum((0, 0, 440), (0, 0, 700), 315, 105, 4 * s)
+    shade = g.frustum((0, 0, 440), (0, 0, 700), 255, 95, 4 * s)
     fin = [g.frustum((0, 0, 700), (0, 0, 728), 9, 9, 6), sphere(16, 5, (0, 0, 740))]
     kids = [_grp("Lamp block", [blk], "cream_stone"), _grp("Lamp beads", beads, "black_gloss", smooth=True),
             _grp("Lamp rod", [rod] + fin, "black_metal"), _grp("Lamp shade", [shade], "lampshade_linen", smooth=True)]
@@ -428,6 +440,7 @@ def _shell(r0, r1, z0, z1, a0, a1, seg):
 def bedside_drum(r=270, h=540, lod=2, **_):
     """Round cream drum bedside with two drawers (recessed groove between them, brass knobs), a dark glossy top and the lamp."""
     s = SEG[lod]
+    r, h = min(r, 250.0), 550.0  # SPEC_v2: 500 dia x 550 high
     zt = h - 40
     gz = zt * 0.5  # the gap between the two drawer fronts: a real recessed groove, plus one under the top
     prof = [(0.01, 0), (r - 30, 0), (r - 30, 22), (r - 4, 22), (r, 30), (r, gz - 5), (r - 7, gz - 5), (r - 7, gz + 4), (r, gz + 4),
@@ -448,8 +461,8 @@ def bedside_drum(r=270, h=540, lod=2, **_):
 def bust_block(lod=2, **_):
     """Upholstered block (550 x 550 x 560, same velvet as the back pad) with a classical plaster bust on top; one cheek black."""
     s = SEG[lod]
-    blk = _pad(-275, -275, 275, 275, 70, 70, 0, 560, 42, 3 * s)
-    z0 = 560
+    blk = _pad(-275, -275, 275, 275, 70, 70, 0, 620, 42, 3 * s)
+    z0 = 620
     sh = g.translate(g.rounded_box(290, 150, 120, 44, 3), -145, -75, z0)  # shoulders / chest plate
     neck = g.frustum((0, 0, z0 + 110), (0, 0, z0 + 200), 46, 38, 10)
     head = sphere(76, 10, (0, 0, z0 + 275), sy=1.1, sz=1.22)
@@ -457,10 +470,10 @@ def bust_block(lod=2, **_):
     brow = g.translate(g.rounded_box(110, 26, 16, 7, 2), -55, -78, z0 + 308)
     curls = [sphere(25, 5, (math.cos(a_) * 66, math.sin(a_) * 62 + 8, z0 + 330 + 8 * math.cos(3 * a_))) for a_ in [math.radians(t) for t in range(0, 360, 36)]]
     curls += [sphere(26, 5, (0, 6, z0 + 356)), sphere(24, 5, (-30, -22, z0 + 350)), sphere(24, 5, (30, -22, z0 + 350))]
-    patch = g.translate(sphere(30, 6).transformed(lambda p_: (p_[0] * 1.1, p_[1] * 0.42, p_[2] * 1.5)), 38, -80, z0 + 262)  # the black cheek
+    patch = g.translate(sphere(30, 6).transformed(lambda p_: (p_[0] * 1.5, p_[1] * 0.5, p_[2] * 2.7)), 38, -78, z0 + 275)  # the black half of the face
     kids = [_grp("Bust block", [blk], "velvet_greige", role="bedside", smooth=True),
-            _grp("Bust", [sh, neck, head, nose, brow] + curls, "bust_plaster", role="decor", smooth=True),
-            _grp("Bust shadow patch", [_fix(patch)], "black_gloss", role="decor", smooth=True)]
+            _grp("Bust", [m_.transformed(lambda p_: (p_[0] * 1.25, p_[1] * 1.25, z0 + (p_[2] - z0) * 1.25)) for m_ in [sh, neck, head, nose, brow] + curls], "bust_plaster", role="decor", smooth=True),
+            _grp("Bust shadow patch", [_fix(patch.transformed(lambda p_: (p_[0] * 1.25, p_[1] * 1.25, z0 + (p_[2] - z0) * 1.25)))], "black_gloss", role="decor", smooth=True)]
     return _wrap("Bust on upholstered block", kids, role="bedside")
 
 
@@ -469,13 +482,13 @@ def bench_oval(lod=2, length=1300, depth=560, **_):
     """Oatmeal boucle bench: a pill-shaped seat (430 high), a separate round cushion (380 dia, 80 thick) on the left end, a big
     bolster across the right end, a dark timber slab leg (left) and one polished bronze sphere foot (right)."""
     s = SEG[lod]
-    length, depth = min(length, 1160.0), min(depth, 500.0)  # photo: bench width = 0.81 of the back-pad width at the reference camera
+    length, depth = min(length, 1100.0), min(depth, 470.0)  # photo: bench width = 0.81 of the back-pad width at the reference camera
     zs = 250
     seat = _pad(0, 0, length, depth, depth / 2, depth / 2, zs, zs + 180, 66, 3 * s)
-    cush = _pad(100, depth / 2 - 190, 480, depth / 2 + 190, 190, 190, zs + 182, zs + 262, 30, 3 * s)
-    bolster = _capsule(depth - 2 * 72 - 30, 72, 4 * s, (length - 170, depth / 2, zs + 180 + 66), "y")
+    cush = _pad(90, depth / 2 - 170, 430, depth / 2 + 170, 170, 170, zs + 182, zs + 262, 30, 3 * s)
+    bolster = _capsule(depth - 2 * 66 - 30, 66, 4 * s, (length - 160, depth / 2, zs + 180 + 60), "y")
     sphere_f = sphere(125, 12, (length - 190, depth / 2, 125))
-    leg = g.box(140, 60, 0, 220, depth - 60, zs + 8)
+    leg = g.box(130, 90, 0, 195, depth - 90, zs + 8)
     kids = [_grp("Bench seat", [seat], "boucle_oat", role="bench", smooth=True), _grp("Seat cushion", [cush], "bench_pad", role="bench", smooth=True),
             _grp("Bolster arm", [bolster], "boucle_oat", role="bench", smooth=True),
             _grp("Sphere foot", [sphere_f], "bronze_sphere", role="bench", smooth=True), _grp("Timber leg", [leg], "timber_dark", role="bench")]
@@ -492,16 +505,16 @@ def rug_ribbed(w=3200, d=2800, lod=2, **_):
     bands = []
     n = 3
     for i in range(n):
-        o0 = 110 + i * 190
+        o0 = 180 + i * 260
         pts0 = _rr_pts(o0, o0, w - o0, d - o0, max(R - o0, 30), max(R - o0, 30), 3 * s)
         k = len(pts0)
-        o1 = o0 + 10
+        o1 = o0 + 60
         pts1 = _rr_pts(o1, o1, w - o1, d - o1, max(R - o1, 30), max(R - o1, 30), 3 * s)
         m = g.Mesh()
         zt, zl = 17.0, 12.0
         for j in range(k):
             j2 = (j + 1) % k
-            wv = [48 * math.sin(q[0] / 240 + q[1] / 300 + i * 1.7) for q in (pts0[j], pts0[j2])]
+            wv = [110 * math.sin(q[0] / 420 + q[1] / 520 + i * 1.7) for q in (pts0[j], pts0[j2])]
             P0 = [(pts0[jj][0] + w_ * 0.4, pts0[jj][1] + w_, 0) for jj, w_ in ((j, wv[0]), (j2, wv[1]))]
             P1 = [(pts1[jj][0] + w_ * 0.4, pts1[jj][1] + w_, 0) for jj, w_ in ((j, wv[0]), (j2, wv[1]))]
             a0, a1 = [(q[0], q[1], zt) for q in P0]
@@ -547,49 +560,63 @@ def _bezier(p0, p1, p2, p3, n):
     return out
 
 
-def loop_pendant(span=1600, drop=600, lod=2, **_):
-    """Sculptural loop pendant (reference 39): four 13 mm black rods leave the ceiling at four spread points, run down and swing
-    through deep smooth U curves (cubic Bezier, no kinks) up into the ends of two white linear LED bars: a long one (`span`,
-    about 1.8 m) and a short one (about 1.2 m) that starts on it near the left, forming a V / T. Top of the fixture at z = 0."""
+def _bar(p0, p1, w=14.0):
+    """Square bar between two points (any direction), half-width w."""
+    d = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+    L = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
+    u = (d[0] / L, d[1] / L, d[2] / L)
+    sx, sy = -u[1], u[0]
+    n = math.hypot(sx, sy) or 1.0
+    s = (sx / n, sy / n, 0.0)
+    v = (u[1] * s[2] - u[2] * s[1], u[2] * s[0] - u[0] * s[2], u[0] * s[1] - u[1] * s[0])
+    m = g.box(0, -w, -w, L, w, w)
+    return _fix(m.transformed(lambda q: (p0[0] + u[0] * q[0] + s[0] * q[1] + v[0] * q[2], p0[1] + u[1] * q[0] + s[1] * q[1] + v[1] * q[2],
+                                          p0[2] + u[2] * q[0] + s[2] * q[1] + v[2] * q[2])))
+
+
+def loop_pendant(span=1000, drop=0, lod=2, **_):
+    """Loop pendant of reference 39 (fitted to the photo at the proof camera, within about 30 px): two deep narrow U loops of 13 mm black
+    rod, four ceiling points, each loop ONE smooth curve (ceiling -> long descent -> rounded bottom -> back up; two cubic Beziers with a
+    vertical start, never straight-then-flat). Two pure-white LED bars hang low in the loops and run between the arms of different
+    loops: the short one nearly level, the long one diagonal, crossing near their left ends. Local frame: centre of the fixture at the
+    origin, top at z = 0. `span` scales the plan (1000 = the fitted size); `drop` is not used."""
     s = SEG[lod]
-    L1, L2 = float(span), float(span) * 0.667
-    a1_ = math.radians(14)
-    a1 = (-L1 / 2 * math.cos(a1_), -L1 / 2 * math.sin(a1_))
-    b1 = (-a1[0], -a1[1])
-    s0 = (a1[0] + 0.30 * (b1[0] - a1[0]), a1[1] + 0.30 * (b1[1] - a1[1]))
-    a2 = a1_ - math.radians(80)
-    e0 = (s0[0] + L2 * math.cos(a2), s0[1] + L2 * math.sin(a2))
-    bars = [(a1, b1), (s0, e0)]
-    ends = [a1, b1, s0, e0]
-    reach = min(900.0, L1 * 0.56)
-    dirs = [(-0.9, 0.4), (0.9, 0.25), (0.35, 0.95), (-0.3, -0.95)]
-    anchors = [(e[0] + reach * d[0], e[1] + reach * d[1], 0.0) for e, d in zip(ends, dirs)]
-    zb = [-drop, -drop, -drop - 35, -drop - 35]
-    depth = (1.0, 0.8, 1.15, 0.9)  # how far each U swings below its bar
-    rods = []
-    for (ax, ay, _z), (ex, ey), bz, dd in zip(anchors, ends, zb, depth):
-        low = bz - 520 * dd
-        path = _bezier((ax, ay, 0.0), (ax, ay, low * 1.05), (ex, ey, low * 1.05), (ex, ey, bz), 14 * s)
-        rods.append(tube(path, 6.5, 10))
-    cases, leds = [], []
-    for (a, b), z in zip(bars, (zb[0], zb[2])):
-        ang_ = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
-        L = math.dist(a, b)
-        cx_, cy_ = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-        cases.append(g.translate(_rotz(g.box(-L / 2, -17, -17, L / 2, 17, 17), ang_), cx_, cy_, z))
-        leds.append(g.translate(_rotz(g.box(-L / 2 + 14, -13, -20, L / 2 - 14, 13, -17), ang_), cx_, cy_, z))
-    kids = [_grp("Loop rods", rods, "black_metal", role="pendant", smooth=True), _grp("Bar bodies", cases, "black_metal", role="pendant"),
-            _grp("LED bars", leds, "led_emitter", role="emitter"),
-            _grp("Ceiling roses", [g.frustum((ax, ay, 0), (ax, ay, -26), 22, 22, 10) for ax, ay, _z in anchors], "black_metal", role="pendant")]
+    k = float(span) / 1000.0
+    P = lambda x, y, z: (x * k, y * k, z)
+    loops = [(P(-339, -142, 0), P(293, -213, -1130), P(590, -246, 0)), (P(-498, 333, 0), P(-122, 330, -890), P(467, 326, 0))]
+    n = 24 * s
+    curves, rods, roses = [], [], []
+    for CL, B, CR in loops:
+        depth = -B[2]
+        dx, dy = CR[0] - CL[0], CR[1] - CL[1]
+        dl = math.hypot(dx, dy)
+        dx, dy = dx / dl, dy / dl
+        hl, hr = math.hypot(B[0] - CL[0], B[1] - CL[1]), math.hypot(CR[0] - B[0], CR[1] - B[1])
+        c1, c2 = (CL[0], CL[1], -0.55 * depth), (B[0] - dx * 0.5 * hl, B[1] - dy * 0.5 * hl, B[2])
+        c3, c4 = (B[0] + dx * 0.5 * hr, B[1] + dy * 0.5 * hr, B[2]), (CR[0], CR[1], -0.55 * depth)
+        left, right = _bezier(CL, c1, c2, B, n), _bezier(B, c3, c4, CR, n)
+        path = left + right[1:]
+        curves.append(path)
+        rods += [tube(left, 6.5, 10), tube(right, 6.5, 10)]
+        roses += [g.frustum((CL[0], CL[1], 0), (CL[0], CL[1], -22), 24, 24, 10), g.frustum((CR[0], CR[1], 0), (CR[0], CR[1], -22), 24, 24, 10)]
+
+    def snap(curve, t):
+        t = P(*t)
+        return min(curve, key=lambda q: (q[0] - t[0]) ** 2 + (q[1] - t[1]) ** 2 + (q[2] - t[2]) ** 2)
+    outer, inner = curves
+    bars = [_bar(snap(outer, (-280, -85, -780)), snap(inner, (406, 307, -780))),  # short, nearly level
+            _bar(snap(inner, (-406, 285, -700)), snap(outer, (522, -231, -700)))]  # long, diagonal
+    kids = [_grp("Loop rods", rods, "black_metal", role="pendant", smooth=True), _grp("LED bars", bars, "led_white", role="emitter"),
+            _grp("Ceiling roses", roses, "black_metal", role="pendant")]
     return _light("Loop pendant", kids, 3600, 3000, 36)
 
 
-def globe_string(centres=(850, 1070, 1290, 1790, 2060), r=92, lod=2, **_):
+def globe_string(centres=(850, 1070, 1290, 1790, 2060), r=66, lod=2, **_):
     """Vertical string of five opal globes on one thin black cord (drops are to the globe centres, from the ceiling)."""
     s = SEG[lod]
     cord = g.frustum((0, 0, 0), (0, 0, -(centres[-1] + r)), 2.5, 2.5, 6)
     globes = [sphere(r, 6 + s, (0, 0, -c)) for c in centres]
     caps = [g.frustum((0, 0, -c + r - 4), (0, 0, -c + r + 18), 14, 14, 8) for c in centres]
-    kids = [_grp("Globe cord", [cord], "black_metal", role="pendant"), _grp("Opal globes", globes, "opal_glass", role="emitter", smooth=True),
+    kids = [_grp("Globe cord", [cord], "black_metal", role="pendant"), _grp("Opal globes", globes, "champagne_glass", role="emitter", smooth=True),
             _grp("Globe caps", caps, "black_metal", role="pendant")]
     return _light("Opal globe string", kids, 1500, 2700, 15)

@@ -22,7 +22,13 @@ BF._reg("shadow_black", "Shadow Joint", "Paint", (18, 16, 16), 0.9)
 BF.LIKE["oak_linen"] = "fabric_beige"
 BF._reg("oak_linen", "Oak Linen", "Fabric", (196, 172, 138), 0.9)
 BF._reg("pillar_piping", "Pillar Piping Cord", "Fabric", (120, 102, 84), 0.9)
-BF._reg("wardrobe_back", "Wardrobe Back Panel", "Wood", (118, 102, 88), 0.5)
+BF._reg("wardrobe_back", "Wardrobe Back Panel", "Wood", (74, 64, 56), 0.5)
+BF._reg("beige_lacquer_low", "Beige Lacquer Lower Panel", "Paint", (196, 181, 159), 0.3)
+BF._reg("bronze_glass_smoked", "Smoked Bronze Glass", "Glass", (96, 78, 64), 0.05, 0.0, alpha=0.55)
+BF._reg("wardrobe_glass", "Lit Wardrobe Bronze Glass", "Glass", (70, 58, 48), 0.05, 0.0, alpha=0.30)
+BF._reg("display_glass", "Black Display Glass", "Glass", (22, 19, 17), 0.03, 0.0, alpha=0.84)
+BF._reg("drape_taupe", "Taupe Drape", "Fabric", (158, 138, 116), 0.95)
+BF._reg("display_back", "Display Column Back", "Paint", (34, 30, 28), 0.5)
 BF._reg("shirt_ivory", "Ivory Shirt", "Fabric", (226, 220, 206), 0.9)
 BF._reg("shirt_taupe", "Taupe Jacket", "Fabric", (120, 108, 96), 0.9)
 BF._reg("shirt_charcoal", "Charcoal Jacket", "Fabric", (58, 56, 58), 0.9)
@@ -30,8 +36,8 @@ BF._reg("shirt_sand", "Sand Knit", "Fabric", (178, 160, 134), 0.95)
 FINISHES["shirt_ivory"]["color"] = [238, 234, 222]
 FINISHES["shirt_charcoal"]["color"] = [38, 38, 42]
 FINISHES["shirt_taupe"]["color"] = [128, 108, 90]
-FINISHES["smoked_glass"].update({"color": [44, 38, 34], "alpha": 0.52})
-FINISHES["smoked_glass_light"] = {"id": "smoked_glass_light", "name": "AI Light Smoked Glass", "category": "Glass", "color": [150, 138, 124], "alpha": 0.16, "roughness": 0.05, "metallic": 0}
+FINISHES["smoked_glass"].update({"color": [44, 38, 34], "alpha": 0.32})
+FINISHES["smoked_glass_light"] = {"id": "smoked_glass_light", "name": "AI Light Bronze Glass", "category": "Glass", "color": [150, 138, 124], "alpha": 0.16, "roughness": 0.05, "metallic": 0}
 BF.PBR.setdefault("smoked_glass_light", (0.05, 0.0, None, False))  # every finish has a PBR record (test_materials_pbr in any order)
 RECIPE = "beige_glass_bedroom"
 RECIPE_LABEL = "Beige glass-wardrobe bedroom"
@@ -44,12 +50,12 @@ def _led(x0, z0, x1, z1, y0, y1):
 
 # ---- swirl -----------------------------------------------------------------------------------------------------------
 def _swirl_field(x, z, cell_z):
-    """Domain-warped stripe field (zebra-wave): many parallel flowing ribbons whose width swells and pinches; different in each cell.
-    Positive = black. About 45 % of the area."""
+    """Domain-warped stripe field (marble flow): many fine ribbons (about 80 mm pitch) that swell and pinch, different in each of the two cells.
+    Positive = black. About 43 % of the area."""
     k = 0.0 if z < cell_z else 1.0
     zz = z + 380 * k
-    u = (x + 0.45 * zz * (1 - 2 * k)) / 150.0 + 0.9 * math.sin(zz / 310.0 + x / 230.0 + 1.3 * k) + 0.45 * math.sin(zz / 150.0 + 1.6 * math.sin(x / 120.0))
-    swell = 0.12 + 0.55 * math.sin(zz / 260.0 + x / 330.0 + 2.0 * k) * math.cos(x / 190.0 + zz / 410.0)
+    u = (x + 0.5 * zz * (1 - 2 * k)) / 80.0 + 0.9 * math.sin(zz / 190.0 + x / 130.0 + 1.3 * k) + 0.5 * math.sin(zz / 95.0 + 1.8 * math.sin(x / 70.0))
+    swell = 0.1 + 0.65 * math.sin(zz / 170.0 + x / 220.0 + 2.0 * k) * math.cos(x / 120.0 + zz / 300.0)
     return math.sin(2 * math.pi * u) - swell
 
 
@@ -170,46 +176,47 @@ def swirl_panel(length=550, height=2700, lod=2, thickness=18, joint=None, ribbon
 
 
 # ---- flat panel grid ---------------------------------------------------------------------------------------------------
-def flat_panel_grid(length, height, lod=2, material="beige_lacquer", target_w=1150, split=1400, joint=5.0, **_):
-    """Large flat panels in a grid, 5 mm dark shadow joints (a black backer shows through the joint), edges eased."""
+def flat_panel_grid(length, height, lod=2, material="beige_lacquer", target_w=1150, split=1400, joint=5.0, inset=0.0, low_material="beige_lacquer_low", **_):
+    """Large flat panels in a grid, 5 mm dark shadow joints (a black backer shows through the joint). `inset` pulls the outer panel edges in, so two
+    grids standing side by side show the dark backer between them. The panels under the split are a slightly darker lacquer, as in the photo."""
     top = height - 30
     cols = max(1, round(length / target_w))
-    pw = (length - (cols - 1) * joint) / cols
-    rows = ((30, split - joint / 2), (split + joint / 2, top))
-    pan = []
+    pw = (length - (cols - 1) * joint - 2 * inset) / cols
+    rows = ((30, split - joint / 2, low_material), (split + joint / 2, top, material))
+    up, low = [], []
     for c in range(cols):
-        for z0, z1 in rows:
-            pan.append(g.box(c * (pw + joint), W0 - 16, z0, c * (pw + joint) + pw, W0 - 2, z1))
+        for z0, z1, mat in rows:
+            (up if mat == material else low).append(g.box(inset + c * (pw + joint), W0 - 16, z0, inset + c * (pw + joint) + pw, W0 - 2, z1))
     back = [g.box(0, W0 - 3, 30, length, W0, top)]
     for c in range(1, cols):  # the joints are filled with a dark strip, so they read dark from any angle (not the lit side of a panel)
-        back.append(g.box(c * (pw + joint) - joint, W0 - 17, 30, c * (pw + joint), W0 - 3, top))
+        back.append(g.box(inset + c * (pw + joint) - joint, W0 - 17, 30, inset + c * (pw + joint), W0 - 3, top))
     back.append(g.box(0, W0 - 17, split - joint / 2, length, W0 - 3, split + joint / 2))
-    return _wrap("Flat panel grid", [_grp("Lacquer panels", pan, material, role="feature wall"),
+    return _wrap("Flat panel grid", [_grp("Lacquer panels", up, material, role="feature wall"), _grp("Lacquer panels lower", low, low_material, role="feature wall"),
                                      _grp("Shadow joints", back, "shadow_black", role="feature wall")], role="feature wall",
                  bom=f"Flat lacquer panel grid {round(length)} mm: {cols} x 2 panels, {joint:g} mm shadow joints")
 
 
 # ---- mirror strips and wall mirror -----------------------------------------------------------------------------------
-def bronze_mirror_strips(height, n=2, width=300, gap=40, lod=2, split=None, **_):
+def bronze_mirror_strips(height, n=2, width=300, gap=40, lod=2, split=None, bottom=40, **_):
     """Full-height smoked bronze mirror strips with a thin black reveal; each strip starts at x = k * (width + gap)."""
     top = height - 40
     glass, frames, leds = [], [], []
     for k in range(n):
         x0 = k * (width + gap)
         frames.append(g.box(x0 - 6, W0 - 28, 34, x0 + width + 6, W0 - 14, top + 6))
-        for z0, z1 in (((40, split - 2.5), (split + 2.5, top)) if split else ((40, top),)):  # a horizontal joint at the grid split
+        for z0, z1 in (((bottom, split - 2.5), (split + 2.5, top)) if split else ((bottom, top),)):  # a horizontal joint at the grid split
             glass.append(g.box(x0, W0 - 40, z0, x0 + width, W0 - 28, z1))
     if gap:
         leds.append(_led(n * (width + gap) - gap + 14, 40, n * (width + gap) - gap + 22, top, W0 - 34, W0 - 28))
     return _wrap("Bronze mirror strips", [_grp("Strip reveals", frames, "black_metal", role="mirror"),
-                                          _grp("Smoked bronze mirror", glass, "bronze_mirror", role="mirror"),
+                                          _grp("Smoked bronze mirror glass", glass, "mirror_bronze_1", role="mirror"),
                                           _grp("Strip LED wash", leds, "led_emitter", role="emitter")], role="mirror",
                  bom=f"{n} full-height smoked bronze mirror strips {width} mm")
 
 
-_MIRROR_TONES = [(214, 180, 138), (204, 168, 126), (192, 156, 114), (180, 144, 104), (166, 131, 94), (152, 118, 84)]  # warm bronze, lightest at the eye line, darker toward the head
+_MIRROR_TONES = [(204, 188, 166), (194, 177, 154), (184, 166, 142), (172, 154, 130), (160, 142, 118), (148, 130, 108)]  # warm bronze, lightest at the eye line, darker toward the head
 for _i, _c in enumerate(_MIRROR_TONES):
-    BF._reg(f"mirror_bronze_{_i}", f"Warm Bronze Mirror {_i + 1}", "Glass", _c, 0.1, 1.0)
+    BF._reg(f"mirror_bronze_{_i}", f"Warm Bronze Glass {_i + 1}", "Glass", _c, 0.1, 1.0, alpha=0.30)  # alpha: the plain viewport sees the reflection copy through it; renders ignore it (true mirror)
 
 
 def wall_mirror(length, height, lod=2, panel=1100, **_):
@@ -238,20 +245,16 @@ def wall_mirror(length, height, lod=2, panel=1100, **_):
 
 # ---- pillar ---------------------------------------------------------------------------------------------------------------
 def fabric_pillar(height, width=300, depth=550, lod=2, **_):
-    """Light oak-linen pillar, full height, 300 wide, standing at the recess front corner: rounded body (library linen), fine vertical grain
-    lines and two piping seams on the room face, a warm LED wash down its right edge and a glow band at its head."""
-    top = height - 20
+    """Beige travertine-toned pillar, full height, 300 wide, at the recess front corner: rounded body (library travertine), a warm LED wash down
+    its edge and a glow band at its head. No pleats or seams: the photo shows a plain stone-toned post with a warm back glow."""
+    top = height  # full height, up to the ceiling
     body = g.translate(g.rounded_box(width, depth, top, 22, 3), 0, W0 - depth, 0)
     yf = W0 - depth
-    seams = [g.box(x - 3, yf - 6, 40, x + 3, yf, top - 100) for x in (width * 0.22, width * 0.5)]
-    grain = [g.box(x - 1, yf - 2, 60, x + 1, yf, top - 120) for x in [30 + 16.5 * i for i in range(16)] if abs(x - width * 0.22) > 6 and abs(x - width * 0.5) > 6]
     wash = g.box(width - 22, yf - 4, 50, width - 12, yf + 2, top - 60)
     glow = g.box(width * 0.1, yf - 3, top - 70, width * 0.9, yf + 3, top - 30)
-    return _wrap("Fabric pillar", [_grp("Pillar fabric", [body], "oak_linen", role="joinery", smooth=True),
-                                   _grp("Pillar piping", seams, "pillar_piping", role="joinery"),
-                                   _grp("Pillar grain", grain, "pillar_piping", role="joinery"),
+    return _wrap("Fabric pillar", [_grp("Pillar stone", [body], "travertine", role="joinery", smooth=True),
                                    _grp("Pillar LED wash", [wash, glow], "led_emitter", role="emitter")], role="joinery",
-                 bom=f"Oak-linen pillar {width} x {depth} x {round(top)} mm with grain, piping and LED wash")
+                 bom=f"Travertine-toned pillar {width} x {depth} x {round(top)} mm with LED wash")
 
 
 # ---- glass wardrobe with contents -----------------------------------------------------------------------------------------
@@ -259,7 +262,7 @@ def glass_wardrobe_filled(length, height, lod=2, **_):
     """The built-in glass wardrobe of arch_treatments with smoked glass, a dark back and sides, a hanging rail with
     clothes, folded stacks, a drawer bank with LED slit handles and an LED strip under every shelf. Depth 430."""
     top = min(height - 20, 2700)
-    shell = AT.glass_wardrobe(length, height, lod, frame="black_metal", glass="smoked_glass")
+    shell = AT.glass_wardrobe(length, height, lod, frame="black_metal", glass="wardrobe_glass")
     yb, yf = W0 - 4, W0 - 424  # back face, front line behind the doors
     n = max(2, round(length / 800))
     bw = length / n
@@ -270,7 +273,7 @@ def glass_wardrobe_filled(length, height, lod=2, **_):
         gb = g.box(k * bw + 31, W0 - 448, 128, (k + 1) * bw - 31, W0 - 444, top - 28)
         (gl_light if k == 0 else gl_dark).append(gb)
     kids.append(_grp("Glass clear bay", gl_light, "smoked_glass_light", role="glass"))
-    kids.append(_grp("Glass smoked bays", gl_dark, "smoked_glass", role="glass"))
+    kids.append(_grp("Glass smoked bays", gl_dark, "wardrobe_glass", role="glass"))
     back = [g.box(0, yb - 8, 100, length, yb, top), g.box(0, yf, 100, 18, yb, top), g.box(length - 18, yf, 100, length, yb, top)]
     kids.append(_grp("Wardrobe back and sides", back, "wardrobe_back", role="joinery"))
     shelves, leds, rails, drawers, slits = [], [], [], [], []
@@ -331,21 +334,54 @@ def _garment(L, i):
 
 # ---- curtain pocket and drapes -------------------------------------------------------------------------------------------
 def curtain_pocket(height, width=440, lod=2, depth=480.0, **_):
-    """The window-wall end of the bed wall: a dark full-height curtain pocket (front `depth` in front of the structural wall) with a vertical warm LED
-    wash, then a beige drape (sinusoidal pleats, arch_treatments.drape) gathered at the end and a white sheer behind it (finer pleats). Frame x 0..width."""
+    """The window end of the bed wall, as in the photo: a vertical warm LED wash on the pocket edge, then taupe pleated drapes (sinusoidal pleats,
+    arch_treatments.drape) and, further right, the window with a white sheer in front of a pale glow. A short pocket (under 900) is the wash and a
+    drape only. Frame x 0..width; the front stands `depth` in front of the structural wall."""
     top = height - 40
     yf = W0 - depth
-    pocket = [g.box(0, yf, 20, width, W0, top + 20)]
-    leds = [_led(30, 30, 42, top - 10, yf - 4, yf)]
-    sh = [g.translate(AT.drape(width - 20, top - 280, 46, 150), 10, yf - 50, 40)]
-    dr = [g.translate(AT.drape(width - 60, top - 290, 140, 80), 45, yf - 50 - 14 - 140, 40)]
-    rail = [g.box(0, yf - 215, top - 270, width, yf - 195, top - 250)]
-    return _wrap("Curtain pocket and drapes", [_grp("Curtain pocket", pocket, "shadow_black", role="curtain"),
-                                               _grp("Pocket LED wash", leds, "led_emitter", role="emitter"),
-                                               _grp("Sheer", sh, "sheer_white", role="curtain", smooth=True),
-                                               _grp("Drape", dr, "curtain_linen", role="curtain", smooth=True),
-                                               _grp("Curtain track", rail, "black_metal", role="curtain")], role="curtain",
-                 bom="Beige drape and white sheer on a curtain track, in a dark pocket with a vertical LED wash")
+    body = [g.box(0, yf, 20, width, W0, top + 20)]
+    wash = [_led(0, 40, 14, top - 10, yf - 8, yf), _led(14, 40, 30, top - 10, yf - 3, yf)]
+    kids = [_grp("Curtain pocket body", body, "shadow_black", role="curtain"), _grp("Pocket LED wash", wash, "led_emitter", role="emitter")]
+    dw = min(width * 0.55, 900.0) if width >= 900 else width - 60
+    dr = [g.translate(AT.drape(dw, top - 290, 140, 85), 36, yf - 50 - 14 - 140, 40)]
+    sh, win = [], []
+    wx = 36 + dw + 10
+    if width - wx >= 300:
+        win = [g.box(wx, yf - 3, 100, width - 20, yf, top - 80)]
+        sh = [g.translate(AT.drape(width - wx - 20, top - 280, 46, 150), wx, yf - 50, 40)]
+    rail = [g.box(30, yf - 215, top - 270, width, yf - 195, top - 250)]
+    kids += [_grp("Window glow", win, "light_white", role="curtain"), _grp("Sheer", sh, "sheer_white", role="curtain", smooth=True),
+             _grp("Drape", dr, "drape_taupe", role="curtain", smooth=True), _grp("Curtain track", rail, "black_metal", role="curtain")]
+    return _wrap("Curtain pocket and drapes", kids, role="curtain",
+                 bom="Warm LED wash, taupe pleated drapes and a white sheer window on a curtain track")
+
+
+# ---- tall glass-front display column ----------------------------------------------------------------------------------------
+def display_column(x0, x1, gy, top):
+    """The photo's tall smoked-glass unit right of the wardrobe: a black frame with a dark (almost black) glass front, six oak shelves behind it and a
+    few objects, and a bright warm LED slit in front of the glass at every shelf line, so it reads as dark glass with lit lines. Stands on the
+    wardrobe-front plane gy."""
+    w = x1 - x0
+    zs = [260.0, 640.0, 1020.0, 1400.0, 1780.0, 2160.0, 2540.0]
+    yb = W0 - 8
+    shelves = [g.box(x0 + 22, gy + 20, z, x1 - 22, yb - 4, z + 18) for z in zs]
+    leds = [_led(x0 + 40, z - 2, x1 - 40, z + 4, gy - 10, gy - 6) for z in zs[1:]]  # slits in front of the dark glass, as in the photo
+    sides = [g.box(x0, gy, 0, x0 + 22, W0, top - 10), g.box(x1 - 22, gy, 0, x1, W0, top - 10), g.box(x0, gy, top - 40, x1, W0, top - 10), g.box(x0, gy, 0, x1, W0, 120)]
+    back = [g.box(x0 + 22, yb - 4, 120, x1 - 22, W0, top - 40)]
+    glass = [g.box(x0 + 22, gy - 6, 120, x1 - 22, gy - 2, top - 40)]
+    objs, vases = [], []
+    for i, z in enumerate(zs[:-1]):
+        for j in range(3):
+            bx = x0 + 60 + j * (w - 140) / 2.4 + (i * 37 % 60)
+            if (i + j) % 3 == 1:
+                vases.append(g.frustum((bx + 60, gy + 190, z + 18), (bx + 60, gy + 190, z + 18 + 190 + (i % 2) * 60), 55, 32, 14))
+            else:
+                objs.append(g.translate(g.rounded_box(150 + (j * 20), 130, 120 + ((i + j) % 3) * 50, 8, 1), bx, gy + 130, z + 18))
+    return _wrap("Display column", [_grp("Column frame", sides, "black_metal", role="joinery"), _grp("Column back", back, "display_back", role="joinery"),
+                                     _grp("Column shelves", shelves, "oak", role="joinery"), _grp("Column LED lines", leds, "led_emitter", role="emitter"),
+                                     _grp("Column objects", objs, "shirt_taupe", role="clothes"), _grp("Column vases", vases, "shirt_ivory", role="clothes", smooth=True),
+                                     _grp("Column glass", glass, "display_glass", role="glass")], role="joinery",
+                 bom="Tall smoked-glass display column 900 mm with six shelves and LED slits")
 
 
 # ---- composition -------------------------------------------------------------------------------------------------------------
@@ -384,11 +420,11 @@ def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
     dy = -(fu - 18.0) if fu else 0.0  # panel generators put their back at the wall face; this moves them to the furred plane
     if bed_x0 is None:
         bed_x0 = length * 0.4
-    strip_w, mir_w, gap, swirl_w, glass_w, pil_w = 100.0, 300.0, 5.0, 350.0, 600.0, 300.0
+    strip_w, mir_w, gap, swirl_w, glass_w, pil_w = 90.0, 270.0, 0.0, 350.0, 900.0, 300.0
     x_s = min(max(0.0, bed_x0 + 80.0), max(0.0, length - swirl_w))  # the swirl starts 80 inside the back pad's left edge, as in the photo
     x_g = x_s + swirl_w + gap  # beige field
-    beige_w = 1400.0
-    group_w = 4 * gap + 2 * strip_w + mir_w  # strip, bronze mirror strip, strip (with their joints)
+    beige_w = 1230.0  # photo: the mirror strip stands 170 further left than a 1400 field puts it
+    group_w = 2 * strip_w + mir_w  # strip, bronze glass strip, strip (the grids' 2.5 mm insets make the dark joints)
     pocket_w = length - (x_g + beige_w + group_w)  # LED wash, curtain pocket and drapes take the rest of the wall
     with_group = True
     if pocket_w < 440.0:  # a short wall: the beige field gives way first, then the strips and the mirror strip, never the swirl or the pocket
@@ -402,36 +438,37 @@ def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
             beige_w = 0.0
         if x_g + beige_w + gap + 440.0 > length:
             pocket_w = 0.0
-    wlen = min(1320.0, x_s - glass_w - pil_w)  # fitted: the visible wardrobe is about 1.3 m wide
+    wlen = min(1100.0, x_s - glass_w - pil_w)  # photo: wardrobe about 1.1 m, black panel about 0.9 m
     panel_h = top - 20.0  # the lacquer stops 50 below the ceiling
     # solid furring behind the panel zone (greige) with a thin black plate on its face, so the 5 mm joints read dark
     zx0 = x_s
     if fu:
-        kids.append(_wrap("Bed wall furring", [_grp("Furring", [g.box(zx0, W0 - fu + 18, 0, length - pocket_w, W0, top)], "greige_paint_pale", role="feature wall"),
-                                               _grp("Joint plate", [g.box(zx0, W0 - fu + 16, 30, length - pocket_w, W0 - fu + 18, top - 50)], "shadow_black", role="feature wall")],
+        kids.append(_wrap("Bed wall furring", [_grp("Furring", [g.box(zx0, W0 - fu + 19, 0, length - pocket_w, W0, top)], "greige_paint_pale", role="feature wall"),
+                                               _grp("Joint plate", [g.box(zx0, W0 - fu + 17, 30, length - pocket_w, W0 - fu + 19, top - 50),
+                                                                    g.box(x_g - 4, W0 - fu + 14, 30, x_g, W0 - fu + 19, top - 50)], "shadow_black", role="feature wall")],
                          role="feature wall", bom="Furred bed wall: greige plastered body"))
     sw = swirl_panel(swirl_w, panel_h, lod, joint=1950.0, ribbon_top=2550.0)
     _bake(sw, x_s, dy, 0)
     kids.append(sw)
     used.append("swirl")
     if beige_w >= 600:
-        gr = flat_panel_grid(beige_w, panel_h, lod, target_w=beige_w + 1, split=1950)
+        gr = flat_panel_grid(beige_w, panel_h, lod, target_w=beige_w + 1, split=1950, inset=2.5)
         _bake(gr, x_g, dy, 0)
         kids.append(gr)
         used.append("panel grid")
         if beige_w >= 600:
             ac = BF.split_ac(900, 290, 215, lod)
-            _bake(ac, x_g + 40.0, W0 - 18 - 215 + dy, top - 330 - 330)  # measured on the photo: its left end sits about 190 right of the beige field's start
+            _bake(ac, x_g + 140.0, W0 - 18 - 215 + dy, top - 330 - 430)  # measured on the photo: its left end sits about 190 right of the beige field's start
             kids.append(ac)
             used.append("split AC")
     xr = x_g + beige_w + gap
-    for xx in ((xr, xr + strip_w + gap + mir_w + gap) if with_group else ()):
-        st = flat_panel_grid(strip_w, panel_h, lod, target_w=strip_w + 1, split=1950)
+    for xx in ((xr, xr + strip_w + mir_w) if with_group else ()):
+        st = flat_panel_grid(strip_w, panel_h, lod, target_w=strip_w + 1, split=1950, inset=2.5)
         _bake(st, xx, dy, 0)
         kids.append(st)
     if with_group:
-        ms = bronze_mirror_strips(panel_h, 1, int(mir_w), 0, lod, split=1850)
-        _bake(ms, xr + strip_w + gap, dy, 0)
+        ms = bronze_mirror_strips(panel_h, 1, int(mir_w), 0, lod, split=1950, bottom=1100)  # the strip stops at the headboard top, as in the photo
+        _bake(ms, xr + strip_w, dy, 0)
         kids.append(ms)
         used.append("mirror strips")
     if pocket_w >= 440.0:
@@ -444,9 +481,7 @@ def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
     gx0 = x_s - glass_w
     if wlen >= 700:
         gy = W0 - 452.0
-        kids.append(_wrap("Black glass panel", [_grp("Black glass slab", [g.box(gx0, gy - 12, 0, x_s, W0, top - 10)], "black_gloss", role="joinery"),
-                                                _grp("Glass LED line", [_led(gx0 + 40, 1900, x_s - 40, 1906, gy - 14, gy - 12), _led(gx0 + 40, 1250, x_s - 40, 1256, gy - 14, gy - 12)],
-                                                     "led_emitter", role="emitter")], role="joinery", bom="Black smoked gloss glass panel 500 mm"))
+        kids.append(display_column(gx0, x_s, gy, top))
         used.append("black glass panel")
         wx0 = gx0 - wlen
         px0 = wx0 - pil_w
@@ -459,9 +494,7 @@ def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
         _bake(wd, wx0, 0, 0)
         kids.append(wd)
         used.append("glass wardrobe")
-        zt = 2710.0  # own lower ceiling over the recess with two downlights
-        soffit = [g.box(px0, W0 - pd - 60.0, zt, gx0, W0, zt + 50)]
-        kids.append(_wrap("Recess ceiling", [_grp("Recess soffit", soffit, "paint_warm_white", role="ceiling")], role="ceiling", bom="Lowered ceiling over the wardrobe recess"))
+        zt = top  # two downlights in the ceiling over the wardrobe (the photo has no lowered soffit)
         for dx_ in (wx0 + wlen * 0.25, wx0 + wlen * 0.75):
             dl = AT.recessed_downlight(lod, 90)
             _bake(dl, dx_, W0 - 260.0, zt)

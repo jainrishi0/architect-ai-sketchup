@@ -63,7 +63,7 @@ module ArchitectAI
                'ForegroundColor' => Sketchup::Color.new(168, 160, 150),
                'AmbientOcclusion' => true, 'AmbientOcclusionIntensity' => 0.8, 'AmbientOcclusionDistance' => 30.0,
                'AmbientOcclusionMultiplier' => 1.0 }.freeze
-    POLISH_SUN = { 'UseSunForAllShading' => true, 'Light' => 70, 'Dark' => 62, 'EdgesCastShadows' => false }.freeze
+    POLISH_SUN = { 'UseSunForAllShading' => true, 'Light' => 58, 'Dark' => 50, 'EdgesCastShadows' => false }.freeze
     # a single room or a piece of furniture sits under its own ceiling: sun shadows would put all of it in shade (flat grey), so
     # its depth comes from face shading and ambient occlusion; a house or building keeps sun shadows
     ROOM_MAX_MM = 12_000
@@ -71,10 +71,16 @@ module ArchitectAI
     # rugs, bedding and cushions are drawn as ribs and folds: wider angle so they read as one soft wavy surface
     SOFT_PARTS = /rug|rib|duvet|throw|pillow|cushion|bolster|blanket|boucle|quilt|sheet|mattress/i
     SOFT_PARTS_DEG = 75.0
+    BOX_FACES = 12
+    SOFT_BUDGET_S = 25
     SOFT_MAX_EDGES = 600_000
     # finish name => tint colour: the texture keeps its grain and tone, the hue is the reference's (greige oak, not red)
-    GRADE = { 'AI Dark Parquet' => [158, 138, 116], 'AI Natural Oak' => [182, 154, 120], 'AI Teak' => [150, 118, 84],
-              'AI Light Oak Planks' => [190, 166, 134], 'AI Textured White Duvet' => [228, 224, 214] }.freeze
+    GRADE = { 'AI Dark Parquet' => [128, 108, 88], 'AI Natural Oak' => [182, 154, 120], 'AI Teak' => [150, 118, 84],
+              'AI Light Oak Planks' => [190, 166, 134], 'AI Textured White Duvet' => [214, 208, 196],
+              # bed linen and velvets in the photo's greige (the library photos are tinted: the tint is the colour)
+              'AI Greige Velvet' => [150, 138, 124], 'AI Greige Velvet Tray' => [150, 138, 124], 'AI Deep Greige Velvet' => [140, 128, 114],
+              'AI Light Greige Velvet' => [172, 162, 150], 'AI Greige Bolster' => [160, 148, 132], 'AI Crinkled Grey-Beige Duvet' => [196, 188, 176],
+              'AI Cream Percale' => [204, 196, 182], 'AI Charcoal Velvet Throw' => [86, 76, 66], 'AI Grey-Beige Jacquard' => [186, 178, 166] }.freeze
 
     def self.polish(model, set, missing)
       ro, si = model.rendering_options, model.shadow_info
@@ -95,9 +101,11 @@ module ArchitectAI
       lim = SOFT_DEG.degrees
       n = 0
       seen = {}
+      deadline = Time.now + SOFT_BUDGET_S
       walk = lambda do |ents, lm = lim|
         ents.each do |e|
           if e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+            next if e.hidden? || (e.layer && (!e.layer.visible? || e.layer.name =~ /reflection/i)) # the mirror's reflection copy (tens of thousands of faces) is a viewport illusion: not worth a pass
             d = e.respond_to?(:definition) ? e.definition : nil
             next if d && seen[d.object_id]
 
@@ -106,7 +114,17 @@ module ArchitectAI
             walk.call(d ? d.entities : e.entities, soft ? SOFT_PARTS_DEG.degrees : lm)
           end
         end
-        ents.grep(Sketchup::Edge).each do |ed|
+        faces_n = ents.grep(Sketchup::Face).size
+        next if faces_n <= BOX_FACES # a box has only right-angle edges: nothing to soften, and most parts are boxes (the pass took ~140 s on a bedroom)
+
+        edges = ents.grep(Sketchup::Edge)
+        sample = edges.first(40)
+        next if sample.size >= 20 && sample.count { |x| x.soft? && x.smooth? } >= sample.size * 0.9 # already smooth (the builder marks its soft meshes)
+        next if Time.now > deadline # a huge model: the rest keeps its edges (shortcut: ~25 s budget for this cosmetic pass)
+
+        edges.each_with_index do |ed, i|
+          break if i % 2000 == 1999 && Time.now > deadline # one huge group (a cloth mesh) must not eat the whole budget
+
           next if ed.soft? && ed.smooth?
           next unless ed.faces.size == 2
           next if n > SOFT_MAX_EDGES
@@ -137,7 +155,9 @@ module ArchitectAI
     end
 
     # plain finishes: warm white ceilings and paint (a grey Dark-level cast on a cool white reads as a grey ceiling)
-    COLOR_GRADE = { 'AI Gypsum Board' => [255, 250, 238], 'AI Warm White Paint' => [255, 249, 237], 'AI White Paint' => [255, 250, 240] }.freeze
+    COLOR_GRADE = { 'AI Gypsum Board' => [206, 198, 184], 'AI Warm White Paint' => [226, 218, 204], 'AI White Paint' => [230, 224, 212],
+                    'AI LED Emitter (assign light in renderer)' => [255, 214, 150], 'AI Opal Glass' => [240, 214, 160], 'AI Light Fitting White' => [250, 232, 196],
+                    'AI Polished Bronze' => [108, 88, 68], 'AI Brushed Bronze Gold' => [120, 104, 78] }.freeze
 
     def self.grade(model)
       n = 0

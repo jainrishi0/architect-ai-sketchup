@@ -224,7 +224,7 @@ if job.get("hide_regex"):
 import re as _re  # noqa: E402
 
 _FABRIC = _re.compile(r"fabric|linen|velvet|boucle|wool|leather|upholst|cushion|curtain|drape|sofa|throw|carpet|rug", _re.I)
-_MIRROR = _re.compile(r"mirror", _re.I)
+_MIRROR = _re.compile(r"mirror|warm.?bronze.?glass", _re.I)
 _STONE = _re.compile(r"marble|granite|quartz|terrazzo|porcelain|tile|polished|travertine|slate|countertop|worktop", _re.I)
 _WOODFLOOR = _re.compile(r"parquet|herringbone|laminate|oak|walnut|teak|rosewood|veneer", _re.I)
 _PAINTED = _re.compile(r"paint|microcement|plaster|gypsum", _re.I)
@@ -285,8 +285,9 @@ def upgrade_materials():
             continue
         if _MIRROR.search(nm):
             _set(b, "Metallic", 1.0)
-            _set(b, "Roughness", 0.012)
-            _set(b, "Base Color", (0.44, 0.39, 0.34, 1) if _BRONZE.search(nm) else (0.92, 0.93, 0.94, 1))  # a bronze mirror reflects in bronze
+            _set(b, "Roughness", 0.03)
+            # a true mirror (metal 1, almost no roughness): the owner's left wall reflects the room. Warm bronze tint ~0.85/0.78/0.70; the smoked one darker
+            _set(b, "Base Color", ((0.55, 0.48, 0.42, 1) if _re.search(r"smoked", nm, _re.I) else (0.85, 0.78, 0.70, 1)) if _BRONZE.search(nm) else (0.92, 0.93, 0.94, 1))
             done["mirror"] += 1
             continue
         if _METAL.search(nm) and not _FABRIC.search(nm) and not any(x.type == "TEX_IMAGE" for x in nt.nodes):  # a real metal: reflective, a little brushed
@@ -294,8 +295,8 @@ def upgrade_materials():
             if not b.inputs["Roughness"].is_linked:
                 _set(b, "Roughness", 0.22)
             done["metal"] = done.get("metal", 0) + 1
-        if _LACQUER.search(nm) and not _FABRIC.search(nm) and _set(b, "Coat Weight", 0.4):  # lacquered panel: a subtle sheen that catches the wash lights
-            _set(b, "Coat Roughness", 0.14)
+        if _LACQUER.search(nm) and not nm.startswith("swirlmatt") and not _FABRIC.search(nm) and _set(b, "Coat Weight", 0.12):  # lacquered panel: a subtle sheen that catches the wash lights
+            _set(b, "Coat Roughness", 0.3)
             done["lacquer"] = done.get("lacquer", 0) + 1
         if _STONE.search(nm) and not _FABRIC.search(nm):  # polished stone and tile: a clear coat that mirrors the window and the lamps
             if _set(b, "Coat Weight", 0.55):
@@ -318,26 +319,43 @@ def upgrade_materials():
             done["coat"] = done.get("coat", 0) + 1
         if _FABRIC.search(nm) and not _re.search(r"jacket|shirt|knit|dress|shoes|hair|nails|pearls|watch|laptop", nm, _re.I):
             # the library roughness map of a velour or a wool can be near zero: a throw then renders as black chrome. Cloth is never below 0.7.
+            _set(b, "Specular IOR Level", 0.06)  # cloth has no hard specular streaks: its light is the soft sheen
+            _set(b, "Coat Weight", 0.0)
             rb_ = b.inputs["Roughness"]
             if rb_.is_linked:
                 mxr = nt.nodes.new("ShaderNodeMath")
                 mxr.operation = "MAXIMUM"
-                mxr.inputs[1].default_value = 0.7
+                mxr.inputs[1].default_value = 0.88 if _VELVET.search(nm) else 0.7
                 src_ = rb_.links[0].from_socket
                 nt.links.new(src_, mxr.inputs[0])
                 nt.links.new(mxr.outputs[0], rb_)
             else:
-                rb_.default_value = max(float(rb_.default_value), 0.7)
+                rb_.default_value = max(float(rb_.default_value), 0.88 if _VELVET.search(nm) else 0.7)
         if _FABRIC.search(nm):  # cloth: a soft sheen at the grazing edges
             if _set(b, "Sheen Weight", 0.55):
                 _set(b, "Sheen Roughness", 0.45)
                 _set(b, "Sheen Tint", (0.95, 0.95, 0.95, 1))
                 done["sheen"] += 1
             if _VELVET.search(nm):  # velvet: a strong, wide sheen that brightens at the edges and in the folds
-                _set(b, "Sheen Weight", 1.0)
-                _set(b, "Sheen Roughness", 0.30)
+                _set(b, "Sheen Weight", 0.55)  # soft, wide falloff: a hard sheen read as glossy streaks on the throw folds
+                _set(b, "Sheen Roughness", 0.65)
                 _set(b, "Sheen Tint", (1.0, 0.96, 0.9, 1))
                 _set(b, "Roughness", 0.78)
+            elif _re.search(r"linen", nm, _re.I) and any(x.type == "TEX_IMAGE" for x in nt.nodes):  # linen / oak-linen pillar: the vertical grain as relief
+                tx5 = next(x for x in nt.nodes if x.type == "TEX_IMAGE")
+                bp5 = nt.nodes.new("ShaderNodeBump")
+                bp5.inputs["Strength"].default_value, bp5.inputs["Distance"].default_value = 0.9, 0.004
+                nt.links.new(tx5.outputs["Color"], bp5.inputs["Height"])
+                if not b.inputs["Normal"].is_linked:
+                    nt.links.new(bp5.outputs["Normal"], b.inputs["Normal"])
+                done["linen"] = done.get("linen", 0) + 1
+            elif any(x.type == "TEX_IMAGE" for x in nt.nodes) and not b.inputs["Normal"].is_linked and not _re.search(r"velvet", nm, _re.I):  # woven cloth: the weave as relief
+                tx6 = next(x for x in nt.nodes if x.type == "TEX_IMAGE")
+                bp6 = nt.nodes.new("ShaderNodeBump")
+                bp6.inputs["Strength"].default_value, bp6.inputs["Distance"].default_value = 0.8, 0.003
+                nt.links.new(tx6.outputs["Color"], bp6.inputs["Height"])
+                nt.links.new(bp6.outputs["Normal"], b.inputs["Normal"])
+                done["weave"] = done.get("weave", 0) + 1
             elif _BOUCLE.search(nm) and any(x.type == "TEX_IMAGE" for x in nt.nodes):  # boucle with a picture: the loops stand out as relief
                 _set(b, "Roughness", 0.92)
                 tx_ = next(x for x in nt.nodes if x.type == "TEX_IMAGE")
@@ -501,12 +519,12 @@ def plank_floor_pass():
             return t
         d = img(diff, False)
         hs = nt.nodes.new("ShaderNodeHueSaturation")  # the scan is a saturated brown: greige-brown, a little lighter
-        hs.inputs["Saturation"].default_value, hs.inputs["Value"].default_value = 0.7, 0.3
+        hs.inputs["Saturation"].default_value, hs.inputs["Value"].default_value = 0.5, 1.0
         nt.links.new(d.outputs["Color"], hs.inputs["Color"])
         mx = nt.nodes.new("ShaderNodeMix")
         mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
         mx.inputs[0].default_value = 1.0
-        mx.inputs[7].default_value = (0.96, 0.72, 0.5, 1.0)
+        mx.inputs[7].default_value = (1.6, 1.38, 1.14, 1.0)  # >1: the plank scan is dark; the grade lifts it to the room's greige-brown
         nt.links.new(hs.outputs["Color"], mx.inputs[6])
         nt.links.new(mx.outputs[2], b.inputs["Base Color"])
         rp = os.path.join(_PLANK_DIR, "wood_floor_rough_1k.jpg")
@@ -575,10 +593,16 @@ _MEAN_CACHE = {}
 
 # Albedo grading toward the sampled tones of the owner's picture (measured as mean RGB of the same regions in the render and in the
 # reference, SPEC_v2): the lacquer / greige wall field is a warm greige, not cream white; the throw is darker. (name regex, sRGB multiplier)
-_TONES = [(_re.compile(r"pale.?greige", _re.I), (0.58, 0.55, 0.60)), (_re.compile(r"greige.?velvet", _re.I), (0.52, 0.50, 0.46)), (_re.compile(r"(beige|cream).?lacquer", _re.I), (0.62, 0.58, 0.62)),
-          (_re.compile(r"charcoal.?velvet.?throw|throw", _re.I), (0.86, 0.86, 0.86)),
-          (_re.compile(r"duvet|percale|sheet|jacquard", _re.I), (0.96, 1.0, 1.1)),
-          (_re.compile(r"rug|loop.?pile", _re.I), (1.25, 1.22, 1.12))]
+_TONES = [(_re.compile(r"boucle|stone.?bench|teddy", _re.I), (0.32, 0.31, 0.30)),
+          (_re.compile(r"gypsum|warm.?white.?paint|^ai.?white.?paint", _re.I), (0.90, 0.89, 0.88)),
+          (_re.compile(r"wardrobe.?back|dark.?smoked.?oak", _re.I), (0.60, 0.60, 0.66)),
+          (_re.compile(r"pale.?greige", _re.I), (0.70, 0.66, 0.60)), (_re.compile(r"greige.?velvet", _re.I), (0.62, 0.59, 0.55)), (_re.compile(r"(beige|cream).?lacquer", _re.I), (0.58, 0.55, 0.52)),
+          (_re.compile(r"charcoal.?velvet.?throw|throw", _re.I), (0.50, 0.50, 0.52)),
+          (_re.compile(r"jacquard", _re.I), (0.55, 0.54, 0.52)),
+          (_re.compile(r"duvet|percale|sheet", _re.I), (1.3, 1.26, 1.22)),
+          (_re.compile(r"travertine", _re.I), (0.30, 0.29, 0.28)),
+          (_re.compile(r"travesseiro|pillow", _re.I), (0.66, 0.65, 0.63)),
+          (_re.compile(r"rug|loop.?pile", _re.I), (2.9, 2.75, 2.5))]
 
 
 def tone_pass():
@@ -666,11 +690,84 @@ def rug_pass():
     return n
 
 
+_SWIRL = _re.compile(r"swirl", _re.I)
+
+
+def swirl_pass():
+    """The feature wall's swirl is crisp black ribbons on a cream field, matt, like the photo. The ribbons carried the shared black GLOSS
+    finish (coat 0.4): they mirrored the room and read as a grey relief. Copies of the two finishes are made for the swirl objects only,
+    so the black gloss glass panel and the lacquer panels elsewhere keep their shine."""
+    n = 0
+    cache = {}
+    for o in scene.objects:
+        if o.type != "MESH" or not any(_SWIRL.search(x) for x in (o.name, o.parent.name if o.parent else "")):
+            continue
+        for sl in o.material_slots:
+            m = sl.material
+            if m is None or not m.use_nodes:
+                continue
+            kind = "ribbon" if _re.search(r"black", m.name, _re.I) else "field" if _re.search(r"lacquer|paint|cream", m.name, _re.I) else None
+            if kind is None:
+                continue
+            if m.name not in cache:
+                c = m.copy()
+                c.name = "swirlmatt_" + m.name
+                b = _principled(c.node_tree)
+                if b is not None:
+                    _set(b, "Coat Weight", 0.0)
+                    if not b.inputs["Roughness"].is_linked:
+                        b.inputs["Roughness"].default_value = 0.62 if kind == "ribbon" else 0.7
+                    _set(b, "Specular IOR Level", 0.15)
+                    if kind == "ribbon":
+                        _set(b, "Base Color", (0.012, 0.011, 0.01, 1.0))
+                    elif not b.inputs["Base Color"].is_linked:
+                        _set(b, "Base Color", (0.80, 0.74, 0.62, 1.0))  # the cream of the photo's swirl field (not the greige panel tone)
+                cache[m.name] = c
+            sl.material = cache[m.name]
+            n += 1
+    return n
+
+
+def mirror_fix_pass():
+    """The wall team's mirror finishes arrive as "Warm Bronze Glass 1..6" (alpha 0.3, metallic 1): the exporter makes them transmissive glass,
+    so the left wall showed the garden through it. They are mirrors: no transmission, opaque, metal 1, almost no roughness, warm bronze tint."""
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0 or not _re.search(r"warm.?bronze.?glass|smoked.?bronze.?glass|^ai.?mirror|mirror.?bronze", mat.name, _re.I) or _re.search(r"champagne|light|lit", mat.name, _re.I):
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        if b is None:
+            continue
+        for k in ("Transmission Weight", "Alpha"):
+            if k in b.inputs:
+                for l in list(b.inputs[k].links):
+                    nt.links.remove(l)
+                b.inputs[k].default_value = 0.0 if k == "Transmission Weight" else 1.0
+        _set(b, "Metallic", 1.0)
+        _set(b, "Roughness", 0.03)
+        _set(b, "Base Color", (0.62, 0.52, 0.42, 1.0) if _re.search(r"smoked", mat.name, _re.I) else (0.85, 0.78, 0.70, 1.0))  # the strip beside the AC: mid-bronze, reflecting the pendant
+        try:
+            mat.blend_method = "OPAQUE"
+        except (AttributeError, TypeError):
+            pass
+        n += 1
+    return n
+
+
+MIRRORS_FIXED = mirror_fix_pass()
+_HIDDEN_REFL = []
+for _o in scene.objects:  # the wall team's viewport-only mirror reflections (a mirrored copy of the room): the render has real mirrors
+    if _re.search(r"mirror.?reflection", _o.name, _re.I) or (_o.parent is not None and _re.search(r"mirror.?reflection", _o.parent.name, _re.I)):
+        _o.hide_render = True
+        _o.hide_viewport = True
+        _HIDDEN_REFL.append(_o.name)
 TEX_LAID = texture_pass()
 PLANK_FLOORS = plank_floor_pass()
 TINT_NORM = tint_normalise()
 TONED = tone_pass()
 RUGS = rug_pass()
+SWIRL = swirl_pass()
 MAT_UPGRADES = upgrade_materials()
 
 # ---- glass: per object, a thin sheet (pane, table top, curtain) or a solid ---------------------------------------------------
@@ -1104,13 +1201,13 @@ def aim_sun(default=(115.0, 40.0)):
 
 PRESET = {  # meter (median display grey), white balance (kelvin of a lamp made neutral), contrast, bloom
     "day": (0.50, 7600.0, 0.14, 0.10), "site_sun": (0.50, 7600.0, 0.14, 0.10), "overcast": (0.50, 5600.0, 0.03, 0.06),
-    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.62, 3000.0, 0.45, 0.30), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
+    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.50, 2950.0, 0.45, 0.22), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
 }
 METER, _WB, _CON, _BLOOM = PRESET.get(MODE, PRESET["day"])
 METER = float(LIGHT.get("meter", METER))
 if "vignette" not in POST:
-    POST["vignette"] = {"night": 0.45, "dusk": 0.35, "golden_hour": 0.25, "warm_evening": 0.38}.get(MODE, 0.12)
-METER_PCT = {"night": 82, "dusk": 70, "golden_hour": 60, "warm_evening": 85}.get(MODE, 50)  # a night room is metered on its lit parts, not its dark corners
+    POST["vignette"] = {"night": 0.45, "dusk": 0.35, "golden_hour": 0.25, "warm_evening": 0.14}.get(MODE, 0.12)
+METER_PCT = {"night": 82, "dusk": 70, "golden_hour": 60, "warm_evening": 55}.get(MODE, 50)  # a night room is metered on its lit parts, not its dark corners
 if _WB and not POST.get("white_balance_k"):
     POST["white_balance_k"] = _WB
 if "contrast" not in POST:
@@ -1238,13 +1335,13 @@ def build_fixtures():
         elif all_em and max(size.x, size.y, size.z) >= 0.3:  # a strip (cove, under-cabinet, backlight): the surface itself emits
             length = max(size.x, size.y, size.z)
             lm = 1200.0 * length
-            _emit_material(o, 2900, lm_to_strength(lm, _area(o)) * GAIN if LAMPS_ON else 0.0, "strip")
+            _emit_material(o, 3300 if _re.search(r"bar|pendant|loop", nm, _re.I) else 1900, lm_to_strength(lm, _area(o)) * GAIN if LAMPS_ON else 0.0, "strip")  # pendant bars stay white; every wash and display LED is a warm 2700 K amber in the picture
             LIGHT_COUNT["strip"] += 1
             taken.append(("strip", centre))
         elif _RX_GLOBE.search(nm) and not _RX_SKIP.search(nm) and max(size.x, size.y, size.z) < 0.5:  # an opal globe: it glows itself and lights its surroundings
             if LAMPS_ON:
                 _lamp("POINT", (centre.x, centre.y, centre.z), 250, 2700, "Globe", radius=max(0.03, 0.4 * max(size.x, size.y)))
-                _emit_material(o, 2700, min(40.0, lm_to_strength(250 * 0.5, max(_area(o), 1e-3))), "globe")
+                _emit_material(o, 1800, min(4.0, lm_to_strength(250 * 0.4, max(_area(o), 1e-3))), "globe")  # warm amber globes
             LIGHT_COUNT["pendant"] += 1
             taken.append(("pendant", centre))
         elif _RX_PENDANT.search(nm) and not _RX_SKIP.search(nm) and max(size.x, size.y) < 1.5:
@@ -1252,7 +1349,7 @@ def build_fixtures():
         elif _RX_STRIP.search(nm) and not _RX_SKIP.search(nm) and not all_em and max(size.x, size.y, size.z) >= 0.3 and sorted([size.x, size.y, size.z])[1] <= 0.25:  # a line, not a ceiling or panel that merely carries the word cove
             length = max(size.x, size.y, size.z)
             if LAMPS_ON:
-                _emit_material(o, 2900, lm_to_strength(1200.0 * length, _area(o)) * GAIN, "strip")
+                _emit_material(o, 1900, lm_to_strength(60.0 * length, _area(o)) * GAIN, "strip")
             LIGHT_COUNT["strip"] += 1
             taken.append(("strip", centre))
         elif _RX_SCONCE.search(nm) and not _RX_SKIP.search(nm) and max(size.x, size.y, size.z) < 0.8:
@@ -1264,7 +1361,7 @@ def build_fixtures():
         elif (_RX_LAMP.search(nm) or ("shade" in nm.lower() and "pendant" not in nm.lower())) and not _RX_SKIP.search(nm) and max(size.x, size.y) < 0.8 and size.z < 1.0:
             if LAMPS_ON:
                 _lamp("POINT", (centre.x, centre.y, centre.z), 600, 2700, "Lamp", radius=0.05)
-                _emit_material(o, 2700, lm_to_strength(600 * 0.35, _area(o)), "shade")
+                _emit_material(o, 1900, lm_to_strength(600 * 0.35, _area(o)), "shade")
             LIGHT_COUNT["lamp"] += 1
             taken.append(("lamp", centre))
     # pendants: the pieces of one fitting (drum, cap, rod) stand within 0.3 m of each other in plan; the light is under the drum
@@ -1375,12 +1472,38 @@ def wardrobe_fill():
     lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
     hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
     sx, sy = max(0.3, hi.x - lo.x), max(0.3, hi.y - lo.y)
-    L = _lamp("AREA", ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z + 0.12), 900, 2700, "WardrobeFill", direction=(0, 0, -1), size=(sx, sy))
+    L = _lamp("AREA", ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z + 0.12), 60, 2700, "WardrobeFill", direction=(0, 0, -1), size=(sx, sy))
     L.visible_camera = False
+    L.visible_glossy = False  # not seen as a white soft box in a mirror or a glass panel
     return 1
 
 
+def room_fill():
+    """The cove and lamp lights do not reach a bed, a rug and a floor several metres from them: those rendered near black (a third of the
+    photo's brightness) while the ceiling was right. One large, soft, warm 2700 K panel just under the ceiling, over the middle of the
+    room (not seen by the camera, no hard shadows), stands in for the room's many soft sources."""
+    if not LAMPS_ON:
+        return 0
+    pts = []
+    for o in scene.objects:
+        if o.type == "MESH" and 1.0 < o.dimensions.length < 12.0 and not o.name.startswith(("PendantDisc", "GlowBar", "Backdrop")):
+            pts += [o.matrix_world @ Vector(c) for c in o.bound_box]
+    if len(pts) < 8:
+        return 0
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    sx, sy = min(3.5, max(1.5, 0.55 * (hi.x - lo.x))), min(3.5, max(1.5, 0.55 * (hi.y - lo.y)))
+    L = _lamp("AREA", ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z + 2.5), ROOM_FILL_LM, 3250, "RoomFill", direction=(0, 0, -1), size=(sx, sy))
+    L.visible_camera = False
+    L.visible_glossy = False  # not seen as a white soft box in a mirror or a glass panel
+    return 1
+
+
+ROOM_FILL_LM = float(LIGHT.get("room_fill_lm", 520000.0))
+
+
 FIX = build_fixtures()
+ROOM_FILL = room_fill()
 WARDROBE_FILL = wardrobe_fill()
 for _o in scene.objects:
     if _o.type == "LIGHT" and _o.name.startswith(("Downlight", "Sconce", "Lamp", "Pendant")):
@@ -1588,6 +1711,30 @@ def aim(cam, eye, target, two_point=False, level=False):
         cam.data.shift_y = math.tan(pitch) / (2 * math.tan(cam.data.angle_y / 2))
     else:
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+WARM_EVENING_PIN = None  # (a fixed number could not follow a changed model: see meter_clay)
+CLAY_TARGET = 0.30
+CLAY_OFFSET = 0.4  # calibrated on the reference bedroom: clay stops + offset = the exposure that gave the owner-approved material tones
+
+
+def meter_clay(target_grey):
+    """Meters the LIGHTS and the room, not the materials: every material is swapped for one mid-grey clay during the metering previews, so
+    grading a finish darker or lighter no longer changes the exposure (auto metering re-brightened every grade). Returns the stops."""
+    base = scene.view_settings.exposure
+    clay = bpy.data.materials.new("_clay_meter")
+    clay.use_nodes = True
+    b = next((n for n in clay.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if b is not None:
+        _set(b, "Base Color", (0.5, 0.5, 0.5, 1.0))
+        _set(b, "Roughness", 0.8)
+    scene.view_layers[0].material_override = clay
+    try:
+        step = meter(target_grey)
+    finally:
+        scene.view_layers[0].material_override = None
+    scene.view_settings.exposure = base + step
+    return step
 
 
 def meter(target_grey):
@@ -1939,7 +2086,7 @@ def paused():
 # ---- the job ------------------------------------------------------------------------------------------------------------
 cams = job["cameras"]
 bands = int(job.get("bands", 1))
-result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "toned": TONED, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
+result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "toned": TONED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
           "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal, "fixtures": FIX, "lamps_on": LAMPS_ON, "ceiling_cap": CEILING_CAP}, "sun_aim": SUN_AIM, "window_nd": WINDOW_ND, "fast": FAST,
           "backdrop_trees": BACKDROP, "passes": PASSES})
 def pick_hero(hero, aspect):
@@ -2205,9 +2352,20 @@ else:
     if wb_in_view():  # the white balance rides the view transform: a glowing diffuser goes white, not cyan, and the post pass has less to do
         POST["white_balance_k"] = 0
     progress("metering", 0, 1)
-    step = meter(METER)
+    _pin = LIGHT.get("exposure_fixed")
+    if _pin is not None:
+        scene.view_settings.exposure += float(_pin)
+        step = float(_pin)
+    elif MODE == "warm_evening" and not LIGHT.get("auto_meter"):
+        step = meter_clay(CLAY_TARGET)  # stable under material grading
+        result["clay_stops"] = round(step, 3)
+        scene.view_settings.exposure += CLAY_OFFSET
+        step += CLAY_OFFSET
+        _pin = step
+    else:
+        step = meter(METER)
     set_night_view()
-    if NIGHT_VIEW is not None:
+    if NIGHT_VIEW is not None and _pin is None:
         step += meter(METER)
         set_night_view()
     scene.view_settings.exposure += float(POST.get("exposure", 0.0))

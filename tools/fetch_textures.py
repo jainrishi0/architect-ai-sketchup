@@ -61,6 +61,9 @@ def pin():
             f = info[key]["1k"]["jpg"]
             files.append({"id": tid, "map": short, "url": f["url"], "md5": f["md5"], "size": f["size"],
                           "file": f"{tid}/{tid}_{short}_1k.jpg"})
+    if "poly_wool_herringbone" in sets:  # bedroom-39 rug: the same scan at half scale (a fine loop pile); keeps the alias set across re-pins
+        w = sets["poly_wool_herringbone"]["tile_mm"]
+        sets["poly_wool_fine"] = {"name": "Poly Wool Herringbone, fine (bedroom-39 loop-pile rug: the same scan at half scale)", "tile_mm": [round(w[0] / 2, 1), round(w[1] / 2, 1)]}
     MANIFEST.write_text(json.dumps({"source": "Poly Haven (polyhaven.com)", "license": "CC0 1.0", "sets": sets, "files": files}, indent=1) + "\n",
                         encoding="utf-8")
     print(f"pinned {len(files)} files, {sum(f['size'] for f in files) / 2**20:.1f} MB")
