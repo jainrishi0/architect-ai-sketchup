@@ -61,6 +61,7 @@ const App = {
     }
     report();
     Studio.load();
+    DesignStudio.sync(); // the concepts need the engine: asked again once it is online
   },
 
   // Background job progress from Ruby (Jobs module).
@@ -115,6 +116,7 @@ const App = {
     if (p.state === "new") this.openUnits(true);
     else if (this.unitsMandatory) this.closeUnits();
     if (this.loaded) this.loadData(); // furniture size labels are formatted in the project unit
+    DesignStudio.sync();
     report();
   },
 
@@ -161,10 +163,12 @@ const App = {
     button.classList.add("busy");
     $("#progress").hidden = false;
     $("#progress-text").textContent = button.textContent.replace("…", "") + "…";
+    this.running = (this.running || 0) + 1; // counts only these button runs: the 3 s context poll is always pending and kept the spinner on
     const res = await this.call(action, args ?? this.argsFor(action));
+    this.running--;
     button.classList.remove("busy");
     button.disabled = button.hasAttribute("data-needs-engine") && !this.online;
-    $("#progress").hidden = Object.keys(this.pending).length === 0;
+    $("#progress").hidden = this.running === 0;
     log(res.ok, res.text);
     if (action === "boq" && res.ok) showBoq(res.data);
     if (res.ok && res.data && res.data.spec_view) Studio.showSpec(res.data.spec_view);
@@ -342,6 +346,15 @@ const DesignStudio = {
     this.history();
   },
 
+  // a model opened with its house already built (or a new empty one): the studio, concepts and design requests follow the model,
+  // not only a build made in this session
+  async sync() {
+    const r = await App.call("floor_info", {});
+    if (!r || !r.ok || !r.data || typeof r.data.has_house !== "boolean") return;
+    HouseUI.built = r.data.has_house;
+    this.show();
+  },
+
   describe() {
     const c = this.concepts.find((x) => x.id === $("#concept").value);
     $("#concept-desc").textContent = c ? c.description : "";
@@ -489,25 +502,47 @@ $("#design-preview").addEventListener("click", () => DesignStudio.design(false))
 $("#design-apply").addEventListener("click", () => DesignStudio.design(true));
 $("#design-text").addEventListener("input", () => { $("#design-apply").disabled = true; });
 DesignStudio.draftPlan = async function (button) {
-  const text = $("#brief-text").value.trim();
-  if (!text) return;
+  const text = $("#brief-text").value.trim(), st = $("#brief-status");
+  if (!text) { st.textContent = "Type the brief first: plot, rooms, area, facing."; $("#brief-text").focus(); return; }
   button.disabled = true;
   button.classList.add("busy");
+  st.classList.remove("err");
+  st.textContent = "Drafting plan options and building the best one: a minute or two. Progress and Cancel are in the bar at the bottom.";
   const res = await App.call("ai_plan", { text });
   button.classList.remove("busy");
   button.disabled = false;
   log(res.ok, res.text);
+  st.textContent = res.ok ? "" : (res.text || "The plan could not be drafted.");
+  st.classList.toggle("err", !res.ok);
   if (!res.ok) return;
   this.refresh(res);
-  this.planOptions(res.data.options || [], res.data.recommended);
+  this.planOptions(res.data.options || [], res.data.recommended, res.data.review);
 };
 // AI4-2: the drafted options side by side (engine-drawn plan SVG), each with its advantages and disadvantages
-DesignStudio.planOptions = function (opts, current) {
+DesignStudio.planOptions = function (opts, current, review) {
   const li = (xs) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
-  $("#plan-options").innerHTML = opts.map((o, i) => `<div class="card${o.key === current ? " current" : ""}">
-    <h3>Option ${esc(o.key)}${o.key === current ? " (built)" : ""}</h3><p class="hint">${esc(o.title)}; ${o.floors > 1 ? o.floors + " floors; " : ""}${o.checks_passed}/${o.checks} checks, ${o.carpet_m2} m2</p>
-    <div class="plan-svg">${o.svg_text || ""}</div><ul class="pros">${li(o.pros || [])}</ul><ul class="cons">${li(o.cons || [])}</ul>
-    ${o.key === current ? "" : `<button data-use="${i}" data-needs-engine>Build option ${esc(o.key)}</button>`}</div>`).join("");
+  const tx = (x) => (typeof x === "string" ? x : x && (x.detail || x.text || x.message || x.id) || "");
+  const order = opts.map((o, i) => i).sort((x, y) => ((opts[x].review && opts[x].review.rank) || 99) - ((opts[y].review && opts[y].review.rank) || 99) || x - y);
+  const why = (r) => {
+    if (!r) return "";
+    const fails = (r.code_failed || []).map(tx).filter(Boolean), adv = (r.advisory || []).filter((a) => a && a.ok === false), aif = ((r.ai && r.ai.findings) || []).map((f) => (f.advisory ? "Advice: " : "") + tx(f.rule || f.text || f));
+    return `<details class="plan-why" open><summary>Why this score</summary>${(r.why || []).length ? `<ul>${li(r.why.map(tx))}</ul>` : ""}
+      ${fails.length ? `<h4 class="pw-bad">Fails a code check</h4><ul class="pw-bad">${li(fails)}</ul>` : '<p class="hint">Passes every code check.</p>'}
+      ${adv.length ? `<h4>Advice</h4><ul>${adv.map((a) => `<li>${esc(a.detail || a.why || a.id)}${a.fix ? `<small>Fix: ${esc(a.fix)}</small>` : ""}</li>`).join("")}</ul>` : ""}
+      ${(r.vastu || []).length ? `<h4>Vastu (optional)</h4><ul>${li(r.vastu.map(tx))}</ul>` : ""}${aif.length ? `<h4>AI reading</h4><ul>${li(aif)}</ul>` : ""}
+      <p class="hint">Every rule and its fix: <button type="button" class="link plan-qa">Open Check</button></p></details>`;
+  };
+  const fb = review && review.fallback;
+  const few = opts.length && opts.length < 3 ? (opts.find((o) => o.options_note) || {}).options_note : null; // fewer options than asked for: say why
+  $("#plan-options").innerHTML = (fb ? `<p class="hint plan-fb" role="status">A smaller plan was offered: ${esc(fb.reason || "the full brief did not fit")}${fb.passes_every_code_check === true ? " It passes every code check." : fb.passes_every_code_check === false ? " It still fails a code check." : ""}</p>` : "") +
+    (opts.length ? `<p class="hint plan-count">${opts.length === 1 ? "One plan option" : opts.length + " plan options"}, best first.${few ? ` Why not more: ${esc(few)}.` : opts.length === 1 ? " The other arrangements did not meet the planning rules on this plot." : ""}</p>` : "") +
+    order.map((i) => { const o = opts[i], r = o.review;
+      return `<div class="card${o.key === current ? " current" : ""}">
+    <h3>Option ${esc(o.key)}${o.key === current ? " (built)" : ""}${r && r.rank ? ` <small>#${esc(r.rank)}</small>` : ""}${r && r.combined != null ? ` <span class="plan-score">${esc((+r.combined * (r.combined <= 1 ? 10 : 1)).toFixed(1))}/10</span>` : ""}</h3>
+    ${r && r.headline ? `<p><b>${esc(r.headline)}</b></p>` : ""}<p class="hint">${esc(o.title)}; ${o.floors > 1 ? o.floors + " floors; " : ""}${o.checks_passed}/${o.checks} checks, ${o.carpet_m2} m2${r && r.rule_score != null ? `; rules ${esc(r.rule_score)}` : ""}${r && r.ai_score != null ? `, AI ${esc(r.ai_score)}` : ""}</p>
+    <div class="plan-svg">${o.svg_text || ""}</div><ul class="pros">${li(o.pros || [])}</ul><ul class="cons">${li(o.cons || [])}</ul>${why(r)}
+    ${o.key === current ? "" : `<button data-use="${i}" data-needs-engine>Build option ${esc(o.key)}</button>`}</div>`; }).join("");
+  $$("#plan-options .plan-qa").forEach((b) => b.addEventListener("click", () => { const n = $('nav button[data-tab="qa"]'); if (n) n.click(); }));
   $$("#plan-options [data-use]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
     b.classList.add("busy");
@@ -960,6 +995,8 @@ const REBUILDS = new Set(["ai_plan", "house_design", "plan_edit", "plan_tool_app
   "presets_apply", "floor_set", "house_from_drawing", "house_restore", "room_refs_generate", "house_coohom_import"]);
 const stepWord = (a) => STEP_WORDS[a] || a.charAt(0).toUpperCase() + a.slice(1).replace(/_/g, " ");
 const argWord = (v) => (typeof v === "string" ? (v.length > 220 ? `“${v.slice(0, 220)}…”` : `“${v}”`) : typeof v === "object" && v !== null ? JSON.stringify(v).slice(0, 160) : String(v));
+// a rebuild's own report (part counts, cove notes, the QA list) is for the log: the step shows what changed
+const shortText = (t) => String(t || "").replace(/: \d+ parts; [^\n]*/g, "");
 const argsWords = (a) => Object.entries(a || {}).map(([k, v]) => `${k.replace(/_/g, " ")}: ${argWord(v)}`);
 
 const Command = {
@@ -1005,7 +1042,13 @@ const Command = {
     const r = await App.call("command_attach", {});
     if (!r.ok) return;
     this.files.push(r.data.path);
-    $("#cmd-files").textContent = this.files.map((f, i) => `@photo${i + 1}: ${f.split(/[\\/]/).pop()}`).join(" · ") + " ";
+    this.filesShow();
+  },
+  filesShow() { // the attached photos go with every request until removed
+    const box = $("#cmd-files");
+    box.innerHTML = this.files.length ? `${esc(this.files.map((f, i) => `@photo${i + 1}: ${f.split(/[\\/]/).pop()}`).join(" · "))} <button type="button" class="link cmd-files-x">Remove photos</button>` : "";
+    const x = box.querySelector(".cmd-files-x");
+    if (x) x.addEventListener("click", () => { this.files = []; this.filesShow(); });
   },
 
   // -- project rules (per model) and conversation (last 20 turns, per model)
@@ -1062,7 +1105,9 @@ const Command = {
     this.status("Planning with " + $("#cmd-ai").selectedOptions[0].textContent + "…");
     this.histAdd({ role: "you", text });
     const tab = document.querySelector("nav button.active");
-    const r = await App.call("command_plan", { text, provider: $("#cmd-ai").value, attached: this.files, mode: this.lastMode, screen: tab ? tab.textContent.trim() : "" });
+    // never stuck on "Planning…": a local AI busy with another GPU job (measured 7 min, 2026-11-15) gives way after 2 minutes
+    const r = await Promise.race([App.call("command_plan", { text, provider: $("#cmd-ai").value, attached: this.files, mode: this.lastMode, screen: tab ? tab.textContent.trim() : "" }),
+      new Promise((res) => setTimeout(() => res({ ok: false, text: "The planning AI did not answer within 2 minutes: it may be busy with another job on this computer. Try again in a moment, or connect a cloud AI under AI keys." }), 120000))]);
     this.busy = false;
     $("#cmd-go").disabled = false;
     this.status("");
@@ -1125,7 +1170,7 @@ Rules to follow: ${rules}`; });
       const args = argsWords(s.args).map((a) => `<code>${esc(a)}</code>`).join("");
       return `<li class="st-${st}"><div class="st-head"><b>${esc(stepWord(s.action))}</b><span class="st-badge">${{ pending: "to do", running: "running…", ok: "done", err: "failed" }[st]}</span></div>` +
         (s.why ? `<div class="hint">${esc(s.why)}</div>` : "") + (args ? `<div class="st-args">${args}</div>` : "") +
-        `<div class="st-res" aria-live="polite">${esc(this.texts[i] || "")}</div>` +
+        `<div class="st-res" aria-live="polite">${esc(shortText(this.texts[i]))}</div>` +
         (st === "pending" || st === "err" ? `<button type="button" class="st-one" data-i="${i}">${st === "err" ? "Try this step again" : "Run this step"}</button>` : "") + "</li>";
     };
     $("#cmd-steps").innerHTML = this.plan.map(li).join("");
@@ -1344,13 +1389,13 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       let el = h.nextElementSibling;
       while (el && !el.matches("h2.sub")) { const next = el.nextElementSibling; body.appendChild(el); el = next; }
       h.after(body);
-      const key = "aai-fold:" + tab.id + ":" + h.textContent.trim();
-      const open = store.get(key) === null ? i === 0 : store.get(key) === "1";
+      const key = "aai-fold2:" + tab.id + ":" + h.textContent.trim(); // fold2: every section starts open (the owner wants nothing hidden); the old shut states are dropped
+      const open = store.get(key) !== "0";
       h.classList.add("fold");
       h.setAttribute("role", "button");
       h.tabIndex = 0;
-      const set = (on) => { h.setAttribute("aria-expanded", on ? "true" : "false"); body.hidden = !on; store.set(key, on ? "1" : "0"); };
-      set(open);
+      const set = (on, keep) => { h.setAttribute("aria-expanded", on ? "true" : "false"); body.hidden = !on; if (!keep) store.set(key, on ? "1" : "0"); };
+      set(open, true); // only a fold the owner shuts himself is remembered
       const toggle = () => set(body.hidden);
       h.addEventListener("click", toggle);
       h.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
@@ -1504,7 +1549,29 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
   const proj = el("button", "hchip proj", `<span class="pthumb" aria-hidden="true">${ic("home")}</span><span class="two"><small>Project</small><b></b></span>${ic("down", "chev")}`);
   proj.type = "button";
   proj.title = "This project and your recent projects";
-  proj.addEventListener("click", () => go("dashboard", null, "#home-project"));
+  // the project picker: recent projects (dashboard) with Open for a saved one (project_open), and New project
+  const ppop = el("div", "wx-pop proj-pop glass", '<p class="hint pp-msg" role="status">Reading your recent projects…</p><ul class="pp-list"></ul><div class="row"><button type="button" class="pp-new">New project</button><button type="button" class="link pp-dash">All projects and health</button></div>');
+  ppop.hidden = true;
+  ppop.setAttribute("role", "dialog");
+  ppop.setAttribute("aria-label", "Projects");
+  const ppOpen = async (on) => {
+    ppop.hidden = !on;
+    proj.setAttribute("aria-expanded", on ? "true" : "false");
+    if (!on) return;
+    const r = await call("dashboard", {});
+    const list = (r && r.ok && r.data && r.data.projects) || [];
+    ppop.querySelector(".pp-msg").textContent = r && r.ok ? (list.length ? "Recent projects" : "No project recorded yet: a house built and saved shows here.") : (r ? r.text : "The project list did not answer");
+    ppop.querySelector(".pp-list").innerHTML = list.slice(0, 12).map((p, i) => { const saved = /\.skp$/i.test(p.path || "");
+      return `<li><span><b>${esc(p.title || "Untitled")}</b><small>${esc(p.updated || "")} · ${esc(String(p.rooms ?? "?"))} rooms${saved ? "" : " · not saved"}</small></span>${saved ? `<button type="button" data-pp="${i}">Open</button>` : ""}</li>`; }).join("");
+    ppop.querySelectorAll("[data-pp]").forEach((b) => b.addEventListener("click", async () => { b.disabled = true; const x = await call("project_open", { path: list[+b.dataset.pp].path }); b.disabled = false; ppop.querySelector(".pp-msg").textContent = x ? x.text : "No answer"; if (x && x.ok) setTimeout(() => ppOpen(false), 800); }));
+  };
+  ppop.querySelector(".pp-new").addEventListener("click", () => { ppOpen(false); $("#new-project").click(); });
+  ppop.querySelector(".pp-dash").addEventListener("click", () => { ppOpen(false); go("dashboard", null, "#home-project"); $("#dash-refresh").click(); });
+  proj.setAttribute("aria-haspopup", "dialog");
+  proj.setAttribute("aria-expanded", "false");
+  proj.addEventListener("click", () => ppOpen(ppop.hidden));
+  document.addEventListener("pointerdown", (e) => { if (!ppop.hidden && !ppop.contains(e.target) && !proj.contains(e.target)) ppOpen(false); });
+  ppop.addEventListener("keydown", (e) => { if (e.key === "Escape") { ppOpen(false); proj.focus(); } });
 
   const WX = "https://api.open-meteo.com/v1/forecast", GEO = "https://geocoding-api.open-meteo.com/v1/search", HALF_HOUR = 18e5;
   const WICON = { sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
@@ -1525,7 +1592,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
   pop.hidden = true;
   pop.setAttribute("role", "dialog");
   pop.setAttribute("aria-label", "Weather city");
-  chips.append(wx, pop, clock, proj);
+  chips.append(wx, pop, clock, proj, ppop);
   const wxIn = pop.querySelector("input"), wxMsg = pop.querySelector(".wx-msg"), [wxSave, wxDel] = pop.querySelectorAll("button");
   let wxFailed = false, wxTried = 0;
   const wxDraw = () => {
@@ -1576,51 +1643,16 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
   wxLoad(false);
   setInterval(() => wxLoad(false), 3e5); // looks every 5 minutes, fetches at most every 30
 
-  // -- the "…" menu: the tabs the rail does not name
-  const menu = el("div", "menu");
-  menu.hidden = true;
-  menu.id = "more-menu";
-  menu.setAttribute("role", "dialog");
-  menu.setAttribute("aria-label", "More tools");
-  let menuFrom = null;
-  const closeMenu = (refocus) => {
-    if (menu.hidden) return;
-    menu.hidden = true;
-    if (menuFrom) { menuFrom.setAttribute("aria-expanded", "false"); if (refocus) menuFrom.focus(); }
-    menuFrom = null;
-  };
-  const openMenu = (from) => {
-    const again = !menu.hidden && menuFrom === from;
-    closeMenu(false);
-    if (again) return;
-    menuFrom = from;
-    menu.hidden = false;
-    const r = from.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, railed = !!from.closest(".rail");
-    const fit = (v, max) => Math.max(8, Math.min(v, max));
-    menu.style.left = fit(railed ? r.right + 10 : r.right - w, window.innerWidth - w - 8) + "px";
-    menu.style.top = fit(railed ? r.bottom - h : r.top - h - 8, window.innerHeight - h - 8) + "px";
-    from.setAttribute("aria-expanded", "true");
-    menu.querySelector("button").focus();
-  };
-  ["architecture", "furniture", "interiors", "drawings", "render", "site", "furnimaker"].forEach((t) => {
-    if (!navBtn(t)) return;
-    const b = el("button", "", `${navIcon(t)}<span>${esc(navLabel(t))}</span>`);
-    b.type = "button";
-    b.addEventListener("click", () => { closeMenu(false); go(t); });
-    menu.appendChild(b);
-  });
-  body.appendChild(menu);
-  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(true); });
-  menu.addEventListener("focusout", (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget) && e.relatedTarget !== menuFrom) closeMenu(false); });
-  document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !(menuFrom && menuFrom.contains(e.target))) closeMenu(false); });
-  const opener = (b) => { b.setAttribute("aria-haspopup", "dialog"); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "more-menu"); b.addEventListener("click", () => openMenu(b)); return b; };
-
   // -- left rail
   // one entry per screen: Home also covers Project, Assets covers materials, Analysis covers the rule check
-  const RAIL = [["home", "Home", "home", "dashboard"], ["ai", "AI Studio", "spark", "ai"],
-                ["spaces", "Spaces", "grid", "roomgen", "#room-refs-root"], ["assets", "Assets", "cube", "library"],
-                ["props", "Properties", "sliders", "inspector"], ["inspire", "Inspiration", "", "presets"], ["plan", "Floor plan", "", "floorplan"],
-                ["bim", "BIM", "building", "boq"], ["automation", "Automation", "nodes", null], ["analysis", "Analysis", "chart", "qa", "#qa-summary"]];
+  // every screen has its own entry (no "more" menu: the owner wants each screen one click away)
+  const RAIL = [["home", "Home", "home", "dashboard"], ["ai", "AI Studio", "spark", "ai"], ["plan", "Floor plan", "", "floorplan"],
+                ["cad", "CAD import", "cad", "architecture"], ["inspire", "Inspiration", "", "presets"],
+                ["spaces", "Spaces", "grid", "roomgen", "#room-refs-root"], ["furnimaker", "FurniMaker", "", "furnimaker"],
+                ["catalog", "Catalog", "", "furniture"], ["furnish", "Furnish", "", "interiors"], ["assets", "Assets", "cube", "library"],
+                ["materials", "Materials", "", "materials"], ["props", "Properties", "sliders", "inspector"],
+                ["drawings", "Drawings", "", "drawings"], ["bim", "BIM", "building", "boq"], ["render", "Render", "", "render"],
+                ["site", "Site", "", "site"], ["analysis", "Analysis", "chart", "qa", "#qa-summary"], ["automation", "Automation", "nodes", null]];
   const rail = el("div", "rail glass");
   rail.setAttribute("role", "navigation");
   rail.setAttribute("aria-label", "Sections");
@@ -1633,10 +1665,6 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     b.addEventListener("click", () => { if (!tab) return focusCmd(); railKey = k; go(tab, null, target); railSync(openTab()); });
     rail.appendChild(b);
   });
-  const moreBtn = opener(el("button", "rail-more", `${ic("more")}<span class="vh">More tools</span>`));
-  moreBtn.type = "button";
-  moreBtn.title = "More tools";
-  rail.appendChild(moreBtn);
   layout.insertBefore(rail, main);
   const railSync = (now) => {
     const mine = RAIL.find((r) => r[0] === railKey);
@@ -1714,7 +1742,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     host.after(el("div", "empty-state", `<svg viewBox="0 0 132 78" aria-hidden="true">${ART[art]}</svg>${text ? `<p>${text}</p>` : ""}`));
   };
   empty("#dash-health", "gauge", "Press Refresh to read the engine's health, this project and your recent projects.");
-  empty("#house-rooms", "plan", "No plan analysed yet. Import a DWG or DXF in Floor plan, then press Analyse plan.");
+  empty("#house-rooms", "plan", "No CAD plan analysed yet. Press Analyse plan and pick a DWG or DXF, or draft a plan from a brief above.");
   empty("#qa-table", "check", "No check run yet. Build a house, then press Check the house.");
   empty("#swatches", "board", ""); // the box already says what it is waiting for
 
@@ -1833,7 +1861,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       ${field("ap-f", "Entrance faces", '<select id="ap-f"><option value="E">East</option><option value="N">North</option><option value="W">West</option><option value="S">South</option></select>')}</div>
      <div class="row wrap">${field("ap-b", "BHK", '<select id="ap-b">' + [1, 2, 3, 4, 5].map((n) => `<option${n === 3 ? " selected" : ""}>${n}</option>`).join("") + "</select>")}
       ${field("ap-fl", "Floors", '<select id="ap-fl"><option>1</option><option>2</option><option>3</option></select>')}
-      ${field("ap-ba", "Bathrooms", '<input id="ap-ba" type="number" min="1" max="10" value="3">')}</div>
+      ${field("ap-ba", "Bathrooms", '<input id="ap-ba" type="number" min="1" max="10" value="3">')}
+      ${field("ap-n", "Flats per floor", '<select id="ap-n">' + [1, 2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join("") + "</select>")}</div>
      <div class="row wrap">${field("ap-sf", "Front setback (m)", '<input id="ap-sf" type="number" min="0" step="0.1" value="3">')}${field("ap-sr", "Rear (m)", '<input id="ap-sr" type="number" min="0" step="0.1" value="1.5">')}${field("ap-ss", "Each side (m)", '<input id="ap-ss" type="number" min="0" step="0.1" value="1">')}</div>
      ${checks([["ap-pu", "Puja room", true], ["ap-st", "Study", false], ["ap-bl", "Balcony", true], ["ap-pk", "Parking / garage", true], ["ap-sa", "Staff room", false], ["ap-li", "Lift", false], ["ap-is", "Kitchen island", false]])}
      ${field("ap-mh", "Anything else to follow", '<textarea id="ap-mh" rows="2" placeholder="e.g. Vastu, kitchen south-east, 230 mm outer walls"></textarea>')}`,
@@ -1842,9 +1871,9 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const front = num(v("ap-sf"), 3), rear = num(v("ap-sr"), 1.5), side = num(v("ap-ss"), 1), floors = +v("ap-fl"), bhk = +v("ap-b");
       const bw = w - 2 * side, bd = d - front - rear; // the buildable box after your setbacks
       if (w < 3 || d < 3) throw new Error("Give the plot width and depth.");
-      if (bw < 4.5 || bd < 6) throw new Error(`After the setbacks only ${bw.toFixed(1)} x ${bd.toFixed(1)} m is left to build on: too small for a home. Reduce the setbacks or use a bigger plot.`);
+      const flats = +v("ap-n") || 1;
+      if (flats < 2 && (bw < 4.5 || bd < 6)) throw new Error(`After the setbacks only ${bw.toFixed(1)} x ${bd.toFixed(1)} m is left to build on: too small for a home. Reduce the setbacks or use a bigger plot.`);
       // the planner assumes 3 m front, 1.5 m rear and 1 m side margins; other setbacks move the plot it is given so its buildable box is yours
-      // plot_ft is not sent: the engine's site step fails with a plot today (site.plan missing), so the buildable area drives the carpet area instead
       const must = [v("ap-pu") && "pooja room", v("ap-bl") && "balcony", v("ap-sa") && "staff room", v("ap-li") && floors > 1 && "lift", v("ap-is") && "island"].filter(Boolean);
       if (String(v("ap-mh")).trim()) must.push(String(v("ap-mh")).trim().slice(0, 190));
       const rooms = [{ type: "bathroom", count: Math.max(1, Math.min(10, Math.round(num(v("ap-ba"), bhk)))) }];
@@ -1852,44 +1881,38 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       if (v("ap-pk")) rooms.push({ type: "garage", count: 1 });
       const carpet = Math.round(bw * bd * floors * 0.7 * M2_SQFT); // about 70 % of the buildable footprint is carpet (walls and circulation take the rest)
       const need = 250 + 220 * bhk; // sq ft of carpet a BHK needs at the NBC minimum room sizes plus circulation (rule of thumb)
-      if (carpet < need) throw new Error(`A ${bhk} BHK needs about ${need} sq ft of carpet; this plot gives about ${carpet} after the setbacks. Use more floors, fewer BHK, or smaller setbacks.`);
+      if (flats < 2 && carpet < need) throw new Error(`A ${bhk} BHK needs about ${need} sq ft of carpet; this plot gives about ${carpet} after the setbacks. Use more floors, fewer BHK, or smaller setbacks.`);
       const brief = { bhk, carpet_sqft: carpet, floors, facing: v("ap-f"), rooms, style: null, concept: null, must_have: must, avoid: [], unclear: [] };
-      return { brief, summary: `${bhk} BHK, ${floors} floor(s), plot ${w.toFixed(1)} x ${d.toFixed(1)} m, buildable ${bw.toFixed(1)} x ${bd.toFixed(1)} m, about ${carpet} sq ft carpet` };
+      if (flats >= 2) { brief.plot_ft = [Math.round(w / FT * 10) / 10, Math.round(d / FT * 10) / 10]; brief.apartment = { flats_per_floor: flats, bhk, lift: !!v("ap-li") }; }
+      return { brief, summary: `${flats >= 2 ? flats + " flats a floor, " : ""}${bhk} BHK, ${floors} floor(s), plot ${w.toFixed(1)} x ${d.toFixed(1)} m, buildable ${bw.toFixed(1)} x ${bd.toFixed(1)} m, about ${carpet} sq ft carpet` };
     }, "The planner checks the plan against its planning rules (NBC room sizes, light, ventilation, circulation, stairs). Your setbacks set the buildable area and so the carpet area the planner fits the rooms into; its own margins stay 3 m front, 1.5 m rear, 1 m sides. Check the local byelaws for the real numbers.");
 
-  // the planner plans homes: a restaurant etc. is approximated with its nearest room types (the form says so)
-  const COMM = {
-    restaurant: { label: "Restaurant", map: (s, a) => ({ lounge: "waiting lounge (living)", hall: "entrance foyer (hall)", dining: "dining hall (dining)", kitchen: "kitchen (kitchen)", store: "dry store / bar (pantry)", baths: Math.max(2, Math.ceil(s / 35)), extra: a.staff ? ["staff room"] : [], rooms: [{ type: "pantry", count: 1 }, { type: "study", count: 1 }, { type: "utility", count: 1 }] }) },
-    cafe: { label: "Cafe", map: (s, a) => ({ lounge: "counter and seating (living)", hall: "entrance (hall)", dining: "seating (dining)", kitchen: "kitchen (kitchen)", store: "store (pantry)", baths: Math.max(1, Math.ceil(s / 40)), extra: a.staff ? ["staff room"] : [], rooms: [{ type: "pantry", count: 1 }] }) },
-    office: { label: "Office", map: (s) => ({ lounge: "reception (living)", hall: "entrance (hall)", dining: "meeting / cafeteria (dining)", kitchen: "pantry (kitchen)", store: "store (pantry)", baths: Math.max(2, Math.ceil(s / 25)), extra: [], rooms: [{ type: "study", count: Math.max(1, Math.min(8, Math.ceil(s / 6))) }, { type: "pantry", count: 1 }] }) },
-    clinic: { label: "Clinic", map: (s) => ({ lounge: "waiting (living)", hall: "reception (hall)", dining: "staff room (dining)", kitchen: "pantry (kitchen)", store: "records store (pantry)", baths: 2, extra: [], rooms: [{ type: "study", count: Math.max(1, Math.min(8, Math.round(s))) }, { type: "pantry", count: 1 }, { type: "utility", count: 1 }] }) },
-    shop: { label: "Retail shop", map: () => ({ lounge: "shop floor (living)", hall: "entrance (hall)", dining: "display area (dining)", kitchen: "staff pantry (kitchen)", store: "stock room (pantry)", baths: 1, extra: [], rooms: [{ type: "study", count: 1 }, { type: "pantry", count: 1 }] }) },
-  };
+  // the engine plans these itself (brief.commercial); a refusal comes back as text naming the rule and is shown as it is
+  const COMM = { restaurant: "Restaurant", cafe: "Cafe", office: "Office", shop: "Retail shop" };
   const commercialForm = () => askForm("Restaurant / Commercial program",
-    `<div class="row wrap">${field("cm-t", "Type", '<select id="cm-t">' + Object.entries(COMM).map(([k, c]) => `<option value="${k}">${c.label}</option>`).join("") + "</select>")}
+    `<div class="row wrap">${field("cm-t", "Type", '<select id="cm-t">' + Object.entries(COMM).map(([k, c]) => `<option value="${k}">${c}</option>`).join("") + "</select>")}
       ${field("cm-a", "Carpet area (sq ft)", '<input id="cm-a" type="number" min="300" step="50" value="1800">')}
-      ${field("cm-s", "Seats / staff / consulting rooms", '<input id="cm-s" type="number" min="1" max="400" value="40">')}
-      ${field("cm-fl", "Floors", '<select id="cm-fl"><option>1</option><option>2</option></select>')}
+      ${field("cm-s", "Seats (restaurant, cafe)", '<input id="cm-s" type="number" min="1" max="400" value="40">')}
+      ${field("cm-q", "Staff (office, shop)", '<input id="cm-q" type="number" min="1" max="400" value="10">')}
       ${field("cm-f", "Entrance faces", '<select id="cm-f"><option value="S">South</option><option value="N">North</option><option value="E">East</option><option value="W">West</option></select>')}</div>
-     ${checks([["cm-st", "Staff room and staff WC", true], ["cm-pk", "Parking", false], ["cm-li", "Lift (2 floors)", false]])}
+     ${checks([["cm-pk", "Parking", false]])}
      ${field("cm-mh", "Anything else to follow", '<textarea id="cm-mh" rows="2" placeholder="e.g. open kitchen visible from the dining hall"></textarea>')}`,
     (v) => {
-      const c = COMM[v("cm-t")], seats = Math.max(1, num(v("cm-s"), 10)), floors = +v("cm-fl"), area = num(v("cm-a"), 0);
+      const t = v("cm-t"), area = num(v("cm-a"), 0);
       if (area < 300) throw new Error("A carpet area of at least 300 sq ft is needed.");
-      const m = c.map(seats, { staff: v("cm-st") });
-      const rooms = [{ type: "bathroom", count: m.baths }, ...m.rooms];
-      if (v("cm-pk")) rooms.push({ type: "garage", count: 1 });
-      const must = [...m.extra, v("cm-li") && floors > 1 && "lift", String(v("cm-mh")).trim().slice(0, 190)].filter(Boolean);
-      const brief = { bhk: 0, carpet_sqft: Math.round(area), floors, facing: v("cm-f"), rooms, style: null, concept: null, must_have: must, avoid: ["bedroom"], unclear: [] };
-      return { brief, summary: `${c.label}: ${Math.round(area)} sq ft, ${floors} floor(s), ${m.baths} toilets; spaces: ${[m.lounge, m.hall, m.dining, m.kitchen, m.store].join(", ")}` };
-    }, "The planner plans homes, so these spaces are approximated with its nearest room types: lounge, foyer, dining hall, kitchen, pantry as store, study as offices, bathrooms as toilets, utility as service. Commercial codes (fire exits, accessibility, kitchen exhaust) are not checked.");
+      const commercial = { type: t };
+      if (t === "restaurant" || t === "cafe") commercial.covers = Math.max(1, Math.round(num(v("cm-s"), 10))); else commercial.staff = Math.max(1, Math.round(num(v("cm-q"), 5)));
+      const must = [v("cm-pk") && "parking", String(v("cm-mh")).trim().slice(0, 190)].filter(Boolean);
+      const brief = { bhk: 0, carpet_sqft: Math.round(area), floors: 1, facing: v("cm-f"), rooms: [], style: null, concept: null, must_have: must, avoid: [], unclear: [], commercial };
+      return { brief, summary: `${COMM[t]}: ${Math.round(area)} sq ft, ${commercial.covers ? commercial.covers + " seats" : commercial.staff + " staff"}` };
+    }, "The planner checks the programme against its own commercial rules; if it refuses, the answer names the rule.");
 
   // -- quick tools under the model
   const tools = el("div", "tools");
   tools.setAttribute("role", "group");
   tools.setAttribute("aria-label", "Quick tools");
   [["From CAD", "2D → 3D", "cad", () => go("architecture", "House from a CAD plan")],
-   ["From Idea", "Words, photo, options", "spark", () => go("ai", "Design it in your own words")],
+   ["From Idea", "Words, photo, options", "spark", () => { go("ai", "Draft a plan from a client brief"); $("#brief-text").focus(); }],
    ["Room Designer", "Single Space", "cube", () => go("roomgen", null, "#room-refs-root")],
    ["Apartment Generator", "Bye-Laws Compliant", "building", () => apartmentForm()],
    ["Restaurant / Commercial", "Program + Layout", "bell", () => commercialForm()]].forEach(([t, s, icon, run]) => {
@@ -1898,9 +1921,6 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     b.addEventListener("click", run);
     tools.appendChild(b);
   });
-  const moreTools = opener(el("button", "tool", `${ic("plus")}<span><b>More Tools</b></span>`));
-  moreTools.type = "button";
-  tools.appendChild(moreTools);
 
   // -- right column: the AI Spatial Copilot (the command bar itself, moved here) and the AI Detail Flow
   const side = el("aside", "side");
@@ -1909,10 +1929,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     <div class="acts" role="group" aria-label="Copilot actions"></div>`);
   const cmd = $("#cmd"), conn = cmd.querySelector(":scope > details");
   cop.querySelector(".cop-head").after(cmd);
-  const opts = el("details", "cmd-more", "<summary>Options</summary>"); // the less used controls, one click away
+  const opts = el("div", "cmd-more"); // shown in the page, not behind an "Options" fold: autonomous, project rules, conversation
   conn.before(opts);
-  opts.append(cmd.querySelector(".cmd-auto"), conn);
-  opts.append(cmd.querySelector(".cmd-rules-box"), cmd.querySelector(".cmd-hist-box"));
+  opts.append(cmd.querySelector(".cmd-auto"), cmd.querySelector(".cmd-rules-box"), cmd.querySelector(".cmd-hist-box"));
+  cmd.querySelector(".cmd-hist-box").open = true;
   cmd.hidden = false;
   [["Generate", "spark", "Create from your words, or pick what to create", () => Command.generate()],
    ["Modify", "sliders", "Apply your words to the selected object, room or the house", () => Command.modify()],
@@ -1994,7 +2014,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         b.type = "button";
         b.setAttribute("role", "radio");
         b.dataset.value = o.value;
-        b.addEventListener("click", () => pick(b));
+        b.addEventListener("click", () => { pick(b); if (strip === mini) { go("ai", "Design studio"); $("#concept-apply").focus(); } }); // on Home a pick opens the concept with its Apply button
         if (strip !== mini) { strip.appendChild(b); return; }
         const wrap = el("div", "cc-wrap"), heart = el("button", "cc-heart", ic("heart"));
         wrap.setAttribute("role", "none");
@@ -2123,7 +2143,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
   logBtn.setAttribute("aria-expanded", "false");
   logBtn.setAttribute("aria-controls", foot.id);
   logBtn.addEventListener("click", () => logBtn.setAttribute("aria-expanded", foot.classList.toggle("open") ? "true" : "false"));
-  const logSync = () => { const li = $("#log li"); logBtn.textContent = li ? li.textContent : "No activity yet"; logBtn.classList.toggle("err", !!li && li.classList.contains("err")); };
+  const logSync = () => { const li = $("#log li"); logBtn.textContent = li ? shortText(li.textContent) : "No activity yet"; logBtn.classList.toggle("err", !!li && li.classList.contains("err")); };
   new MutationObserver(logSync).observe($("#log"), { childList: true });
   logSync();
   sb.querySelector(".sb-l").append($("#engine"), $("#engine-retry"), logBtn);
@@ -2131,7 +2151,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
   let studioToggle = () => {}; // set by the Properties screen (viewport_look)
   const focusBtn = el("button", "", ic("expand"));
   const focusSync = () => focusBtn.setAttribute("aria-pressed", body.classList.contains("focus") ? "true" : "false");
-  [["layers", "Floors and rooms", () => go("architecture", "Floors and rooms")], ["grid", "All tools", null], ["sliders", "Selected object: properties and materials", () => go("inspector")],
+  [["layers", "Floors and rooms", () => go("architecture", "Floors and rooms")], ["sliders", "Selected object: properties and materials", () => go("inspector")],
    ["eye", "Studio view in SketchUp: textures, soft shadows, ambient occlusion", () => studioToggle()],
    ["camera", "Render", () => go("render")], ["expand", "Focus: hide the rail and the copilot", () => { body.classList.toggle("focus"); focusSync(); }]].forEach(([icon, tip, run]) => {
     const b = icon === "expand" ? focusBtn : el("button", "", ic(icon));
@@ -2139,7 +2159,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     b.title = tip;
     b.setAttribute("aria-label", tip);
     b.dataset.sb = icon;
-    if (run) b.addEventListener("click", run); else opener(b);
+    b.addEventListener("click", run);
     sb.querySelector(".sb-r").appendChild(b);
   });
   focusSync();
@@ -2222,9 +2242,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       document.addEventListener("pointerdown", (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) shut(false); });
       return shut;
     };
+    // the studio preview, or a "being rendered" placeholder (a finish's colour as a hint): never a flat swatch as the picture
     const thumb = (i) => (picture(i.thumb_hd || i.thumb) ? `<img src="${esc(i.thumb_hd || i.thumb)}" alt="" loading="lazy" draggable="false">`
-      : Array.isArray(i.rgb) ? `<i class="al-sw" style="--c:rgb(${i.rgb.slice(0, 3).map((n) => Math.round(+n) || 0).join(",")})"></i>`
-      : `<i class="al-ico">${ic(i.type === "material" ? "layers" : i.type === "treatment" ? "layout" : i.type === "furniture" ? "cube" : "image")}</i>`);
+      : `<i class="al-ph${i.preview === "failed" ? " off" : ""}"${Array.isArray(i.rgb) ? ` style="--c:rgb(${i.rgb.slice(0, 3).map((n) => Math.round(+n) || 0).join(",")})"` : ""}>` +
+        `<span>${i.preview === "failed" ? "No preview" : "Rendering preview…"}</span></i>`);
 
     const FIN = [["paint", "Paint", "#d9d4c7"], ["tile", "Tiles", "#b8bcc0"], ["stone", "Stone", "#9a958c"], ["wood", "Wood", "#8a5a34"], ["laminate", "Laminate", "#c2a47c"],
                  ["wallpaper", "Wallpaper", "#a7b3a0"], ["fabric", "Fabric", "#7f8aa0"], ["glass", "Glass", "#a9d3de"], ["metal", "Metal", "#8d939b"],
@@ -2241,12 +2262,16 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
                      ["study", "Home office"], ["hallway", "Hallway"], ["prayer", "Prayer room"], ["entertainment", "Entertainment"], ["outdoor", "Outdoor"], ["any", "Any room"]];
       const CON = [["feature wall", "Feature walls"], ["panelling", "Panelling"], ["partition", "Partitions"], ["ceiling", "Ceilings"]];
       const PAGE = 60;
+      const GROUPS = [["finishes", "Finishes"], ["construction", "Construction"], ["furniture", "Furniture"]];
       const S = { node: "all", q: "", sort: "", colour: [], source: "", fav: false, offset: 0, items: [], total: 0, index: [], vocab: {}, tick: 0, loaded: false,
+                  group: GROUPS.some((g) => g[0] === store.get("aai-al-group")) ? store.get("aai-al-group") : "furniture", groups: {}, previews: null,
                   open: store.json("aai-al-open") || {} };
       root.className = "al";
       root.innerHTML = `
+        <div class="seg al-groups" role="tablist" aria-label="Library">${GROUPS.map(([g, t]) => `<button type="button" role="tab" data-group="${g}"><span>${t}</span><small></small></button>`).join("")}</div>
         <div class="al-tree glass" role="navigation" aria-label="Asset categories"></div>
         <div class="al-main">
+          <p class="al-prog hint" role="status" aria-live="polite" hidden></p>
           <div class="al-bar">
             <button type="button" class="al-tog al-treebtn" aria-pressed="true" title="Show or hide the categories" aria-label="Categories">${ic("layout")}</button>
             <div class="al-search">${ic("search")}<input type="search" maxlength="80" placeholder="Search assets" aria-label="Search assets" autocomplete="off"></div>
@@ -2272,21 +2297,21 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (p[0] === "fav") return { favourites: true };
         if (p[0] === "mine") return { source: "mine" };
         if (p[0] === "recent") return { sort: "recent" };
-        if (p[0] === "con") return { type: "treatment", category: p[1] ? [p[1]] : null };
-        if (p[0] === "fin") return { type: "material", category: p[1] ? [p[1]] : null };
-        if (p[0] === "fur") return { type: "furniture" };
-        if (p[0] === "room") return { type: "furniture", room: [p[1]], exact_room: true, category: p[2] ? [p[2]] : null };
-        if (p[0] === "light") return { type: "furniture", category: ["light"] };
-        if (p[0] === "decor") return { type: "furniture", category: ["decor", "plant", "rug", "curtain"] };
+        // the library tab (S.group) chooses finishes / construction / furniture; a node only narrows inside it
+        if (p[0] === "con" || p[0] === "fin" || p[0] === "cat") return { category: p[1] ? [p[1]] : null };
+        if (p[0] === "fur") return {};
+        if (p[0] === "room") return { room: [p[1]], exact_room: true, category: p[2] ? [p[2]] : null };
+        if (p[0] === "light") return { category: ["light"] };
+        if (p[0] === "decor") return { category: ["decor", "plant", "rug", "curtain"] };
         return {};
       };
-      const hit = (i, a) => (!a.type || i.type === a.type) && (!a.source || i.source === a.source) && (!a.favourites || i.favourite) && (!a.sort || i.used) &&
+      const hit = (i, a) => i.group === S.group && (!a.type || i.type === a.type) && (!a.source || i.source === a.source) && (!a.favourites || i.favourite) && (!a.sort || i.used || i.added) &&
         (!a.room || a.room.includes(i.room)) && (!a.category || a.category.includes(i.category));
       const count = (id) => { const a = args(id); return S.index.filter((i) => hit(i, a)).length; };
       const find = (list, k) => (list.find((x) => x[0] === k) || [k, cap(k)])[1];
       const label = (id) => {
         const p = id.split(":");
-        const top = { all: "All assets", fav: "Favourites", mine: "Uploads", recent: "Recently used", con: "Construction", fin: "Finishes", fur: "Furniture", light: "Lighting", decor: "Decor" };
+        const top = { all: "All " + (GROUPS.find((g) => g[0] === S.group) || ["", "assets"])[1].toLowerCase(), fav: "Favourites", mine: "Mine (uploads)", recent: "Recently used", con: "Construction", fin: "Finishes", fur: "Furniture", light: "Lighting", decor: "Decor" };
         if (p[0] === "room") return find(ROOMS, p[1]) + (p[2] ? " · " + cap(p[2]) : "");
         return p[1] ? find(p[0] === "con" ? CON : FIN, p[1]) : top[p[0]] || cap(id);
       };
@@ -2298,14 +2323,16 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
             (kids && open ? `<ul>${kids.join("")}</ul>` : "") + "</li>";
         };
         const order = S.vocab.furniture || [];
-        const kids = (r) => [...new Set(S.index.filter((i) => i.type === "furniture" && i.room === r).map((i) => i.category))]
+        const kids = (r) => [...new Set(S.index.filter((i) => i.group === "furniture" && i.room === r).map((i) => i.category))]
           .sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((c) => row(`room:${r}:${c}`));
         const keep = document.activeElement && treeBox.contains(document.activeElement) ? document.activeElement.dataset.node || "tw:" + document.activeElement.dataset.tw : null;
+        const mine = S.index.filter((i) => i.group === S.group);
+        const conCats = [...new Set([...CON.map((c) => c[0]), ...mine.map((i) => i.category)])].filter((c) => c && count("con:" + c));
         treeBox.innerHTML = `<ul>${row("all")}</ul>` +
           `<h4>My</h4><ul>${row("fav", null, ic("star")) + row("mine", null, ic("upload")) + row("recent", null, ic("clock"))}</ul>` +
-          `<h4>Construction</h4><ul>${CON.map(([c]) => row("con:" + c)).join("")}</ul>` +
-          `<h4>Finishes</h4><ul>${row("fin") + FIN.map(([c, , col]) => row("fin:" + c, null, `<i class="al-dot" style="--c:${col}"></i>`)).join("")}</ul>` +
-          `<h4>Furniture by room</h4><ul>${row("fur") + ROOMS.map(([r]) => { const k = kids(r); return row("room:" + r, k.length ? k : null); }).join("") + row("light") + row("decor")}</ul>`;
+          (S.group === "construction" ? `<h4>Construction</h4><ul>${conCats.map((c) => row("con:" + c)).join("")}</ul>` : "") +
+          (S.group === "finishes" ? `<h4>Finishes</h4><ul>${FIN.filter(([c]) => count("fin:" + c)).map(([c, , col]) => row("fin:" + c, null, `<i class="al-dot" style="--c:${col}"></i>`)).join("")}</ul>` : "") +
+          (S.group === "furniture" ? `<h4>Furniture by room</h4><ul>${ROOMS.filter(([r]) => count("room:" + r)).map(([r]) => { const k = kids(r); return row("room:" + r, k.length ? k : null); }).join("") + row("light") + row("decor")}</ul>` : "");
         if (keep) { // the list was redrawn under the keyboard: put the focus back on the same row
           const again = [...treeBox.querySelectorAll("button")].find((b) => (b.dataset.node || "tw:" + b.dataset.tw) === keep);
           if (again) again.focus();
@@ -2324,47 +2351,56 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           (c.length > 1 ? '<button type="button" class="link" data-chip="*">Clear all</button>' : "");
       };
 
-      // thumbnails are built a few at a time, only for the cards in view that can have a picture and have none
-      const need = new Set(), tried = new Set();
-      let pumping = false;
+      // previews: every missing one is drawn in the background (finishes in Blender, the rest in a SketchUp studio scene).
+      // A card shows a placeholder until its picture exists; while any is being drawn the page asks assets_thumbs every
+      // 2 s (which also draws the cards in view first), swaps each new picture in and shows the progress above the grid.
+      const failedIds = new Set();
+      let polling = false, pollTimer = 0, idle = 0;
       const cardOf = (id) => [...grid.children].find((c) => c.dataset.id === id);
+      const progress = (sum) => {
+        const g = sum && sum[S.group], p = q(".al-prog");
+        if (sum) S.previews = sum;
+        const busy = g ? (g.rendering || 0) + (g.missing || 0) : 0;
+        p.hidden = !g || (!busy && !g.failed);
+        if (g) p.innerHTML = busy ? `<i class="al-spin" aria-hidden="true"></i>Studio previews: ${g.ready} of ${g.total} ready, ${busy} being rendered…`
+          : g.failed ? `${plural(g.failed, "preview")} could not be rendered; they show a placeholder.` : "";
+      };
+      const setThumb = (id, url) => {
+        [S.items, S.index].forEach((l) => { const it = l.find((x) => x.id === id); if (it) { it.thumb = url; it.preview = "ready"; } });
+        const c = cardOf(id);
+        if (c) c.querySelector(".al-thumb").innerHTML = thumb({ thumb: url });
+        if (drawer && drawer.dataset.id === id) drawer.querySelector(".al-big").innerHTML = thumb({ thumb: url });
+      };
       const pump = async () => {
-        if (pumping || !need.size) return;
-        pumping = true;
-        const ids = [...need].slice(0, 12);
-        ids.forEach((id) => { need.delete(id); tried.add(id); });
-        const r = await rpc("assets_thumbs", { ids, limit: 12 });
-        ((r.ok && r.data && r.data.built) || []).forEach((b) => {
-          if (!picture(b.thumb)) return;
-          [S.items, S.index].forEach((l) => { const it = l.find((x) => x.id === b.id); if (it) it.thumb = b.thumb; });
-          const c = cardOf(b.id);
-          if (c) c.querySelector(".al-thumb").innerHTML = thumb(b);
-        });
-        pumping = false;
-        pump();
+        clearTimeout(pollTimer);
+        if (polling || !S.loaded) return;
+        const ids = S.items.filter((i) => !picture(i.thumb) && !failedIds.has(i.id)).map((i) => i.id);
+        if (drawer && drawer.dataset.wait) ids.unshift(drawer.dataset.id);
+        const g = S.previews && S.previews[S.group];
+        if (!ids.length && !(g && (g.rendering || g.missing))) return progress(S.previews);
+        polling = true;
+        const r = await rpc("assets_thumbs", ids.length ? { ids: [...new Set(ids)], limit: 3, budget_s: 2 } : { group: S.group, limit: 3, budget_s: 2 });
+        polling = false;
+        const d = r.data || {};
+        (d.built || []).forEach((b) => { if (picture(b.thumb)) { setThumb(b.id, b.thumb + (b.thumb.includes("?") ? "&" : "?") + "v=" + Date.now()); if (drawer && drawer.dataset.id === b.id) delete drawer.dataset.wait; } });
+        (d.failed || []).forEach((f) => failedIds.add(f.id));
+        progress(d.summary);
+        const g2 = d.summary && d.summary[S.group];
+        idle = (d.built || []).length || (d.remaining || 0) + (d.pending || 0) ? 0 : idle + 1; // nothing moving for 6 rounds: stop asking
+        if (r.ok && idle < 6 && ((d.remaining || 0) + (d.pending || 0) > 0 || (g2 && (g2.rendering || g2.missing)) || (drawer && drawer.dataset.wait))) pollTimer = setTimeout(pump, 2000);
       };
-      const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
-        es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); need.add(e.target.dataset.id); } });
-        pump();
-      }, { root: main, rootMargin: "160px" }) : null;
-      const want = (card) => {
-        const i = S.items.find((x) => x.id === card.dataset.id);
-        if (!i || picture(i.thumb) || tried.has(i.id) || !(i.type === "material" || (i.type === "furniture" && i.source === "mine"))) return;
-        if (io) io.observe(card); else { need.add(i.id); pump(); }
-      };
+      const want = () => { idle = 0; if (!polling) { clearTimeout(pollTimer); pollTimer = setTimeout(pump, 300); } };
 
       const draw = () => {
-        need.clear();
-        if (io) io.disconnect();
-        grid.innerHTML = S.items.map((i) => `<li class="al-card" data-id="${esc(i.id)}"><button type="button" class="al-open" title="${esc(i.name)}"><span class="al-thumb">${thumb(i)}</span><span class="al-name">${esc(i.name)}</span></button>` +
+        grid.innerHTML = S.items.map((i) => `<li class="al-card" data-id="${esc(i.id)}"><button type="button" class="al-open" title="${esc(i.name)}"><span class="al-thumb">${thumb(i)}</span><span class="al-name">${esc(i.source === "mine" ? cap(i.name) : i.name)}</span></button>` +
           `<button type="button" class="al-star" aria-pressed="${i.favourite ? "true" : "false"}" aria-label="Favourite: ${esc(i.name)}" title="Favourite">${ic("star")}</button>${i.source === "mine" ? '<span class="al-mine">Mine</span>' : ""}</li>`).join("") ||
           `<li class="al-none">${S.loaded && !grid.hasAttribute("aria-busy") ? "Nothing here yet. Change the filters, or add your own with Add." : "Loading…"}</li>`;
         [...grid.children].forEach((c) => {
           if (!c.dataset.id) return;
           const img = c.querySelector("img");
-          if (img) img.addEventListener("error", () => { const i = S.items.find((x) => x.id === c.dataset.id); if (!i) return; i.thumb = null; c.querySelector(".al-thumb").innerHTML = thumb(i); want(c); });
-          want(c);
+          if (img) img.addEventListener("error", () => { const i = S.items.find((x) => x.id === c.dataset.id); if (!i) return; i.thumb = null; c.querySelector(".al-thumb").innerHTML = thumb(i); want(); });
         });
+        want();
         const pages = Math.max(1, Math.ceil(S.total / PAGE)), page = Math.floor(S.offset / PAGE) + 1;
         q(".al-page").textContent = `${page} / ${pages}`;
         q('[data-step="-1"]').disabled = page <= 1;
@@ -2377,11 +2413,14 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         // room / category / favourites-first sort here (the engine sorts by name, colour, size, recent): up to 500 items are fetched, sorted and paged
         const by = (k) => (x, y) => String(x[k] || "").localeCompare(String(y[k] || "")) || String(x.name).localeCompare(String(y.name));
         const own = { room: by("room"), category: by("category"), favfirst: (x, y) => (y.favourite ? 1 : 0) - (x.favourite ? 1 : 0) || String(x.name).localeCompare(String(y.name)) }[S.sort];
-        const r = await rpc("assets_list", { type: a.type || "all", room: a.room || [], category: a.category || [], exact_room: !!a.exact_room, colour: S.colour, source: S.source || a.source || "",
+        const r = await rpc("assets_list", { group: S.group, type: a.type || "all", room: a.room || [], category: a.category || [], exact_room: !!a.exact_room, colour: S.colour, source: S.source || a.source || "",
                                              search: S.q, sort: own ? "" : S.sort || a.sort || "", favourites: !!(S.fav || a.favourites), limit: own ? 500 : PAGE, offset: own ? 0 : S.offset });
         if (t !== S.tick) return;
         grid.removeAttribute("aria-busy");
         const d = r.data || {};
+        if (d.groups) S.groups = d.groups;
+        groupTabs();
+        progress(d.previews);
         S.items = d.items || [];
         if (own) S.items = S.items.slice().sort(own).slice(S.offset, S.offset + PAGE);
         S.total = d.total || 0;
@@ -2404,7 +2443,15 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         tree();
       };
       const refresh = () => { index(); return load(); };
+      const groupTabs = () => root.querySelectorAll(".al-groups button").forEach((b) => {
+        b.setAttribute("aria-selected", b.dataset.group === S.group ? "true" : "false");
+        b.setAttribute("aria-pressed", b.dataset.group === S.group ? "true" : "false");
+        const n = S.groups[b.dataset.group];
+        b.querySelector("small").textContent = n == null ? "" : n;
+      });
+      const setGroup = (g) => { if (!GROUPS.some((x) => x[0] === g)) return; store.set("aai-al-group", g); failedIds.clear(); idle = 0; return change({ group: g, node: "all" }); };
       const sync = () => {
+        groupTabs();
         q(".al-search input").value = S.q;
         q(".al-sort").value = S.sort;
         q(".al-favbtn").setAttribute("aria-pressed", S.fav ? "true" : "false");
@@ -2450,12 +2497,15 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           <label>Category<select class="al-c"${mine ? "" : " disabled"}>${opts(S.vocab[i.type], i.category)}</select></label>
           <dl class="al-meta"><dt>Source</dt><dd>${mine ? "Mine" : "Built-in"}</dd><dt>Size</dt><dd>${esc(size)}</dd>${i.colour_family ? `<dt>Colour</dt><dd>${esc(cap(i.colour_family))}</dd>` : ""}${i.used ? `<dt>Last used</dt><dd>${esc(i.used)}</dd>` : ""}</dl>
           ${mine ? "" : '<p class="hint">A built-in item can be used and made a favourite; its name and category are fixed.</p>'}
+          ${i.type === "furniture" ? `<div class="al-edit">${mine && i.path !== false ? "" : '<p class="hint">Built-in piece: its size and materials come from the design. Place it, then select it in SketchUp: Properties changes its size and replaces its materials.</p>'}</div>` : ""}
           <p class="al-dmsg hint" role="status"></p>
-          <div class="al-dacts"><button type="button" class="primary al-use">${i.type === "material" ? "Apply to the selection" : mine && i.type === "furniture" ? "Place in the model" : "Use"}</button>
+          <div class="al-dacts"><button type="button" class="primary al-use">${i.type === "material" ? "Apply to the selection" : i.type === "furniture" && (mine || /^tpl:/.test(i.id)) ? "Place in the model" : "Use"}</button>
+            ${i.type === "material" ? '<button type="button" class="al-every" title="Every face and object in the model that has the material of the selected face or object takes this finish">Replace everywhere</button>' : ""}
             <button type="button" class="al-tog al-dfav" aria-pressed="${i.favourite ? "true" : "false"}">${ic("star")}Favourite</button>
             ${mine ? `<button type="button" class="link danger al-rm">${ic("trash")}Remove</button>` : ""}</div>`);
         drawer.setAttribute("role", "dialog");
         drawer.setAttribute("aria-label", "Details: " + i.name);
+        drawer.dataset.id = i.id;
         const d = drawer, msg = d.querySelector(".al-dmsg");
         const upd = async (patch) => {
           const r = await rpc("assets_update", Object.assign({ id: i.id }, patch));
@@ -2491,6 +2541,96 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           b.disabled = false;
           if (r.ok) index();
         });
+        const every = d.querySelector(".al-every");
+        if (every) every.addEventListener("click", async () => {
+          every.disabled = true;
+          const r = await rpc("assets_use", { id: i.id, mode: "replace" });
+          msg.textContent = r.text || "";
+          say(r);
+          every.disabled = false;
+        });
+        // size (W, D, H with the proportion lock) and material slots of the owner's piece: saved as its defaults in a
+        // variant file (the .skp itself is never changed); the preview is drawn again and placing uses the edit
+        const box = d.querySelector(".al-edit");
+        if (box && mine) {
+          let m = null, lock = false;
+          const NAMES = ["Width", "Depth", "Height"];
+          const paint = () => {
+            if (!d.isConnected) return;
+            lock = !!m.lock_proportions;
+            box.innerHTML = `<h4>Size</h4>
+              <div class="al-size3">${NAMES.map((t, n) => `<label>${t}, mm<input type="number" data-n="${n}" min="10" max="10000" step="1" value="${Math.round(+m.size_mm[n])}"></label>`).join("")}</div>
+              <div class="al-row2"><label class="al-line"><input type="checkbox" class="al-lock"${lock ? " checked" : ""}>Keep proportions</label>
+                ${m.size_set ? '<button type="button" class="link al-rsize">Reset to the model size</button>' : ""}</div>
+              <p class="hint">The model's own size: ${m.base_size_mm.map((v) => Math.round(+v)).join(" × ")} mm</p>
+              <h4>Materials</h4>
+              <ul class="al-slots">${m.slots.map((s, n) => `<li data-n="${n}"><i class="al-dot" style="--c:${s.rgb ? `rgb(${s.rgb.join(",")})` : "#d8d8d8"}"></i>` +
+                `<span><b>${esc(s.slot === "(default)" ? "No material (default)" : s.slot)}</b><small>${s.share}% of the surface${s.textured ? ", textured" : ""}${s.replaced_by ? " · now " + esc(s.replaced_by.name || "a colour") : ""}</small></span>` +
+                `<button type="button" class="link al-rep">Replace</button>${s.replaced_by ? '<button type="button" class="link al-orig">Original</button>' : ""}</li>`).join("")}</ul>
+              ${m.slots.some((s) => s.replaced_by) ? '<button type="button" class="link al-rmats">Put every original material back</button>' : ""}
+              <div class="al-pick" hidden></div>
+              <p class="hint">Saved as this piece's defaults: placing it from the library uses them. Your own .skp file is never changed.</p>`;
+          };
+          const read = async () => {
+            const r = await rpc("assets_materials", { id: i.id });
+            if (!d.isConnected) return;
+            if (!r.ok || !r.data || !r.data.editable) { box.innerHTML = `<p class="hint">${esc(r.text || "This piece cannot be edited.")}</p>`; return; }
+            m = r.data;
+            paint();
+          };
+          const edit = async (patch) => {
+            box.setAttribute("aria-busy", "true");
+            msg.textContent = "Saving…";
+            const r = await rpc("assets_update", Object.assign({ id: i.id }, patch));
+            box.removeAttribute("aria-busy");
+            msg.textContent = r.text || "";
+            say(r);
+            if (r.ok && r.data && r.data.item) {
+              Object.assign(i, r.data.item);
+              d.querySelector(".al-big").innerHTML = thumb(i);
+              const c = cardOf(i.id);
+              if (c) c.querySelector(".al-thumb").innerHTML = thumb(i);
+              d.dataset.wait = "1";
+              want();
+            }
+            await read();
+            return r;
+          };
+          box.innerHTML = '<p class="hint"><i class="al-spin" aria-hidden="true"></i>Reading the model…</p>';
+          read();
+          box.addEventListener("change", (e) => {
+            const f = e.target;
+            if (f.classList.contains("al-lock")) return edit({ proportional: f.checked });
+            if (f.dataset.n == null) return;
+            const v = +f.value;
+            if (!(v >= 10 && v <= 10000)) { msg.textContent = "Each size is 10 to 10000 mm."; f.value = Math.round(+m.size_mm[+f.dataset.n]); return; }
+            const size = [null, null, null];
+            size[+f.dataset.n] = v;
+            edit({ size_mm: size, proportional: !!box.querySelector(".al-lock").checked });
+          });
+          box.addEventListener("click", async (e) => {
+            const t = e.target, li = t.closest("li[data-n]"), s = li && m.slots[+li.dataset.n];
+            if (t.closest(".al-rsize")) return edit({ reset_size: true });
+            if (t.closest(".al-rmats")) return edit({ reset_materials: true });
+            if (t.closest(".al-orig") && s) return edit({ materials: { [s.slot]: null } });
+            const card = t.closest(".al-pick [data-fin]");
+            if (card) return edit({ materials: { [box.querySelector(".al-pick").dataset.slot]: card.dataset.fin } });
+            if (!t.closest(".al-rep") || !s) return;
+            // the finishes library, the same studio previews as the Finishes tab, with a search
+            const pk = box.querySelector(".al-pick");
+            pk.hidden = false;
+            pk.dataset.slot = s.slot;
+            pk.innerHTML = `<div class="al-search">${ic("search")}<input type="search" placeholder="Search finishes for ${esc(s.slot)}" aria-label="Search finishes"></div><ul class="al-grid al-mini"></ul>`;
+            const fill = async (text) => {
+              const r = await rpc("assets_list", { group: "finishes", search: text || "", limit: 120 });
+              pk.querySelector("ul").innerHTML = ((r.data && r.data.items) || []).map((f) => `<li class="al-card"><button type="button" class="al-open" data-fin="${esc(f.id)}" title="${esc(f.name)}"><span class="al-thumb">${thumb(f)}</span><span class="al-name">${esc(f.name)}</span></button></li>`).join("") || '<li class="al-none">No finish found.</li>';
+            };
+            let typed;
+            pk.querySelector("input").addEventListener("input", (ev) => { clearTimeout(typed); typed = setTimeout(() => fill(ev.target.value.trim()), 250); });
+            fill("");
+            pk.scrollIntoView({ block: "nearest" });
+          });
+        }
         const rm = d.querySelector(".al-rm");
         if (rm) rm.addEventListener("click", () => confirmBox("Remove from the library", `${i.name} and its library files are deleted from this computer. This cannot be undone.`, "Remove", async () => {
           const r = await upd({ remove: true });
@@ -2600,6 +2740,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       });
 
       // -- wiring
+      q(".al-groups").addEventListener("click", (e) => { const b = e.target.closest("[data-group]"); if (b) setGroup(b.dataset.group); });
       treeBox.addEventListener("click", (e) => {
         const tw = e.target.closest("[data-tw]"), node = e.target.closest("[data-node]");
         if (tw) { S.open[tw.dataset.tw] = !S.open[tw.dataset.tw]; store.set("aai-al-open", JSON.stringify(S.open)); tree(); }
@@ -2631,7 +2772,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       });
       q(".al-pager").addEventListener("click", (e) => { const b = e.target.closest("[data-step]"); if (!b) return; S.offset = Math.max(0, S.offset + PAGE * +b.dataset.step); load(); main.scrollTop = 0; });
       showAssets = () => { if (S.loaded) return; S.loaded = true; index(); sync(); };
-      [["materials", "fin"], ["assets", "all"]].forEach(([k, node]) => { const b = $(`.rail button[data-rail="${k}"]`); if (b) b.addEventListener("click", () => { S.loaded = true; index(); pick(node); }); });
+      [["materials", "finishes"], ["assets", null]].forEach(([k, g]) => { const b = $(`.rail button[data-rail="${k}"]`); if (b) b.addEventListener("click", () => { S.loaded = true; index(); if (g) setGroup(g); else sync(); }); });
+      App.assetsGroup = (g) => { S.loaded = true; index(); return setGroup(g); }; // the Materials rail entry and tests open a library tab
       const old = $("#tab-library h2.sub.fold"); // the older by-kind list sits under the library, shut the first time
       if (old && !store.get("aai-al-seen")) { store.set("aai-al-seen", "1"); if (old.getAttribute("aria-expanded") === "true") old.click(); }
       draw();
@@ -3065,6 +3207,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const kindTag = (p) => (p.source === "mine" ? `<span class="rr-tag${p.kind === "moodboard" ? " mood" : ""}">${ic(p.kind === "moodboard" ? "board" : "camera")}${p.kind === "moodboard" ? "Mood board" : "Photo"}</span>` : "");
       // a picture when the preset has one; else a card composed from its own palette: the wall colour with the style set in type, the other finishes as bands
       const art = (p) => {
+        const pv = p.preview && (picture(p.preview) ? p.preview : fileUrl(String(p.preview)));
+        if (pv) return `<img class="pimg" src="${esc(pv)}" alt="" loading="lazy" draggable="false">${(p.palette || []).length ? `<span class="pl-strip" aria-hidden="true">${p.palette.slice(0, 6).map((c) => `<i style="--c:${hex(c)}"></i>`).join("")}</span>` : ""}`;
         if (picture(p.image)) return `<img src="${esc(p.image)}" alt="" loading="lazy" draggable="false">`;
         const pal = (p.palette || []).map(hex);
         if (!pal.length) return `<i class="al-ico">${ic(p.kind === "moodboard" ? "board" : "image")}</i>`;
@@ -3175,7 +3319,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       };
       const typeOpts = (blank) => (blank ? `<option value="">${blank}</option>` : "") + P.types.map((t) => `<option value="${esc(t.id)}"${t.id === P.type ? " selected" : ""}>${esc(t.label)}</option>`).join("");
       const kindOpts = (blank) => (blank ? `<option value="">${blank}</option>` : "") + P.kinds.map((k) => `<option value="${esc(k)}">${k === "moodboard" ? "Mood board / concept board" : "Room photo"}</option>`).join("");
-      const mine = async (text) => { P.source = "mine"; await plLoad(); note.textContent = text || ""; };
+      const mine = async (text, type) => { P.source = "mine"; P.type = type || ""; await plLoad(); note.textContent = text || ""; }; // the new presets must show: the room-type filter is set to theirs, or All
       const addMine = () => modal("Add my preset", `<label>Room type<select name="room_type" required>${typeOpts()}</select></label>
           <label>Kind<select name="kind">${kindOpts()}</select></label>
           <label>Name (optional)<input name="name" maxlength="60" autocomplete="off"></label>
@@ -3193,7 +3337,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (!n) return (last && last.text) || "No image added";
         log(true, `${plural(n, "preset")} added to the inspiration library`);
         close();
-        mine(`${plural(n, "preset")} added.`);
+        mine(`${plural(n, "preset")} added.`, f.room_type.value);
         return "";
       });
       const importFolder = () => modal("Import a folder", `<label>Folder (full path)<input name="path" required maxlength="400" placeholder="A:/SKETCHUP/References/Bedrooms" autocomplete="off"></label>
@@ -3233,7 +3377,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     let fpLoad = () => {}, closeFly = () => {};
     if (fp) {
       const G = { info: null, tools: null, st: 0, sort: "", tool: null, variant: null, vals: {}, res: null, fres: null, soon: {}, t: null };
-      const LABEL = { room_id: "Room", to_room_id: "Room on the other side", wall: "Wall", corner: "Corner", offset_mm: "Offset", width_mm: "Width", depth_mm: "Depth", size_mm: "Size", door: "Door in it", floor: "Floor" };
+      const LABEL = { room_id: "Room", to_room_id: "Room on the other side", wall: "Wall", corner: "Corner", offset_mm: "Offset", width_mm: "Width", depth_mm: "Depth", size_mm: "Size", door: "Door in it", floor: "Floor", sill_mm: "Sill height", height_mm: "Height", grid_mm: "Grid spacing", use: "Room use" };
       fp.className = "fp";
       fp.innerHTML = `<div class="al-none fp-empty" hidden><p>No house yet. Draft a plan from a brief in Design: its floors, rooms and plan tools are then listed here.</p><button type="button" class="fp-design">Open Design</button></div>
         <div class="fp-tools glass" role="navigation" aria-label="Plan tools"></div>
@@ -3245,7 +3389,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const st = () => storeys()[G.st] || storeys()[0];
       const rooms = () => storeys().reduce((l, s) => l.concat((s.rooms || []).map((r) => Object.assign({ floor: s.name }, r))), []);
       const area = (m2, ft2) => (m2 == null ? "Not known" : `${(+m2).toFixed(1)} m² <small>${ft2 == null ? "" : (+ft2).toFixed(0) + " ft²"}</small>`);
-      const soon = () => '<i class="fp-soon">Not built</i>';
+      const soon = () => "";
+      // a variant that changes a size or a place needs that number (the engine refuses without it): asked as required, not optional
+      const VNEEDS = { widen: ["width_mm"], resize: ["width_mm"], move: ["offset_mm"] };
+      const reqd = (t) => (t.needs || []).concat((VNEEDS[G.variant] || []).filter((k) => (t.optional || []).includes(k)));
       const tools = () => {
         const T = G.tools || {}, list = T.tools || [];
         q(".fp-tools").innerHTML = (T.editable === false && T.why_not_editable ? `<p class="ip-why">${esc(T.why_not_editable)}</p>` : "") +
@@ -3260,6 +3407,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (k === "room_id" || k === "to_room_id") return `<label><span>${lab}${opt}</span><select name="${k}">${req ? "" : '<option value="">Not named</option>'}${storeys().map((s) => `<optgroup label="${esc(s.name)}">${(s.rooms || []).map((r) => `<option value="${esc(r.id)}"${r.id === v ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>`).join("")}</select></label>`;
         if (k === "wall") return `<div class="fp-f"><span id="fp-wall-l">${lab}${opt}</span><div class="fp-wall" role="group" aria-labelledby="fp-wall-l">${[["n", "North"], ["w", "West"], ["e", "East"], ["s", "South"]].map(([w, n]) => `<button type="button" data-wall="${w}" aria-pressed="${v === w ? "true" : "false"}" aria-label="${n} wall" title="${n} wall">${w.toUpperCase()}</button>`).join("")}<i></i></div></div>`;
         if (k === "corner") return `<div class="fp-f"><span id="fp-corner-l">${lab}${opt}</span><div class="seg" role="group" aria-labelledby="fp-corner-l">${["nw", "ne", "sw", "se"].map((c) => `<button type="button" data-corner="${c}" aria-pressed="${v === c ? "true" : "false"}">${c.toUpperCase()}</button>`).join("")}</div></div>`;
+        if (k === "use") return `<label><span>${lab}${opt}</span><select name="use">${req ? "" : '<option value="">Engine\'s choice</option>'}${["living", "bedroom", "kitchen", "dining", "bathroom", "study", "pooja", "store", "utility", "hall", "garage", "balcony"].map((o) => `<option value="${o}"${o === v ? " selected" : ""}>${cap(o)}</option>`).join("")}</select></label>`;
         if (k === "door") return `<label><span>${lab}${opt}</span><select name="door">${["", "hinged", "sliding", "open"].map((o) => `<option value="${o}"${o === (v || "") ? " selected" : ""}>${o ? cap(o) : "Engine's choice"}</option>`).join("")}</select></label>`;
         if (k === "floor") return `<label><span>${lab}${opt}</span><select name="floor">${storeys().map((s) => `<option value="${+s.index}"${+s.index === +v ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`;
         return /_mm$/.test(k) ? numField(k, req, v) : `<label><span>${lab}${opt}</span><input name="${esc(k)}" maxlength="60" value="${esc(v == null ? "" : v)}"></label>`;
@@ -3267,18 +3415,21 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const resHtml = (r) => {
         if (!r) return "";
         const d = r.data || {};
-        return `<div class="fp-res" role="status"><p class="pl-text ${r.ok ? "ok" : "err"}">${esc(r.text || (r.ok ? "Done" : "Not changed"))}</p>${items(d.applied)}${items(d.refused, "pl-warn")}${items(d.questions, "pl-warn")}` +
-          ((d.needs || []).length ? `<p class="hint">Still needed: ${esc(d.needs.map((k) => LABEL[k] || cap(k)).join(", "))}</p>` : "") + (d.missing ? `<p class="hint">${esc(d.missing)}</p>` : "") +
+        const ask = !r.ok && (d.needs || []).includes("confirm") && r._again;
+        // the change in plain words: the rebuild's part counts, cove notes and QA list stay in the log (the checks are listed below)
+        const plain = (t) => String(t || "").split(/\.\s+(?:Plan tool|Heights)\b/)[0].replace(/: \d+ parts; [\s\S]*$/, "").trim();
+        return `<div class="fp-res" role="status"><p class="pl-text ${r.ok ? "ok" : "err"}">${esc(plain(r.text) || (r.ok ? "Done" : "Not changed"))}</p>${ask ? `<div class="row wrap"><button type="button" class="primary fp-confirm" data-k="${r === G.fres ? "fres" : "res"}">Confirm</button><span class="hint">Nothing changes until you confirm.</span></div>` : ""}${items(d.applied)}${items([...(d.refused || []).map((x) => (x && typeof x === "object" ? x.why || x.text : x)), ...(d.questions || [])].filter((w) => w && !String(r.text || "").includes(w)), "pl-warn")}` + /* a refusal's reason only, once: the text above already says it; the engine's op record is not for the owner */
+          ((d.needs || []).filter((k) => k !== "confirm").length ? `<p class="hint">Still needed: ${esc(d.needs.filter((k) => k !== "confirm").map((k) => LABEL[k] || cap(k)).join(", "))}</p>` : "") + (d.missing ? `<p class="hint">${esc(d.missing)}</p>` : "") +
           (d.checks ? `<p class="hint">Checks: ${+d.checks_passed || 0} of ${+d.checks} pass${d.version ? ` · plan version ${esc(d.version)}` : ""}</p>${items(d.failing, "pl-warn")}` : "") + "</div>";
       };
       const form = () => {
         const t = G.tool, v = t && (t.variants || []).find((x) => x.id === G.variant);
         q(".fp-form").innerHTML = t ? `<form><h3>${ic(I[t.id] ? t.id : "layout")}${esc(t.label)}${v ? ` <small>${esc(v.label)}</small>` : ""}</h3>${resHtml(G.res)}
-            ${(t.needs || []).map((k) => field(k, true)).join("")}${(t.optional || []).map((k) => field(k, false)).join("")}
+            ${reqd(t).filter((k) => k !== "confirm").map((k) => field(k, true)).join("")}${(t.optional || []).filter((k) => k !== "confirm" && !reqd(t).includes(k)).map((k) => field(k, false)).join("")}
             <p class="hint">The engine writes the next plan version and the whole house is rebuilt from it in one undo step.</p>
             <p class="ip-err" role="alert"></p>
             <div class="al-end"><button type="button" class="fp-cancel">Close</button><button type="submit" class="primary">Apply</button></div></form>`
-          : `<h3>Plan tools</h3><p class="hint">Pick a tool on the left. A tool marked Not built cannot be drawn by the planner yet: point at it to see why.</p>${resHtml(G.res)}`;
+          : `<h3>Plan tools</h3><p class="hint">Pick a tool on the left. A tool that cannot run here says why when you point at it.</p>${resHtml(G.res)}`;
       };
       const floor = () => {
         const s = st(), F = G.info, L = F.limits || {}, T = F.totals || {}, all = F.heights_scope === "house" && storeys().length > 1 ? " <small>every floor</small>" : "";
@@ -3352,6 +3503,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       };
       document.addEventListener("pointerdown", (e) => { if (fly && !fly.contains(e.target) && !fly.from.contains(e.target)) closeFly(); });
       fp.addEventListener("click", async (e) => {
+        const cf = e.target.closest(".fp-confirm");
+        if (cf) { const r0 = G[cf.dataset.k], [act, ag] = r0._again; cf.disabled = true; const r = await rpc(act, Object.assign({}, ag, { confirm: "yes" })); G[cf.dataset.k] = r; say(r); if (r.ok && !take(r.data)) await fpLoad(); return draw(); }
         const t = e.target, tile = t.closest(".fp-tile"), wall = t.closest("[data-wall]"), corner = t.closest("[data-corner]"), add = t.closest("[data-add]");
         if (t.closest(".fp-design")) return go("ai");
         if (tile) {
@@ -3369,6 +3522,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           add.disabled = true;
           const r = await rpc("floor_add", { where: add.dataset.add });
           if (!r.ok && (!r.data || r.data.available === false)) G.soon[add.dataset.add] = (r.data && r.data.missing) || r.text || "Not built yet";
+          r._again = ["floor_add", { where: add.dataset.add }];
           G.fres = r;
           if (r.ok && !take(r.data)) return fpLoad();
           floor();
@@ -3405,11 +3559,12 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         const t = G.tool, a = { tool: t.id };
         if (G.variant) a.variant = G.variant;
         (t.needs || []).concat(t.optional || []).forEach((k) => { const v = G.vals[k] != null ? G.vals[k] : f.elements[k] ? f.elements[k].value : null; if (v != null && v !== "") a[k] = /_mm$/.test(k) || k === "floor" ? +v : v; });
-        const miss = (t.needs || []).filter((k) => a[k] == null);
+        const miss = reqd(t).filter((k) => a[k] == null);
         if (miss.length) { f.querySelector(".ip-err").textContent = "Needed: " + miss.map((k) => LABEL[k] || cap(k)).join(", "); return; }
         btn.disabled = true;
         btn.textContent = "Working…";
         const r = G.res = await rpc("plan_tool_apply", a);
+        r._again = ["plan_tool_apply", a];
         say(r);
         const got = take(r.data);
         if (r.ok) { const [i, p] = await Promise.all([got ? null : rpc("floor_info"), rpc("plan_tools")]); if (i && i.data && "has_house" in i.data) G.info = i.data; if (p.ok && p.data) G.tools = p.data; }
@@ -3447,9 +3602,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const ENG = { vray: "V-Ray", cycles: "ARCHITECT AI Render", eevee: "Fast preview (Eevee)", viewport: "Fast preview (SketchUp view)" };
       const QUAL = { fast: "Fast (viewport look)", draft: "Draft", standard: "Standard", high: "High", ultra: "Ultra" };
       const RESL = { "720p": "720p", "1080p": "1080p (Full HD)", "1440p": "2K (1440p)", "2160p": "4K (2160p)", "4320p": "8K (4320p)", "2k": "2K", "4k": "4K", "8k": "8K", "16k": "16K", "18k": "18K" };
-      const LIGHT = { day: "Day", golden_hour: "Golden hour", dusk: "Dusk", night: "Night", overcast: "Overcast", site_sun: "Site sun (this model's)" };
-      const R = { caps: null, cams: null, gal: [], type: "photo", s: { quality: "standard", engine: "auto", resolution: "1080p", aspect: "16:9", fps: 30, duration: "", lighting: "day", camera: "current", top_mode: "plan" },
-                  rooms: null, est: null, job: null, timer: null, fails: 0, tick: 0, msg: "" };
+      const LIGHT = { warm_evening: "Warm evening (rooms: lamps, coves, soft daylight)", day: "Day", golden_hour: "Golden hour", dusk: "Dusk", night: "Night", overcast: "Overcast", site_sun: "Site sun (this model's)" };
+      const R = { caps: null, cams: null, gal: [], type: "photo", s: { quality: "standard", engine: "auto", resolution: "1080p", aspect: "16:9", fps: 30, duration: "", lighting: "day", dof: "soft", camera: "current", top_mode: "plan" },
+                  rooms: null, est: null, job: null, timer: null, fails: 0, tick: 0, msg: "", camPicked: false, lightPicked: false };
+      const interiorCam = () => { const rs = (R.cams && R.cams.rooms) || []; if (R.type === "walkthrough" || R.type === "tour") return true; if (/^room:/.test(R.s.camera) || R.s.camera === "auto") return true; return R.s.camera === "current" && rs.length > 0 && !(R.cams && R.cams.default_camera); }; // a room's picture is a warm evening unless the user picked a light
       rn.className = "rn";
       rn.innerHTML = `<section class="glass rn-card rn-top"><div class="rn-engines" aria-label="Render engines on this computer"></div>
           <div class="rn-types" role="radiogroup" aria-label="What to render"></div></section>
@@ -3479,7 +3635,9 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           if (t === "video" && c === "all") o.camera = { source: "scene", scenes: sc.map((x) => x.name) };
           else if (/^scene:/.test(c)) o.camera = { source: "scene", scene: c.slice(6) };
           else if (/^room:/.test(c)) o.camera = { source: "room", room_id: c.slice(5) };
+          else if (c === "auto") o.camera = { source: "current", auto_interior: true };
           else o.camera = { source: "current" };
+          if (t === "photo" && s.dof && s.dof !== "off") o.camera.dof = s.dof === "strong" ? 2.8 : 5.6;
         }
         if (t === "tour" && R.rooms && R.rooms.length) { const all = ((R.cams && R.cams.rooms) || []).map((r) => r.id); if (R.rooms.length < all.length) o.rooms = R.rooms.slice(); }
         return o;
@@ -3493,6 +3651,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const drawForm = () => {
         const c = caps(), t = R.type, s = R.s, pan = t === "panorama" || t === "tour";
         const rt = resTable(t);
+        if (!R.lightPicked && t !== "top") s.lighting = interiorCam() ? "warm_evening" : "day";
         if (rt.length && !rt.some(([n]) => n === s.resolution)) s.resolution = (rt.find(([n]) => n === "1080p") || rt[0])[0];
         const engines = [["auto", "Automatic (best for the quality)"]].concat(engAvail().map((e) => [e.name, ENG[e.name] || e.name]));
         if (!engines.some(([v]) => v === s.engine)) s.engine = "auto";
@@ -3500,9 +3659,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         const lt = (c.lighting || Object.keys(LIGHT)).map((k) => [k, LIGHT[k] || cap(k)]);
         const sc = (R.cams && R.cams.scenes) || [], rooms = (R.cams && R.cams.rooms) || [];
         const camOpts = `<option value="current"${s.camera === "current" ? " selected" : ""}>Current SketchUp view</option>` +
+          (R.cams && R.cams.auto_interior ? `<option value="auto"${s.camera === "auto" ? " selected" : ""}>Inside the room (composed view)</option>` : "") +
           (t === "video" && sc.length > 1 ? `<option value="all"${s.camera === "all" ? " selected" : ""}>All ${sc.length} saved scenes, in order</option>` : "") +
           (sc.length ? `<optgroup label="Saved scenes">${optHtml(sc.map((x) => ["scene:" + x.name, x.name]), s.camera)}</optgroup>` : "") +
-          (rooms.length ? `<optgroup label="Rooms (eye level)">${optHtml(rooms.map((r) => ["room:" + r.id, `${r.name || r.id}${r.storey != null && r.storey !== "" ? " · " + r.storey : ""}`]), s.camera)}</optgroup>` : "");
+          (rooms.length ? `<optgroup label="Rooms (composed view)">${optHtml(rooms.map((r) => ["room:" + r.id, `${r.name || r.id}${r.storey != null && r.storey !== "" ? " · " + r.storey : ""}`]), s.camera)}</optgroup>` : "");
         const wt = (R.cams && R.cams.walkthrough) || null;
         let cam = "";
         if (t === "photo" || t === "panorama" || t === "video") cam = `<label>Camera<select name="camera">${camOpts}</select></label>`;
@@ -3517,7 +3677,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           <label>Quality<select name="quality">${optHtml(ql, s.quality)}</select></label>
           <label>Engine<select name="engine">${optHtml(engines, s.engine)}</select></label>
           <label>Lighting<select name="lighting">${optHtml(lt, s.lighting)}</select></label>
-          ${pan ? "" : `<label>Shape<select name="aspect">${optHtml((c.aspects || ["16:9", "4:3", "1:1", "9:16"]).map((a) => [a, a]), s.aspect)}</select></label>`}
+          ${pan ? "" : `<label>Shape<select name="aspect">${optHtml((c.aspects || ["16:9", "4:5", "4:3", "1:1", "9:16"]).map((a) => [a, a]), s.aspect)}</select></label>`}
+          ${t === "photo" ? `<label>Depth of field<select name="dof">${optHtml([["soft", "Soft background (f/5.6)"], ["strong", "Shallow (f/2.8)"], ["off", "Off, all sharp"]], s.dof)}</select></label>` : ""}
           ${t === "video" || t === "walkthrough" ? `<label>Frames per second<select name="fps">${optHtml((c.fps || [24, 25, 30, 50, 60]).map((a) => [a, a]), s.fps)}</select></label>
             <label>Length (seconds)<input type="number" name="duration" min="1" max="600" step="1" value="${esc(s.duration)}" placeholder="${t === "walkthrough" && wt && wt.default_duration_s ? "about " + Math.round(wt.default_duration_s) : "automatic"}"></label>` : ""}
           ${cam}</div>`;
@@ -3560,7 +3721,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
             ${act ? `<progress max="1" value="${j.progress || 0}" aria-label="Render progress"></progress><span class="rn-pct">${pct}%</span>` : ""}
             ${j.status === "failed" ? `<p class="ip-err">${esc(j.error || "The render failed.")}</p>` : ""}
             ${(j.notes || []).slice(0, 3).map((n) => `<p class="hint">${esc(n)}</p>`).join("")}
-            <div class="row wrap">${act ? '<button type="button" class="rn-cancel">Cancel render</button>' : ""}${done && j.output ? '<button type="button" class="primary rn-open">Open result</button>' : ""}${done && j.type !== "tour" ? '<button type="button" class="rn-big" data-id="' + esc(j.id) + '">Render bigger…</button>' : ""}</div>
+            <div class="row wrap">${act && j.status === "rendering" && /^(video|walkthrough)$/.test(j.type) ? '<button type="button" class="rn-pause">Pause</button>' : ""}${j.status === "paused" ? '<button type="button" class="primary rn-resume">Resume</button>' : ""}${act || j.status === "paused" ? '<button type="button" class="rn-cancel">Cancel render</button>' : ""}${done && j.output ? '<button type="button" class="primary rn-open">Open result</button>' : ""}${done && j.type !== "tour" ? '<button type="button" class="rn-big" data-id="' + esc(j.id) + '">Render bigger…</button>' : ""}</div>
             <div class="rn-bigform" hidden></div></div></div>`;
       };
       const drawGal = () => {
@@ -3615,6 +3776,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         const [c, cam] = await Promise.all([rpc("render_caps"), rpc("render_cameras")]);
         R.caps = c.ok ? c.data : null;
         R.cams = cam.ok ? cam.data : null;
+        if (R.cams && R.cams.auto_interior && R.s.camera === "current" && !R.camPicked) R.s.camera = "auto";
+        if (R.cams && R.cams.default_camera && R.s.camera === "current" && !R.camPicked) R.s.camera = R.cams.default_camera; // the SketchUp view is not inside a room: the composed view of the main room
         if (!c.ok) { q(".rn-est").textContent = c.text || "Render engines could not be read."; q(".rn-est").className = "rn-est err"; }
         if (R.caps && R.caps.busy && !jobActive(R.job)) { const st = await rpc("render_status", { id: R.caps.busy }); if (st.ok && st.data) { R.job = st.data; poll(); } }
         if (R.type !== "photo" && R.caps && !typeOk(R.type)) R.type = "photo";
@@ -3632,6 +3795,8 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (b.classList.contains("rn-refresh")) return rnLoad();
         if (b.classList.contains("rn-gal-refresh")) return loadGal();
         if (b.classList.contains("rn-cancel")) { b.disabled = true; const r = await rpc("render_cancel", { id: R.job.id }); say(r); const st = await rpc("render_status", { id: R.job.id }); if (st.ok && st.data) R.job = st.data; drawJob(); drawEst(); poll(); return loadGal(); }
+        if (b.classList.contains("rn-pause")) { b.disabled = true; say(await rpc("render_pause", { id: R.job.id })); return poll(); }
+        if (b.classList.contains("rn-resume")) { b.disabled = true; const r = await rpc("render_resume", { id: R.job.id }); say(r); if (r.ok && r.data) { R.job = r.data; drawJob(); drawEst(); poll(); } else { q(".rn-msg").textContent = r.text || "It could not be resumed."; b.disabled = false; } return; }
         if (b.classList.contains("rn-open")) return say(await rpc("render_open", { path: R.job.output }));
         if (b.classList.contains("rn-gopen")) { const it = R.gal[+b.closest(".rn-item").dataset.n]; return say(await rpc("render_open", { path: it.output })); }
         if (b.classList.contains("rn-big")) { const host = b.closest(".rn-jobtxt").querySelector(".rn-bigform"); if (!host.hidden) { host.hidden = true; return; } return bigForm(host, Object.assign({ settings: {} }, R.job)); }
@@ -3643,10 +3808,69 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (!t.name || t.closest(".rn-bigform")) return;
         if (t.name === "room") { R.rooms = [...rn.querySelectorAll('input[name="room"]:checked')].map((x) => x.value); return estimate(); }
         R.s[t.name] = t.value;
+        if (t.name === "camera") { R.camPicked = true; if (!R.lightPicked) { drawForm(); } }
+        if (t.name === "lighting") R.lightPicked = true;
         if (t.name === "engine") { drawForm(); }
         estimate();
       });
       rn.addEventListener("input", (e) => { if (e.target.name === "duration") { R.s.duration = e.target.value; estimate(); } });
+    }
+
+    // ---- AI Render this view: ai_view_render_start, ai_view_render_status, ai_view_render_cancel (own block above the Render page; geometry is kept by depth + edge control).
+    if (rn && rn.parentNode) {
+      const MOODS = [["morning", "Morning sun shaft"], ["golden", "Golden hour"], ["evening", "Evening warm lamps"], ["moody", "Moody luxury night"], ["bright", "Bright airy day"], ["none", "As modelled"]];
+      const AV = { job: null, timer: null, s: { preset: "morning", variations: "2", size: "4k" } };
+      const av = document.createElement("section");
+      av.className = "glass rn-card aivr";
+      av.setAttribute("aria-label", "AI Render this view");
+      rn.parentNode.insertBefore(av, rn);
+      av.innerHTML = `<h3 class="rn-h">AI Render this view</h3>
+        <p class="hint">Turns the current SketchUp view into a photoreal picture on this computer. Walls, openings and furniture stay where they are: the AI is held to the view's depth and edges, and a result that moves them is rejected.</p>
+        <div class="grid rn-grid">
+          <label>Mood<select name="av-preset">${optHtml(MOODS, "morning")}</select></label>
+          <label>Variations<select name="av-variations">${optHtml([["1", "1"], ["2", "2"], ["3", "3"]], "2")}</select></label>
+          <label>Final size<select name="av-size">${optHtml([["4k", "4K (AI-upscaled)"], ["2k", "2K (AI-upscaled)"], ["none", "Picture size"]], "4k")}</select></label>
+        </div>
+        <div class="row wrap"><button type="button" class="primary av-go">AI Render this view</button><button type="button" class="av-cancel" hidden>Cancel</button></div>
+        <p class="hint av-msg" role="status" aria-live="polite"></p><div class="av-res"></div>`;
+      const aq = (s) => av.querySelector(s);
+      const avBusy = () => AV.job && ["queued", "running"].includes(AV.job.status);
+      const avDraw = () => {
+        const j = AV.job, r = j && j.result;
+        aq(".av-go").disabled = !!avBusy();
+        aq(".av-cancel").hidden = !avBusy();
+        aq(".av-msg").textContent = !j ? "" : avBusy() ? `${j.message || "Working"}${j.progress != null ? " · " + Math.round(100 * j.progress) + " %" : ""}`
+          : j.status === "failed" ? `Failed: ${j.error || ""}` : j.status === "rejected" ? "Every variation moved the geometry, so none was kept. Try a lower strength or run again." : `Done in ${secs(j.seconds)} (${esc(r && r.engine || "")}).`;
+        const vs = (r && r.variations) || [];
+        aq(".av-res").innerHTML = j && j.status === "done" ? (j.inputs && j.inputs.view ? `<figure class="rd-fig"><img src="${esc(fileUrl(j.inputs.view))}" alt="SketchUp view"><figcaption>SketchUp view</figcaption></figure>` : "") +
+          vs.filter((v) => v.path).map((v, i) => `<figure class="rd-fig"><img src="${esc(fileUrl(v.path))}" alt="AI render ${i + 1}"><figcaption>AI render ${i + 1}${v.gate && v.gate.pass ? " · geometry kept" : " · rejected"}${v.path === r.best && r.final ? ` · <button type="button" class="link av-open" data-p="${esc(r.final)}">open ${esc(String(r.final_label || "4K"))} (AI-upscaled)</button>` : ""}</figcaption></figure>`).join("") : "";
+      };
+      const avPoll = () => {
+        clearInterval(AV.timer);
+        AV.timer = setInterval(async () => {
+          if (!AV.job) return clearInterval(AV.timer);
+          const r = await rpc("ai_view_render_status", { id: AV.job.id });
+          if (r.ok && r.data) AV.job = r.data;
+          avDraw();
+          if (!avBusy()) { clearInterval(AV.timer); say({ ok: AV.job.status === "done", text: `AI render ${AV.job.status}` }); }
+        }, 2000);
+      };
+      av.addEventListener("change", (e) => { const n = e.target.name; if (n === "av-preset") AV.s.preset = e.target.value; if (n === "av-variations") AV.s.variations = e.target.value; if (n === "av-size") AV.s.size = e.target.value; });
+      av.addEventListener("click", async (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.classList.contains("av-open")) return say(await rpc("render_open", { path: b.dataset.p }));
+        if (b.classList.contains("av-cancel") && AV.job) { const r = await rpc("ai_view_render_cancel", { id: AV.job.id }); say(r); const st = await rpc("ai_view_render_status", { id: AV.job.id }); if (st.ok && st.data) AV.job = st.data; return avDraw(); }
+        if (!b.classList.contains("av-go") || avBusy()) return;
+        b.disabled = true;
+        aq(".av-msg").textContent = "Reading the view…";
+        const r = await rpc("ai_view_render_start", { preset: AV.s.preset, variations: +AV.s.variations, size: AV.s.size, style_ref: "auto" });
+        say(r);
+        if (!r.ok || !r.data) { b.disabled = false; aq(".av-msg").textContent = r.text || "Could not start."; return; }
+        AV.job = r.data;
+        avDraw();
+        avPoll();
+      });
     }
 
     // ---- Site & climate: site_lookup, site_last, site_sun, site_apply_sun, site_open_map. A first lookup of a place can take 30 to 90 s.
@@ -3658,13 +3882,21 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const MON = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
       const today = () => new Date().toISOString().slice(0, 10);
       st.className = "st";
-      st.innerHTML = `<form class="glass rn-card st-form" aria-label="Site"><label class="st-where">Where is the site?<input name="query" maxlength="300" autocomplete="off" placeholder="Address, place, Google Maps link or lat, lon  (e.g. Mumbai)"></label>
+      st.innerHTML = `<form class="glass rn-card st-form" aria-label="Site"><label class="st-where">Where is the site? <small>place, lat / lon, degrees-minutes, or a pasted Google Maps link</small><input name="query" maxlength="400" autocomplete="off" placeholder="e.g. Mumbai, 19.0760, 72.8777 or a Google Maps link"></label>
+          <div class="st-find"><div class="row"><input type="search" class="st-addr" maxlength="200" placeholder="Search a street address, then pick the exact one" aria-label="Search an address" autocomplete="off"><button type="button" class="st-addr-go">Search</button></div>
+            <ul class="st-hits" hidden></ul>
+            <div class="st-leaf" role="application" aria-label="Map: click to place the pin, drag the pin to adjust"></div><p class="st-mapmsg hint" role="status"></p>
+            <div class="row wrap"><button type="button" class="st-plot">Draw the plot outline</button><button type="button" class="st-plot-clear link" hidden>Clear outline</button><span class="hint st-plot-info" role="status"></span></div></div>
           <div class="grid st-grid">
             <label>Floor <small>0 = ground</small><input name="floor" type="number" min="0" max="80" step="1" value="0"></label>
             <label>Or height above ground (m) <small>wins over floor</small><input name="height_m" type="number" min="0" max="300" step="0.5" placeholder="floor × 3 + 1.5"></label>
             <label>Main facade faces<select name="facing_deg">${optHtml(FACING, "")}</select></label>
             <label>Look around within<select name="radius_m">${optHtml([[100, "100 m"], [200, "200 m"], [300, "300 m"], [400, "400 m"], [600, "600 m"]], 300)}</select></label>
             <label>Roof area (m²) <small>for rainwater</small><input name="roof_area_m2" type="number" min="1" step="1" value="100"></label>
+            <label>Plot front edge <small>the side the gate is on</small><select name="front_edge"><option value="">Nearest road (auto)</option></select></label>
+            <label>Front setback (m)<input name="sb_front" type="number" min="0" max="30" step="0.5" value="3"></label>
+            <label>Rear setback (m)<input name="sb_rear" type="number" min="0" max="30" step="0.5" value="1.5"></label>
+            <label>Side setbacks (m)<input name="sb_side" type="number" min="0" max="30" step="0.5" value="1.5"></label>
             <label class="inline st-ref"><input type="checkbox" name="refresh"> Ignore the saved answer for this place</label></div>
           <div class="row wrap"><button type="submit" class="primary st-go">Look up the site</button>
             <button type="button" class="st-map" data-p="google">${ic("pin")}Open in Google Maps</button><button type="button" class="st-map" data-p="osm">OpenStreetMap</button></div>
@@ -3722,9 +3954,136 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           if (c === "road") return `<polyline class="mp-road" points="${pp(x.xy)}"><title>${t}</title></polyline>`;
           if (c === "tree" || c === "poi") { const p = pts(x.xy)[0]; return `<circle class="mp-${c}" cx="${(+p[0]).toFixed(1)}" cy="${(-p[1]).toFixed(1)}" r="${c === "tree" ? 1.6 : 2.6}"><title>${t}</title></circle>`; }
           return `<polygon class="mp-${c}${c === "building" && x.properties.height_src === "assumed" ? " mp-assumed" : ""}" points="${pp(x.xy)}"><title>${t}</title></polygon>`; }).join("");
-        return sv(`${-rad} ${-rad} ${2 * rad} ${2 * rad}`, `<rect x="${-rad}" y="${-rad}" width="${2 * rad}" height="${2 * rad}" class="mp-bg"/>${body}<circle class="mp-site" r="${rad / 40}"/><path class="mp-n" d="M${rad * 0.86} ${-rad * 0.7}l${rad * 0.04} ${rad * 0.1}h${-rad * 0.08}z"/><text class="mp-nt" x="${rad * 0.86}" y="${-rad * 0.74}">N</text>`, `Map of the buildings, roads, water and green within ${rad} metres; the site is the dot in the middle`);
+        const pl = D.plot ? `<polygon class="mp-plot" points="${pp(D.plot.xy)}"><title>The plot, ${num1(D.plot.area_m2, 0)} m²</title></polygon>${D.plot.buildable_xy ? `<polygon class="mp-build" points="${pp(D.plot.buildable_xy)}"><title>Buildable inside the setbacks, ${num1(D.plot.buildable_area_m2, 0)} m²</title></polygon>` : ""}` : "";
+        return sv(`${-rad} ${-rad} ${2 * rad} ${2 * rad}`, `<rect x="${-rad}" y="${-rad}" width="${2 * rad}" height="${2 * rad}" class="mp-bg"/>${body}${pl}<circle class="mp-site" r="${rad / 40}"/><path class="mp-n" d="M${rad * 0.86} ${-rad * 0.7}l${rad * 0.04} ${rad * 0.1}h${-rad * 0.08}z"/><text class="mp-nt" x="${rad * 0.86}" y="${-rad * 0.74}">N</text>`, `Map of the buildings, roads, water and green within ${rad} metres; the site is the dot in the middle`);
+      };
+      // ---- the exact spot: parse what is typed or pasted, a map to click and drag a pin on, address search, an optional plot outline
+      const parseSpot = (s) => {
+        s = String(s || "").trim();
+        const ok = (la, lo) => (Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { lat: la, lon: lo } : null);
+        let m = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(s) || /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(s) || /[?&](?:q|ll|query|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\+?(-?\d+(?:\.\d+)?)/.exec(s);
+        if (m) return ok(+m[1], +m[2]);
+        m = /^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/.exec(s);
+        if (m) return ok(+m[1], +m[2]);
+        const parts = [], re = /(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['′]\s*)?(?:(\d+(?:\.\d+)?)\s*(?:["″]|'')\s*)?\s*([NSEW])/gi;
+        while ((m = re.exec(s))) parts.push({ h: m[4].toUpperCase(), v: (+m[1] + (+m[2] || 0) / 60 + (+m[3] || 0) / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1) });
+        const la = parts.find((x) => x.h === "N" || x.h === "S"), lo = parts.find((x) => x.h === "E" || x.h === "W");
+        if (parts.length === 2 && la && lo) return ok(Math.round(la.v * 1e7) / 1e7, Math.round(lo.v * 1e7) / 1e7);
+        return null;
+      };
+      const M = { map: null, pin: null, failed: false, drawing: false, pts: [], poly: null, tags: [], say: "" };
+      st._M = M; // read by the panel tests (pin and outline)
+      const mmsg = (t) => { sq(".st-mapmsg").textContent = t || ""; };
+      const loadLeaflet = () => new Promise((res, rej) => {
+        if (window.L) return res(window.L);
+        const c = document.createElement("link"), s = document.createElement("script");
+        c.rel = "stylesheet"; c.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = () => res(window.L); s.onerror = () => rej(new Error("blocked"));
+        document.head.appendChild(c); document.head.appendChild(s);
+      });
+      const fmt6 = (n) => (+n).toFixed(6);
+      const setPin = (lat, lon, move) => {
+        sq('[name="query"]').value = `${fmt6(lat)}, ${fmt6(lon)}`;
+        say2(`Pin at ${fmt6(lat)}, ${fmt6(lon)}. Press Look up the site.`);
+        if (!M.map) return;
+        const L = window.L;
+        if (!M.pin) { M.pin = L.marker([lat, lon], { draggable: true, icon: L.divIcon({ className: "st-pin", html: "<i></i>", iconSize: [26, 26], iconAnchor: [13, 26] }) }).addTo(M.map); M.pin.on("drag dragend", () => { const p = M.pin.getLatLng(); setPin(p.lat, p.lng); }); }
+        else M.pin.setLatLng([lat, lon]);
+        if (move) M.map.setView([lat, lon], Math.max(M.map.getZoom(), 17));
+      };
+      const area = (pts) => { const la0 = pts.reduce((s, p) => s + p[0], 0) / pts.length, kx = 111320 * Math.cos(la0 * Math.PI / 180), ky = 110574; const xy = pts.map((p) => [p[1] * kx, p[0] * ky]); let a = 0, per = 0; xy.forEach((p, i) => { const q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); }); return [Math.abs(a) / 2, per]; };
+      // every edge of the outline: length and the compass direction it faces (outward), the numbers shown on the map
+      const plotEdges = (pts) => { const la0 = pts.reduce((s, p) => s + p[0], 0) / pts.length, kx = 111320 * Math.cos(la0 * Math.PI / 180), ky = 110540, xy = pts.map((p) => [p[1] * kx, p[0] * ky]);
+        let sg = 0; xy.forEach((p, i) => { const q = xy[(i + 1) % xy.length]; sg += p[0] * q[1] - q[0] * p[1]; });
+        return xy.map((p, i) => { const q = xy[(i + 1) % xy.length], dx = q[0] - p[0], dy = q[1] - p[1], ln = Math.hypot(dx, dy) || 1, n = sg > 0 ? [dy / ln, -dx / ln] : [-dy / ln, dx / ln];
+          const f = (Math.atan2(n[0], n[1]) * 180 / Math.PI + 360) % 360; return { i, len: ln, facing: f, name: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(f / 45) % 8], mid: [(pts[i][0] + pts[(i + 1) % pts.length][0]) / 2, (pts[i][1] + pts[(i + 1) % pts.length][1]) / 2] }; }); };
+      const plotDraw = () => {
+        const L = window.L;
+        if (M.poly) { M.map.removeLayer(M.poly); M.poly = null; }
+        if (!M.tagLayer) M.tagLayer = L.layerGroup().addTo(M.map); M.tagLayer.clearLayers();
+        if (M.pts.length > 1) M.poly = L.polygon(M.pts, { color: "#ffb86b", weight: 2, fillOpacity: .15 }).addTo(M.map);
+        const info = sq(".st-plot-info"), fe = sq('[name="front_edge"]'), keep = fe.value;
+        if (M.pts.length >= 3) { const [a, per] = area(M.pts), E = plotEdges(M.pts); info.textContent = `Plot ${Math.round(a)} m² (${Math.round(a * 10.7639)} sq ft), ${Math.round(per)} m round, ${E.length} edges.`;
+          E.forEach((e) => L.marker(e.mid, { interactive: false, keyboard: false, icon: L.divIcon({ className: "st-edge", html: String(e.i + 1), iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(M.tagLayer));
+          fe.innerHTML = '<option value="">Nearest road (auto)</option>' + E.map((e) => `<option value="${e.i}">Edge ${e.i + 1}: faces ${e.name}, ${num1(e.len, 1)} m</option>`).join(""); fe.value = E.some((e) => String(e.i) === keep) ? keep : "";
+        } else { info.textContent = M.drawing ? `${M.pts.length} corner(s). Click the map for each corner.` : ""; fe.innerHTML = '<option value="">Nearest road (auto)</option>'; }
+        sq(".st-plot-clear").hidden = !M.pts.length;
+        sq(".st-plot").textContent = M.drawing ? "Finish the outline" : "Draw the plot outline";
+      };
+      const initMap = async () => {
+        if (M.failed) return;
+        if (M.map) { M.map.invalidateSize(); return; }
+        mmsg("Loading the map…");
+        try { await loadLeaflet(); } catch (e) { M.failed = true; sq(".st-leaf").hidden = true; sq(".st-plot").disabled = true; mmsg("The map could not be loaded (no internet, or the map library is blocked in this window). Type or paste the position above instead."); return; }
+        const L = window.L, map = L.map(sq(".st-leaf")).setView([20.59, 78.96], 4);
+        const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" });
+        const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" });
+        osm.addTo(map);
+        L.control.layers({ "Street map": osm, "Satellite": sat }).addTo(map);
+        let good = 0, bad = 0;
+        [osm, sat].forEach((l) => { l.on("tileload", () => { good++; if (good === 1) mmsg("Click the map to place the pin; drag it to adjust."); }); l.on("tileerror", () => { if (++bad >= 8 && !good) mmsg("Map pictures are blocked in this window, so the map stays grey. Type or paste the position above instead."); }); });
+        map.on("click", (e) => { if (M.drawing) { M.pts.push([e.latlng.lat, e.latlng.lng]); plotDraw(); } else setPin(e.latlng.lat, e.latlng.lng); });
+        M.map = map;
+        const L0 = S.d && S.d.location;
+        if (L0 && L0.lat != null) setPin(L0.lat, L0.lon, true); else { const sp = parseSpot(sq('[name="query"]').value); if (sp) setPin(sp.lat, sp.lon, true); }
+        setTimeout(() => map.invalidateSize(), 200);
+        mmsg("Click the map to place the pin; drag it to adjust.");
+      };
+      const hits = async () => {
+        const v = sq(".st-addr").value.trim(), ul = sq(".st-hits");
+        if (!v) return;
+        ul.hidden = false;
+        ul.innerHTML = '<li class="hint">Searching…</li>';
+        const r = await rpc("site_search", { query: v }); // through the engine: cached, one polite User-Agent
+        const list = (r.ok && r.data && r.data.hits) || [];
+        ul.innerHTML = !r.ok ? `<li class="hint err">${esc(r.text || "The address search did not answer. Check the internet, or click the map instead.")}</li>` : list.length ? list.map((x, i) => `<li><button type="button" class="st-hit" data-i="${i}">${esc(x.display_name)}<small>${esc(x.type || x.category || "")}</small></button></li>`).join("") : '<li class="hint">Nothing found. Try more of the address, or click the map.</li>';
+        ul._list = list;
       };
       const tile = (v, l, sub) => `<div class="st-tile"><b>${v}</b><span>${esc(l)}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+      // ---- the detailed climate (D.detail, climate_data.py): humidity, typical day + comfort, sun by month, season winds, facades, plot
+      const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const W12 = (h) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+      // the time slider: SketchUp's sun follows it and a top view shows the sun in the rooms (site_sun_view), one request at a time
+      let tlTimer = null, tlBusy = false;
+      const tlRun = async () => {
+        if (tlBusy) { tlTimer = setTimeout(tlRun, 300); return; }
+        const o = sq(".st-out"), m = +o.querySelector(".st-tlm").value, h = +o.querySelector(".st-tlr").value;
+        S.tlm = m; S.tlh = h; tlBusy = true;
+        o.querySelector(".st-tlsay").textContent = "Moving the sun…";
+        const r = await rpc("site_sun_view", { month: m, hour: h, width: 900 });
+        tlBusy = false;
+        const img = o.querySelector(".st-tlimg");
+        S.tlsay = r.text || "";
+        if (r.ok && r.data && r.data.image) { S.tlimg = fileUrl(r.data.image) + "?t=" + Date.now(); img.src = S.tlimg; img.hidden = false; }
+        o.querySelector(".st-tlsay").textContent = r.ok ? `${r.text}${r.data && r.data.above_horizon === false ? " (below the horizon: no sun)" : ""}` : r.text;
+      };
+      st.addEventListener("input", (e) => { if (!e.target.closest(".st-tl")) return; const o = sq(".st-out"); o.querySelector(".st-tl output").textContent = W12(+o.querySelector(".st-tlr").value); clearTimeout(tlTimer); tlTimer = setTimeout(tlRun, 450); });
+      const rhSvg = (mo) => { const W = 300, H = 140, L = 26, T = 8, B = 16, y = (v) => T + (H - T - B) * (1 - v / 100), x = (i) => L + (W - L) * (i + 0.5) / 12, ok = mo.filter((m) => m.rh_pct != null);
+        if (ok.length < 12) return '<p class="hint">No humidity record.</p>';
+        return sv(`0 0 ${W} ${H}`, axis(W, H, L, B, T, [0, 25, 50, 75, 100].map((v) => [v, y(v)]), (v) => v + "%") + `<rect class="cg-band" x="${L}" y="${y(70).toFixed(1)}" width="${W - L}" height="${(y(30) - y(70)).toFixed(1)}"><title>30 to 70 % (comfortable)</title></rect><polyline class="cg-line" points="${mo.map((m, i) => `${x(i).toFixed(1)},${y(m.rh_pct).toFixed(1)}`).join(" ")}"/>` +
+          mo.map((m, i) => `<circle class="cg-dot" cx="${x(i).toFixed(1)}" cy="${y(m.rh_pct).toFixed(1)}" r="2"><title>${MN[i]}: ${num1(m.rh_pct, 0)} % mean relative humidity</title></circle>`).join(""), "Monthly mean relative humidity, percent; the band is 30 to 70 %"); };
+      const heatCol = (t) => { const k = Math.max(0, Math.min(1, (t - 8) / 32)); return `hsl(${Math.round(230 - 230 * k)} 70% ${Math.round(42 + 8 * Math.sin(k * Math.PI))}%)`; };
+      const daySvg = (det) => { const T = det.hourly && det.hourly.temp_c, cf = det.comfort || []; if (!T || T.length !== 12) return "";
+        const c = 13, L = 30, top = 14, W = L + 24 * c + 74, H = top + 12 * c + 18; let g = "";
+        T.forEach((row, m) => { const k = cf[m] || {}; row.forEach((t, hr) => { if (t == null) return; const hot = k.hot ? k.hot[hr] : k.hi != null && t > k.hi, cold = k.cold ? k.cold[hr] : k.lo != null && t < k.lo;
+          g += `<rect x="${L + hr * c}" y="${top + m * c}" width="${c - 1}" height="${c - 1}" fill="${heatCol(t)}"${hot || cold ? ` class="dh-out"` : ""}><title>${MN[m]} ${String(hr).padStart(2, "0")}:00 ${num1(t)} °C${det.hourly.rh_pct ? `, ${num1(det.hourly.rh_pct[m][hr], 0)} % humidity` : ""}${k.felt_c && k.felt_c[hr] != null && k.felt_c[hr] - t > 0.5 ? `, feels ${num1(k.felt_c[hr])} °C` : ""}${hot ? " (above the comfort band)" : cold ? " (below the comfort band)" : ""}</title></rect>`; });
+          g += `<text class="cg-t" x="${L - 4}" y="${top + m * c + 9}" text-anchor="end">${MN[m]}</text><text class="cg-t" x="${L + 24 * c + 6}" y="${top + m * c + 9}">${k.pct_hours_comfort != null ? `${k.pct_hours_comfort}% ok` : ""}${k.pct_hours_comfort_with_air != null ? ` · ${k.pct_hours_comfort_with_air}% fan` : ""}</text>`; });
+        for (let hr = 0; hr < 24; hr += 3) g += `<text class="cg-t" x="${L + hr * c + c / 2}" y="${top - 4}" text-anchor="middle">${hr}</text>`;
+        g += [10, 18, 26, 34].map((t, i) => `<rect x="${L + i * 46}" y="${H - 10}" width="10" height="8" fill="${heatCol(t)}"/><text class="cg-t" x="${L + i * 46 + 13}" y="${H - 3}">${t} °C</text>`).join("") + `<rect x="${L + 190}" y="${H - 10}" width="10" height="8" class="dh-out" fill="none"/><text class="cg-t" x="${L + 203}" y="${H - 3}">outside comfort</text>`;
+        return sv(`0 0 ${W} ${H}`, g, "Typical day: temperature at every clock hour of every month; outlined cells are outside the adaptive comfort band"); };
+      const sunTable = (det) => (det.sun || []).length ? `<div class="st-fac"><table><thead><tr><th>21st of</th><th>Sunrise</th><th>Sunset</th><th>Day</th><th>Solar noon</th><th>Sun at noon</th></tr></thead><tbody>${det.sun.map((s) => `<tr><td>${MN[s.month - 1]}</td><td>${esc(s.sunrise || "–")}</td><td>${esc(s.sunset || "–")}</td><td>${num1(s.day_length_h, 1)} h</td><td>${esc(s.solar_noon || "–")}</td><td>${num1(s.noon_alt_deg, 1)}°</td></tr>`).join("")}</tbody></table></div>` : "";
+      const seasonRoses = (D) => { const ws = D.detail && D.detail.wind_seasons, lab = (D.detail && D.detail.season_labels) || {}; if (!ws) return "";
+        const bins = (D.wind_rose && D.wind_rose.bins_ms) || [];
+        return `<div class="st-roses">${Object.entries(ws).filter(([, v]) => v).map(([k, v]) => `<figure><figcaption><b>${esc(lab[k] || k)}</b> ${esc(k)}<br><small>from ${esc(v.prevailing.name)} ${num1(v.prevailing.pct, 0)}% · mean ${num1(v.mean_ms, 1)} m/s · calm ${num1(v.calm_pct, 0)}%</small></figcaption>${windSvg({ sectors: v.sectors.map((s) => Object.assign({}, s, { total_pct: s.pct })), bins_ms: bins })}</figure>`).join("")}</div>
+          ${Object.values(ws).some((v) => v && /modelled/.test(v.source || "")) ? '<p class="hint err">The hourly wind record could not be fetched: these roses are modelled round the prevailing direction, not measured.</p>' : '<p class="hint">Measured: every hour of the last ten years (ERA5 reanalysis, 10 m above ground).</p>'}`; };
+      const facTable = (D) => { const f = D.detail && D.detail.facades; if (!f || !f.length) return ""; const ob = (D.obstruction && D.obstruction.facades) || [];
+        return `<div class="st-fac"><table><thead><tr><th>Facade</th><th>Sun a year</th><th>Sun hours 21 Mar / Jun / Dec</th><th>Lost to neighbours</th><th>Shading</th><th>Window share</th><th>Glass</th><th>Walls</th><th>Wind</th></tr></thead><tbody>${f.map((x) => { const o = ob.find((y) => y.facade === x.facade) || {}, sh = x.sun_hours || {};
+          return `<tr><td><b>${esc(x.facade === "main" ? "Main" : x.facade)}</b> <small>${num1(x.azimuth, 0)}°</small></td><td>${num1(x.annual_kwh_m2, 0)} kWh/m² <small>${esc(x.level)}</small></td><td>${["21 Mar", "21 Jun", "21 Dec"].map((k) => num1(sh[k], 1)).join(" / ")} h</td><td>${o.lost_pct != null ? num1(o.lost_pct, 0) + "%" : "–"}</td><td>${esc(x.shading)}</td><td>${esc(x.wwr)}</td><td>${esc(x.glazing)}</td><td>${esc(x.insulation)}</td><td>${esc(x.ventilation)}</td></tr>`; }).join("")}</tbody></table></div>
+          ${D.detail.roof ? `<p class="hint"><b>Roof</b> ${num1(D.detail.roof.roof_kwh_m2, 0)} kWh/m² a year: ${esc(D.detail.roof.text)}</p>` : ""}`; };
+      const plotCard = (D) => { const p = D.plot; if (!p) return "";
+        return `<section class="glass rn-card"><h3 class="rn-h">${ic("layout")}Plot <small>drawn on the map</small></h3><div class="st-tiles">${tile(num1(p.area_m2, 0) + " m²", "plot", `${num1(p.area_ft2, 0)} sq ft · ${num1(p.perimeter_m, 0)} m round`)}${tile(esc(p.front_facing) + " " + num1(p.front_facing_deg, 0) + "°", "front faces", `edge ${p.front_edge + 1}: ${esc(p.front_rule)}`)}${tile(p.buildable_area_m2 != null ? num1(p.buildable_area_m2, 0) + " m²" : "–", "buildable", `setbacks ${num1(p.setbacks_m.front, 1)} front, ${num1(p.setbacks_m.rear, 1)} rear, ${num1(p.setbacks_m.side, 1)} sides (m)`)}</div>
+          <div class="st-fac"><table><thead><tr><th>Edge</th><th>Length</th><th>Faces</th><th>Role</th><th>Setback</th><th>Road</th></tr></thead><tbody>${p.edges.map((e) => `<tr><td>${e.i + 1}</td><td>${num1(e.length_m, 1)} m</td><td>${esc(e.facing)} ${num1(e.facing_deg, 0)}°</td><td>${esc(e.role)}</td><td>${num1(e.setback_m, 1)} m</td><td>${e.road_m != null ? num1(e.road_m, 0) + " m" : "–"}</td></tr>`).join("")}</tbody></table></div>
+          <p class="hint">${esc(p.note)} The main facade direction${D.height && D.height.facing_source ? " is taken from the front edge" : " was given in the form"}. Use “Turn the model to the plot” in Sun path to set SketchUp's north from it.</p></section>`; };
       const draw = () => {
         const D = S.d, out = sq(".st-out");
         out.hidden = !D;
@@ -3735,6 +4094,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           <p class="hint">${esc(L.display_name || "")}<br>${num1(L.lat, 4)}, ${num1(L.lon, 4)} · ${L.elevation_m != null ? num1(L.elevation_m, 0) + " m above sea level · " : ""}${esc(L.timezone || "")}${L.utc_offset_h != null ? " (UTC" + (L.utc_offset_h >= 0 ? "+" : "") + L.utc_offset_h + ")" : ""}
           <br>Seen from ${num1(H.height_m)} m above ground${H.floor != null ? ` (floor ${H.floor})` : ""}${H.facing_deg != null ? `, main facade facing ${num1(H.facing_deg, 0)}°` : ""}.</p></section>`;
         if (D.warnings && D.warnings.length) h += `<div class="al-none st-warn" role="status">${D.warnings.map((w) => `<p>${esc(w)}</p>`).join("")}</div>`;
+        h += plotCard(D);
         h += `<section class="glass rn-card"><h3 class="rn-h">${ic("building")}Surroundings <small>within ${esc((sm && sm.radius_m) || H.radius_m || "")} m</small></h3>`;
         if (sm) {
           const poi = sm.poi || {};
@@ -3751,19 +4111,30 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
             <p class="hint">Lines: summer and winter solstice, equinox (dashed, hours marked) and each month. Shaded rim: sky hidden by the buildings around.${ob ? ` About ${num1(ob.sky_view_pct, 0)}% of the sky is open from ${num1(ob.observer_height_m)} m.` : ""}</p>
             <div class="grid st-sungrid"><label>Date<input type="date" name="sdate" value="${esc((S.sun && S.sun.date) || today())}"></label><label>Time<input type="time" name="stime" value="${esc((S.sun && S.sun.time) || "12:00")}"></label>
               <label>North is at<span class="ip-num"><input type="number" name="north" min="-180" max="360" step="1" value="${S.north == null ? 0 : S.north}"><small>°</small></span></label></div>
-            <div class="row wrap"><button type="button" class="st-sunat">Show the sun then</button><button type="button" class="primary st-apply">Apply this sun to the model</button></div></div></div>
+            <div class="row wrap"><button type="button" class="st-sunat">Show the sun then</button><button type="button" class="primary st-apply">Apply this sun to the model</button>${D.plot ? '<button type="button" class="st-apply st-align">Turn the model to the plot</button>' : ""}</div><p class="hint st-sucheck" role="status">${esc(S.check || "")}</p>
+            <div class="st-tl"><b>Shadows through the day</b> <small class="hint">moves SketchUp's sun and shows where it falls in the rooms</small>
+              <div class="row wrap"><label>Month <select class="st-tlm">${MN.map((m, i) => `<option value="${i + 1}"${i + 1 === (S.tlm || 6) ? " selected" : ""}>21 ${m}</option>`).join("")}</select></label>
+              <label class="st-tlh">Hour <input type="range" class="st-tlr" min="5" max="19" step="0.5" value="${S.tlh || 12}" aria-label="Hour of the day"><output>${W12(S.tlh || 12)}</output></label></div>
+              <img class="st-tlimg" alt="Top view of the house with the shadows at the chosen time"${S.tlimg ? ` src="${esc(S.tlimg)}"` : " hidden"}><p class="hint st-tlsay" role="status">${esc(S.tlsay || "")}</p></div></div></div>
           ${ob && ob.facades && ob.facades.length ? `<div class="st-fac"><table><thead><tr><th>Facade</th><th>Sun on it</th><th>Lost to neighbours</th><th>Worst month</th></tr></thead><tbody>${ob.facades.map((f) => `<tr><td>${esc(f.facade)}${f.normal_deg != null ? ` <small>${num1(f.normal_deg, 0)}°</small>` : ""}</td><td>${num1(f.lit_h_day_mean)} h / day</td><td>${num1(f.lost_pct, 0)}%</td><td>${f.worst_month != null ? esc(typeof f.worst_month === "number" ? ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][f.worst_month] || f.worst_month : f.worst_month) : "–"}</td></tr>`).join("")}</tbody></table></div>` : ""}</section>`;
         if (cl && cl.monthly && cl.monthly.length === 12) {
           const a = cl.annual || {}, k = cl.koppen, z = cl.india_zone;
           h += `<section class="glass rn-card"><h3 class="rn-h">${ic("chart")}Climate <small>${esc(cl.period || "")}</small></h3>
             <div class="st-tiles">${tile(num1(a.tmean_c) + " °C", "average", `${num1(a.tmin_mean_c)} to ${num1(a.tmax_mean_c)} °C daily`)}${tile(num1(a.precip_mm, 0) + " mm", "rain a year", `${num1(a.rain_days, 0)} rain days`)}${tile(num1(a.radiation_kwh_m2_year, 0), "kWh/m² sun a year", a.sunshine_h_year ? num1(a.sunshine_h_year, 0) + " h of sunshine" : "")}${k ? tile(esc(k.code), "Köppen", esc(k.name)) : ""}${z ? tile(esc(cap(z.zone)), "India climate zone", esc(z.note || "")) : ""}</div>
-            <div class="st-charts"><figure><figcaption>Temperature (line: mean, band: daily low to high)</figcaption>${tempSvg(cl.monthly)}</figure><figure><figcaption>Rain (mm per month)</figcaption>${rainSvg(cl.monthly)}</figure></div>
-            ${a.hdd18 != null ? `<p class="hint">Heating degree days (base 18 °C): ${num1(a.hdd18, 0)} · cooling degree days (base 24 °C): ${num1(a.cdd24, 0)} · average humidity ${num1(a.rh_pct, 0)}%.</p>` : ""}</section>`;
+            <div class="st-charts"><figure><figcaption>Temperature (line: mean, band: daily low to high)</figcaption>${tempSvg(cl.monthly)}</figure><figure><figcaption>Rain (mm per month)</figcaption>${rainSvg(cl.monthly)}</figure><figure><figcaption>Humidity (% mean; band 30-70 %)</figcaption>${rhSvg(cl.monthly)}</figure></div>
+            ${(() => { const det = D.detail || {}, mn = det.monsoon, cf = det.comfort || [], ok = cf.filter((c) => c && c.pct_hours_comfort != null), mo = cl.monthly;
+              const hot = mo.reduce((m, r) => (r.tmax_mean_c > m.tmax_mean_c ? r : m), mo[0]), cold = mo.reduce((m, r) => (r.tmin_mean_c < m.tmin_mean_c ? r : m), mo[0]);
+              return `<div class="st-tiles">${mn ? tile(mn.months && mn.months.length ? `${MN[mn.months[0] - 1]}-${MN[mn.months[mn.months.length - 1] - 1]}` : "none", "wet season", esc(mn.text || "")) : ""}${tile(`${num1(hot.tmax_mean_c, 1)} °C`, `hottest (${MN[hot.month - 1]})`, `highest day ${num1(hot.tmax_abs_c, 1)} °C`)}${tile(`${num1(cold.tmin_mean_c, 1)} °C`, `coolest night (${MN[cold.month - 1]})`, `lowest ${num1(cold.tmin_abs_c, 1)} °C`)}${tile(num1(a.hdd18, 0) + " / " + num1(a.cdd24, 0), "degree days", "heating base 18 / cooling base 24 °C")}${ok.length ? tile(Math.round(ok.reduce((s, c) => s + c.pct_hours_comfort, 0) / ok.length) + "%", "hours comfortable", `${Math.round(ok.reduce((s, c) => s + (c.pct_hours_comfort_with_air || 0), 0) / ok.length)}% with a ceiling fan (0.9 m/s)`) : ""}${det.mode ? tile(esc(cap(det.mode)), "design for", det.mode === "cooling" ? "shade, ventilate, insulate the roof" : det.mode === "heating" ? "let the winter sun in, insulate" : "shade in summer, sun in winter") : ""}</div>`; })()}
+            ${D.detail && D.detail.hourly ? `<figure class="st-day"><figcaption>Typical day by month <small>${esc(D.detail.hourly.source || "")}; comfort band ASHRAE 55 adaptive (80 %), natural ventilation, upper limit on the felt temperature (heat index: humidity counts)</small></figcaption>${daySvg(D.detail)}</figure>` : ""}
+            <p class="hint">Average humidity ${num1(a.rh_pct, 0)}%. ${esc(L.elevation_m != null ? `Site ${num1(L.elevation_m, 0)} m above sea level. ` : "")}Climate figures are ERA5 reanalysis on a grid of about 25 km: on hilly or coastal sites the rain and the highs can differ from the nearest weather station.</p></section>`;
         } else h += '<section class="glass rn-card"><h3 class="rn-h">Climate</h3><p class="hint">Monthly climate was not available for this place.</p></section>';
         if (wr && wr.sectors) h += `<section class="glass rn-card"><h3 class="rn-h">${ic("automate")}Wind <small>${esc(wr.convention || "blowing from")}</small></h3><div class="st-sunrow"><div class="st-fig st-wind">${windSvg(wr)}</div>
           <div class="st-sunside"><p>Prevailing: <b>${esc(wr.prevailing ? wr.prevailing.name : "–")}</b>${wr.prevailing ? ` (${num1(wr.prevailing.pct, 0)}% of hours)` : ""}<br><small>Calm ${num1(wr.calm_pct, 0)}% · mean speed ${num1(wr.mean_speed_ms_10m)} m/s at 10 m</small></p>
             <p class="hint">${Object.entries(wr.prevailing_by_season || {}).map(([s, v]) => `${esc(s)}: ${esc(v.name)} ${num1(v.pct_of_season, 0)}%`).join(" · ")}</p>
             <p class="st-leg">${(wr.bins_ms || []).map((b, i) => `<span><i class="wr-${i}"></i>${esc(b)} m/s</span>`).join("")}</p></div></div></section>`;
+        if (D.detail && D.detail.wind_seasons) h += `<section class="glass rn-card"><h3 class="rn-h">${ic("automate")}Wind by season <small>direction it blows from, share of the season's hours</small></h3>${seasonRoses(D)}</section>`;
+        if (D.detail && D.detail.facades) h += `<section class="glass rn-card"><h3 class="rn-h">${ic("building")}Each facade <small>sun, shading, glass and walls for this climate</small></h3>${facTable(D)}</section>`;
+        if (D.detail && D.detail.sun) h += `<section class="glass rn-card"><h3 class="rn-h">${ic("sun")}Sunrise, sunset and the noon sun <small>21st of each month, local time UTC${L.utc_offset_h >= 0 ? "+" : ""}${esc(L.utc_offset_h)}</small></h3>${sunTable(D.detail)}</section>`;
         if (D.recommendations && D.recommendations.length) h += `<section class="glass rn-card"><h3 class="rn-h">${ic("leaf")}What this means for the design</h3><ul class="st-recs">${D.recommendations.map((r) => `<li><b>${esc(cap(r.topic))}</b> ${esc(r.text)}</li>`).join("")}</ul></section>`;
         if (D.forecast && D.forecast.daily && D.forecast.daily.time) { const f = D.forecast.daily, mx = f.temperature_2m_max || [], mn = f.temperature_2m_min || [];
           h += `<section class="glass rn-card"><h3 class="rn-h">Next days</h3><div class="st-fc">${f.time.slice(0, 7).map((t, i) => `<span><b>${esc(new Date(t + "T12:00").toLocaleDateString(undefined, { weekday: "short" }))}</b>${num1(mx[i], 0)}° <small>${num1(mn[i], 0)}°</small></span>`).join("")}</div></section>`; }
@@ -3771,17 +4142,25 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         out.innerHTML = h;
       };
       const fillForm = (D) => { const f = sq(".st-form"); if (!D) return; const set = (n, v) => { if (f.elements[n] && v != null) f.elements[n].value = v; };
-        set("query", D.query || (D.location && D.location.display_name)); set("floor", D.height && D.height.floor); set("facing_deg", D.height && D.height.facing_deg); set("radius_m", D.height && D.height.radius_m); };
+        set("query", D.location && D.location.lat != null ? `${fmt6(D.location.lat)}, ${fmt6(D.location.lon)}` : D.query); set("floor", D.height && D.height.floor); set("facing_deg", D.height && D.height.facing_deg); set("radius_m", D.height && D.height.radius_m); };
       const withLoc = () => { const L = (S.d && S.d.location) || null; return L ? { lat: L.lat, lon: L.lon } : null; };
-      stLoad = async () => { if (S.d || S.busy) return; const r = await rpc("site_last"); if (r.ok && r.data) { S.d = r.data; fillForm(S.d); draw(); say2(`Saved lookup from ${(r.data.generated_utc || "").slice(0, 10)}. Press Look up to refresh.`); } };
+      const plotBack = (D) => { const p = D && D.plot; if (!p || !p.latlon || p.latlon.length < 3) return; M.pts = p.latlon.map((x) => [+x[0], +x[1]]); M.drawing = false; const f = sq(".st-form").elements;
+        if (p.setbacks_m) { f.sb_front.value = p.setbacks_m.front; f.sb_rear.value = p.setbacks_m.rear; f.sb_side.value = p.setbacks_m.side; }
+        if (M.map) { plotDraw(); if (p.front_rule === "chosen on the map") f.front_edge.value = String(p.front_edge); } };
+      stLoad = async () => { await initMap(); if (S.d || S.busy) return; const r = await rpc("site_last"); if (r.ok && r.data) { S.d = r.data; fillForm(S.d); if (M.map && S.d.location && S.d.location.lat != null) setPin(S.d.location.lat, S.d.location.lon, true); plotBack(S.d); draw(); say2(`Saved lookup from ${(r.data.generated_utc || "").slice(0, 10)}. Press Look up to refresh.`); } };
+      sq(".st-addr").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits(); } });
+      sq('[name="query"]').addEventListener("input", (e) => { const sp = parseSpot(e.target.value); if (sp && M.map) { const v = e.target.value; setPin(sp.lat, sp.lon, true); e.target.value = v; say2(`Read as ${fmt6(sp.lat)}, ${fmt6(sp.lon)}: the pin is there. Press Look up the site.`); } });
       sq(".st-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         if (S.busy) return;
-        const f = e.target.elements, a = { query: f.query.value.trim(), floor: +f.floor.value || 0, radius_m: +f.radius_m.value, roof_area_m2: +f.roof_area_m2.value || 100 };
-        if (!a.query) { say2("Type a place first, for example Mumbai.", true); return; }
+        const f = e.target.elements, spot = parseSpot(f.query.value), a = { floor: +f.floor.value || 0, radius_m: +f.radius_m.value, roof_area_m2: +f.roof_area_m2.value || 100 };
+        if (spot) { a.lat = spot.lat; a.lon = spot.lon; } else a.query = f.query.value.trim();
+        if (!spot && !a.query) { say2("Type a place first, for example Mumbai, or click the map.", true); return; }
         if (f.height_m.value !== "") a.height_m = +f.height_m.value;
         if (f.facing_deg.value !== "") a.facing_deg = +f.facing_deg.value;
         if (f.refresh.checked) a.refresh = true;
+        if (M.pts.length >= 3) { a.plot = M.pts.map((p) => [+p[0].toFixed(7), +p[1].toFixed(7)]); if (f.front_edge.value !== "") a.front_edge = +f.front_edge.value;
+          a.setbacks_m = { front: +f.sb_front.value || 0, rear: +f.sb_rear.value || 0, side: +f.sb_side.value || 0 }; }
         S.busy = true;
         const b = sq(".st-go");
         b.disabled = true;
@@ -3792,9 +4171,11 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         b.disabled = false;
         b.textContent = "Look up the site";
         say(r);
-        if (!r.ok || !r.data) { say2(r.text || "The lookup did not work.", true); return; }
+        if (!r.ok || !r.data) { say2(`${r.text || "The lookup did not work."}${S.d ? ` The last saved lookup (${(S.d.location || {}).name || ""},${(S.d.generated_utc || "").slice(0, 10)}) is still shown below.` : " Check the internet and try again; places looked up before open from the saved copy."}`, true); return; }
         S.d = r.data;
         S.sun = null;
+        if (M.map && S.d.location && S.d.location.lat != null) setPin(S.d.location.lat, S.d.location.lon, true);
+        plotBack(S.d);
         say2(r.text || "Done.");
         draw();
         sq(".st-out").scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
@@ -3802,6 +4183,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       st.addEventListener("click", async (e) => {
         const b = e.target.closest("button");
         if (!b) return;
+        if (b.classList.contains("st-addr-go")) return hits();
+        if (b.classList.contains("st-hit")) { const x = sq(".st-hits")._list[+b.dataset.i]; sq(".st-hits").hidden = true; setPin(+x.lat, +x.lon, true); say2(`${x.display_name}. Pin placed: drag it to the exact spot, then press Look up the site.`); return; }
+        if (b.classList.contains("st-plot")) { if (!M.map) return; M.drawing = !M.drawing; if (!M.drawing && M.pts.length >= 3) { const c = M.pts.reduce((s, p) => [s[0] + p[0] / M.pts.length, s[1] + p[1] / M.pts.length], [0, 0]); setPin(c[0], c[1]); } plotDraw(); return; }
+        if (b.classList.contains("st-plot-clear")) { M.pts = []; M.drawing = false; plotDraw(); return; }
         if (b.classList.contains("st-map")) { const a = Object.assign({ provider: b.dataset.p }, withLoc() || {}); if (!a.lat) { const f = sq(".st-form").elements; const m = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(f.query.value); if (m) { a.lat = +m[1]; a.lon = +m[2]; } else { say2("Look up the site first, then open the map.", true); return; } }
           const r = await rpc("site_open_map", a); say(r); say2(r.ok ? "Map opened in your browser." : r.text, !r.ok); return; }
         const o = sq(".st-out");
@@ -3817,12 +4202,147 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           const d = o.querySelector('[name="sdate"]').value, t = o.querySelector('[name="stime"]').value, n = +o.querySelector('[name="north"]').value || 0;
           S.north = n;
           b.disabled = true;
-          const r = await rpc("site_apply_sun", { north_angle: n, date: d, time: t, show_shadows: true });
+          const align = b.classList.contains("st-align"), r = await rpc("site_apply_sun", align ? { align_plot: true, date: d, time: t, show_shadows: true } : { north_angle: n, date: d, time: t, show_shadows: true });
           b.disabled = false;
           say(r);
-          say2(r.ok ? `Shadows in SketchUp now follow ${d} ${t} at this site (north ${n}°). Undo with Ctrl+Z.` : r.text, !r.ok);
+          const x = r.data || {}, su = x.sketchup_sun, cs = x.computed_sun, df = x.difference_deg;
+          if (r.ok) { S.north = Math.round(x.north_angle * 10) / 10; S.check = su ? `SketchUp's sun ${d} ${t}: ${num1(su.altitude_deg, 1)}° high, from ${num1(su.azimuth_deg, 1)}°${cs ? ` · worked out here: ${num1(cs.altitude_deg, 1)}°, ${num1(cs.azimuth_deg, 1)}° (difference ${num1(df.altitude, 1)}° / ${num1(df.azimuth, 1)}°)` : ""}${x.aligned_to_plot ? ` · north turned to ${num1(x.north_angle, 1)}° so door ${x.aligned_to_plot.door} faces the plot front` : ""}` : ""; S.sun = cs ? Object.assign({ date: d, time: t }, cs) : S.sun; draw(); }
+          say2(r.ok ? `Shadows in SketchUp now follow ${d} ${t} at this site (north ${num1(x.north_angle, 1)}°). Undo with Ctrl+Z.` : r.text, !r.ok);
         }
       });
+    }
+
+    // ---- Live simulation on the Site page: sim_report, sim_sun_set, sim_shadow_study (needs a built house and a site lookup)
+    if (st) {
+      const T = { rep: null, sort: {} };
+      const tile = (v, l, sub) => `<div class="st-tile"><b>${v}</b><span>${esc(l)}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+      const box = el("section", "glass rn-card st-sim", `<h3 class="rn-h">${ic("sliders")}Live simulation <small>daylight, ventilation, areas and rules for this house on this site</small></h3>
+        <div class="row wrap"><button type="button" class="primary sm-run">Run the simulation</button>
+          <label class="inline">Sun at <input type="date" class="sm-date" value="${new Date().toISOString().slice(0, 10)}"></label><label class="inline"><input type="time" class="sm-time" value="12:00"></label>
+          <button type="button" class="sm-sun">Set the sun in SketchUp</button><button type="button" class="sm-shadow">Shadow study (images)</button></div>
+        <p class="sm-say hint" role="status" aria-live="polite">Look up the site first, then run the simulation.</p><div class="sm-out"></div><div class="sm-shots"></div>`);
+      st.appendChild(box);
+      const bq = (s) => box.querySelector(s);
+      const msg = (t, bad) => { const p = bq(".sm-say"); p.textContent = t || ""; p.classList.toggle("err", !!bad); };
+      const rows = (r) => (r.rooms || []).map((x) => { const dl = x.daylight || {}, vt = x.ventilation || {}, sun = dl.direct_sun_h || {}, ws = x.windows || [], o = [...new Set(ws.map((w) => w.orientation).filter(Boolean))].join(" "), wind = [...new Set(ws.map((w) => w.wind).filter(Boolean))].join(" / ");
+        return [x.name, x.storey, x.area_m2, dl.applies === false ? "–" : dl.glazing_to_floor != null ? Math.round(dl.glazing_to_floor * 100) + "%" : "–", o || "–", sun["21 Mar"], sun["21 Jun"], sun["21 Dec"], dl.applies === false ? "–" : `${dl.score} ${dl.grade || ""}`,
+                vt.applies === false ? "–" : vt.openable_to_floor != null ? Math.round(vt.openable_to_floor * 100) + "%" : "–", vt.cross_ventilation === true ? "yes" : vt.cross_ventilation === false ? "no" : "–", wind || "–"]; });
+      const HEAD = ["Room", "Floor", "m²", "Glazing", "Faces", "Sun h 21 Mar", "21 Jun", "21 Dec", "Daylight", "Openable", "Cross vent.", "Wind"];
+      const drawRep = () => {
+        const r = T.rep, out = bq(".sm-out");
+        if (!r) { out.innerHTML = ""; return; }
+        const h = r.house || {}, a = r.areas || {}, s = r.summary || {};
+        const data = rows(r), k = T.sort.col;
+        if (k != null) data.sort((x, y) => T.sort.dir * (typeof x[k] === "number" && typeof y[k] === "number" ? x[k] - y[k] : String(x[k]).localeCompare(String(y[k]), undefined, { numeric: true })));
+        out.innerHTML = `<div class="st-tiles">${tile(esc(cap(s.status || "")), "overall", `${s.fail || 0} fail · ${s.warn || 0} warn · ${s.pass || 0} pass`)}${tile(num1(a.carpet_m2, 0) + " m²", "carpet", num1(a.carpet_ft2, 0) + " sq ft")}${tile(num1(a.built_up_m2, 0) + " m²", "built-up", num1(a.built_up_ft2, 0) + " sq ft")}${tile(h.daylight_mean_score != null ? num1(h.daylight_mean_score, 0) : "–", "mean daylight score", `${h.daylight_pass || 0} of ${h.habitable_rooms || 0} rooms pass`)}${tile(h.glazing_to_carpet != null ? num1(h.glazing_to_carpet * 100, 0) + "%" : "–", "glazing to carpet", h.cross_ventilated != null ? `${h.cross_ventilated} cross-ventilated` : "")}</div>
+          <div class="rd-tbl"><table class="rd-tab"><thead><tr>${HEAD.map((x, i) => `<th><button type="button" class="link" data-col="${i}" aria-sort="${T.sort.col === i ? (T.sort.dir > 0 ? "ascending" : "descending") : "none"}">${esc(x)}</button></th>`).join("")}</tr></thead><tbody>${data.map((x) => `<tr>${x.map((c) => `<td>${esc(c == null ? "" : typeof c === "number" ? +c.toFixed(1) : c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+          ${(r.issues || []).length ? `<h4 class="sm-h">Rules</h4><ul class="sm-issues">${r.issues.map((i) => `<li class="sm-${esc(i.status)}"><b>${esc(i.status === "fail" ? "Fail" : "Warn")}</b> ${esc(i.room || i.scope || "")}: ${esc(i.message)}${i.fix ? `<small>Fix: ${esc(i.fix)}</small>` : ""}${i.source ? `<small>${esc(i.source)}</small>` : ""}</li>`).join("")}</ul>` : '<p class="hint">No rule failed or warned.</p>'}
+          ${(r.notes || []).map((n) => `<p class="hint">${esc(n)}</p>`).join("")}`;
+      };
+      box.addEventListener("click", async (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.dataset.col != null) { const c = +b.dataset.col; T.sort = { col: c, dir: T.sort.col === c ? -T.sort.dir : 1 }; return drawRep(); }
+        if (b.classList.contains("sm-run")) { b.disabled = true; msg("Reading the windows, rooms and site…"); const r = await rpc("sim_report", {}); b.disabled = false; say(r); msg(r.text, !r.ok); T.rep = r.ok ? r.data : null; return drawRep(); }
+        if (b.classList.contains("sm-sun")) { b.disabled = true; const r = await rpc("sim_sun_set", { date: bq(".sm-date").value, time: bq(".sm-time").value, show_shadows: true }); b.disabled = false; say(r); return msg(r.ok ? `${r.text || "Sun set"}${r.data && r.data.altitude_deg != null ? ` · ${num1(r.data.altitude_deg)}° high, ${num1(r.data.compass_azimuth_deg, 0)}°` : ""}` : r.text, !r.ok); }
+        if (b.classList.contains("sm-shadow")) {
+          b.disabled = true; msg("Taking the shadow pictures: 3 dates, 9 am to 5 pm. This takes a minute.");
+          const r = await rpc("sim_shadow_study", { mode: "images", width: 640 });
+          b.disabled = false; say(r); msg(r.text, !r.ok);
+          const shots = (r.data && r.data.shots) || [];
+          bq(".sm-shots").innerHTML = shots.length ? `<div class="sm-grid">${shots.map((s) => `<figure class="rd-fig">${s.image ? `<img src="${esc(fileUrl(s.image))}" alt="Shadows ${esc(s.date)} ${esc(s.time)}">` : '<div class="rd-nopic">Night</div>'}<figcaption>${esc(s.date)} ${esc(s.time)}<br><small>${s.above_horizon === false ? "sun below the horizon" : num1(s.sun_altitude_deg, 0) + "° high"}</small></figcaption></figure>`).join("")}</div>${r.data.folder ? `<p class="hint">Saved in ${esc(r.data.folder)}</p>` : ""}` : "";
+        }
+      });
+    }
+
+    // ---- Climate sheets on the Site page: climate_sheets_list, climate_sheets_build, climate_sheets_spec_from_prompt, climate_sheets_open
+    if (st) {
+      const SHEET = [["climate", "Climate data"], ["sunpath", "Sun path"], ["shadows", "Shadows"], ["ventilation", "Ventilation and airflow"], ["daylight", "Daylight"], ["section", "Sun section"], ["axon", "Axonometric"], ["site", "Site analysis"], ["envsection", "Sun, light and air in section"], ["shading", "Shading strategy"], ["timeline", "Shadows hour by hour"], ["charts", "Charts of everything"]];
+      const VER = [["rendered", "Rendered"], ["cad", "AutoCAD"], ["custom", "Custom"]];
+      const C = { ver: "cad", ids: new Set(SHEET.map((x) => x[0])), storey: "all", paper: "A1", spec: {}, built: [], dir: "", busy: false, loaded: false };
+      const box = el("section", "glass rn-card st-sheets", `<h3 class="rn-h">${ic("document")}Climate sheets <small>twelve analysis drawings of this house on this site</small></h3>
+        <div class="seg sh-ver" role="group" aria-label="Sheet version">${VER.map(([k, l]) => `<button type="button" data-ver="${k}" aria-pressed="${k === C.ver ? "true" : "false"}">${l}</button>`).join("")}</div>
+        <fieldset class="rn-rooms sh-ids"><legend>Sheets</legend>${SHEET.map(([k, l]) => `<label class="inline"><input type="checkbox" data-id="${k}" checked> ${l}</label>`).join("")}</fieldset>
+        <div class="grid st-grid"><label>Paper<select class="sh-paper">${optHtml(["A1", "A2", "A3"].map((x) => [x, x]), "A1")}</select></label><label>Storey<select class="sh-storey">${optHtml([["first", "Lowest storey only"], ["all", "Every storey"]], "all")}</select></label></div>
+        <div class="sh-custom" hidden><div class="grid st-grid">
+          <label>Look<select data-k="base">${optHtml([["", "Default"], ["cad", "Black and white"], ["rendered", "Colour"]], "")}</select></label>
+          <label>Orientation<select data-k="orientation">${optHtml([["", "Landscape"], ["portrait", "Portrait"]], "")}</select></label>
+          <label>Scale<select data-k="scale" data-num="1">${optHtml([["", "Fit the page"], [50, "1:50"], [100, "1:100"], [200, "1:200"], [300, "1:300"], [500, "1:500"]], "")}</select></label>
+          <label>Line weight <small>0.3 to 3</small><input type="number" data-k="line_weight" data-num="1" min="0.3" max="3" step="0.1" placeholder="1"></label>
+          <label>Text size <small>0.6 to 2</small><input type="number" data-k="text_scale" data-num="1" min="0.6" max="2" step="0.1" placeholder="1"></label>
+          <label>Chajja depth (mm)<input type="number" data-k="overhang_mm" data-num="1" min="0" max="1500" step="50" placeholder="600"></label>
+          <label>Sun colour<input type="color" data-k="colors.sun" value="#ffb000"></label><label>Shadow colour<input type="color" data-k="colors.shadow" value="#445066"></label>
+          <label>Airflow colour<input type="color" data-k="airflow.color" value="#1f7fd1"></label><label>Airflow width <small>0.3 to 4</small><input type="number" data-k="airflow.width" data-num="1" min="0.3" max="4" step="0.1" placeholder="1"></label>
+          <label>Arrow<select data-k="airflow.arrow">${optHtml([["", "Default"], ["filled", "Filled"], ["open", "Open"]], "")}</select></label>
+          <label class="inline"><input type="checkbox" data-k="labels" data-bool="1" checked> Labels</label><label class="inline"><input type="checkbox" data-k="show.monsoon_wind" data-bool="1"> Monsoon wind panel</label></div>
+          <div class="row"><input class="sh-prompt" maxlength="600" placeholder="Ask AI to change the sheets, e.g. make the airflow arrows blue and thicker, A2 landscape" aria-label="Ask AI to change the sheets"><button type="button" class="sh-ask">Ask AI</button></div>
+          <p class="sh-changes hint" role="status"></p><pre class="sh-json" aria-label="Current options"></pre></div>
+        <div class="row wrap"><button type="button" class="primary sh-build">Build the sheets</button><button type="button" class="sh-all">Build all three versions</button></div>
+        <p class="sh-say hint" role="status" aria-live="polite"></p><div class="sh-out"></div><p class="hint">An indicative planning study, not a code-compliance certificate.</p>`);
+      st.appendChild(box);
+      const bq = (s) => box.querySelector(s);
+      const say3 = (t, bad) => { const p = bq(".sh-say"); p.textContent = t || ""; p.classList.toggle("err", !!bad); };
+      const setp = (o, path, v) => { const ks = path.split("."); let c = o; ks.slice(0, -1).forEach((k) => { c = c[k] = c[k] || {}; }); if (v === "" || v == null || (typeof v === "number" && !Number.isFinite(v))) delete c[ks[ks.length - 1]]; else c[ks[ks.length - 1]] = v; };
+      const jsonShow = () => { bq(".sh-json").textContent = JSON.stringify(C.spec, null, 1); };
+      const syncForm = () => bq(".sh-custom").querySelectorAll("[data-k]").forEach((x) => { let v = C.spec; x.dataset.k.split(".").forEach((k) => { v = v == null ? v : v[k]; }); if (x.type === "checkbox") x.checked = v == null ? x.dataset.k === "labels" : !!v; else if (v != null) x.value = v; });
+      const specNow = () => (C.ver === "custom" ? Object.assign({}, C.spec, { paper: C.paper }) : { paper: C.paper });
+      const outDraw = () => {
+        const list = C.built.filter((b) => b.version === C.ver);
+        bq(".sh-out").innerHTML = list.length ? `<div class="sm-grid sh-grid">${list.map((b, i) => { const f = b.files || {}, img = fileUrl(f.png);
+          return `<figure class="rd-fig">${img ? `<img src="${esc(img)}" alt="${esc(b.title)}">` : '<div class="rd-nopic">No preview</div>'}<figcaption><b>${esc(b.sheet_no || "")} ${esc(b.title || b.sheet)}</b><br>${["pdf", "svg", "dxf"].filter((k) => f[k]).map((k) => `<button type="button" class="link sh-open" data-p="${esc(f[k])}">Open ${k.toUpperCase()}</button>`).join(" ")}</figcaption></figure>`; }).join("")}</div>${C.dir ? `<button type="button" class="link sh-open" data-p="${esc(C.dir)}">Open folder</button>` : ""}` : '<p class="hint">Nothing built in this version yet.</p>';
+      };
+      const build = async (versions) => {
+        if (C.busy) return;
+        const sheets = [...C.ids];
+        if (!sheets.length) return say3("Tick at least one sheet.", true);
+        C.busy = true;
+        box.querySelectorAll(".sh-build, .sh-all").forEach((b) => { b.disabled = true; });
+        say3("Building the sheets. This takes about a minute for each version.");
+        const r = await rpc("climate_sheets_build", { version: versions, sheets: sheets.length === SHEET.length ? "all" : sheets, spec: specNow(), storey: C.storey });
+        C.busy = false;
+        box.querySelectorAll(".sh-build, .sh-all").forEach((b) => { b.disabled = false; });
+        say(r);
+        const d = r.data || {};
+        say3(`${r.text || ""}${(d.warnings || []).length ? " " + d.warnings.join(" ") : ""}`.trim(), !r.ok);
+        if (r.ok) { C.built = (d.built || []).concat(C.built.filter((o) => !(d.built || []).some((n) => n.sheet === o.sheet && n.version === o.version))); C.dir = d.dir || C.dir; if (versions !== "all" && versions !== C.ver) { C.ver = versions; } outDraw(); }
+      };
+      box.addEventListener("click", async (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.dataset.ver) { C.ver = b.dataset.ver; box.querySelectorAll("[data-ver]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.ver === C.ver ? "true" : "false")); bq(".sh-custom").hidden = C.ver !== "custom"; jsonShow(); return outDraw(); }
+        if (b.classList.contains("sh-build")) return build(C.ver);
+        if (b.classList.contains("sh-all")) return build("all");
+        if (b.classList.contains("sh-open")) { const r = await rpc("open_file", { path: b.dataset.p }); say(r); return say3(r.ok ? r.text : r.text || "Could not open it", !r.ok); }
+        if (b.classList.contains("sh-ask")) {
+          const t = bq(".sh-prompt").value.trim();
+          if (!t) return;
+          b.disabled = true;
+          const r = await rpc("climate_sheets_spec_from_prompt", { prompt: t, spec: C.spec });
+          b.disabled = false;
+          say(r);
+          if (!r.ok || !r.data) return say3(r.text || "The options could not be read.", true);
+          C.spec = r.data.spec || C.spec;
+          if (C.spec.paper) { C.paper = C.spec.paper; bq(".sh-paper").value = C.paper; }
+          syncForm(); jsonShow();
+          bq(".sh-changes").textContent = `${(r.data.changes || []).join("; ") || "No change."}${r.data.via ? ` (read by ${r.data.via})` : ""}`;
+        }
+      });
+      box.addEventListener("change", (e) => {
+        const t = e.target;
+        if (t.dataset.id) { if (t.checked) C.ids.add(t.dataset.id); else C.ids.delete(t.dataset.id); return; }
+        if (t.classList.contains("sh-paper")) { C.paper = t.value; return; }
+        if (t.classList.contains("sh-storey")) { C.storey = t.value; return; }
+        if (t.dataset.k) { setp(C.spec, t.dataset.k, t.type === "checkbox" ? t.checked : t.dataset.num ? (t.value === "" ? "" : +t.value) : t.value); jsonShow(); }
+      });
+      hooks.push(async (t) => {
+        if (t !== "site" || C.loaded) return;
+        C.loaded = true;
+        const r = await rpc("climate_sheets_list");
+        const last = r.ok && r.data && r.data.last;
+        if (last) { C.built = last.built || []; C.dir = last.dir || ""; }
+        jsonShow(); outDraw();
+      });
+      jsonShow(); outDraw();
     }
 
     // ---- Building layers on the Home model view: layers_list, layers_toggle, layers_isolate, layers_select, layers_show_all, layers_regenerate
@@ -3879,8 +4399,317 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const load2 = async (r) => { const t = r && r.text; await load(); if (t) lsay(t, r && !r.ok); };
     }
 
+    // ---- Drawings: room drawings and schedules (drawings_rooms, drawings_space_section, drawings_room_elevations, drawings_room_ceiling,
+    //      drawings_room_plan, drawings_room_sheet, schedules_finish, schedules_doors_windows, schedules_furniture)
+    const rd = $("#roomdraw-root");
+    let rdLoad = () => {};
+    if (rd) {
+      const D = { rooms: null, sort: {} };
+      const BTN = [["drawings_space_section", "Sections"], ["drawings_room_elevations", "Elevations"], ["drawings_room_ceiling", "Ceiling and floor plan"], ["drawings_room_plan", "Floor plan"], ["drawings_room_sheet", "Sheet (A1)"]];
+      const SCH = [["schedules_finish", "Finishes"], ["schedules_doors_windows", "Doors and windows"], ["schedules_furniture", "Furniture"]];
+      rd.className = "rd";
+      rd.innerHTML = `<section class="glass rn-card"><h3 class="rn-h">${ic("layout")}Room drawings <small>section, elevations, plans and sheet, made from the model</small></h3>
+          <div class="row wrap"><label class="rd-room">Room<select class="rd-pick"><option value="">The room selected in SketchUp</option></select></label>
+            <label class="inline"><input type="checkbox" class="rd-pdf"> Also write a PDF</label><button type="button" class="link rd-reload">Reload rooms</button></div>
+          <div class="row wrap rd-btns">${BTN.map(([a, l]) => `<button type="button" data-a="${a}"${a === "drawings_room_sheet" ? ' class="primary"' : ""}>${l}</button>`).join("")}</div>
+          <h3 class="rn-h">${ic("doc")}Schedules</h3>
+          <div class="row wrap"><label class="inline"><input type="checkbox" class="rd-all"> Whole house</label>${SCH.map(([a, l]) => `<button type="button" data-s="${a}">${l}</button>`).join("")}</div>
+          <p class="rd-say hint" role="status" aria-live="polite"></p></section>
+        <section class="glass rn-card rd-out" hidden></section>`;
+      const q = (s) => rd.querySelector(s);
+      const sayR = (t, bad) => { const p = q(".rd-say"); p.textContent = t || ""; p.classList.toggle("err", !!bad); };
+      const roomArg = () => { const v = q(".rd-pick").value; return v ? { room_id: v } : {}; };
+      rdLoad = async () => {
+        const r = await rpc("drawings_rooms");
+        const rooms = r.ok && r.data && r.data.rooms ? r.data.rooms : [];
+        D.rooms = rooms;
+        const cur = q(".rd-pick").value;
+        q(".rd-pick").innerHTML = '<option value="">The room selected in SketchUp</option>' + rooms.map((x) => `<option value="${esc(x.id)}">${esc(x.name)} · ${esc(x.storey || "")} · ${num1(x.area_m2)} m²</option>`).join("");
+        q(".rd-pick").value = rooms.some((x) => x.id === cur) ? cur : "";
+        if (!r.ok) sayR(r.text || "Build a house first: drawings are made per room.", false);
+      };
+      const links = (f) => Object.entries(f || {}).filter(([k, v]) => v && /^(svg|dxf|pdf)$/.test(k)).map(([k, v]) => `<button type="button" class="link rd-open" data-open="${esc(v)}">Open ${k.toUpperCase()}</button>`).join(" ");
+      const fig = (title, scale, files, png) => { const img = fileUrl((files && (files.png || files.svg)) || png); /* the drawing itself, not the SketchUp scene picture (that one can be empty, e.g. a south elevation) */ return `<figure class="rd-fig">${img ? `<img src="${esc(img)}" alt="${esc(title)}" loading="lazy">` : '<div class="rd-nopic">No preview</div>'}<figcaption><b>${esc(title)}</b>${scale ? ` <small>${esc(scale)}</small>` : ""}<br>${links(files)}</figcaption></figure>`; };
+      const figs = (d) => {
+        const out = [];
+        (d.sections || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, s.scene && s.scene.png)));
+        (d.elevations || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf(s.wall) > -1 && x.scene.indexOf("Elevation") > -1)?.png)));
+        [d.ceiling_plan, d.floor_plan].forEach((s) => { if (s) out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf(s.name.split(" ")[0]) > -1)?.png)); });
+        if (d.files) out.push(fig("Sheet", d.scale ? "1:" + String(d.scale).replace("1:", "") : "", d.files, d.files.png));
+        return out;
+      };
+      const sortRows = (key, rows, col) => { const s = D.sort[key] = D.sort[key] && D.sort[key].col === col ? { col, dir: -D.sort[key].dir } : { col, dir: 1 };
+        return rows.slice().sort((a, b) => { const x = a[col], y = b[col], n = typeof x === "number" && typeof y === "number"; return s.dir * (n ? x - y : String(x == null ? "" : x).localeCompare(String(y == null ? "" : y), undefined, { numeric: true })); }); };
+      const table = (key, head, rows, host) => {
+        const draw = (list) => { const s = D.sort[key]; host.innerHTML = `<table class="rd-tab"><thead><tr>${head.map((h, i) => `<th><button type="button" class="link" data-col="${i}" aria-sort="${s && s.col === i ? (s.dir > 0 ? "ascending" : "descending") : "none"}">${esc(h)}</button></th>`).join("")}</tr></thead>
+          <tbody>${list.map((r) => `<tr>${r.map((c) => `<td>${esc(c == null ? "" : typeof c === "number" ? +c.toFixed(2) : typeof c === "object" ? JSON.stringify(c) : c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`; };
+        draw(rows);
+        host.onclick = (e) => { const b = e.target.closest("[data-col]"); if (!b) return; const sorted = sortRows(key, rows, +b.dataset.col); rows = sorted; draw(rows); };
+      };
+      const schedule = (a, d, host) => {
+        let head, rows;
+        if (a === "schedules_finish") { head = ["Room", "Surface", "Finish", "Material", "Area m²"]; rows = d.table || []; }
+        else if (a === "schedules_doors_windows") { const o = d.openings || []; head = ["Ref", "Type", "Room", "Leads to", "Width mm", "Height mm", "Sill mm", "Head mm", "Style", "Side"]; rows = o.map((x) => [x.ref, x.kind || x.type, x.room, x.leads_to || x.to, x.width_mm, x.height_mm, x.sill_mm, x.head_mm, x.style || x.family, x.exterior === true ? "exterior" : x.exterior === false ? "interior" : x.side]); if (!rows.length && d.table) rows = d.table; }
+        else { const it = d.items || []; head = ["Item", "Type", "W mm", "D mm", "H mm", "Materials", "Boards"]; rows = it.map((x) => [x.name, x.type || x.kind, x.width_mm, x.depth_mm, x.height_mm, Array.isArray(x.materials) ? x.materials.join(", ") : x.materials, x.boards]); if (!rows.length && d.table) rows = d.table; }
+        if (!rows.length) { host.innerHTML = '<p class="hint">Nothing to list here.</p>'; return; }
+        table(a, head, rows, host);
+      };
+      const run = async (b, a, schedulePart) => {
+        const arg = Object.assign({}, schedulePart ? (q(".rd-all").checked ? { all: true } : roomArg()) : roomArg());
+        if (!schedulePart && q(".rd-pdf").checked) arg.pdf = true;
+        b.disabled = true;
+        sayR("Working… drawings read the real model and can take a moment.");
+        const r = await rpc(a, arg);
+        b.disabled = false;
+        say(r);
+        sayR(r.text, !r.ok);
+        const out = q(".rd-out");
+        if (!r.ok || !r.data) { out.hidden = true; return; }
+        out.hidden = false;
+        if (schedulePart) { out.innerHTML = `<h3 class="rn-h">${esc(SCH.find((x) => x[0] === a)[1])}</h3><div class="rd-tbl"></div>${r.data.csv ? `<p class="hint">Also saved as a CSV next to the drawings.</p>` : ""}`; schedule(a, r.data, out.querySelector(".rd-tbl")); }
+        else {
+          const f = figs(r.data), extra = (r.data.scenes || []).filter((s) => s.png).length;
+          out.innerHTML = `<h3 class="rn-h">${esc((r.data.room && r.data.room.name) || "Room")} <small>${BTN.find((x) => x[0] === a)[1]}</small></h3><div class="rd-figs">${f.join("") || '<p class="hint">Done. The drawings are in the SketchUp scenes.</p>'}</div>${r.data.dir ? `<p class="hint">Saved in ${esc(r.data.dir)}${extra ? ` · ${extra} SketchUp scene(s) added` : ""}</p>` : ""}${r.data.schedules ? '<div class="rd-tbl"></div>' : ""}`;
+        }
+        out.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+      };
+      rd.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.classList.contains("rd-reload")) return rdLoad();
+        if (b.dataset.open) return rpc("open_file", { path: b.dataset.open }).then((r) => { sayR(r.text, !r.ok); if (!r.ok) say(r); }); // the panel cannot open a file: SketchUp's open_file hands it to Windows
+        if (b.dataset.a) return run(b, b.dataset.a, false);
+        if (b.dataset.s) return run(b, b.dataset.s, true);
+      });
+    }
+
+    // ---- CAD drawings (on the Drawings screen): cad_wardrobe_sheets, cad_feature_walls, cad_interior_sheets, cad_plan_audit, cad_ceiling_halo,
+    //      cad_block_library. Editable DXF + SVG sheets with PNG previews, drawn from the built house; sheets open through open_file.
+    const cdr = $("#cad-root");
+    let cadLoad = () => {};
+    if (cdr) {
+      const TOOLS = [
+        ["cad_wardrobe_sheets", "Wardrobe sheets", "Elevations, plan, sections and 1:5 details of the bedroom wardrobe"],
+        ["cad_feature_walls", "Feature walls and ceilings", "Headboard and TV wall elevations, wall panel section and false-ceiling plan of each bedroom and living room"],
+        ["cad_interior_sheets", "Kitchen and bath interiors", "Kitchen and bathroom elevations, toilet detail, section and ceiling plan"],
+        ["cad_plan_audit", "Plan audit", "Checks this plan against the design rules and lists what fails"],
+        ["cad_ceiling_halo", "Halo ceiling set", "The 22-sheet halo-tiers false-ceiling drawing set (a fixed 4877 x 4572 mm room)"]
+      ];
+      cdr.className = "rd cd";
+      cdr.innerHTML = `<section class="glass rn-card"><h3 class="rn-h">${ic("layout")}CAD drawings <small>editable DXF and SVG sheets drawn from this house</small></h3>
+          <div class="cd-tools">${TOOLS.map(([a, l, h]) => `<div class="cd-tool" data-tool="${a}"><div class="row wrap"><button type="button" class="primary" data-cad="${a}">${l}</button><progress class="cd-prog" max="1" value="0" hidden></progress><span class="hint cd-state"></span></div><p class="hint">${h}</p></div>`).join("")}</div>
+          <p class="cd-ctx hint"></p><p class="cd-say hint" role="status" aria-live="polite"></p></section>
+        <div class="cd-out"></div>`;
+      const cq = (s) => cdr.querySelector(s);
+      const sayC = (t, bad) => { const p = cq(".cd-say"); p.textContent = t || ""; p.classList.toggle("err", !!bad); };
+      const cLinks = (s) => [["png", "PNG"], ["pdf", "PDF"], ["svg", "SVG"], ["dxf", "DXF"]].filter(([k]) => s[k]).map(([k, l]) => `<button type="button" class="link rd-open" data-open="${esc(s[k])}">Open ${l}</button>`).join(" ");
+      const cFig = (s) => { const img = fileUrl(s.png || s.svg); return `<figure class="rd-fig">${img ? `<img src="${esc(img)}" alt="${esc(s.title || s.name)}" loading="lazy">` : '<div class="rd-nopic">No preview</div>'}<figcaption><b>${esc(s.title || s.name)}</b>${s.scale ? ` <small>1:${esc(s.scale)}</small>` : ""}<br>${cLinks(s)}</figcaption></figure>`; };
+      const cShow = (tool, d) => {
+        const label = (TOOLS.find((t) => t[0] === tool) || [0, tool])[1];
+        let host = cdr.querySelector(`.cd-res[data-tool="${tool}"]`);
+        if (!host) { host = document.createElement("section"); host.className = "glass rn-card cd-res"; host.dataset.tool = tool; cq(".cd-out").appendChild(host); }
+        const sheets = (d.sheets || []).filter((s) => !/^superhatch/.test(s.name));
+        const rep = d.report;
+        let body = "";
+        if (rep) {
+          const rows = Object.entries(rep.by_rule || {}).map(([r, n]) => `<tr><td>${esc(r)}</td><td>${n}</td></tr>`).join("");
+          const per = Object.values(rep.per_plan || {})[0];
+          const list = Array.isArray(per) ? per.map((x) => `<li>${esc(x.subject)}: ${esc(x.rule)}${x.measured != null ? ` (is ${esc(x.measured)}, needs ${esc(x.required)})` : ""}</li>`).join("") : "";
+          body = `<p><b>${rep.total_fails}</b> failing check${rep.total_fails === 1 ? "" : "s"}.</p>${rows ? `<table class="rd-tab"><thead><tr><th>Rule</th><th>Fails</th></tr></thead><tbody>${rows}</tbody></table>` : ""}${list ? `<ul>${list}</ul>` : ""}<p class="hint">${esc(rep.caveat || "")}</p>${(d.files || []).filter((f) => /\.json$/.test(f)).map((f) => `<button type="button" class="link rd-open" data-open="${esc(f)}">Open report</button>`).join("")}`;
+        } else body = `<div class="rd-figs">${sheets.map(cFig).join("") || '<p class="hint">Nothing was drawn.</p>'}</div>`;
+        const notes = [].concat(d.notes || [], d.warnings || []);
+        host.innerHTML = `<h3 class="rn-h">${esc(label)} <small>${sheets.length ? sheets.length + " sheet" + (sheets.length === 1 ? "" : "s") : ""}${d.rooms ? " · " + esc(d.rooms.join(", ")) : ""}</small></h3>${body}${notes.length ? `<p class="hint">${notes.map(esc).join("<br>")}</p>` : ""}${d.dir ? `<p class="hint">Saved in ${esc(d.dir)}</p>` : ""}`;
+      };
+      window.cadProgress = (tool, p, msg) => {
+        const t = cdr.querySelector(`.cd-tool[data-tool="${tool}"]`);
+        if (!t) return;
+        const pg = t.querySelector(".cd-prog");
+        pg.hidden = false;
+        pg.value = p;
+        t.querySelector(".cd-state").textContent = msg || "";
+      };
+      cadLoad = async () => {
+        const r = await rpc("cad_block_library");
+        const d = r.ok && r.data ? r.data : null;
+        if (!d) { cq(".cd-ctx").textContent = r.text || "Build a house first: the drawings are made from its rooms."; return; }
+        const lib = d.library;
+        cq(".cd-ctx").textContent = `${d.wardrobe ? "Wardrobe sheets use: " + d.wardrobe.source + " (" + d.wardrobe.width_mm + " x " + d.wardrobe.height_mm + " x " + d.wardrobe.depth_mm + " mm). " : ""}${lib ? lib.message : ""}`;
+        Object.entries(d.last || {}).forEach(([tool, v]) => { if (TOOLS.some((t) => t[0] === tool) && !cdr.querySelector(`.cd-res[data-tool="${tool}"]`)) cShow(tool, v); });
+      };
+      const runCad = async (b, tool) => {
+        const t = b.closest(".cd-tool");
+        b.disabled = true;
+        t.querySelector(".cd-prog").hidden = false;
+        t.querySelector(".cd-prog").value = 0;
+        sayC("Working… the sheets are drawn from the real rooms of this house; the picture previews take a few seconds each.");
+        const r = await rpc(tool, {});
+        b.disabled = false;
+        t.querySelector(".cd-prog").hidden = true;
+        t.querySelector(".cd-state").textContent = r.ok ? "Done" : "";
+        say(r);
+        sayC(r.text, !r.ok);
+        if (r.ok && r.data) cShow(tool, r.data);
+      };
+      cdr.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.dataset.open) return rpc("open_file", { path: b.dataset.open }).then((r) => { sayC(r.text, !r.ok); if (!r.ok) say(r); });
+        if (b.dataset.cad) return runCad(b, b.dataset.cad);
+      });
+    }
+
+    // ---- Present: how the model is shown (present_style, present_restore, present_views, present_room_axon_sheet,
+    //      present_furniture_sheet, present_board). Pictures and sheets open through open_file.
+    const pr = $("#present-root");
+    let prLoad = () => {};
+    if (pr) {
+      const STY = [["clean_white", "Clean white"], ["linework", "Linework"], ["presentation", "Presentation"], ["dark_studio", "Dark studio"]];
+      const KIND = [["dollhouse", "Dollhouse axonometric"], ["plan", "Top-down plan"], ["cutaway", "Room cut-aways"], ["eye", "Eye-level views"]];
+      pr.className = "pr";
+      pr.innerHTML = `<section class="glass rn-card"><h3 class="rn-h">${ic("layout")}Style <small>how SketchUp draws the model; applied to every new house</small></h3>
+          <div class="row wrap pr-chips" role="group" aria-label="Style">${STY.map(([k, l]) => `<button type="button" class="pr-chip" data-style="${k}" aria-pressed="false">${l}</button>`).join("")}<button type="button" class="link pr-restore" hidden>Restore my style</button></div>
+          <p class="hint pr-sty-say" role="status"></p></section>
+        <section class="glass rn-card"><h3 class="rn-h">${ic("layout")}Presentation views <small>SketchUp scenes and 4K pictures</small></h3>
+          <div class="row wrap">${KIND.map(([k, l]) => `<label class="inline"><input type="checkbox" class="pr-kind" value="${k}" checked> ${l}</label>`).join("")}</div>
+          <div class="row wrap"><label>Rooms <select class="pr-rooms"><option value="">Main rooms</option></select></label><button type="button" class="primary pr-views">Create views</button></div></section>
+        <section class="glass rn-card"><h3 class="rn-h">${ic("doc")}Sheets <small>SVG, PNG and PDF</small></h3>
+          <div class="row wrap"><label>Room <select class="pr-room"><option value="">Selected room (or the main bedroom)</option></select></label>
+            <button type="button" data-sheet="present_room_axon_sheet">Labelled room section</button><button type="button" data-sheet="present_board">Elevations + views board</button></div>
+          <div class="row wrap"><label>Furniture <input type="text" class="pr-obj" maxlength="80" placeholder="the selected piece, or a name: dining table"></label><button type="button" data-sheet="present_furniture_sheet">Furniture detail sheet</button></div></section>
+        <p class="pr-say hint" role="status" aria-live="polite"></p>
+        <section class="glass rn-card pr-out" hidden></section>`;
+      const q = (s) => pr.querySelector(s);
+      const sayP = (t, bad) => { const p = q(".pr-say"); p.textContent = t || ""; p.classList.toggle("err", !!bad); };
+      const syncStyle = (d) => {
+        if (!d) return;
+        pr.querySelectorAll("[data-style]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === d.current ? "true" : "false"));
+        q(".pr-restore").hidden = !d.has_previous;
+        const cur = STY.find((x) => x[0] === d.current);
+        q(".pr-sty-say").textContent = cur ? `Now: ${cur[1]}${d.ambient_occlusion ? " · ambient occlusion on" : ""}` : "Your own SketchUp style";
+      };
+      prLoad = async () => {
+        const [s, r] = await Promise.all([rpc("present_style", { variant: "status" }), rpc("drawings_rooms")]);
+        if (s.ok) syncStyle(s.data);
+        const rooms = r.ok && r.data && r.data.rooms ? r.data.rooms : [];
+        const opts = rooms.map((x) => `<option value="${esc(x.id)}">${esc(x.name)} · ${num1(x.area_m2)} m²</option>`).join("");
+        [".pr-rooms", ".pr-room"].forEach((c) => { const sel = q(c), cur = sel.value, first = sel.options[0].outerHTML; sel.innerHTML = first + opts; sel.value = rooms.some((x) => x.id === cur) ? cur : ""; });
+        if (!r.ok) sayP(r.text || "Build a house first: views and sheets are made from it.", false);
+      };
+      const stamp = () => `?v=${Date.now()}`; // the same file names are written again: never show a cached picture
+      const opens = (files) => Object.entries(files || {}).filter(([k, v]) => v && /^(png|pdf|svg)$/.test(k)).map(([k, v]) => `<button type="button" class="link" data-open="${esc(v)}">Open ${k.toUpperCase()}</button>`).join(" ");
+      const fig = (title, png, files) => `<figure class="rd-fig pr-fig">${png ? `<img src="${esc(fileUrl(png) + stamp())}" alt="${esc(title)}" loading="lazy">` : '<div class="rd-nopic">No picture</div>'}<figcaption><b>${esc(title)}</b><br>${opens(files || { png })}</figcaption></figure>`;
+      const show = (a, d) => {
+        const out = q(".pr-out");
+        const figs = a === "present_views" ? (d.images || []).filter((i) => i.ok).map((i) => fig(i.name, i.png)) : [fig((d.room && d.room.name) || d.piece || "Sheet", d.files && d.files.png, d.files)];
+        out.hidden = false;
+        out.innerHTML = `<h3 class="rn-h">${a === "present_views" ? "Views" : "Sheet"}</h3><div class="rd-figs pr-figs">${figs.join("")}</div>${d.dir ? `<p class="hint">Saved in ${esc(d.dir)}${d.scenes && d.scenes.length ? ` · ${d.scenes.length} SketchUp scenes (AI Present - …)` : ""}</p>` : ""}`;
+        out.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+      };
+      const run = async (b, a, args) => {
+        b.disabled = true;
+        sayP("Working: 4K pictures and sheets take a minute or two…", false);
+        const r = await rpc(a, args);
+        b.disabled = false;
+        say(r);
+        sayP(r.text, !r.ok);
+        if (r.ok && r.data) show(a, r.data);
+        if (a === "present_views") prLoad();
+      };
+      pr.addEventListener("click", async (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.dataset.open) { const r = await rpc("open_file", { path: b.dataset.open }); return sayP(r.text, !r.ok); }
+        if (b.dataset.style || b.classList.contains("pr-restore")) {
+          const r = b.dataset.style ? await rpc("present_style", { variant: b.dataset.style }) : await rpc("present_restore", {});
+          sayP(r.text, !r.ok);
+          if (r.ok) syncStyle(r.data);
+          return;
+        }
+        if (b.classList.contains("pr-views")) {
+          const kinds = [...pr.querySelectorAll(".pr-kind:checked")].map((x) => x.value);
+          if (!kinds.length) return sayP("Tick at least one kind of view.", true);
+          const v = q(".pr-rooms").value;
+          return run(b, "present_views", Object.assign({ kinds }, v ? { rooms: [v] } : {}));
+        }
+        if (b.dataset.sheet) {
+          const a = b.dataset.sheet, args = {};
+          if (a === "present_furniture_sheet") { const o = q(".pr-obj").value.trim(); if (o) args.object = o; }
+          else { const v = q(".pr-room").value; if (v) args.room_id = v; }
+          return run(b, a, args);
+        }
+      });
+    }
+
+    // ---- AI keys: one field. A pasted key is enough: the provider, its models and the check are worked out by the engine side
+    //      (ai_providers connect: ai/key_connect.py). The old provider / model / base URL form stays out of sight (ai_providers.json
+    //      is there for a power user); the cross-check buttons move into this dialog.
+    (function aiKeys() {
+      const src = $("#cmd-p-kind") && $("#cmd-p-kind").closest("details");
+      const bar2 = $("header .row-tight");
+      if (!src || !bar2) return;
+      Object.assign(I, { key: "M15.5 8.5a3.5 3.5 0 1 0-3.3 3.5L5 19.2V21h2v-2h2v-2h2l1.4-1.4a3.5 3.5 0 0 0 3.1-7.1zM16 9.3h.01" });
+      const dlg = el("div", "overlay", `<div class="dialog ak-dialog" role="dialog" aria-modal="true" aria-labelledby="ak-title"><h2 id="ak-title">AI keys</h2>
+        <p class="hint">Paste a key from Google Gemini, OpenAI, Anthropic Claude, OpenRouter or Groq. ARCHITECT AI finds the service from the key, checks it with one small call and picks the best model itself. Paste another key to add another service.</p>
+        <form class="ak-add row"><input type="password" class="ak-key" placeholder="Paste your API key" aria-label="API key" autocomplete="off" spellcheck="false"><button type="submit" class="primary ak-save">Save</button></form>
+        <p class="ak-msg hint" role="status" aria-live="polite"></p>
+        <ul class="ak-list" aria-label="Connected AI"></ul>
+        <p class="hint ak-consent">A plan, a photo or a render goes to a cloud AI only for the cross-check, critique and image-edit steps that need one. Keys stay in this computer's ArchitectAI folder and are never shown again.</p>
+        <div class="ak-more"></div>
+        <div class="row end"><button type="button" class="primary ak-close">Done</button></div></div>`);
+      dlg.hidden = true;
+      const hide = el("div", "", "");
+      hide.hidden = true; // the old per-provider form: still read by the copilot's AI picker, never shown
+      const more = dlg.querySelector(".ak-more");
+      [...src.children].forEach((c) => { if (c.tagName === "SUMMARY") return; (c.matches("h3, #review-result") || c.querySelector("#review-plan") || (c.matches("p.hint") && /Cross-check|scores the open house/.test(c.textContent)) ? more : hide).appendChild(c); });
+      src.remove();
+      dlg.querySelector(".dialog").appendChild(hide);
+      document.body.appendChild(dlg);
+      const msg = dlg.querySelector(".ak-msg"), keyIn = dlg.querySelector(".ak-key"), saveB = dlg.querySelector(".ak-save");
+      const list = () => {
+        const ps = ((Command && Command.providers) || []).filter((x) => x.kind === "local" || x.key_set);
+        dlg.querySelector(".ak-list").innerHTML = ps.map((x) => `<li><span><b>${esc(x.kind === "local" ? "Local AI (this computer)" : x.label)}</b><small>${esc(x.kind === "local" ? (x.configured ? "Runs here: nothing leaves this computer" : "Not running") : [x.model, x.image_model].filter(Boolean).join(" · ") || "connected")}</small></span>` +
+          (x.kind === "local" ? '<span class="ak-st" data-on="1">On</span>' : `<button type="button" class="link danger ak-rm" data-kind="${esc(x.kind)}">Remove</button>`) + "</li>").join("");
+      };
+      const b = el("button", "link ak-btn", `${ic("key")}AI keys`);
+      b.type = "button";
+      b.title = "Connect Gemini, OpenAI, Claude, OpenRouter or Groq with one pasted key";
+      bar2.prepend(b);
+      const close = () => { dlg.hidden = true; keyIn.value = ""; b.focus(); };
+      b.addEventListener("click", async () => { dlg.hidden = false; msg.textContent = ""; await Command.providersLoad(); list(); keyIn.focus(); });
+      dlg.querySelector(".ak-close").addEventListener("click", close);
+      dlg.addEventListener("pointerdown", (e) => { if (e.target === dlg) close(); });
+      dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+      dlg.querySelector(".ak-add").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const key = keyIn.value.trim();
+        if (!key) { msg.textContent = "Paste a key first."; return; }
+        saveB.disabled = true;
+        msg.classList.remove("err");
+        msg.textContent = "Checking the key…";
+        const r = await App.call("ai_providers", { connect: true, key });
+        keyIn.value = ""; // never kept in the page, whatever the answer
+        saveB.disabled = false;
+        msg.textContent = r.text || (r.ok ? "Connected" : "The key could not be checked");
+        msg.classList.toggle("err", !r.ok);
+        if (r.data && r.data.providers) await Command.providersLoad({ ok: true, data: r.data });
+        list();
+      });
+      dlg.querySelector(".ak-list").addEventListener("click", async (e) => {
+        const rm = e.target.closest(".ak-rm");
+        if (!rm) return;
+        rm.disabled = true;
+        const r = await App.call("ai_providers", { set: true, clear: true, kind: rm.dataset.kind });
+        msg.classList.toggle("err", !r.ok);
+        msg.textContent = r.ok ? "Removed: that key is deleted from this computer." : r.text;
+        if (r.ok) await Command.providersLoad({ ok: true, data: r.data });
+        list();
+      });
+    })();
+
     hooks.push((t) => {
       if (t === "library") showAssets(); else closeDrawer();
+      if (t === "drawings") { rdLoad(); cadLoad(); }
+      if (t === "present") prLoad();
       if (t === "render") rnLoad();
       if (t === "site") stLoad();
       if (t === "dashboard") lyLoad();

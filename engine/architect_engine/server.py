@@ -341,7 +341,13 @@ KINDS = {
     "boq": _direct(boq.boq),
     "site.lookup": lambda params, job: __import__("architect_engine.site", fromlist=["job"]).job(params, job.report),  # Site and climate page
     "site.sun": _direct(lambda d: __import__("architect_engine.site", fromlist=["sun_job"]).sun_job(d)),
+    "site.search": _direct(lambda d: __import__("architect_engine.site", fromlist=["search_job"]).search_job(d)),  # address search on the Site page
+    "climate.sheets": lambda params, job: __import__("architect_engine.climate_sheets", fromlist=["job"]).job(params, job.report),  # climate and environment sheets
+    "climate.spec": _direct(lambda d: __import__("architect_engine.climate_sheets", fromlist=["spec_job"]).spec_job(d)),  # words -> sheet options
 }
+for _k, _fn in (("cad.wardrobe_sheets", "wardrobe_sheets"), ("cad.halo_ceiling", "halo_ceiling"), ("cad.feature_wall_sheets", "feature_wall_sheets"),
+                ("cad.interior_sheets", "interior_sheets"), ("cad.plan_audit", "plan_audit"), ("cad.block_library", "block_library_status")):
+    KINDS[_k] = (lambda fn: lambda params, job: __import__("architect_engine.cad_jobs", fromlist=["job"]).job(fn, params, job.report))(_fn)  # CAD drawing tools
 if os.environ.get("ARCHITECT_ENGINE_TEST") == "1":
     KINDS["test.slow"] = _slow
 

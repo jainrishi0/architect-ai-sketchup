@@ -23,11 +23,13 @@ class PbrRecordsTest(unittest.TestCase):
             self.assertEqual(t["tile_mm"], man["sets"][t["set"]]["tile_mm"], fid)
             self.assertEqual((t["license"], t["source"]), ("CC0 1.0", man["sets"][t["set"]]["source"]), fid)
             if t["available"]:  # downloaded: every map is a real file
-                self.assertEqual(set(t["maps"]), {"diff", "nor_gl", "rough"})
+                # diff_src: the photo's own colour map when diff is the baked copy (tools/bake_finish_textures.py)
+                self.assertEqual(set(t["maps"]) - {"diff_src"}, {"diff", "nor_gl", "rough"})
+                self.assertEqual("diff_src" in t["maps"], t["baked"], fid)
                 self.assertTrue(all(Path(p).is_file() for p in t["maps"].values()), fid)
             else:
                 self.assertNotIn("maps", t)
-        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 51)  # 37 Poly Haven + 14 ambientCG (2026-11-09)
+        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 64)  # +10 bedroom-39 finishes inherit a library scan (2026-11-16); 37 Poly Haven + 14 ambientCG (2026-11-09) + 3 brushed metals (2026-11-15)
         self.assertEqual(FINISHES["chrome"]["metallic"], 1)
         self.assertNotIn("texture", FINISHES["white_paint"])
 

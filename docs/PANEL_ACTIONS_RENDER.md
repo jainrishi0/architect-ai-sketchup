@@ -75,3 +75,23 @@ Cancel works on the tour id (stops the current panorama).
 `render_start {from: <gallery item id or its sidecar path>, settings: {resolution: '4320p', quality: 'high', ...}}` repeats a gallery item with overrides.
 The camera it was rendered from is kept (the same view), everything else comes from the sidecar. Typical flow: `quality: 'fast'` (viewport, seconds) -> pick in the gallery -> render again with `quality: 'high'` and a bigger `resolution`.
 The type is taken from the item (a tour re-render is not supported; start a new tour).
+
+## ARCHITECT AI Render, round 3 (lighting, resolutions, passes, frame sequences)
+All keys are optional additions to `render_start {type, settings}`; Cycles only unless noted.
+
+| key | values |
+|---|---|
+| `resolution` | adds `24k` (23040x12960, 298 MP, tiled) and `custom` (with `width` + `height`); `2k` = 2560x1440, `4k` = 3840x2160, `8k` = 7680x4320 |
+| `lighting.sun_strength`, `sky_strength`, `interior_gain` | multipliers 0..10 (1 = the preset): the sun lamp, the sky, the room's lamps (their lumens) |
+| `lighting` `{mode: site_sun, date: YYYY-MM-DD, time: HH:MM}` | the site's sun at that local date and time, by Simulation's calibrated shadow-time method (not `site_apply_sun`'s raw offset) |
+| `camera.path` | `[{eye:[mm], target:[mm], fov (horizontal deg) or lens/focal_mm (35 mm equivalent), t (s)}]` (video, walkthrough). With `t` on every point the points are keyframes resampled to fps x duration (duration defaults to the span of `t`); without, the path is cut into equal steps |
+| `fast` | frame sequences: 8 samples, one animation render (persistent data), fewer bounces, white balance in the view transform; 1080p frames about 1.3-2.1 s |
+| `passes` | any of `depth normal object_index material_index denoise_albedo denoise_normal`: written as a multilayer EXR beside the picture (`<name>_passes/`, one per tile when tiled); listed in `extra_files` |
+| `exr` | true: the linear render as EXR beside the picture (`<name>.exr`, or `<name>_exr/tile_r*_c*.exr` when tiled) |
+| `tile_mp` | megapixels per tile (0.2..80); default from the free video memory (about 40 MP on a 16 GB card) |
+
+Tiles overlap by 64 px and are feathered; `data.tiles` = `{rows, cols, pad, tile_mp, vram_free_mb, seam_ratio, seam_ok}` (`seam_ratio` about 1 = no seam).
+A finished file is never overwritten (`_2`, `_3`); a post pass on a picture another engine made keeps the original as `<name>_original.png`.
+Pause / resume (frame sequences): `render_cancel {id, pause: true}` stops after the frames of the second in progress (`status: paused`, `frames_done`);
+`render_start {resume: <id>}` goes on from the last finished frame with the exposure the first run metered. (`RenderStudio.render_pause` / `render_resume` exist for direct registration.)
+Night: the fixtures are real emitters by type (downlight 600 lm 3300 K spot, LED strip 1200 lm/m 2900 K, pendant 800 lm 2700 K, table lamp 600 lm 2700 K, sconce 300 lm); `data.lights` lists what was found. No IES profile exists on disk, so downlights use a soft cone.

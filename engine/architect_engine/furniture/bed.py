@@ -7,8 +7,8 @@ from . import geom as g
 from . import parts as P
 from .finishes import FINISHES, resolve
 
-TYPES = ("platform", "upholstered", "storage")
-HEADBOARDS = ("panel", "upholstered", "curved", "none")
+TYPES = ("platform", "upholstered", "storage", "shelf_platform")
+HEADBOARDS = ("panel", "upholstered", "curved", "wing", "shell", "cloud", "panelled", "none")
 SEG_ARC = {1: 3, 2: 6, 3: 10}  # duvet edge-roll segments per LOD
 
 
@@ -32,22 +32,24 @@ def bed(spec, std, lod):
     mw = spec.number("mattress_width", std_w, lo=600, hi=2500)  # custom: must come from the user
     ml = spec.number("mattress_length", std_l, lo=1500, hi=2500)
     kind = spec.choice("bed_type", TYPES, design="platform")
+    shelves = kind == "shelf_platform"  # a platform bed with a shelf each side of the head (built round the platform)
+    kind = "platform" if shelves else kind
     head = spec.choice("headboard", HEADBOARDS, design="upholstered")
     mt = spec.number("mattress_thickness", "beds.mattress_mm", lo=50, hi=400)
     top = spec.number("mattress_top_height", "beds.mattress_top_height_mm", lo=200, hi=900)
     hb_h = spec.number("headboard_height", "beds.headboard_height_mm", lo=0, hi=2000)
     gap = spec.number("frame_clearance", "beds.frame_clearance_mm", lo=0, hi=60)
-    soft_head = head in ("upholstered", "curved")
+    soft_head = head in ("upholstered", "curved", "wing", "shell", "cloud")
     # board rails / panel headboard: the preset heavy board (25 mm); upholstered parts: frame envelope (design rule)
     rail_t = spec.number("rail_thickness", None if kind == "upholstered" else "boards.heavy_mm", design=60, lo=12, hi=120)
-    hb_t = spec.number("headboard_thickness", None if soft_head else "boards.heavy_mm", design=60, lo=12, hi=200)
+    hb_t = spec.number("headboard_thickness", None if soft_head else "boards.heavy_mm", design=130 if head in ("wing", "shell", "cloud") else 60, lo=12, hi=200)
     heavy = std["boards"]["heavy_material"]
     leg_style = spec.choice("leg_style", P.LEG_STYLES, design="block" if kind == "platform" else "none")
     t = std["boards"]["carcass_mm"]
     mats = {"frame": resolve(spec, "frame", "walnut" if kind != "upholstered" else "fabric_grey"),
             "head": resolve(spec, "headboard", "fabric_grey" if head in ("upholstered", "curved") else "walnut"),
             "mattress": resolve(spec, "mattress", "mattress"), "bedding": resolve(spec, "bedding", "bedding_white"),
-            "legs": resolve(spec, "legs", "walnut")}
+            "legs": resolve(spec, "legs", "walnut"), "throw": resolve(spec, "throw", "fabric_grey")}
 
     ply = {**FINISHES["ply_raw"], "bom": std["boards"]["carcass_material"]}
     W = mw + 2 * gap + 2 * rail_t
@@ -143,6 +145,19 @@ def bed(spec, std, lod):
                 kids.append(P.node("Headboard - channel tufted", children=[back] + chans, at=(0, hy, 0), role="headboard"))
             else:
                 kids.append(P.upholstered("Headboard - upholstered", hb_w, hb_t, hb_h, 30, lod, mats["head"], (0, hy, 0), role="headboard"))
+        elif head in ("wing", "shell"):  # padded back with returns that wrap forward round the pillows
+            ret = min(700.0 if head == "shell" else 420.0, hy - 200)
+            kids.append(P.upholstered("Headboard - back", hb_w, hb_t, hb_h, 60, lod, mats["head"], (0, hy, 0), role="headboard"))
+            rh = hb_h * (0.8 if head == "shell" else 1.0)
+            for side, x in (("left", 0.0), ("right", hb_w - hb_t)):
+                kids.append(P.upholstered(f"Headboard return - {side}", hb_t, ret + hb_t, rh, 60, lod, mats["head"], (x, hy - ret, 0), role="headboard"))
+        elif head == "cloud":  # one soft pillowed slab, the rounded top of a cloud bed
+            kids.append(P.cushion("Headboard - cloud", hb_w, hb_t, hb_h, min(hb_t / 2 - 1, 65), lod, mats["head"], (0, hy, 0), rz=min(hb_h / 2 - 1, 220), role="headboard"))
+        elif head == "panelled":  # a board with three raised, moulded panels
+            kids.append(P.board("Headboard - panel", (hb_w, hb_t, hb_h), (0, hy, 0), mats["head"], 1, ("x", "z", "z"), bom_material=heavy))
+            pw = (hb_w - 4 * 70) / 3
+            for k in range(3):
+                kids.append(P.board(f"Raised panel {k + 1}", (pw, 14, hb_h * 0.7), (70 + k * (pw + 70), hy - 14, hb_h * 0.15), mats["frame"], 1))
         else:
             kids.append(P.board("Headboard - panel", (hb_w, hb_t, hb_h), (0, hy, 0), mats["head"], 1, ("x", "z", "z"), bom_material=heavy))
         spec.assume("Headboard fixed to the head rail with bed fittings or bolts (typical; confirm)")
@@ -154,11 +169,23 @@ def bed(spec, std, lod):
     kids[-1]["bom"] = [{"type": "item", "item": f"Mattress {round(mw)} x {round(ml)} x {round(mt)} mm", "qty": 1, "basis": "fabrication"}]
     n_p = 1 if mw < 1100 else 2
     pw = min(650, (mw - 60) / n_p - 20)
-    for i in range(n_p):
+    y_head = hy - rail_t - gap  # the pillows lean on the headboard
+    for i in range(n_p):  # back row: two tall standard pillows leaning back
         x = rail_t + gap + 30 + i * (mw - 60) / n_p + 10
-        kids.append(P.cushion(f"Pillow {i + 1}", pw, 400, 140, 70, lod, mats["bedding"], (x, hy - rail_t - gap - 430, top - 5),
+        kids.append(P.cushion(f"Pillow {i + 1}", pw, 400, 140, 70, lod, mats["bedding"], (x, y_head - 430, top - 5),
                               rz=60, tilt=-12, role="pillow"))
         kids[-1]["bom"] = [{"type": "item", "item": "Pillow", "qty": 1, "basis": "fabrication"}]
+    if lod >= 2 and mw >= 1100:  # layered: a smaller sleeping-pillow row in front and a lumbar cushion
+        fw = pw * 0.78
+        for i in range(n_p):
+            x = rail_t + gap + 30 + i * (mw - 60) / n_p + 10 + (pw - fw) / 2
+            kids.append(P.cushion(f"Front pillow {i + 1}", fw, 330, 100, 55, lod, mats["bedding"], (x, y_head - 640, top + 30),
+                                  rz=45, tilt=-6, role="pillow"))
+            kids[-1]["bom"] = [{"type": "item", "item": "Front pillow", "qty": 1, "basis": "fabrication"}]
+        lw = min(560.0, mw * 0.4)
+        kids.append(P.cushion("Lumbar cushion", lw, 200, 110, 50, lod, mats["bedding"],
+                              (rail_t + gap + (mw - lw) / 2, y_head - 820, top + 38), rz=48, tilt=-4, role="pillow"))
+        kids[-1]["bom"] = [{"type": "item", "item": "Lumbar cushion", "qty": 1, "basis": "fabrication"}]
     # Duvet (milestone A, closes D11): ONE soft piece that lies on the mattress, rolls over both long edges and hangs in
     # the mattress-to-rail gap (never through the rails); same envelope as the earlier slab + side drapes.
     duvet_l = ml * 0.72
@@ -167,5 +194,23 @@ def bed(spec, std, lod):
     kids.append(P.node("Duvet", [(duvet(mw, duvet_l, drop, dt, 45, SEG_ARC[lod]), True)], at=(rail_t + gap, rail_t + gap - 20, top),
                        role="bedding", material=mats["bedding"], k=P.key("duvet", mw, duvet_l, drop, dt, lod),
                        bom=[{"type": "item", "item": "Duvet / bedspread", "qty": 1, "basis": "fabrication"}]))
+    if lod >= 2:  # turned-down duvet roll at the pillow end, and a throw folded across the foot (soft shapes, not a slab)
+        zt = top + 45 - 5
+        yf = rail_t + gap - 20 + duvet_l
+        roll = g.frustum((rail_t + gap - dt, yf, zt - 12), (rail_t + gap + mw + dt, yf, zt - 12), 52, 52, P.ROUND_SEG[lod] * 2)
+        kids.append(P.node("Duvet fold", [(roll, True)], role="bedding", material=mats["bedding"],
+                           bom=[{"type": "item", "item": "Duvet turn-down", "qty": 1, "basis": "fabrication"}]))
+        tw = mw + 2 * dt
+        kids.append(P.cushion("Throw", tw, 480, 18, 7, lod, mats["throw"], (rail_t + gap - dt, rail_t + gap + 180, zt + 2),
+                              rz=8, role="throw"))
+        kids[-1]["bom"] = [{"type": "item", "item": "Throw (folded)", "qty": 1, "basis": "fabrication"}]
     name = f"{size.capitalize()} bed - {kind}"
+    if shelves:  # shelf at each side of the head: an extra sd on both sides, below the mattress top
+        sd, sl = 380.0, 650.0
+        inner = P.node("Bed", children=kids, at=(sd, 0, 0), role="bed")
+        side = []
+        for x in (0.0, sd + W):
+            side.append(P.board("Side shelf", (sd, sl, 30), (x, hy - sl, top - 150), mats["frame"], 2, ("x",)))
+            side.append(P.board("Shelf apron", (sd, 24, 90), (x, hy - sl, top - 240), mats["frame"], 1))
+        return P.node(name, children=[inner] + side, role="bed"), (W + 2 * sd, L)
     return P.node(name, children=kids, role="bed"), (W, L)

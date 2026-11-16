@@ -17,7 +17,7 @@ module ArchitectAI
     KINDS = { 'local' => 'Local AI (Ollama, this computer)', 'openai' => 'OpenAI-compatible', 'gemini' => 'Google Gemini', 'anthropic' => 'Anthropic Claude' }.freeze
     ENV_KEYS = { 'openai' => %w[OPENAI_API_KEY], 'gemini' => %w[GEMINI_API_KEY GOOGLE_API_KEY], 'anthropic' => %w[ANTHROPIC_API_KEY] }.freeze
     LOCAL_URL = %r{\Ahttps?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z)}
-    FILE_ARG = /path|file|dir|photo|image/i
+    FILE_ARG = /(\A|_)(paths?|files?|folder|dir|photos?|images?)(_|\z)/i # whole name parts: "direction" is not a dir (it refused a section, 2026-11-15)
     EXTRA = {
       'room_generator_spaces' => ["The open project's spaces (rooms) the Room Generator can build: id, name, type, storey", false],
       'room_generator_generate' => ['Build one space of the open project from a room photo with the local vision AI: its furniture, finishes and ' \
@@ -64,6 +64,23 @@ module ArchitectAI
         'house_package' => ['Build the issue package of the house (drawings, schedules, documents)', true, o],
         'house_documents' => ['Export the house documents (plans, schedules) next to the saved model', true, o],
         'house_scenes' => ['Create the AI scenes (one camera scene per floor and room view)', true, o],
+        'present_style' => ['Presentation style of the SketchUp view: variant clean_white (white, thin dark edges, textures, soft shadows), linework, presentation, dark_studio; status reads it', true,
+                            o('variant' => e('clean_white', 'linework', 'presentation', 'dark_studio', 'status'))],
+        'present_restore' => ['Give back the style the user had before the presentation style', true, o],
+        'present_views' => ['Presentation views as scenes + 4K PNG: kinds dollhouse, plan, cutaway (per room), eye (eye-level per room); rooms = ids or names (default the main rooms)', true,
+                            o('kinds' => { 'type' => 'array', 'items' => e('dollhouse', 'plan', 'cutaway', 'eye') }, 'rooms' => { 'type' => 'array', 'items' => t }, 'style' => t, 'width' => n)],
+        'present_room_axon_sheet' => ['Labelled axonometric section sheet of a room (room = id or name; default the selected room or the largest bedroom): callouts and dimensions, SVG + PNG + PDF', true, o('room' => t)],
+        'present_furniture_sheet' => ['Furniture detail sheet (the selected piece, or object = a name like dining table): top and front views with dimensions, exploded axonometric, perspective with callouts, materials', true,
+                                      o('object' => t, 'set' => b)],
+        'present_board' => ['Board of a room: its dimensioned wall elevations above matching eye-level views (images = rendered pictures to use instead, one per wall)', true,
+                            o('room' => t, 'images' => { 'type' => 'array', 'items' => t })],
+        'cad_wardrobe_sheets' => ['CAD wardrobe drawing sheets (DXF + SVG + PNG): elevations, plan, sections, 1:5 details; sizes from the largest bedroom wardrobe unless width_mm / height_mm / depth_mm / preset are given', true,
+                                  o('width_mm' => n, 'height_mm' => n, 'depth_mm' => n, 'preset' => t)],
+        'cad_ceiling_halo' => ['CAD halo-tiers false-ceiling drawing set (22 sheets, fixed 4877 x 4572 mm room)', true, o],
+        'cad_feature_walls' => ['CAD feature-wall elevations, wall panel section and false-ceiling plan of each bedroom and living room of the house (sides = N, NESW)', true, o('sides' => t)],
+        'cad_interior_sheets' => ['CAD kitchen and bathroom elevations, toilet detail, section and ceiling plan of the house', true, o],
+        'cad_plan_audit' => ['Audit the built plan against the design-check rules and list the failures', true, o],
+        'cad_block_library' => ['Where the owner CAD block library is, the wardrobe the CAD sheets will use and the last CAD runs', true, o],
         'house_layout' => ['Make a LayOut sheet set from the AI scenes (SketchUp Pro)', true, o],
         'project_pipeline' => ['Run the project pipeline tasks and report their status', true, o],
         'navigator' => ['List the floors and rooms of the house that can be shown or zoomed to', false, o],
@@ -110,6 +127,9 @@ module ArchitectAI
         'render_ai_storyboard' => ['Camera director: text like "90-second walkthrough, start aerial, entrance, living, kitchen, master bedroom, terrace, end sunset" -> a storyboard (shots, path, duration, speed, transitions, estimate) to approve; then { id, approve: true } renders it', true, o({ 'text' => t, 'id' => t, 'approve' => b, 'settings' => { 'type' => 'object' } })],
         'render_ai_enhance' => ['Enhance a finished render picture with the local models (hybrid / cloud only with a key and consent), geometry-gated; saves a separate AI-enhanced / AI-upscaled file, the render is never overwritten', false, o({ 'image' => t, 'id' => t, 'mode' => e('local', 'hybrid', 'cloud'), 'consent' => b, 'scale' => n })],
         'render_start' => ['Render: type photo | panorama | video | walkthrough | top | tour; settings: resolution 720p|1080p|1440p|2160p|4320p|16k|18k, aspect, quality fast|draft|standard|high|ultra, fps 24|25|30|50|60, duration_s, lighting day|golden_hour|dusk|night|overcast|site_sun, camera (current, a scene name, or a room), post; or from = a gallery item id to render it again bigger', false, o({ 'type' => e('photo', 'panorama', 'video', 'walkthrough', 'top', 'tour'), 'settings' => { 'type' => 'object' }, 'from' => t })],
+        'ai_view_render_start' => ['AI Render this view: the current camera as a photoreal picture on the local GPU (mood preset, strength, preserve, variations, aspect, size 4k|2k|none, init view|cycles, style_ref auto, engine local|cloud with consent)', true, o({ 'preset' => e('morning', 'golden', 'evening', 'moody', 'bright', 'none'), 'strength' => n, 'preserve' => n, 'variations' => n, 'aspect' => e('view', '16:9', '4:5', '3:4', '9:16'), 'size' => e('4k', '2k', 'none'), 'init' => e('view', 'cycles'), 'style_ref' => t, 'engine' => e('local', 'cloud', 'auto'), 'consent' => b })],
+        'ai_view_render_status' => ['Progress and result of an AI view render (id)', false, o({ 'id' => t }, ['id'])],
+        'ai_view_render_cancel' => ['Cancel an AI view render (id)', false, o({ 'id' => t }, ['id'])],
         'render_gallery' => ['List past renders (images, panoramas, videos, tours) with their settings', false, o],
         'render_cameras' => ['Cameras for rendering: saved scenes, one per room, and the walkthrough path', false, o],
         'floor_info' => ['Read the storeys: levels, room heights, slabs, false ceilings, rooms and areas, wall / floor opacity', false, o],
@@ -120,7 +140,8 @@ module ArchitectAI
                             o('walls_pct' => n, 'floors_pct' => n, 'reset' => b)],
         'plan_tools' => ['List the plan tools (doors, windows, balcony, wall move, partition, staircase ...) with their variants and what each needs', false, o],
         'plan_tool_apply' => ['Edit the drafted plan with one tool: tool and variant from plan_tools, room_id (e.g. G-R3), wall n|e|s|w, offset_mm, width_mm, depth_mm, size_mm, corner, to_room_id, floor. ' \
-                              'Examples: tool door variant single room_id G-R2 wall s; tool window variant bay room_id G-R1 wall e', true,
+                              'Examples: tool door variant single room_id G-R2 wall s; tool window variant bay room_id G-R1 wall e. Variants: ' +
+                              ((Floorplan::TOOLS.reject { |x| x[5].empty? }.map { |x| "#{x[0]} #{x[5].map(&:first).join('|')}" }.join('; ')) rescue 'see plan_tools'), true,
                               o('tool' => t, 'variant' => t, 'room_id' => t, 'wall' => e('n', 'e', 's', 'w'), 'offset_mm' => n, 'width_mm' => n, 'depth_mm' => n, 'size_mm' => n,
                                 'corner' => t, 'to_room_id' => t, 'floor' => n), ['tool']],
         'object_selected' => ['Read the one selected group or component: size mm, height above floor, rotation, materials, whether it can be edited', false, o],
@@ -227,6 +248,9 @@ module ArchitectAI
         full = texts.size == 1 ? request : got # one text step: the owner's own words, never the planner's paraphrase
         s['args']['text'] = rules.empty? || full.include?(rules) ? full : "#{full}\nRules to follow: #{rules}"
       end
+      # the owner sees the plan and presses Run: that is the approval, so a design step changes the model (a preview-only
+      # step ran "Done" and changed nothing, measured 2026-11-15 on "sofa thoda bada karo")
+      steps.each { |s| s['args']['apply'] = true if s['action'] == 'house_design' && s['args'].is_a?(Hash) }
       steps
     end
 
@@ -405,7 +429,8 @@ module ArchitectAI
         p = s[kind].is_a?(Hash) ? s[kind] : {}
         env = ENV_KEYS.fetch(kind, []).any? { |k| !ENV[k].to_s.empty? }
         local = kind == 'local' || p['base_url'].to_s.match?(LOCAL_URL)
-        { 'kind' => kind, 'label' => label, 'model' => p['model'].to_s, 'base_url' => p['base_url'].to_s, 'key_set' => !p['key'].to_s.empty? || env,
+        { 'kind' => kind, 'label' => p['label'].to_s.empty? ? label : p['label'].to_s, 'model' => p['model'].to_s, 'image_model' => p['image_model'].to_s,
+          'base_url' => p['base_url'].to_s, 'key_set' => !p['key'].to_s.empty? || env,
           'configured' => kind == 'local' || !p['key'].to_s.empty? || env || (local && !p['base_url'].to_s.empty?), 'internet' => !local }
       end
     end
@@ -433,6 +458,28 @@ module ArchitectAI
       FileUtils.mkdir_p(HOME)
       File.write(PROVIDERS, JSON.pretty_generate(s))
       providers
+    end
+
+    # The AI keys dialog's one field: a pasted key. ai/key_connect.py finds its provider (from the key's shape, else by asking
+    # each provider), proves it with one "list models" call and picks the text and image models; the key goes to that process
+    # in its environment only and is saved here (ai_providers.json) when it works. done.(ok, plain text, providers)
+    def self.connect_key(key, &done)
+      key = key.to_s.strip
+      raise ArgumentError, 'paste an API key' if key.empty?
+
+      job, out = FurniMaker.new_job('key.json')
+      env = FurniMaker::ENV_VARS.merge('AAI_KEY' => key)
+      FurniMaker.start_job([python, File.join(__dir__, 'ai', 'key_connect.py'), out], env, job, out) do |res, _j|
+        File.delete(out) if File.file?(out) # it holds no key, but nothing about the key stays in the job folder
+        next done.call(false, res['message'] || res['error'] || 'The key could not be checked', providers) unless res['ok']
+
+        s = saved
+        s[res['kind']] = { 'key' => key, 'model' => res['model'], 'image_model' => res['image_model'], 'base_url' => res['base_url'],
+                           'label' => res['label'] }.reject { |_, v| v.to_s.empty? }
+        FileUtils.mkdir_p(HOME)
+        File.write(PROVIDERS, JSON.pretty_generate(s))
+        done.call(true, res['message'], providers)
+      end
     end
 
     # Checks without any AI: [[name, ok, detail], ...] (called from the procedural test suite).

@@ -1099,7 +1099,8 @@ def build(dump, profile, lod=2, design=None):
                     sill, head = o.get("sill", sill), o["head"]
                 o["sill_mm"], o["head_mm"] = sill, head
                 wtree = None if style == "open" else window("french" if style == "french" else "sliding" if o["width"] >= 1800 else "casement",
-                                                            0, o["width"], sill, head - sill, o["thickness"], a, {"window_frame": "black_metal"})
+                                                            0, o["width"], sill, head - sill, o["thickness"], a, {"window_frame": "black_metal"},
+                                                            **({"transom": 450} if style != "french" and o["width"] < 1800 and head - sill >= 1200 else {}))  # casement: a fixed top light over a transom bar
                 parts = collections.defaultdict(list)  # every node of a name (frame and sash jambs share names)
                 for n, vs, _ in (world_meshes(wtree) if wtree else []):
                     parts[n["name"]] += vs
@@ -1394,7 +1395,12 @@ def build(dump, profile, lod=2, design=None):
                                      "quantity": {**ff["quantity"], "value": round((abs(_area(r)) - abs(_area(_clip(_clip(_clip(_clip(r, lambda q: q[0] - void[0]), lambda q: void[2] - q[0]),
                                                                                          lambda q: q[1] - void[1]), lambda q: void[3] - q[1]) or [(0, 0)] * 3))) / 1e6, 2),
                                                   "note": ff["quantity"]["note"] + ", less the stair well"}}})
-            lintels = [lb for lb in (_bbox(_gap_quad(o)) for o in s["openings"]) if _overlap(lb, r)]  # passages crossing the outline
+            # a door or passage in the room's own wall has its centre on the outline (notched by the reveal): only an opening
+            # whose centre lies well inside the outline is a lintel the cove or raft must keep clear of
+            from shapely.geometry import LineString as _LS, Point as _Pt
+            _edge = _LS(list(r) + [r[0]])
+            lintels = [lb for lb in (_bbox(_gap_quad(o)) for o in s["openings"])
+                       if _overlap(lb, r) and _edge.distance(_Pt((lb[0] + lb[2]) / 2, (lb[1] + lb[3]) / 2)) > 250]  # passages crossing the outline
             holes = (well if si < len(storeys) - 1 else []) + lintels
             if holes and _orthogonal(r):
                 ops.append({"op": "furniture", "name": f"Ceiling - {s['name']} {kind}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings",
@@ -1510,6 +1516,8 @@ def build(dump, profile, lod=2, design=None):
             ceil = dec["ceiling"]
             ctype = "flat" if "ceiling" in dec["unresolved"] else ceil["type"]
             wall_face = (_offset(r, PLASTER_IN) if pal else r) or r  # the finished wall face: ceilings start at the lining
+            if _offset(wall_face, 300) is None and _orthogonal(wall_face):  # door reveals notch the outline: ceilings follow the wall planes
+                wall_face = _room_rect(wall_face) or wall_face
             if ctype in ("cove", "false") and (well or lintels or not _orthogonal(r)):
                 report["cove_unsupported"].append(rid)
                 report["ceiling_notes"][rid] = ("stair well in the room" if well else "passage lintel inside the room outline" if lintels
@@ -1721,7 +1729,10 @@ def build(dump, profile, lod=2, design=None):
             r, item = _gen("sofa_straight", {"width": round(long_), "depth": round(short), **({"seats": 2} if k == "loveseat" else {})}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k == "armchair":
-            r, item = _gen("armchair", {"width": round(min(w, 950)), "depth": round(min(d, 950))}, lod, sty)
+            aw, ad = round(min(w, 950)), round(min(d, 950))
+            # owner references: boucle swivel tub chairs in modern rooms, cane-sided chairs in japandi / scandi / mid-century
+            atpl = "armchair_swivel" if sty in ("contemporary", "modern") and min(aw, ad) >= 720 else                 "armchair_cane" if sty in ("japandi", "scandinavian", "mid_century") and aw >= 660 and ad >= 660 else "armchair"
+            r, item = _gen(atpl, {"width": aw, "depth": ad}, lod, sty)
             tgt = min(tables, key=lambda t: math.dist(t["c"], c)) if tables else None
             back = _unit((c[0] - tgt["c"][0], c[1] - tgt["c"][1])) if tgt and math.dist(tgt["c"], c) < 2500 else \
                 _nearest_wall(c, room, ((1, 0), (-1, 0), (0, 1), (0, -1)))
@@ -1742,7 +1753,11 @@ def build(dump, profile, lod=2, design=None):
             if tgt:  # axis-aligned facing (chairs stand square to the table / desk edge)
                 back = (math.copysign(1, back[0]), 0) if abs(back[0]) > abs(back[1]) else (0, math.copysign(1, back[1]))
         elif k == "bedside":
-            r, item = _gen("bedside", {"width": round(long_), "depth": round(short)}, lod, sty)
+            bw = round(min(long_, short))
+            if sty in ("contemporary", "modern", "neoclassical") and 350 <= bw <= 550:  # a round drum / stone bedside (references)
+                r, item = _gen("bedside_round", {"width": bw}, lod, sty)
+            else:
+                r, item = _gen("bedside", {"width": round(long_), "depth": round(short)}, lod, sty)
             back = _nearest_wall(c, room, _axes(d, w))
         elif k == "tv_unit":
             r, item = _gen("tv_unit", {"width": round(min(max(long_, 900), 3000)), "depth": round(min(max(short, 350), 600))}, lod, sty)
@@ -1867,9 +1882,38 @@ def build(dump, profile, lod=2, design=None):
             if k == "dining_table":  # three pendants over the table, shade bottoms 1.5 m above the floor
                 for px, py in _pendant_points(it):
                     cz = ceiling_z.get(id(room), st["z"] + H - 6)  # the finished ceiling (board or painted soffit)
-                    extra.append({"op": "furniture", "tree": pendant(px, py, cz, H - 1500 + 250 - (st["z"] + H - cz)),
+                    extra.append({"op": "furniture", "tree": pendant(px, py, cz, H - 1500 - (st["z"] + H - cz)),
                                   "name": "Pendant", "at": [0, 0, 0], "rot": 0, "tag": "AI Lighting & Electrical",
                                   "item": {"type": "part", "category": "Lighting", "kind": "lighting"}})
+        cz_ = ceiling_z.get(id(room), st["z"] + H - 6) if room else st["z"] + H - 6
+        lamp_item = {"type": "part", "category": "Lighting - pendant", "kind": "lighting"}
+        if k == "bed" and room and sty not in ("neoclassical", "contemporary"):  # a globe pendant each side of the bed head, shade bottoms 1.5 m above the floor
+            perp = (-back[1], back[0])
+            L_, Wd_ = abs(back[0]) * w + abs(back[1]) * d, abs(back[0]) * d + abs(back[1]) * w
+            for sg in (-1, 1):
+                p_ = (c[0] + back[0] * (L_ / 2 - 200) + perp[0] * sg * (Wd_ / 2 + 330), c[1] + back[1] * (L_ / 2 - 200) + perp[1] * sg * (Wd_ / 2 + 330))
+                cd_ = (decided.get(id(room)) or {}).get("ceiling") or {}
+                from shapely.geometry import LineString as _LS2, Point as _Pt2
+                cz_p = cz_
+                if cd_.get("type") == "cove" and _LS2(list(room) + [room[0]]).distance(_Pt2(p_)) < cd_.get("width_mm", 420) + 60:
+                    cz_p = cz_ - cd_.get("drop_mm", 220)  # over the cove ring: the rod starts under its board
+                dr = cz_p - st["z"] - 1500 - 180
+                if inside(p_, room) and dr >= 300:
+                    extra.append({"op": "furniture", "tree": AT.globe_pendant_cluster(1, lod, drop=dr), "name": "Pendant - bedside", "at": [round(p_[0], 1), round(p_[1], 1), round(cz_p, 1)],
+                                  "rot": 0, "tag": "AI Lighting & Electrical", "item": lamp_item})
+        if k == "bed" and room and sty in ("neoclassical", "contemporary") and wall < 1e8:  # wall sconces each side of the bed head (styles that ask for them)
+            perp2 = (-back[1], back[0])
+            Wd2 = abs(back[0]) * d + abs(back[1]) * w
+            for sg in (-1, 1):
+                sx, sy = c[0] + back[0] * (wall - 15) + perp2[0] * sg * (Wd2 / 2 + 330), c[1] + back[1] * (wall - 15) + perp2[1] * sg * (Wd2 / 2 + 330)
+                if inside((sx - back[0] * 60, sy - back[1] * 60), room):
+                    extra.append({"op": "furniture", "tree": AT.wall_sconce(lod), "name": "Wall light - bedside sconce", "at": [round(sx, 1), round(sy, 1), round(st["z"] + FIN + 1550, 1)],
+                                  "rot": round(math.degrees(math.atan2(-back[0], back[1])), 2), "tag": "AI Lighting & Electrical", "item": lamp_item})
+        if k == "coffee_table" and room:  # a three-globe cluster over the coffee table, lowest shade 2.1 m above the floor
+            dr = cz_ - st["z"] - 2100 - 180
+            if dr >= 150:
+                extra.append({"op": "furniture", "tree": AT.globe_pendant_cluster(3, lod, drop=dr), "name": "Pendant - cluster", "at": [round(c[0], 1), round(c[1], 1), round(cz_, 1)],
+                              "rot": 0 if w >= d else 90, "tag": "AI Lighting & Electrical", "item": lamp_item})
         op = place(tree, c, back, z)
         op["item"] = item or {"type": "furniture", "template": k, "status": "fixture"}
         op["_zone"] = _zone_of(storeys, st, room)
@@ -1941,15 +1985,30 @@ def build(dump, profile, lod=2, design=None):
                     continue
             # hung high (the references): the rod 280 mm under the ceiling, never lower than 150 mm above the window head
             top = min(H - 60, max(profile.get("head", 2100) + 150, H - 280))
+            cdec_ = (decided.get(id(room)) or {}).get("ceiling") or {}
+            limit_ = H - 10 - (cdec_.get("drop_mm", 220) if cdec_.get("type") == "cove" and cdec_.get("drop_mm") else 0)  # the drapes hang under a cove
+            top = min(top, limit_ - 130)
             h = top - 40 - bottom
             pw = round(max(350.0, stack + w * 0.12))  # each open drape: the stack plus 12 % of the glass
-            panel = S.pleats(pw, h)
+            panel = AT.drape(pw, h)
+            rk = typed.get(id(room))
+            if rk in ("dining", "study", "office"):  # blinds by room: roman over the dining window, venetian in a study
+                sill_, head_ = profile.get("sill", 900), profile.get("head", 2100)
+                bh = (head_ - sill_ + 200) / 0.7
+                kids = [P.node("Window blind", [], children=[AT.window_dressing("roman" if rk == "dining" else "venetian", span, w, bh)], role="blind", at=(stack, 40, sill_ - 100))]
+                ops.append({"op": "furniture", "tree": P.node("Blind", children=kids, role="blind"), "name": f"Curtains - {o['ref']} blind",
+                            "_zone": _zone_of(storeys, s, room),
+                            "at": [round(org[0], 2), round(org[1], 2), s["z"] + FIN], "rot": round(math.degrees(math.atan2(xdir[1], xdir[0])), 3),
+                            "tag": "AI Styling", "item": {"type": "part", "category": "Styling - Blinds", "kind": "styling"}})
+                report["placed"]["blinds"] += 1
+                continue
             kids = [P.node(f"Curtain - {sd}", [(panel, True)], at=(x, 0, bottom), role="curtain", material=cur_m, k=P.key("curtain", pw, h))
                     for sd, x in (("left", 0), ("right", span - pw))]
             # a full-width sheer behind the drapes, floor length: daylight through it, the window never bare
             # (between the open drapes, inside the curtain band already checked clear of sills, panels and furniture)
             kids.append(P.node("Sheer curtain", [(S.pleats(span - 2 * pw, h, depth=45, fold_mm=60.0), True)], at=(pw, 30, bottom), role="curtain",
                                material=FINISHES["sheer_white"], k=P.key("sheer", round(span - 2 * pw), round(h))))
+            kids.append(P.node("Pelmet", [(AT.pelmet(span, max(60, min(170, limit_ - (h + bottom + 60))), 150), False)], at=(0, 0, h + bottom + 60), role="curtain", material=FINISHES["paint_warm_white"], k=P.key("pelmet", round(span))))
             kids.append(P.node("Curtain rod", [(g.frustum((0, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), (span, S.CURTAIN_DEPTH_MM / 2, h + bottom + 40), 12, 12, 16), True)],
                                role="curtain rod", material=rod_m, k=P.key("rod", span)))
             ops.append({"op": "furniture", "tree": P.node("Curtains", children=kids, role="curtains"), "name": f"Curtains - {o['ref']}",
@@ -1961,6 +2020,7 @@ def build(dump, profile, lod=2, design=None):
     # standing against the wall (casework, panels) - furniture positions are never moved for it
     _decor(ops, storeys, typed, lined, FIN, H, lod, report)  # Q11 review: fuller rooms (before the skirting finds obstacles)
     _panelling(ops, storeys, decided, FIN, H, lod, report)  # design "panels": wall mouldings on the free wall spans
+    _beams(ops, storeys, profile, decided, typed, H, FIN, lod, report)  # dropped beams and columns at feature walls: furr / clad / tray / dummy / pilaster
     _ai4_rooms(ops, storeys, decided, typed, lined, FIN, H, lod, report)  # AI4 NL, after the panels: feature walls and track lights exist by then
     obstacles = _floor_obstacles(ops)
     for job in skirt_jobs:
@@ -2237,6 +2297,29 @@ def _more_views(storeys, typed, H):
     names = [typed.get(id(s["rooms"][i])) or "room" for i in order]
     out.append({"name": f"{s['name']} walkthrough", "kind": "walkthrough", "path": path, "rooms": names, "eye_mm": 1600})
     return out
+
+
+def _room_rect(poly):
+    """The wall-plane rectangle of an orthogonal outline notched by door reveals: each side is the line carrying the most
+    wall length. None when the outline is not close to that rectangle (an L or U room keeps its own outline)."""
+    from shapely.geometry import Polygon as SP
+    xs, ys = collections.Counter(), collections.Counter()
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        if abs(a[0] - b[0]) < 3:
+            xs[round(a[0])] += abs(a[1] - b[1])
+        elif abs(a[1] - b[1]) < 3:
+            ys[round(a[1])] += abs(a[0] - b[0])
+    cx, cy = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
+    lo_x, hi_x = [k for k in xs if k < cx], [k for k in xs if k > cx]
+    lo_y, hi_y = [k for k in ys if k < cy], [k for k in ys if k > cy]
+    if not (lo_x and hi_x and lo_y and hi_y):
+        return None
+    x0, x1 = max(lo_x, key=xs.get), max(hi_x, key=xs.get)
+    y0, y1 = max(lo_y, key=ys.get), max(hi_y, key=ys.get)
+    rect = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    ra, pa = abs((x1 - x0) * (y1 - y0)), abs(SP(poly).area)
+    return rect if pa > 0 and abs(ra - pa) / pa < 0.12 else None
 
 
 def _cove(face, ceiling, storey, kind, width=420, drop=220):
@@ -2584,8 +2667,11 @@ DECOR = {"bathroom": ("shower", "mirror"), "living": ("plant", "art"), "dining":
 # wall panelling styles (design_spec.PANELS): (the treatment of every free span, the feature wall's), as FX generators
 PANEL_STYLES = {"neoclassical": ("wall_mouldings", None), "art_deco": ("wall_mouldings", "deco_panels"),
                 "wainscot": ("wainscot", None), "niche": (None, "niche_wall")}
+from . import arch_treatments as AT  # noqa: E402
+PANEL_STYLES.update({k: ((AT.QUIET.get(k, "moulded_frames"), k) if feat else (k, None)) for k, (_gen, _lbl, feat) in AT.TREATMENTS.items()})
 PANEL_NAMES = {"wall_mouldings": "wall panelling (applied mouldings)", "deco_panels": "feature wall (upholstered panels, metal inlays)",
-               "wainscot": "timber wainscot", "niche_wall": "feature wall (veneer panels, stone-backed shelf niches)"}
+               "wainscot": "timber wainscot", "niche_wall": "feature wall (veneer panels, stone-backed shelf niches)",
+               **{k: lbl for k, (_gen, lbl, _f) in AT.TREATMENTS.items()}}
 
 
 def _panelling(ops, storeys, decided, fin, H, lod, report):
@@ -2595,8 +2681,9 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
     Low pieces (sofas, beds, consoles) stand in front of the panelling, as in a real room."""
     from shapely.geometry import LineString, Polygon as SP
     from .furniture.catalog import tree_bounds
+    from . import bedroom_room as BR
     for si, s in enumerate(storeys):
-        tall, beds = [], []
+        tall, beds, tall_nm = [], [], []
         for o in ops:
             if o["op"] != "furniture" or "tree" not in o or (o.get("_zone") or (None,))[0] != si:
                 continue
@@ -2611,8 +2698,9 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
             if is_bed:
                 beds.append(foot)
             # beds (a headboard is over 1 m), wall-hung TV units and their screens stand in front of the panelling
-            if hi[2] - lo[2] >= 1000 and not is_bed and not nm.startswith("TV unit"):
+            if hi[2] - lo[2] >= 1000 and not is_bed and not nm.startswith(("TV unit", "Potted plant")):
                 tall.append(foot)
+                tall_nm.append(nm)
         gaps = [SP(_gap_quad(o)).buffer(0) for o in s["openings"]]
         for ri, r in enumerate(s["rooms"]):
             dec = decided.get(id(r))
@@ -2633,7 +2721,7 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                 nn = (-u[1], u[0]) if ccw else (u[1], -u[0])  # into the room
                 edge = LineString([a, b])
                 blocked = []
-                for q, pad in [(gq, 120) for gq in gaps] + [(tp, 50) for tp in tall]:
+                for q, pad in [(gq, 120) for gq in gaps] + [(tp, 50) for tp, tn in zip(tall, tall_nm) if not (dec.get("panels") == BR.RECIPE and re.search(r"bedside|lamp", tn.lower()))]:
                     if q.distance(edge) > (300 if pad == 120 else 150):
                         continue
                     ts = [((x - a[0]) * u[0] + (y - a[1]) * u[1]) for x, y in q.exterior.coords]
@@ -2653,12 +2741,16 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                     todo.append((a, u, nn, t0, t1, (2 if near_bed else 1) * 1e6 + (t1 - t0)))
             # the feature wall only in rooms of 12 m2 or more (a staff room typed "bedroom" by its bed gets mouldings only)
             plain, feat = PANEL_STYLES[dec["panels"]]  # (every span, the feature wall)
-            feature = max(todo, key=lambda x: x[5]) if feat and todo and abs(_area(face)) >= 12e6 else None
+            feature = max(todo, key=lambda x: x[5]) if feat and todo and abs(_area(face)) >= (8e6 if feat in AT.TREATMENTS else 12e6) else None
+            if feat == "glass_wardrobe":  # a built-in wardrobe wall: the longest free span away from the bed head, 2 m or longer
+                far = [x for x in todo if x[5] < 2e6 and x[4] - x[3] >= 1500]
+                feature = max(far, key=lambda x: x[5]) if far and abs(_area(face)) >= 9e6 else None
             for a, u, nn, t0, t1, _sc in todo:
                 is_f = feature is not None and (a, t0) == (feature[0], feature[3])
                 make = feat if is_f else plain
                 if make:  # a style without a plain treatment (niche) leaves the other walls painted
-                    tree = getattr(FX, make)(t1 - t0, H, lod)
+                    kw = BR.wall_kw(rbeds, a, u, t0) if is_f and make == BR.RECIPE else {}  # the beige glass-wardrobe bedroom wants the bed's place on the wall
+                    tree = AT.build(make, t1 - t0, H, lod, **kw) if make in AT.TREATMENTS else getattr(FX, make)(t1 - t0, H, lod)
                     tm = (t0 + t1) / 2
                     lo_, hi_ = tree_bounds(tree)
                     off = max(10.0, (hi_[1] - lo_[1]) / 2 - 4.5)  # place() centres the tree: its back stays 4.5 mm in the wall face
@@ -2685,7 +2777,134 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                                     "item": {"type": "item", "category": "Lighting - magnetic track", "kind": "light"}})
                         ops.append(top)
                         report["placed"]["track lights"] += 1
+            if feat == BR.RECIPE and feature is not None:  # the rest of the room: bed, bedsides, rug, bench, pendants, wall mirror
+                report.setdefault("recipe", {})[s["name"]] = BR.finish_room(ops, (si, ri), s["z"] + fin, H, feature, todo, face, dec, place, lod, tree_bounds, AT.build)
             report["placed"]["wall panelling sets"] += n_sets
+
+
+# ---- beams and columns at feature walls (arch_treatments.beam_strategy) -------------------------------------------------
+def _beams(ops, storeys, profile, decided, typed, H, fin, lod, report):
+    """Every dropped beam (floor-plan beam tool) and column in a habitable room is made seamless: furred into the feature
+    wall, clad as a header in the panel finish, filled to the wall as a tray edge, or mirrored by a dummy beam; columns become
+    pilasters. The report says which was used and why (report["beams"][room])."""
+    import os
+    if os.environ.get("ARCHITECT_AI_NO_BEAMS"):  # proof switch: build the "before" images without the beam treatment
+        return
+    from .furniture.catalog import tree_bounds
+    habitable = ("living", "dining", "bedroom", "study", "kitchen", "hall", "theatre", "room")
+    beams = profile.get("beams") or []
+    for bn, bm in enumerate(beams, 1):
+        si = bm.get("storey", 0)
+        if si >= len(storeys):
+            continue
+        s = storeys[si]
+        xs, ys = [p[0] for p in bm["poly"]], [p[1] for p in bm["poly"]]
+        bx0, by0, bx1, by1 = min(xs), min(ys), max(xs), max(ys)
+        horiz = (bx1 - bx0) >= (by1 - by0)
+        for ri, r in enumerate(s["rooms"]):
+            if typed.get(id(r)) not in habitable:
+                continue
+            rect = _room_rect(r) if _orthogonal(r) else None
+            if rect is None:
+                continue
+            x0, y0, x1, y1 = rect[0][0], rect[0][1], rect[2][0], rect[2][1]
+            if not (bx1 > x0 - 250 and bx0 < x1 + 250 and by1 > y0 - 250 and by0 < y1 + 250):
+                continue
+            span_ov = (min(bx1, x1) - max(bx0, x0)) if horiz else (min(by1, y1) - max(by0, y0))
+            if span_ov < 0.5 * ((x1 - x0) if horiz else (y1 - y0)):
+                continue
+            lo, hi = (y0, y1) if horiz else (x0, x1)
+            b0, b1 = (by0, by1) if horiz else (bx0, bx1)
+            along, proj, nn, wall_at = False, 0.0, None, None
+            if lo - 400 <= b0 <= lo + 200:
+                along, proj, wall_at = True, max(0.0, b1 - lo), lo
+                nn = (0, 1) if horiz else (1, 0)
+            elif hi - 200 <= b1 <= hi + 400:
+                along, proj, wall_at = True, max(0.0, hi - b0), hi
+                nn = (0, -1) if horiz else (-1, 0)
+            gap = min(b0 - lo, hi - b1)
+            room_m2 = abs(_area(r)) / 1e6
+            st = AT.beam_strategy(proj, bm["depth"], H, room_m2, along_wall=along, gap_to_wall=None if along else gap)
+            zone = (si, ri)
+            feat = None
+            if along:
+                for o in ops:
+                    if o.get("_zone") == zone and o["name"].startswith("Feature wall") and "tree" in o:
+                        cx_, cy_ = o["at"][0], o["at"][1]
+                        d_wall = abs(cy_ - wall_at) if horiz else abs(cx_ - wall_at)
+                        along_ok = (x0 - 50 <= cx_ <= x1 + 50) if horiz else (y0 - 50 <= cy_ <= y1 + 50)
+                        if d_wall < 160 and along_ok:
+                            feat = o
+                            break
+                if feat is None and st["strategy"] in ("furr", "clad"):
+                    st = dict(st, strategy="exposed", why=f"no feature wall on this wall: the {round(proj)} mm beam is left as the structure (" + st["why"] + ")")
+            zb = s["z"] + H - bm["depth"]
+            top = s["z"] + H
+            made = []
+
+            def clad(rx0, ry0, rx1, ry1, name, finish):
+                tree = AT.clad_box(rx0, ry0, rx1, ry1, zb, top, finish, name)
+                ops.append({"op": "furniture", "name": f"Cladding - {name.lower()} B{bn:02d} - {s['name']}", "at": [0, 0, 0], "rot": 0, "tag": "AI Ceilings", "tree": tree, "_zone": zone,
+                            "item": {"type": "part", "category": "Ceiling - beam cladding", "kind": "ceiling"}})
+                made.append(name)
+            if st["strategy"] == "furr" and feat is not None:
+                f = st["furr_mm"]
+                feat["at"][0] += nn[0] * f
+                feat["at"][1] += nn[1] * f
+                tlo, thi = tree_bounds(feat["tree"])
+                feat["tree"]["children"].append(P.node("Furring build-out", [(g.box(tlo[0], thi[1], 0, thi[0], thi[1] + f, thi[2]), False)], role="feature wall",
+                                                       material=FINISHES["gypsum"]))
+                made.append("furring")
+            elif st["strategy"] == "clad":
+                m_ = (feat["tree"]["children"][0].get("material") if feat is not None and feat["tree"]["children"] else None) or FINISHES["gypsum"]
+                clad(bx0, by0, bx1, by1, "Beam cladding", m_)
+            elif st["strategy"] == "tray":
+                if horiz:
+                    rx0, rx1 = bx0, bx1
+                    ry0, ry1 = (y0, by1) if by0 - y0 <= y1 - by1 else (by0, y1)
+                else:
+                    ry0, ry1 = by0, by1
+                    rx0, rx1 = (x0, bx1) if bx0 - x0 <= x1 - bx1 else (bx0, x1)
+                if horiz:
+                    clad(rx0, ry0, rx1, ry1, "Bulkhead", FINISHES["gypsum"])
+                else:
+                    clad(rx0, ry0, rx1, ry1, "Bulkhead", FINISHES["gypsum"])
+            elif st["strategy"] == "dummy":
+                clad(bx0, by0, bx1, by1, "Beam cladding", FINISHES["gypsum"])
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                mx0, mx1, my0, my1 = (bx0, bx1, 2 * cy - by1, 2 * cy - by0) if horiz else (2 * cx - bx1, 2 * cx - bx0, by0, by1)
+                centred = abs((by0 + by1) / 2 - cy) < 500 if horiz else abs((bx0 + bx1) / 2 - cx) < 500
+                inside_ok = (my0 >= y0 + 300 and my1 <= y1 - 300) if horiz else (mx0 >= x0 + 300 and mx1 <= x1 - 300)
+                other = any(not (mx1 < min(p[0] for p in c_["poly"]) - 300 or mx0 > max(p[0] for p in c_["poly"]) + 300
+                                 or my1 < min(p[1] for p in c_["poly"]) - 300 or my0 > max(p[1] for p in c_["poly"]) + 300)
+                            for c_ in beams if c_ is not bm and c_.get("storey") == si)
+                if not centred and inside_ok and not other:
+                    clad(mx0, my0, mx1, my1, "Dummy beam", FINISHES["gypsum"])
+            report.setdefault("beams", {}).setdefault(f"{s['name']} {typed.get(id(r))}", []).append(
+                {"beam": f"B{bn:02d}", "size": f"{bm['width']:.0f} x {bm['depth']:.0f}", "strategy": st["strategy"], "why": st["why"], "clear_mm": st["clear_mm"], "built": made})
+    # columns against a feature wall become pilasters (clad in the feature finish)
+    for si, s in enumerate(storeys):
+        for ri, r in enumerate(s["rooms"]):
+            if typed.get(id(r)) not in habitable or not _orthogonal(r):
+                continue
+            rect = _room_rect(r)
+            feats = [o for o in ops if o.get("_zone") == (si, ri) and o["name"].startswith("Feature wall") and "tree" in o]
+            if not rect or not feats:
+                continue
+            x0, y0, x1, y1 = rect[0][0], rect[0][1], rect[2][0], rect[2][1]
+            for col in s.get("columns") or []:
+                try:
+                    cb = _bbox([p_ for tri_ in col for p_ in tri_])  # a column is a list of triangles
+                except Exception:  # noqa: BLE001 - a column in an unknown shape is skipped, never guessed
+                    continue
+                if not (x0 - 60 <= cb[0] and cb[2] <= x1 + 60 and y0 - 60 <= cb[1] and cb[3] <= y1 + 60):
+                    continue
+                m_ = feats[0]["tree"]["children"][0].get("material") if feats[0]["tree"]["children"] else FINISHES["gypsum"]
+                tree = AT.clad_box(cb[0], cb[1], cb[2], cb[3], s["z"] + fin, s["z"] + H - 20, m_, "Pilaster", led=False, skin=15)
+                ops.append({"op": "furniture", "name": f"Pilaster - {s['name']} {ri}", "at": [0, 0, 0], "rot": 0, "tag": "AI Finishes", "tree": tree, "_zone": (si, ri),
+                            "item": {"type": "part", "category": "Finish - pilaster (column cladding)", "kind": "finish"}})
+                report.setdefault("beams", {}).setdefault(f"{s['name']} {typed.get(id(r))}", []).append(
+                    {"beam": "column", "strategy": "pilaster", "why": AT.beam_strategy(0, 0, H, 12, column=True)["why"], "clear_mm": H, "built": ["pilaster"]})
 
 
 # ---- AI4 NL: room-level decisions from the owner's words -------------------------------------------------------------

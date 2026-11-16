@@ -1,0 +1,479 @@
+{
+"name": "2BHK test",
+"north_angle": 0.0,
+"rooms": [
+{
+"id": "R1",
+"name": "Hall",
+"type": "hall",
+"storey": "Ground",
+"area_m2": 46.41,
+"outline": [
+[
+80.0,
+80.0
+],
+[
+80.0,
+4820.0
+],
+[
+5980.0,
+4820.0
+],
+[
+5980.0,
+10520.0
+],
+[
+7020.0,
+10520.0
+],
+[
+7020.0,
+4820.0
+],
+[
+8620.0,
+4820.0
+],
+[
+8620.0,
+80.0
+]
+]
+},
+{
+"id": "R2",
+"name": "Kitchen",
+"type": "kitchen",
+"storey": "Ground",
+"area_m2": 8.55,
+"outline": [
+[
+11420.0,
+80.0
+],
+[
+8780.0,
+80.0
+],
+[
+8780.0,
+3320.0
+],
+[
+11420.0,
+3320.0
+]
+]
+},
+{
+"id": "R3",
+"name": "Bedroom",
+"type": "bedroom",
+"storey": "Ground",
+"area_m2": 25.3,
+"outline": [
+[
+80.0,
+4980.0
+],
+[
+80.0,
+8520.0
+],
+[
+3330.0,
+8520.0
+],
+[
+3330.0,
+10520.0
+],
+[
+5820.0,
+10520.0
+],
+[
+5820.0,
+4980.0
+]
+]
+},
+{
+"id": "R4",
+"name": "Bedroom",
+"type": "bedroom",
+"storey": "Ground",
+"area_m2": 17.97,
+"outline": [
+[
+7180.0,
+4980.0
+],
+[
+7180.0,
+8170.0
+],
+[
+9530.0,
+8170.0
+],
+[
+9530.0,
+10520.0
+],
+[
+11420.0,
+10520.0
+],
+[
+11420.0,
+4980.0
+]
+]
+},
+{
+"id": "R5",
+"name": "Utility",
+"type": "utility",
+"storey": "Ground",
+"area_m2": 3.54,
+"outline": [
+[
+8780.0,
+4820.0
+],
+[
+11420.0,
+4820.0
+],
+[
+11420.0,
+3480.0
+],
+[
+8780.0,
+3480.0
+]
+]
+},
+{
+"id": "R6",
+"name": "Bathroom",
+"type": "bathroom",
+"storey": "Ground",
+"area_m2": 5.69,
+"outline": [
+[
+80.0,
+8680.0
+],
+[
+80.0,
+10520.0
+],
+[
+3170.0,
+10520.0
+],
+[
+3170.0,
+8680.0
+]
+]
+},
+{
+"id": "R7",
+"name": "Bathroom",
+"type": "bathroom",
+"storey": "Ground",
+"area_m2": 4.8,
+"outline": [
+[
+7180.0,
+10520.0
+],
+[
+9370.0,
+10520.0
+],
+[
+9370.0,
+8330.0
+],
+[
+7180.0,
+8330.0
+]
+]
+}
+],
+"openings": [
+{
+"ref": "D1",
+"kind": "door",
+"exterior": true,
+"width_mm": 1000,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+0.0,
+750.0
+]
+},
+{
+"ref": "D2",
+"kind": "door",
+"exterior": true,
+"width_mm": 900,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+5900.0,
+7950.0
+]
+},
+{
+"ref": "D3",
+"kind": "door",
+"exterior": true,
+"width_mm": 750,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+3250.0,
+9200.0
+]
+},
+{
+"ref": "D4",
+"kind": "door",
+"exterior": true,
+"width_mm": 900,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+7100.0,
+6600.0
+]
+},
+{
+"ref": "D5",
+"kind": "door",
+"exterior": true,
+"width_mm": 750,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+7100.0,
+9950.0
+]
+},
+{
+"ref": "D6",
+"kind": "door",
+"exterior": true,
+"width_mm": 900,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+8700.0,
+700.0
+]
+},
+{
+"ref": "D7",
+"kind": "door",
+"exterior": true,
+"width_mm": 800,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+9300.0,
+3400.0
+]
+},
+{
+"ref": "D8",
+"kind": "door",
+"exterior": true,
+"width_mm": 2800,
+"wall_mm": 230,
+"family": "flush",
+"height_mm": 2100,
+"sill_mm": 0,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+3500.0,
+0.0
+]
+},
+{
+"ref": "W9",
+"kind": "window",
+"exterior": true,
+"width_mm": 1800,
+"wall_mm": 230,
+"family": "sliding",
+"height_mm": 1500,
+"sill_mm": 900,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+7100.0,
+0.0
+]
+},
+{
+"ref": "W10",
+"kind": "window",
+"exterior": true,
+"width_mm": 1200,
+"wall_mm": 230,
+"family": "casement",
+"height_mm": 1050,
+"sill_mm": 1050,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+10100.0,
+0.0
+]
+},
+{
+"ref": "W11",
+"kind": "window",
+"exterior": true,
+"width_mm": 600,
+"wall_mm": 230,
+"family": "casement",
+"height_mm": 600,
+"sill_mm": 1500,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+11500.0,
+4150.0
+]
+},
+{
+"ref": "W12",
+"kind": "window",
+"exterior": true,
+"width_mm": 1800,
+"wall_mm": 230,
+"family": "sliding",
+"height_mm": 1500,
+"sill_mm": 900,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+0.0,
+6750.0
+]
+},
+{
+"ref": "W13",
+"kind": "window",
+"exterior": true,
+"width_mm": 600,
+"wall_mm": 230,
+"family": "casement",
+"height_mm": 600,
+"sill_mm": 1500,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+1600.0,
+10600.0
+]
+},
+{
+"ref": "W14",
+"kind": "window",
+"exterior": true,
+"width_mm": 800,
+"wall_mm": 230,
+"family": "casement",
+"height_mm": 1200,
+"sill_mm": 900,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+6500.0,
+10600.0
+]
+},
+{
+"ref": "W15",
+"kind": "window",
+"exterior": true,
+"width_mm": 1800,
+"wall_mm": 230,
+"family": "sliding",
+"height_mm": 1500,
+"sill_mm": 900,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+11500.0,
+6600.0
+]
+},
+{
+"ref": "W16",
+"kind": "window",
+"exterior": true,
+"width_mm": 600,
+"wall_mm": 230,
+"family": "casement",
+"height_mm": 600,
+"sill_mm": 1500,
+"storey": "Ground",
+"glazed": true,
+"centre": [
+8300.0,
+10600.0
+]
+}
+],
+"storeys": [
+{
+"name": "Ground",
+"z": 0,
+"top": 3000
+}
+],
+"place": "Pune"
+}

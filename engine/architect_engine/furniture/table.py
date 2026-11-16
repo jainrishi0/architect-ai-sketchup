@@ -32,13 +32,15 @@ def dining_table(spec, std, lod):
         D = spec.number("depth", "dining.table_depth_mm", lo=600, hi=1400)
     H = spec.number("height", "dining.table_height_mm", lo=600, hi=1100)
     tt = spec.number("top_thickness", "dining.top_mm", lo=12, hi=80)
-    leg_style = spec.choice("leg_style", ("tapered_square", "tapered_round", "turned", "block", "pedestal"),
+    leg_style = spec.choice("leg_style", ("tapered_square", "tapered_round", "turned", "block", "pedestal", "drum"),
                             design="pedestal" if shape == "round" else "tapered_square")
     top_m, leg_m = resolve(spec, "top", "walnut"), resolve(spec, "legs", "walnut")
     seg = {1: 16, 2: 48, 3: 96}[lod]
     kids = []
     if shape == "rectangular":
         top = g.rounded_box(L, D, tt, 8, P.SEGMENTS[lod], rz=4)
+    elif shape == "oval":  # soft capsule top with an eased (rounded) edge, as on designer dining tables
+        top = g.rounded_box(L, D, tt, D * 0.48, 10 if lod >= 2 else 4, rz=tt * 0.42)
     else:
         prof = [((L / 2) + (L / 2) * math.cos(2 * math.pi * k / seg), (D / 2) + (D / 2) * math.sin(2 * math.pi * k / seg))
                 for k in range(seg)]
@@ -50,7 +52,24 @@ def dining_table(spec, std, lod):
                              "note": "solid wood or veneered board with solid edge (to confirm); round/oval cut from this blank"}]))
     spec.assume("Top: solid wood or veneered plywood with solid-wood edge (to confirm)")
     leg_h = H - tt
-    if leg_style == "pedestal":
+    if leg_style == "drum":  # fluted drum base on a brass plinth ring (reference: oval table on a carved drum)
+        dw, dd = max(300.0, L * 0.4), max(260.0, D * 0.52)
+        r_ = dd / 2 * 0.98
+        hh = leg_h - 24
+        body = g.rounded_box(dw, dd, hh, r_, 8, rz=0)
+        ox, oy = (L - dw) / 2, (D - dd) / 2
+        kids.append(P.node("Drum base", [(body, True)], at=(ox, oy, 24), role="leg", material=leg_m,
+                           bom=[{"type": "item", "item": "Drum pedestal base", "qty": 1, "basis": "fabrication"}]))
+        kids.append(P.node("Brass plinth", [(g.rounded_box(dw + 30, dd + 30, 24, (dd + 30) / 2 * 0.98, 8, rz=0), True)],
+                           at=(ox - 15, oy - 15, 0), role="plinth", material=FINISHES["brass"]))
+        if lod >= 2:  # flutes: a row of half-round ribs around the drum
+            pts = g.rounded_rect(dw, dd, r_, 6)
+            fl = g.frustum((0, 0, 0), (0, 0, hh - 50), 11, 11, 6)
+            for i, (px, py) in enumerate(pts):
+                kids.append(P.node("Flute", [(fl, True)], at=(ox + px, oy + py, 40), role="flute", material=leg_m,
+                                   k=P.key("flute", hh)))
+        spec.assume("Drum base: veneered MDF ribs on a steel frame, brass plinth (typical; confirm)")
+    elif leg_style == "pedestal":
         col = g.lathe([(L * 0.2, 0), (L * 0.2, 30), (60, 70), (55, leg_h - 120), (90, leg_h - 40), (L * 0.14, leg_h)], P.ROUND_SEG[lod] * 2)
         kids.append(P.node("Pedestal base", [(col, True)], at=(L / 2, D / 2, 0), role="leg", material=leg_m,
                            bom=[{"type": "item", "item": "Turned pedestal base", "qty": 1, "basis": "fabrication"}]))
@@ -212,7 +231,7 @@ def dining_chair(spec, std, lod):
     H = spec.number("height", "dining.chair_height_mm", lo=650, hi=1300)
     rake = spec.number("back_rake", design=8, lo=0, hi=20, note="degrees")
     seat_type = spec.choice("seat", ("upholstered", "wood"), design="upholstered")
-    back_type = spec.choice("back", ("upholstered", "slats"), design="upholstered")
+    back_type = spec.choice("back", ("upholstered", "slats", "bolster", "tub"), design="upholstered")
     leg_style = spec.choice("leg_style", ("tapered_square", "tapered_round", "turned", "block"), design="tapered_square")
     wood, fabric = resolve(spec, "frame", "walnut"), resolve(spec, "fabric", "fabric_beige")
     # leg section, seat thickness; legs and rails stop at the underside of the seat (22 mm solid or 45 mm upholstered)
@@ -259,6 +278,20 @@ def dining_chair(spec, std, lod):
         kids.append(_member("Back rail", (sw - 2 * ls, 20, 40), (ls, post_y(bz - 20) - 10, bz - 40), wood, 1))
         kids.append(P.cushion("Back pad", sw - 2 * ls - 4, 40, back_h, 19, lod, fabric,
                               (ls + 2, sd - ls / 2 - 20 + lean * 0.4 / 1.0 * ((bz - sh) / (H - sh)), bz), rz=14, tilt=-rake, role="back"))
+    elif back_type == "bolster":  # a padded roll across the posts (the reference bolster-back dining chair)
+        zb = H - 95
+        roll = g.frustum((ls, post_y(zb) - 48, zb), (sw - ls, post_y(zb) - 48, zb), 60, 60, P.ROUND_SEG[lod] * 2)
+        kids.append(P.node("Bolster back", [(roll, True)], role="back", material=fabric, k=P.key("bolster", sw, ls, H),
+                           bom=[{"type": "fabric", "part": "Bolster back", "area_m2": round(g.area(roll) / 1e6 * 1.25, 3), "basis": "estimate"}]))
+        kids.append(_member("Back rail", (sw - 2 * ls, 20, 40), (ls, post_y(zb - 60) - 10, zb - 90), wood, 1))
+    elif back_type == "tub":  # a wrap-around padded back, curved in plan (tub / barrel chair)
+        ro = sw * 0.5
+        cx, cy = sw / 2, sd - ls / 2 - ro
+        poly = g.arc_points(cx, cy, ro, 18, 162, 14 if lod >= 2 else 6) + g.arc_points(cx, cy, ro - 55, 162, 18, 14 if lod >= 2 else 6)
+        hz = (H - sh) * 0.68
+        band = g.translate(g.extrude(poly, hz, "XY"), 0, 0, sh + 70)
+        kids.append(P.node("Tub back", [(band, True)], role="back", material=fabric, k=P.key("tub", sw, sd, H),
+                           bom=[{"type": "fabric", "part": "Tub back", "area_m2": round(g.area(band) / 1e6 * 1.25, 3), "basis": "estimate"}]))
     else:
         top_y = sd - ls / 2 - 10 + lean * (H - sh - 60) / (H - sh)
         kids.append(_member("Back top rail", (sw - 2 * ls, 20, 60), (ls, top_y, H - 60), wood, 1))

@@ -945,13 +945,15 @@ def op_roof(bundle, kind, pitch=None, p=None):
 def op_site(bundle, plot_mm, p=None):
     """Roadmap: the plot round the house: boundary wall and gates, drive, path and entry steps (site.py). A plot that
     does not hold the house with its setbacks is refused with the size it needs."""
+    from . import programme as PG
     from . import site as SI
     if not plot_mm:
         bundle.pop("site", None)
         return "the site is no longer drawn"
     if p:
         out = 2 * (230 / 2 + 18)  # the plan's lines are wall centres: the outer faces and render stand out of them
-        need = (p.W + out + 2000, p.D + out + SI.FRONT + 1500)
+        fr, rr, sd, _ = PG.margins(plot_mm[0], plot_mm[1])
+        need = (p.W + out + 2 * sd, p.D + out + fr + rr)
         if plot_mm[0] < need[0] - 1 or plot_mm[1] < need[1] - 1:
             raise Refuse(f"a {plot_mm[0] / 1000:.1f} x {plot_mm[1] / 1000:.1f} m plot cannot hold this {p.W / 1000:.1f} x {p.D / 1000:.1f} m "
                          f"house with its setbacks: it needs at least {need[0] / 1000:.1f} x {need[1] / 1000:.1f} m")

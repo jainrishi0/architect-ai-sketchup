@@ -753,6 +753,9 @@ module ArchitectAI
     # AI connections: args set: true saves one (kind, model, base_url, key; clear: true removes it). Keys are never sent back.
     def self.ai_providers(args, &done)
       guard(done) do
+        # a pasted key alone: provider, models and the check are worked out (Commander.connect_key); the key is never sent back
+        next Commander.connect_key(args['key']) { |ok, text, list| done.call(ok, text, 'providers' => list) } if args['connect'] == true
+
         list = args['set'] == true ? Commander.set_provider(args) : Commander.providers
         done.call(true, args['set'] == true ? "Saved the #{args['kind']} connection" : 'AI connections', 'providers' => list)
       end
@@ -849,6 +852,37 @@ module ArchitectAI
     def self.assets_thumbs(args, &done) = guard(done) { Assets.thumbs_build(args, &done) }
     def self.assets_use(args, &done) = guard(done) { Assets.use(args, &done) }
     def self.assets_update(args, &done) = guard(done) { Assets.update(args, &done) }
+    def self.assets_materials(args, &done) = guard(done) { Assets.materials(args, &done) }
+
+    # Opens a drawing, sheet, render or video ARCHITECT AI wrote, in the default app: only files inside its own output folders.
+    OPEN_DIRS = %r{/(ArchitectAI Renders|ArchitectAI|[^/]*_drawings|[^/]*_climate_sheets|[^/]*_cad_sheets|[^/]*_present)/}i
+    OPEN_EXT = %w[.svg .dxf .pdf .png .jpg .jpeg .mp4 .html .csv .exr].freeze
+    def self.open_file(args, &done)
+      guard(done) do
+        path = File.expand_path(args['path'].to_s)
+        unix = path.tr('\\', '/')
+        ok = File.file?(path) && OPEN_EXT.include?(File.extname(path).downcase) && unix.match?(OPEN_DIRS)
+        next done.call(false, 'Only drawings, sheets, renders and videos ARCHITECT AI wrote can be opened here') unless ok
+
+        UI.openURL("file:///#{unix}")
+        done.call(true, "Opened #{File.basename(path)}", 'path' => path)
+      end
+    end
+
+    # The project chip's picker opens a saved model from the recent-projects list (projects.json) only.
+    def self.project_open(args, &done)
+      guard(done) do
+        path = File.expand_path(args['path'].to_s)
+        list = File.file?(House::PROJECTS) ? (JSON.parse(File.read(House::PROJECTS)) rescue []) : []
+        known = list.any? { |p| p['path'].to_s.downcase.end_with?('.skp') && File.expand_path(p['path'].to_s).casecmp?(path) }
+        next done.call(false, 'Only a saved project from the recent list can be opened here') unless known
+        next done.call(false, "#{File.basename(path)} is no longer on disk") unless File.file?(path)
+        next done.call(true, "#{File.basename(path)} is already open", 'path' => path) if !model.path.empty? && File.expand_path(model.path).casecmp?(path)
+
+        done.call(true, "Opening #{File.basename(path)}", 'path' => path)
+        UI.start_timer(0.3, false) { Sketchup.open_file(path) } # after the reply: SketchUp may first ask to save this model
+      end
+    end
 
     def self.ai_reference(args, &done)
       guard(done) { House.reference_ai(args, &done) }
@@ -934,7 +968,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture furniture_brief house_documents house_scenes project_pipeline
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     floor_set floor_add plan_tool_apply presets_add presets_remove presets_import_folder presets_apply presets_previews_build object_flip object_rotate object_align object_duplicate object_replace object_delete layers_regenerate object_set object_material_replace object_material_adjust render_ai_cameras render_ai_walkthrough render_ai_storyboard sim_sun_set sim_shadow_study drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet house_apply_concept house_keep house_restore house_undo house_instruct house_design house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_budget room_refs_add room_refs_remove room_refs_generate assets_use].freeze
+                     floor_set floor_add plan_tool_apply presets_add presets_remove presets_import_folder presets_apply presets_previews_build object_flip object_rotate object_align object_duplicate object_replace object_delete layers_regenerate object_set object_material_replace object_material_adjust render_ai_cameras render_ai_walkthrough render_ai_storyboard sim_sun_set sim_shadow_study drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet house_apply_concept house_keep house_restore house_undo house_instruct house_design house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_budget room_refs_add room_refs_remove room_refs_generate assets_use present_views present_room_axon_sheet present_furniture_sheet present_board].freeze
 
     def self.house_documents(args, &done) = House.documents(args, &done)
     def self.house_scenes(args, &done) = House.scenes(args, &done)
@@ -963,7 +997,7 @@ module ArchitectAI
                 room_generator_spaces room_generator_generate room_refs_list room_refs_add room_refs_remove room_refs_generate command_plan command_run command_attach command_rules command_history command_context workspace ar_export ai_providers ai_review models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
                 ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show model_snapshot concept_images panel_size house_layout
-                assets_list assets_add_material assets_add_furniture assets_import_folder assets_thumbs assets_use assets_update
+                assets_list assets_add_material assets_add_furniture assets_import_folder assets_thumbs assets_use assets_update assets_materials
                 object_selected object_set object_material_replace object_material_adjust viewport_look
                 presets_list presets_add presets_remove presets_import_folder presets_apply presets_previews_build
                 floor_info floor_set floor_add floor_opacity plan_tools plan_tool_apply
@@ -971,9 +1005,11 @@ module ArchitectAI
                 site_lookup site_last site_sun site_apply_sun site_open_map
                 layers_list layers_isolate layers_toggle layers_show_all layers_select layers_regenerate
                 drawings_rooms drawings_space_section drawings_room_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet schedules_finish schedules_doors_windows schedules_furniture
-                sim_report sim_sun_set sim_shadow_study
-                render_caps render_estimate render_start render_status render_cancel render_gallery render_open render_cameras
-                render_ai_caps render_ai_direct render_ai_status render_ai_cancel render_ai_cameras render_ai_walkthrough render_ai_storyboard render_ai_enhance]
+                sim_report sim_sun_set sim_shadow_study climate_sheets_build climate_sheets_spec_from_prompt climate_sheets_list site_search site_sun_view
+                render_caps render_estimate render_start render_status render_cancel render_gallery render_open render_cameras render_pause render_resume
+                render_ai_caps render_ai_direct render_ai_status render_ai_cancel render_ai_cameras render_ai_walkthrough render_ai_storyboard render_ai_enhance ai_view_render_start ai_view_render_status ai_view_render_cancel open_file project_open
+                present_style present_restore present_views present_room_axon_sheet present_furniture_sheet present_board
+                cad_wardrobe_sheets cad_ceiling_halo cad_feature_walls cad_interior_sheets cad_plan_audit cad_block_library]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end
 end

@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "project": {
+    "name": "Synthetic Two-Bedroom Apartment",
+    "units": "mm",
+    "location_profile": "unspecified; no code compliance claims",
+    "north_degrees": 0,
+    "assumptions": [
+      "Synthetic coordination benchmark only; not for construction.",
+      "External footprint is 9000 x 12000 mm; origin at the south-west external corner, +Y is north.",
+      "Storey height 3000 mm with a 150 mm RC slab; finished ceiling at 2750 mm (NBC 2016 habitable minimum).",
+      "Exterior walls 200 mm; interior partitions 100 mm. Rooms are clear internal rectangles; walls are the space between them.",
+      "Openings are given per room side with an offset from the side's south/west end; door/window sizes are benchmark inputs, not code-compliant design advice."
+    ]
+  },
+  "storeys": [
+    {"name": "Level 01", "elevation_mm": 0, "height_mm": 3000, "slab_mm": 150, "ceiling_mm": 2750}
+  ],
+  "footprint": {"width_mm": 9000, "depth_mm": 12000, "exterior_wall_mm": 200, "partition_mm": 100},
+  "rooms": [
+    {"name": "Living", "x_mm": 200, "y_mm": 200, "width_mm": 5000, "depth_mm": 5000, "occupancy": "living"},
+    {"name": "Kitchen", "x_mm": 5300, "y_mm": 200, "width_mm": 3500, "depth_mm": 2700, "occupancy": "kitchen"},
+    {"name": "Dining", "x_mm": 5300, "y_mm": 3000, "width_mm": 3500, "depth_mm": 2200, "occupancy": "dining"},
+    {"name": "Passage", "x_mm": 200, "y_mm": 5300, "width_mm": 8600, "depth_mm": 1200, "occupancy": "circulation"},
+    {"name": "Bedroom 01", "x_mm": 200, "y_mm": 6600, "width_mm": 3800, "depth_mm": 5200, "occupancy": "sleeping"},
+    {"name": "Common Bath", "x_mm": 4100, "y_mm": 6600, "width_mm": 1600, "depth_mm": 2300, "occupancy": "bathroom"},
+    {"name": "WC", "x_mm": 4100, "y_mm": 9000, "width_mm": 1600, "depth_mm": 2800, "occupancy": "toilet"},
+    {"name": "Bedroom 02", "x_mm": 5800, "y_mm": 6600, "width_mm": 3000, "depth_mm": 5200, "occupancy": "sleeping"}
+  ],
+  "openings": [
+    {"name": "D01", "room": "Passage", "side": "W", "offset_mm": 100, "width_mm": 1000, "kind": "door", "height_mm": 2100, "hinge": "start"},
+    {"name": "O01", "room": "Living", "side": "N", "offset_mm": 3400, "width_mm": 1400, "kind": "opening", "height_mm": 2100},
+    {"name": "O02", "room": "Dining", "side": "N", "offset_mm": 1200, "width_mm": 1200, "kind": "opening", "height_mm": 2100},
+    {"name": "O03", "room": "Living", "side": "E", "offset_mm": 2900, "width_mm": 1900, "kind": "opening", "height_mm": 2100},
+    {"name": "D02", "room": "Kitchen", "side": "N", "offset_mm": 2500, "width_mm": 900, "kind": "door", "height_mm": 2100, "hinge": "end"},
+    {"name": "D03", "room": "Bedroom 01", "side": "S", "offset_mm": 2700, "width_mm": 900, "kind": "door", "height_mm": 2100, "hinge": "end"},
+    {"name": "D04", "room": "Common Bath", "side": "S", "offset_mm": 400, "width_mm": 750, "kind": "door", "height_mm": 2100, "hinge": "start"},
+    {"name": "D05", "room": "Bedroom 02", "side": "S", "offset_mm": 200, "width_mm": 900, "kind": "door", "height_mm": 2100, "hinge": "start"},
+    {"name": "D06", "room": "WC", "side": "E", "offset_mm": 300, "width_mm": 750, "kind": "door", "height_mm": 2100, "hinge": "start"},
+    {"name": "W01", "room": "Living", "side": "S", "offset_mm": 1300, "width_mm": 2400, "kind": "window", "sill_mm": 600, "height_mm": 1500},
+    {"name": "W02", "room": "Living", "side": "W", "offset_mm": 1600, "width_mm": 1800, "kind": "window", "sill_mm": 900, "height_mm": 1200},
+    {"name": "W03", "room": "Kitchen", "side": "S", "offset_mm": 1000, "width_mm": 1500, "kind": "window", "sill_mm": 1050, "height_mm": 1050},
+    {"name": "W04", "room": "Kitchen", "side": "E", "offset_mm": 700, "width_mm": 1200, "kind": "window", "sill_mm": 1050, "height_mm": 1050},
+    {"name": "W05", "room": "Dining", "side": "E", "offset_mm": 500, "width_mm": 1200, "kind": "window", "sill_mm": 900, "height_mm": 1200},
+    {"name": "W06", "room": "Bedroom 01", "side": "W", "offset_mm": 1700, "width_mm": 1800, "kind": "window", "sill_mm": 900, "height_mm": 1200},
+    {"name": "W07", "room": "Bedroom 01", "side": "N", "offset_mm": 1100, "width_mm": 1500, "kind": "window", "sill_mm": 900, "height_mm": 1200},
+    {"name": "W08", "room": "Bedroom 02", "side": "E", "offset_mm": 1800, "width_mm": 1500, "kind": "window", "sill_mm": 900, "height_mm": 1200},
+    {"name": "W09", "room": "Bedroom 02", "side": "N", "offset_mm": 750, "width_mm": 1500, "kind": "window", "sill_mm": 900, "height_mm": 1200},
+    {"name": "W10", "room": "WC", "side": "N", "offset_mm": 500, "width_mm": 600, "kind": "window", "sill_mm": 1500, "height_mm": 600}
+  ],
+  "deliverables": [
+    "floor-plan", "furniture-plan", "dimensions", "sections-2", "elevations-4", "isometric",
+    "electrical-plan", "lighting-plan", "reflected-ceiling-plan", "hvac-plan", "plumbing-plan",
+    "construction-details", "room-schedule", "drawing-sheets", "ifc4-model"
+  ]
+}

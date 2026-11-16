@@ -71,7 +71,7 @@ def system_prompt(rooms, design=None, history=(), selected=None, library=(), kno
         "ceiling is cove, false or flat; ceiling_feature is slats, beams, baffles, layered, grid, metal or vault; panels, skirting, rails, "
         "lighting, furniture and decor are what they say (lighting also takes lamp colour and level: 'warm light', '3000K', 'dimmer', 'brighter'; furniture/decor take a piece: 'remove the rug' = action remove, 'add a plant' = action add); a material the owner imported ('the Architextures oak', 'my AmbientCG travertine') keeps those words in the phrase; use furniture or decor only for a named piece (sofa, rug, art), never for a mood or style word. "
         "furniture also takes a MAIN piece: sofa, armchair, bed, bedside table, wardrobe, desk, tv unit, dressing table, console, shoe rack, bookcase, "
-        "coffee table, side table, dining table. 'add a wardrobe to the master bedroom' = one ask, action add; 'replace / swap the sofa with an armchair' = "
+        "coffee table, side table, dining table, rug. 'add a wardrobe to the master bedroom' = one ask, action add; 'replace / swap the sofa with an armchair' = "
         "TWO asks (sofa remove, armchair add); 'use my grey sofa' (a piece in the owner's library below) = one furniture ask, phrase 'grey sofa', action set; "
         "'put my marble on the kitchen floor' = one floor ask, phrase 'my marble'.\n"
         "Do not invent asks the request does not make.\n"

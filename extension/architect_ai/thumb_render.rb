@@ -11,7 +11,7 @@ module ArchitectAI
   #   treatment  the same studio scene with a real model of the treatment (panelled wall, niches, partition, cove ceiling).
   # SketchUp is never held for more than a time budget per call; Blender is a separate process polled by a UI timer.
   module ThumbRender
-    VERSION = 1 # bump: every preview is rebuilt
+    VERSION = 4 # bump: every preview is rebuilt (2: sRGB-correct colours, reflection cards for metal, no flat swatch; 3: junk hidden at every depth, crop from the 3D box, tinted weaves in their own colour; 4: a wrapper component looked inside, ceilings seen from below, grain never burnt out)
     SIZE = 512
     BIG = 1024
     TREATMENTS = %w[panels_neoclassical panels_art_deco panels_wainscot panels_niche rail_dado rail_picture wall_feature partition_glass partition_timber partition_slats ceiling_cove ceiling_flat].freeze
@@ -22,10 +22,12 @@ module ArchitectAI
     @run = nil    # the Blender batch in flight
     @pending = {} # id => true while queued or rendering
     @done = []    # [{'id', 'file'}] finished since the last call
+    @failed = {}  # id => reason, Blender gave no picture (this session; the SketchUp studio takes over for a finish)
+    @suspect = {} # id => reason, a picture that came out blank
     @timer = nil
 
     class << self
-      attr_reader :pending
+      attr_reader :pending, :failed, :suspect, :last_core # last_core: the piece without its junk, from the last furniture picture
 
       def blender
         ENV['ARCHITECT_AI_BLENDER'] || Dir['C:/Program Files/Blender Foundation/Blender */blender.exe'].max
@@ -58,7 +60,7 @@ module ArchitectAI
         maps = {}
         tex = spec['texture']
         maps = tex['maps'] || {} if tex && tex['available']
-        { 'kind' => 'material', 'color' => spec['color'], 'alpha' => spec['alpha'], 'roughness' => spec['roughness'], 'metallic' => spec['metallic'],
+        { 'kind' => 'material', 'name' => spec['name'], 'color' => spec['color'], 'alpha' => spec['alpha'], 'roughness' => spec['roughness'], 'metallic' => spec['metallic'],
           'category' => spec['category'].to_s.downcase, 'tile_mm' => tex && tex['tile_mm'], 'tint' => tex && tex['tint'], 'maps' => maps }
       end
 
@@ -70,7 +72,7 @@ module ArchitectAI
       # entries: [{'id', 'file', 'key', 'job' => {kind...}}]. Returns at once; the picture appears when Blender is done.
       def enqueue(entries)
         entries = entries.reject { |e| @pending[e['id']] }
-        entries.each { |e| @pending[e['id']] = true }
+        entries.each { |e| @pending[e['id']] = true; @failed.delete(e['id']) }
         @queue.concat(entries)
         pump
         entries.size
@@ -89,10 +91,10 @@ module ArchitectAI
         jobs = batch.each_with_index.map { |e, i| e['job'].merge('out' => File.join(dir, "#{i}.png")) }
         result = File.join(dir, 'result.json')
         File.write(File.join(dir, 'jobs.json'), JSON.generate('jobs' => jobs, 'size' => SIZE, 'samples' => 64, 'result' => result))
-        pid = Process.spawn(exe, '-b', '--factory-startup', '-P', PY, '--', File.join(dir, 'jobs.json'), %i[out err] => File::NULL)
+        pid = HiddenSpawn.spawn(exe, '-b', '--factory-startup', '-P', PY, '--', File.join(dir, 'jobs.json'), %i[out err] => File::NULL)
         @run = { 'pid' => pid, 'dir' => dir, 'result' => result, 'batch' => batch, 't0' => Time.now }
-      rescue StandardError
-        batch&.each { |e| @pending.delete(e['id']) }
+      rescue StandardError => e
+        batch&.each { |b| @pending.delete(b['id']); @failed[b['id']] = "Blender did not start: #{e.message}"[0, 120] }
         @run = nil
       end
 
@@ -102,7 +104,7 @@ module ArchitectAI
           fin = File.file?(r['result'])
           over = Time.now - r['t0'] > 60 + 12 * r['batch'].size
           if fin || over || !alive?(r['pid'])
-            Process.kill('KILL', r['pid']) rescue nil
+            HiddenSpawn.kill(r['pid']) rescue nil
             finish(r, fin ? (JSON.parse(File.read(r['result'])) rescue {}) : {})
             @run = nil
           end
@@ -115,20 +117,27 @@ module ArchitectAI
       end
 
       def alive?(pid)
-        Process.waitpid(pid, Process::WNOHANG).nil?
+        HiddenSpawn.alive?(pid)
       rescue SystemCallError
         false
       end
 
       def finish(run, res)
         pairs = {}
+        info = Array(res['done']).to_h { |d| [d['name'].to_s, d] }
+        why = Array(res['errors']).to_h { |d| [d['name'].to_s, d['error']] }
         run['batch'].each_with_index do |e, i|
           out = File.join(run['dir'], "#{i}.png")
           if File.file?(out) && File.size(out).positive?
+            @suspect[e['id']] = 'blank picture' if info["#{i}.png"] && info["#{i}.png"]['coverage'] && info["#{i}.png"]['coverage'] < 0.003
+            @suspect.delete(e['id']) unless info["#{i}.png"] && info["#{i}.png"]['coverage'] && info["#{i}.png"]['coverage'] < 0.003
             File.delete(e['file']) if File.file?(e['file'])
             File.rename(out, e['file'])
             pairs[e['id']] = "#{VERSION}:#{e['key']}"
             @done << { 'id' => e['id'], 'file' => e['file'] }
+            Array(e['cleanup']).each { |f| File.delete(f) if File.file?(f) }
+          else
+            @failed[e['id']] = (why["#{i}.png"] || (res.empty? ? 'Blender timed out or stopped' : 'Blender wrote no picture'))[0, 160]
             Array(e['cleanup']).each { |f| File.delete(f) if File.file?(f) }
           end
           @pending.delete(e['id'])
@@ -140,6 +149,18 @@ module ArchitectAI
 
       # Previews finished in the background since the last call (the panel reads them as "built").
       def drain = @done.shift(@done.size)
+
+      # A preview is stale after the owner changed its source (size, materials): its key goes, the placeholder shows
+      # until the new picture is drawn.
+      def forget(id)
+        k = keys
+        return unless k.key?(id)
+
+        k.delete(id)
+        tmp = "#{keys_file}.tmp"
+        File.write(tmp, JSON.generate(k))
+        File.rename(tmp, keys_file)
+      end
       def busy? = !@run.nil? || !@queue.empty?
 
       # ---- SketchUp studio ------------------------------------------------------------------------------------
@@ -206,6 +227,10 @@ module ArchitectAI
             [rel.dot(right).abs, rel.dot(upv).abs].max / t - rel.dot(dir)
           end.max * fit
           eye = c.offset(dir.reverse, d)
+          # where the box falls in the picture (-1..1 across, y up): the crop is cut from this, never from pixel colours
+          # (a white cabinet on the pale backdrop was cut in half that way)
+          pts = (0..7).map { |n| r = b.corner(n) - eye; z = r.dot(dir); [r.dot(right) / (z * t), r.dot(upv) / (z * t)] }
+          @last_box = [pts.map(&:first).min, pts.map(&:first).max, pts.map(&:last).min, pts.map(&:last).max].map { |v| v.round(4) }
           tgt = Geom::Point3d.new(c.x, c.y, c.z - b.depth * drop)
           nc = Sketchup::Camera.new(eye, tgt, Geom::Vector3d.new(0, 0, 1), true, fov)
           nc.aspect_ratio = 1.0 # square picture whatever shape the SketchUp window is
@@ -224,18 +249,33 @@ module ArchitectAI
       end
 
       # The 1024 px picture is shrunk to SIZE by Blender in the background; until then (or without Blender) it stays as it is.
-      def shrink_later(id, file, key)
+      # crop: the picture is cut to the piece (a square around what is not backdrop) so small and slender pieces fill the frame.
+      def shrink_later(id, file, key, crop: false)
         big = "#{file}.big.png"
         FileUtils.cp(file, big)
         if blender
-          enqueue([{ 'id' => id, 'file' => file, 'key' => key, 'cleanup' => [big], 'job' => { 'kind' => 'shrink', 'src' => big } }])
+          enqueue([{ 'id' => id, 'file' => file, 'key' => key, 'cleanup' => [big], 'job' => { 'kind' => 'shrink', 'src' => big, 'crop' => crop, 'box' => crop ? @last_box : nil } }])
         else
           set_keys(id => "#{VERSION}:#{key}")
           File.delete(big)
         end
       end
 
-      JUNK = /person|people|human|figure|entourage|logo|text|scale|\bman\b|woman/i
+      JUNK = /person|people|human|figure|entourage|logo|text|scale|\bman\b|woman|\bmale\b|female|\bgirl\b|\bboy\b|susan|alex|nikita|dmitry|jessica|henry|\bsue\b/i
+
+      # A scale figure (the SketchUp people components): about 1.4 to 2.1 m tall, a square footprint of 0.5 to 0.9 m, and
+      # dressed (skin, hair, shirt ... materials): a floor lamp or a plant of that size is not one.
+      def figure?(e)
+        return false unless e.is_a?(Sketchup::ComponentInstance)
+
+        b = e.bounds
+        w, d, h = [b.width, b.height, b.depth].map { |v| v.to_mm }
+        return false unless h.between?(1400, 2100) && w.between?(300, 900) && (w - d).abs < 0.03 * w
+
+        names = []
+        Assets.walk_materials(e.definition) { |_x, _s, own, _eff| names << own.name if own && names.size < 400 }
+        names.any? { |n| n =~ /skin|hair|shirt|pant|dress|jean|shoe/i }
+      end
 
       def faces_in(e)
         case e
@@ -250,34 +290,107 @@ module ArchitectAI
       # runs inside the aborted operation, so the file is untouched) and the picture is framed on the piece alone.
       # Returns the bounds of what stays, or nil to use everything.
       def core_box(defn)
-        parts = defn.entities.select { |e| e.respond_to?(:bounds) && e.respond_to?(:visible=) && !e.bounds.empty? }
-        anchor = parts.max_by { |e| faces_in(e) }
-        return nil unless anchor && faces_in(anchor).positive?
+        hide_junk(defn)
+        # one wrapper around everything (a variant, or a model saved as one component): look inside it
+        inner = defn.entities.select { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.visible? }
+        if inner.size == 1 && defn.entities.grep(Sketchup::Face).none?(&:visible?)
+          b = core_box(inner[0].definition) or return nil
+          out = Geom::BoundingBox.new
+          (0..7).each { |n| out.add(b.corner(n).transform(inner[0].transformation)) }
+          return out
+        end
+        parts = defn.entities.select { |e| e.respond_to?(:bounds) && e.respond_to?(:visible=) && e.visible? && !e.bounds.empty? && !e.is_a?(Sketchup::Edge) }
+        name = ->(e) { e.respond_to?(:definition) ? "#{e.name} #{e.definition.name}" : (e.respond_to?(:name) ? e.name.to_s : '') }
+        junk, keep = parts.partition { |e| name.call(e) =~ JUNK || figure?(e) || backdrop?(e) }
+        junk.each { |e| e.visible = false }
+        # units: each group / component, and all loose faces together (a model of loose faces is one piece)
+        loose = keep.grep(Sketchup::Face)
+        units = (keep - loose).map { |e| [e.bounds, faces_in(e), [e]] }
+        unless loose.empty?
+          lb = Geom::BoundingBox.new
+          loose.each { |f| lb.add(f.bounds) }
+          units << [lb, loose.size, loose]
+        end
+        units.select! { |u| u[1].positive? || u[2].none? { |e| e.respond_to?(:definition) } }
+        return nil if units.empty?
 
-        m = anchor.bounds.diagonal * 0.75
-        ex = Geom::BoundingBox.new
-        ex.add(anchor.bounds.min.offset([-m, -m, -m]), anchor.bounds.max.offset([m, m, m]))
         box = Geom::BoundingBox.new
-        parts.each do |e|
-          name = e.respond_to?(:definition) ? "#{e.name} #{e.definition.name}" : (e.respond_to?(:name) ? e.name.to_s : '')
-          if e != anchor && (name =~ JUNK || (e.bounds.diagonal > anchor.bounds.diagonal * 2.5 && faces_in(e) < faces_in(anchor) * 0.1))
-            e.visible = false
-          else
-            box.add(e.bounds)
+        if units.size <= 400
+          # the piece is the biggest cluster of touching units (by faces), not the single biggest part: a far-off sample or
+          # a stray copy can outweigh any one part of the piece but never the piece itself
+          grown = units.map do |b, _, _|
+            m = b.diagonal * 0.75
+            g = Geom::BoundingBox.new
+            g.add(b.min.offset([-m, -m, -m]), b.max.offset([m, m, m]))
+            g
           end
+          root = (0...units.size).to_a
+          find = ->(i) { i = root[i] while root[i] != i; i }
+          units.each_index do |i|
+            ((i + 1)...units.size).each do |j|
+              next if grown[i].intersect(units[j][0]).empty? && grown[j].intersect(units[i][0]).empty?
+
+              a, b = find.call(i), find.call(j)
+              root[a] = b unless a == b
+            end
+          end
+          best = units.each_index.group_by { |i| find.call(i) }.max_by { |_, ids| ids.sum { |i| units[i][1] } }[1]
+          units.each_with_index { |u, i| best.include?(i) ? box.add(u[0]) : u[2].each { |e| e.visible = false } }
+        else
+          units.each { |u| box.add(u[0]) }
         end
         box.empty? ? nil : box
       end
 
+      # a ground or backdrop sheet: one or two faces, flat, bigger than 2 m
+      def backdrop?(e)
+        b = e.bounds
+        dims = [b.width, b.height, b.depth].map(&:to_mm).sort
+        faces_in(e) <= 2 && dims[0] < 5 && dims[2] > 2000
+      end
+
+      HELPER = /v-?ray|light ?(sphere|rect|omni|dome|mesh|ies)|\bies\b|sun ?light|enscape|lumion|twinmotion/i
+
+      # Everything in the model that is not the piece's own surface is hidden, at every depth: photos (Sketchup::Image,
+      # a logo or a reference picture), text and dimensions, section planes, guides, renderer lights (a V-Ray sphere
+      # light draws as a ball), scale figures. A material showing a renderer's placeholder texture is drawn plain.
+      def hide_junk(defn, seen = {})
+        return if seen[defn.entityID]
+
+        seen[defn.entityID] = true
+        defn.entities.each do |e|
+          case e
+          when Sketchup::Image, Sketchup::Text, Sketchup::Dimension, Sketchup::SectionPlane, Sketchup::ConstructionPoint, Sketchup::ConstructionLine
+            e.visible = false
+          when Sketchup::Group, Sketchup::ComponentInstance
+            if "#{e.name} #{e.definition.name}" =~ HELPER || figure?(e)
+              e.visible = false
+            else
+              plain(e.material)
+              hide_junk(e.definition, seen)
+            end
+          when Sketchup::Face
+            plain(e.material)
+          end
+        end
+      end
+
+      def plain(m)
+        return unless m && m.texture && m.texture.filename.to_s =~ /texture helper|v-ray|vray/i
+
+        m.texture = nil
+        m.color = Sketchup::Color.new(232, 226, 214)
+      end
+
       def furniture(model, defn, id, key)
         file = Assets.thumb_file(id)
-        box = (core_box(defn) rescue nil)
+        box = @last_core = (core_box(defn) rescue nil)
         ok = stage(model, "#{file}.tmp.png", fit_box: box) { |ents| ents.add_instance(defn, Geom::Transformation.new) }
         return false unless ok
 
         File.delete(file) if File.file?(file)
         File.rename("#{file}.tmp.png", file)
-        shrink_later(id, file, key)
+        shrink_later(id, file, key, crop: true)
         true
       end
 
@@ -367,9 +480,11 @@ module ArchitectAI
         lit = mat(model, 'ARCH_lit', [255, 240, 205])
         black = mat(model, 'ARCH_black', [34, 34, 36])
         brass = mat(model, 'ARCH_brass', [196, 160, 92])
+        wallc = mat(model, 'ARCH_wallc', [212, 204, 190])    # the walls a shade darker so the ceiling reads as the subject
+        paint = mat(model, 'ARCH_ceiling', [246, 243, 236])
         bx(ents, -1300, -1100, 900, 2600, 1240, 60, paint)   # the slab
-        bx(ents, -1300, 0, 0, 2600, 140, 900, paint)         # back wall stub
-        bx(ents, 1200, -1100, 0, 100, 1100, 900, paint)      # right wall stub
+        bx(ents, -1300, 0, 520, 2600, 140, 380, wallc)       # back wall: only its top, a short stub (a tall one read as a box)
+        bx(ents, 1200, -1100, 520, 100, 1100, 380, wallc)    # right wall stub
         bx(ents, -1300, -40, 860, 2500, 40, 40, trim)        # cornice along the back wall
         bx(ents, 1160, -1100, 860, 40, 1100, 40, trim)       # and the right wall
         case kind
@@ -533,7 +648,8 @@ module ArchitectAI
         true
       end
 
-      CEILING_VIEW = { elev: -22.0, azim: -30.0, fov: 34.0, lift: 2800, dark: 78, light: 58, fit: 1.1, sun: [3, 20, 11, 0] }.freeze
+      CEILING_VIEW = { elev: -34.0, azim: -30.0, fov: 34.0, lift: 9000, # high: the camera looks up from below and must stay above the ground plane
+                        dark: 78, light: 58, fit: 1.1, sun: [3, 20, 11, 0] }.freeze
       TREATMENT_VIEW = { 'ceiling_cove' => CEILING_VIEW, 'ceiling_flat' => CEILING_VIEW, 'panels_niche' => { elev: 12.0, azim: -30.0, fit: 1.1 },
                          'partition_glass' => {}, 'partition_timber' => {}, 'partition_slats' => {} }.freeze
 
@@ -579,7 +695,7 @@ module ArchitectAI
 
         File.delete(file) if File.file?(file)
         File.rename("#{file}.tmp.png", file)
-        shrink_later(id, file, key)
+        shrink_later(id, file, key, crop: true)
         true
       end
 

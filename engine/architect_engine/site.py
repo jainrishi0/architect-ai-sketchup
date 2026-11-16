@@ -19,7 +19,7 @@ import urllib.request
 
 UA = "ArchitectAI/1.0"
 CACHE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "ArchitectAI", "site_cache")
-GAP_S = {"nominatim.openstreetmap.org": 1.1, "overpass-api.de": 1.0, "overpass.kumi.systems": 1.0}  # polite per-host gap
+GAP_S = {"nominatim.openstreetmap.org": 1.1, "overpass-api.de": 1.0, "overpass.kumi.systems": 1.0, "overpass.private.coffee": 1.0}  # polite per-host gap
 TTL = {"geocode": 30 * 86400, "overpass": 7 * 86400, "archive": 30 * 86400, "forecast": 1800, "elevation": 365 * 86400}
 FLOOR_H = 3.0  # metres per storey, also OSM levels -> height
 SECTORS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
@@ -52,7 +52,9 @@ def _fetch(url, data=None, ttl=3600, timeout=30):
         try:
             if time.time() - os.path.getmtime(path) < ttl:
                 with open(path, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    body = json.load(f)
+                _state.setdefault("cached", set()).add(urllib.parse.urlparse(url).netloc)
+                return body
         except (OSError, ValueError):
             pass
     host = urllib.parse.urlparse(url).netloc
@@ -87,6 +89,14 @@ def _fetch(url, data=None, ttl=3600, timeout=30):
         except (urllib.error.URLError, OSError, ValueError) as e:
             last_err = f"{host} could not be reached ({getattr(e, 'reason', e)})"
         time.sleep(2.0)
+    # offline or the service is down: an older saved answer for the same request is better than nothing (the page says so)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            body = json.load(f)
+        _state.setdefault("stale", []).append(f"{host}: {last_err or 'failed'}; using the copy saved {dt.datetime.fromtimestamp(os.path.getmtime(path)).strftime('%d %b %Y')}")
+        return body
+    except (OSError, ValueError):
+        pass
     raise SiteError(last_err or f"{host} failed")
 
 
@@ -192,6 +202,94 @@ def resolve_location(params):
     loc = geocode(q)
     loc["source"] = "nominatim"
     return loc
+
+
+def search_job(params):
+    """Address search for the page: up to 8 Nominatim hits (street level when the text has one) as {display_name, lat, lon, type}."""
+    q = str(params.get("query") or "").strip()
+    if not q:
+        raise ValueError("Type an address to search")
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode({"format": "jsonv2", "limit": 8, "addressdetails": 1, "q": q})
+    try:
+        rows = _fetch(url, ttl=TTL["geocode"], timeout=20)
+    except SiteError as e:
+        raise ValueError(f"The address search did not answer ({e}). Click the map or type lat, lon instead.")
+    return {"query": q, "hits": [{"display_name": r.get("display_name", ""), "lat": float(r["lat"]), "lon": float(r["lon"]),
+                                  "type": r.get("type") or r.get("category") or "", "category": r.get("category") or ""} for r in rows or []]}
+
+
+def _line_x(p, d, q, e):
+    """Intersection of the lines p + t d and q + s e, or None when parallel."""
+    den = d[0] * e[1] - d[1] * e[0]
+    if abs(den) < 1e-9:
+        return None
+    t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den
+    return (p[0] + t * d[0], p[1] + t * d[1])
+
+
+def plot_geometry(latlon, lat0, lon0, front_edge=None, setbacks=None, roads=None):
+    """The plot outline the owner drew on the map -> metres round the pin, area, perimeter, every edge with the compass direction it faces,
+    the front edge (given, else the edge nearest a mapped road, else the first) and the buildable outline inside the setbacks
+    (front / rear / side, metres; each edge moved in by its setback, corners re-intersected: exact for convex plots)."""
+    pts = [(float(a), float(b)) for a, b in latlon if a is not None and b is not None]
+    if len(pts) < 3:
+        return None
+    proj = _project(lat0, lon0)
+    xy = [proj(a, b) for a, b in pts]
+    sgn = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(xy, xy[1:] + xy[:1]))
+    if sgn < 0:  # counter-clockwise, so (dy, -dx) is the outward normal of every edge
+        xy, pts = xy[::-1], pts[::-1]
+        if front_edge is not None:
+            front_edge = len(xy) - 2 - int(front_edge) if int(front_edge) < len(xy) - 1 else len(xy) - 1
+    n = len(xy)
+    edges = []
+    for i in range(n):
+        a, b = xy[i], xy[(i + 1) % n]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1e-9
+        nx, ny = dy / ln, -dx / ln
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        road_d = None
+        for r in roads or []:
+            rxy = r["xy"]
+            for p, q in zip(rxy, rxy[1:]):
+                d = _seg_dist((p[0] - mid[0], p[1] - mid[1]), (q[0] - mid[0], q[1] - mid[1]))
+                road_d = d if road_d is None or d < road_d else road_d
+        fd = math.degrees(math.atan2(nx, ny)) % 360
+        edges.append({"i": i, "length_m": round(ln, 2), "facing_deg": round(fd, 1), "facing": compass(fd), "n": (nx, ny), "road_m": None if road_d is None else round(road_d, 1)})
+    rule = "chosen on the map"
+    if front_edge is None or not (0 <= int(front_edge) < n):
+        rule = "the edge nearest a mapped road" if any(e["road_m"] is not None for e in edges) else "the first edge drawn"
+        near = [e for e in edges if e["road_m"] is not None]
+        front_edge = min(near, key=lambda e: e["road_m"])["i"] if near else 0
+    fe = edges[int(front_edge)]
+    sb = {"front": 3.0, "rear": 1.5, "side": 1.5}
+    sb.update({k: float(v) for k, v in (setbacks or {}).items() if k in sb and v is not None})
+    rear = min(edges, key=lambda e: e["n"][0] * fe["n"][0] + e["n"][1] * fe["n"][1])["i"]
+    for e in edges:
+        e["role"] = "front" if e["i"] == fe["i"] else "rear" if e["i"] == rear else "side"
+        e["setback_m"] = sb[e["role"]]
+    lines = []
+    for e in edges:
+        a, b = xy[e["i"]], xy[(e["i"] + 1) % n]
+        lines.append(((a[0] - e["n"][0] * e["setback_m"], a[1] - e["n"][1] * e["setback_m"]), (b[0] - a[0], b[1] - a[1])))
+    inner = []
+    for i in range(n):
+        p = _line_x(lines[i - 1][0], lines[i - 1][1], lines[i][0], lines[i][1])
+        if p is None:
+            p = lines[i][0]
+        inner.append((round(p[0], 2), round(p[1], 2)))
+    ok = all(_inside(p, xy) for p in inner) and sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(inner, inner[1:] + inner[:1])) > 0
+    cx, cy = sum(p[0] for p in xy) / n, sum(p[1] for p in xy) / n
+    for e in edges:
+        e.pop("n")
+    return {"latlon": [[round(a, 7), round(b, 7)] for a, b in pts], "xy": [list(p) for p in xy], "area_m2": round(_area(xy), 1),
+            "area_ft2": round(_area(xy) * 10.7639), "perimeter_m": round(sum(e["length_m"] for e in edges), 1), "edges": edges,
+            "front_edge": fe["i"], "front_facing_deg": fe["facing_deg"], "front_facing": fe["facing"],
+            "front_rule": rule,
+            "setbacks_m": sb, "buildable_xy": [list(p) for p in inner] if ok else None,
+            "buildable_area_m2": round(_area(inner), 1) if ok else None, "centroid_m": [round(cx, 1), round(cy, 1)],
+            "note": "Setbacks are inputs (check the local bye-laws); the buildable outline is exact for a convex plot."}
 
 
 def map_links(lat, lon):
@@ -319,7 +417,8 @@ def sun_paths(lat, lon, offset_h, year):
                 rows.append({"hour": hr, "alt": round(alt, 2), "az": round(az, 2), "x": round(math.sin(math.radians(az)) * r, 4),
                              "y": round(-math.cos(math.radians(az)) * r, 4), "shadow_ratio": shadow_ratio(alt)})
         t = sun_times(lat, lon, d, offset_h)
-        noon_alt = max((r["alt"] for r in rows), default=None)
+        nh = int(t["solar_noon"][:2]) + int(t["solar_noon"][3:5]) / 60
+        noon_alt = round(solar_position(lat, lon, _local_to_utc(d, nh, offset_h))[0], 2)  # at solar noon, not the nearest whole hour
         paths.append({"date": d.isoformat(), "label": d.strftime("%d %b"), "kind": kind, "sunrise": t["sunrise"], "sunset": t["sunset"],
                       "solar_noon": t["solar_noon"], "day_length_h": t["day_length_h"], "noon_alt": noon_alt, "points": rows})
     return {"year": year, "utc_offset_h": offset_h, "paths": paths,
@@ -352,9 +451,9 @@ def _overpass_query(lat, lon, r):
 def fetch_overpass(lat, lon, r):
     q = "data=" + urllib.parse.quote(_overpass_query(lat, lon, r))
     err = None
-    for host in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+    for host in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
         try:
-            return _fetch(host, data=q, ttl=TTL["overpass"], timeout=60)
+            return _fetch(host, data=q, ttl=TTL["overpass"], timeout=45)
         except SiteError as e:
             err = e
     raise err
@@ -931,6 +1030,7 @@ def _sources(now, forecast=True):
 def lookup(params, report=None):
     rep = report or (lambda p, m="": None)
     _state["refresh"] = bool(params.get("refresh"))
+    _state["cached"], _state["stale"] = set(), []
     now = _utcnow()
     warnings = []
     radius = int(max(100, min(600, float(params.get("radius_m") or 300))))
@@ -979,6 +1079,15 @@ def lookup(params, report=None):
         feats, totals, trunc = feature_list(parsed)
         if parsed["site_building"] and parsed["site_building"]["height_src"] != "assumed" and params.get("height_m") is None and params.get("floor") is None:
             surroundings["site_building"]["note"] = "the mapped building on the site"
+    plot = None
+    if params.get("plot"):
+        try:
+            plot = plot_geometry(params["plot"], lat, lon, params.get("front_edge"), params.get("setbacks_m"), parsed["features"]["road"] if parsed else None)
+        except (TypeError, ValueError, KeyError) as e:
+            warnings.append(f"The plot outline could not be read ({e})")
+        if plot and facing is None:
+            facing = plot["front_facing_deg"]
+            height.update(facing_deg=facing, facing_source="the front edge of the plot outline")
     obs = obstruction(parsed["features"]["building"] if parsed else [], z, lat, lon, off, year, facing)
 
     rep(0.55, "Ten years of climate")
@@ -994,8 +1103,10 @@ def lookup(params, report=None):
     except SiteError as e:
         warnings.append(f"Climate history not available (Open-Meteo archive): {e}")
     rep(0.78, "Wind rose")
+    wind_h = None
     try:
-        wind = wind_rose(*fetch_archive_wind(lat, lon, y0, y1))
+        wind_h = fetch_archive_wind(lat, lon, y0, y1)
+        wind = wind_rose(*wind_h)
     except SiteError as e:
         warnings.append(f"Wind history not available: {e}")
 
@@ -1009,7 +1120,8 @@ def lookup(params, report=None):
     fc = None
     if forecast:
         fc = {"current": forecast.get("current"), "current_units": forecast.get("current_units"), "daily": forecast.get("daily"), "daily_units": forecast.get("daily_units")}
-    return {"query": params.get("query"), "generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "location": loc, "height": height, "links": map_links(lat, lon),
+    out = {"query": params.get("query"), "generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "location": loc, "height": height, "links": map_links(lat, lon),
+            "plot": plot, "cached_parts": sorted(_state.get("cached", set())),
             "surroundings": {"summary": surroundings, "features": feats, "feature_totals": totals, "features_truncated": trunc,
                              "projection": {"origin_lonlat": [lon, lat], "xy": "metres east, north of the site"}},
             "forecast": fc,
@@ -1018,6 +1130,17 @@ def lookup(params, report=None):
                                                    "monthly_hdd": [r["hdd18"] for r in rows], "monthly_cdd": [r["cdd24"] for r in rows]}},
             "wind_rose": wind, "sun": dict(sun, today=td), "obstruction": obs, "recommendations": rec, "sources": _sources(now, forecast is not None),
             "warnings": warnings}
+    # the detailed climate the page and the climate sheets draw: sun times per month, typical day, comfort, season wind roses from the
+    # hourly record, radiation on every facade, monsoon, advice per facade
+    for w in _state.get("stale") or []:
+        warnings.append("No answer from the service, saved data shown: " + w)
+    rep(0.99, "Typical day, comfort, facades")
+    try:
+        from . import climate_data
+        out["detail"] = climate_data.detail(out, lat, lon, off, year, fetch=True, facing=facing, obs=obs, wind_hourly=wind_h)
+    except Exception as e:  # noqa: BLE001 - the lookup stands without the detail
+        warnings.append(f"Detailed climate not worked out ({str(e)[:160]})")
+    return out
 
 
 def job(params, report):

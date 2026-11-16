@@ -815,7 +815,7 @@ module ArchitectAI
         fit = args['fit'].to_s == 'keep_scale' ? 'keep_scale' : 'keep_size'
         m = measure(inst)
         tr = inst.transformation
-        defn = model.definitions.load(item['path'])
+        defn = model.definitions.load(item['place_path'] || item['path'])
         b = defn.bounds
         raise Refused, "#{item['name']} has no size" if b.empty? || b.width.zero? || b.height.zero? || b.depth.zero?
 

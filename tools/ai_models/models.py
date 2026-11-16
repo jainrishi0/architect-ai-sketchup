@@ -32,6 +32,25 @@ REGISTRY = [
          hf=("diffusers/controlnet-depth-sdxl-1.0", ["diffusion_pytorch_model.fp16.safetensors"]),
          licence="CreativeML OpenRAIL++-M", source="https://huggingface.co/diffusers/controlnet-depth-sdxl-1.0",
          device="cuda", required=False, notes="ungated"),
+    # AI Render this view (ai_render.py); owner-approved downloads 2026-11-15
+    dict(name="realvisxl-v5-fp16", role="ai-render-checkpoint", files=["hf/RealVisXL_V5.0/" + f for f in SDXL_FILES],
+         hf=("SG161222/RealVisXL_V5.0", SDXL_FILES), licence="CreativeML OpenRAIL++-M",
+         source="https://huggingface.co/SG161222/RealVisXL_V5.0", device="cuda", required=False,
+         notes="photoreal SDXL fine-tune; ungated; fp16 diffusers files only"),
+    dict(name="juggernaut-xl-v9-fp16", role="ai-render-checkpoint", files=["hf/Juggernaut-XL-v9/" + f for f in SDXL_FILES],
+         hf=("RunDiffusion/Juggernaut-XL-v9", SDXL_FILES), licence="CreativeML OpenRAIL-M",
+         source="https://huggingface.co/RunDiffusion/Juggernaut-XL-v9", device="cuda", required=False,
+         notes="photoreal SDXL fine-tune; ungated; fp16 diffusers files only"),
+    dict(name="controlnet-union-sdxl-promax", role="ai-render-control",
+         files=["hf/controlnet-union-sdxl-1.0-promax/diffusion_pytorch_model.safetensors"],
+         hf=("xinsir/controlnet-union-sdxl-1.0", ["diffusion_pytorch_model_promax.safetensors"]), licence="Apache-2.0",
+         source="https://huggingface.co/xinsir/controlnet-union-sdxl-1.0", device="cuda", required=False,
+         notes="promax weights + config_promax.json saved as the diffusers default names; depth / lineart / canny / segment in one model"),
+    dict(name="ip-adapter-sdxl-vit-h", role="ai-render-style",
+         files=["hf/IP-Adapter/sdxl_models/ip-adapter_sdxl_vit-h.safetensors", "hf/IP-Adapter/models/image_encoder/model.safetensors"],
+         hf=("h94/IP-Adapter", ["sdxl_models/ip-adapter_sdxl_vit-h.safetensors", "models/image_encoder/model.safetensors"]),
+         licence="Apache-2.0", source="https://huggingface.co/h94/IP-Adapter", device="cuda", required=False,
+         notes="style reference (InstantStyle: style block only), image encoder OpenCLIP ViT-H"),
 ]
 
 

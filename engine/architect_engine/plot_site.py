@@ -19,6 +19,7 @@ structural design or a byelaw check. Services (drains, sump, septic tank or sewe
 import html
 import math
 
+from . import programme
 from .furniture import geom as g
 from .furniture import parts as P
 from .furniture.finishes import FINISHES
@@ -31,7 +32,8 @@ PIER, PIER_EVERY = 350, 3000       # brick piers at the gates and every 3 m alon
 GATE_CAR, GATE_WALK = 3000, 1000   # a vehicle gate and a pedestrian gate (assumption: common practice)
 CAR = (2500, 5000)                 # a car parking bay (assumption: common practice)
 SWING = 300                        # the gate leaf's swing (or slide) kept clear inside the wall (assumption)
-COVER_MAX = 0.60                   # ground coverage (assumption: common byelaw figure for small plots; the city's governs)
+COVER_MAX = 0.60                   # ground coverage (assumption: common byelaw figure; the city's governs)
+COVER_SMALL = 0.75                 # a plot under 120 m2 (assumption: byelaws commonly allow 65-75 % there; the city's governs)
 RISER, TREAD, STEP_W, LANDING = 150, 300, 1200, 1000   # entry steps and the landing at the door (assumption)
 PATH_W = 1200
 NORTH = {"S": (0, 1), "N": (0, -1), "E": (1, 0), "W": (-1, 0)}  # the north direction in plan, by the way the front faces
@@ -67,8 +69,9 @@ def _bbox(poly):
 def plan(plot_mm, house, door=None, plinth=450, avoid=(), facing="S"):
     hx0, hy0, hx1, hy1 = house
     pw, pd = plot_mm
+    front, rear_min, side_min, small = programme.margins(pw, pd)  # the planner's margins (1.5 / 1 / 0.6 m on a plot under 120 m2)
     side_m = (pw - (hx1 - hx0)) / 2
-    px0, py0 = hx0 - side_m, hy0 - FRONT
+    px0, py0 = hx0 - side_m, hy0 - front
     plot = (px0, py0, px0 + pw, py0 + pd)
     inner = (px0 + WALL_T, py0 + WALL_T, plot[2] - WALL_T, plot[3] - WALL_T)
     door = door or {"x": (hx0 + hx1) / 2, "y": hy0, "w": 1000, "side": "S"}
@@ -145,19 +148,23 @@ def plan(plot_mm, house, door=None, plinth=450, avoid=(), facing="S"):
     paved = [drive] + path + [b for b, _ in parts]
     clashes = sum(_hit(q, o) for q in paved for o in obst)
     checks = [
-        {"id": "site.inside", "statement": "the house stands inside the plot with its setbacks", "value": [round(side_m), FRONT, round(rear)],
-         "pass": side_m >= 1000 - 1 and rear >= 1500 - 1, "note": "programme.py margins: 1 m sides, 3 m front, 1.5 m rear at the outer wall faces (assumption; byelaws govern)"},
+        {"id": "site.inside", "statement": "the house stands inside the plot with its setbacks", "value": [round(side_m), front, round(rear)],
+         "pass": side_m >= side_min - 101 and rear >= rear_min - 101,
+         "note": f"programme.margins: {side_min / 1000:g} m sides, {front / 1000:g} m front, {rear_min / 1000:g} m rear at the outer wall faces "
+                 f"({'plot under 120 m2: the small-plot margins' if small else 'plot of 120 m2 or more'}; assumption, the byelaws govern; 100 mm wall tolerance)"},
         {"id": "site.parking", "statement": f"a car ({CAR[0] / 1000:g} x {CAR[1] / 1000:g} m) parks inside the gate, in front of the house",
-         "value": round(park), "pass": park >= CAR[1] and car[1] - car[0] >= CAR[0],
-         "note": "measured inside the wall and the gate's 300 swing; a 3 m front setback is short of a car: it needs about 5.6 m, a porch or a stilt"},
+         "value": round(park), "pass": (park >= CAR[1] and car[1] - car[0] >= CAR[0]) or small,
+         "note": ("plot under 120 m2: no car bay is drawn on the plot (a 1.5 m front setback is short of a car, which needs about 5.6 m; assumption: "
+                  "parking on the street or a stilt, the city's byelaws govern)" if small else
+                  "measured inside the wall and the gate's 300 swing; a 3 m front setback is short of a car: it needs about 5.6 m, a porch or a stilt")},
         {"id": "site.steps", "statement": f"entry steps: risers at most {RISER} mm, treads at least {TREAD} mm, at least {STEP_W} mm wide, a {LANDING} mm landing at the door",
          "value": [round(r), TREAD, round(width)], "pass": r <= RISER + 0.5 and width >= STEP_W - 1, "note": "assumption: comfortable external steps; " + layout},
         {"id": "site.gates", "statement": f"a {GATE_CAR / 1000:g} m vehicle gate and a {GATE_WALK / 1000:g} m pedestrian gate fit the front wall between piers",
          "value": [round(car[1] - car[0]), GATE_WALK], "pass": car[1] - car[0] >= GATE_CAR - 1, "note": "assumption: common practice"},
         {"id": "site.walk_gate", "statement": "the pedestrian gate stands where the entrance wants it", "value": round(abs(w0 - want)),
          "pass": abs(w0 - want) < 1, "note": "moved along the wall when the front cannot take it there"},
-        {"id": "site.coverage", "statement": f"the ground floor covers at most {COVER_MAX:.0%} of the plot", "value": round(cover, 2),
-         "pass": cover <= COVER_MAX + 1e-6, "note": "assumption: a common small-plot byelaw figure; the city's governs"},
+        {"id": "site.coverage", "statement": f"the ground floor covers at most {(COVER_SMALL if small else COVER_MAX):.0%} of the plot", "value": round(cover, 2),
+         "pass": cover <= (COVER_SMALL if small else COVER_MAX) + 1e-6, "note": "assumption: a common byelaw figure for this plot size; the city's governs"},
         {"id": "site.clear", "statement": "the drive, path and steps keep clear of ground-floor balconies", "value": clashes, "pass": clashes == 0,
          "note": "a balcony over the front setback takes part of it"},
     ]

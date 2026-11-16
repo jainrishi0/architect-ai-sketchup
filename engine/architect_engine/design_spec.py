@@ -21,7 +21,8 @@ LIGHTING = {"downlights": ("grid", "few", "none"), "pendants": (True, False), "t
 # lighting (AI5): null = the builder's own rules (a lumen-method downlight grid, pendants over a dining table, a track on a
 # feature wall); a dict overrides any of: downlights grid | few (half) | none, pendants (one over the room's centre, or
 # none over a dining table), track (the feature-wall track), wall_lights (a pair on the longest free wall)
-PANELS = ("neoclassical", "art_deco", "wainscot", "niche")  # wall panelling: neoclassical = dado rail, framed lower and upper panels (mouldings);
+from .arch_treatments import TREATMENTS as _AT  # noqa: E402
+PANELS = ("neoclassical", "art_deco", "wainscot", "niche") + tuple(_AT)  # wall panelling: neoclassical = dado rail, framed lower and upper panels (mouldings);
 # art_deco = the same mouldings plus one feature wall (bed head, else the longest span) of upholstered panels with metal inlays
 ROOM_ID = re.compile(r"^[A-Z0-9]{1,3}-R\d{1,3}$")  # G-R1 = ground floor, room 1 (plan order)
 
@@ -146,7 +147,7 @@ AI4_ROOM = ("light", "furniture", "materials", "adjust")
 LIGHT_LEVELS = ("dim", "normal", "bright")
 DECOR_ADD = ("plant", "art", "mirror")
 MAIN_ADD = ("bed", "sofa", "armchair", "wardrobe", "desk", "tv unit", "bedside", "dressing table", "console", "shoe rack", "bookcase",
-            "side table", "coffee table", "dining table")  # = ai4_furniture.MAIN (a test keeps them equal)
+            "side table", "coffee table", "dining table", "rug")  # = ai4_furniture.MAIN (a test keeps them equal)
 ADDABLE = DECOR_ADD + MAIN_ADD
 REMOVABLE = ("sofa", "armchair", "coffee table", "side table", "tv unit", "bookcase", "rug", "plant", "art", "mirror", "console",
              "dining table", "chair", "bed", "bedside", "wardrobe", "dresser", "desk", "curtains", "pendant", "wall light",

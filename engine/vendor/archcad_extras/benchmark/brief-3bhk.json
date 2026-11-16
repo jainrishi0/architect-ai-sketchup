@@ -1,0 +1,45 @@
+{
+  "name": "3BHK test",
+  "rooms": [
+    {
+      "name": "Living",
+      "occupancy": "living",
+      "area_m2": 24
+    },
+    {
+      "name": "Dining",
+      "occupancy": "dining",
+      "area_m2": 10
+    },
+    {
+      "name": "Kitchen",
+      "occupancy": "kitchen",
+      "area_m2": 9
+    },
+    {
+      "name": "Master Bedroom",
+      "occupancy": "sleeping",
+      "area_m2": 16
+    },
+    {
+      "name": "Bedroom 2",
+      "occupancy": "sleeping",
+      "area_m2": 12
+    },
+    {
+      "name": "Bedroom 3",
+      "occupancy": "sleeping",
+      "area_m2": 11
+    },
+    {
+      "name": "Bath 1",
+      "occupancy": "bathroom",
+      "area_m2": 4.5
+    },
+    {
+      "name": "Bath 2",
+      "occupancy": "toilet",
+      "area_m2": 3.5
+    }
+  ]
+}

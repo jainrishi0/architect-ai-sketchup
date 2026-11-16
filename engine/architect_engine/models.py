@@ -153,8 +153,10 @@ def _fit(m, kind, w, d, h):
         return (s, s, s), abs(s - 1)
     if kind == "pendant":  # matched by its shade's width; hung from the planned top (the cable meets the ceiling)
         s = min(max(max(w, d) / max(m["w"], m["d"]), 0.6), 1.6)
-        if m["h"] * s > 1.5 * h + 600:
-            return None
+        if m["h"] * s > h + 100:  # the shade bottom stays where the plan put it (750 mm over a dining table, 2100 mm off the floor): a taller file shrinks to fit, or is not used
+            s = (h + 100) / m["h"]
+            if s < 0.6:
+                return None
         return (s, s, s), abs(s - 1)
     if kind in STRETCH:
         sx, sy = w / m["w"], d / m["d"]

@@ -116,8 +116,8 @@ module ArchitectAI
     # on_done(result, job) on SketchUp's thread. Gives up after 20 minutes.
     def self.start_job(cmd, env, job, out, &on_done)
       log = File.join(job, 'log.txt')
-      pid = Process.spawn(env, *cmd, out: log, err: %i[child out])
-      waiter = Process.detach(pid)
+      pid = HiddenSpawn.spawn(env, *cmd, out: log, err: %i[child out])
+      waiter = HiddenSpawn.detach(pid)
       started = Time.now
       timer = UI.start_timer(1.0, true) do
         result = if File.file?(out) then (JSON.parse(File.read(out)) rescue { 'ok' => false, 'error' => 'unreadable result' })
@@ -142,7 +142,7 @@ module ArchitectAI
     def self.run_design(photo, kind, crop = nil) = run_job(*design_command(photo, kind, crop))
 
     def self.run_job(cmd, env, job, out)
-      system(env, *cmd, out: File.join(job, 'log.txt'), err: %i[child out])
+      HiddenSpawn.system(env, *cmd, out: File.join(job, 'log.txt'), err: %i[child out])
       File.file?(out) ? JSON.parse(File.read(out)) : { 'ok' => false, 'error' => "no result; see #{File.join(job, 'log.txt')}" }
     end
 

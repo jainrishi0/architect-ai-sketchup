@@ -57,7 +57,7 @@ module ArchitectAI
       return { 'ok' => false, 'error' => 'Needs the FurniMaker environment on A:' } unless File.file?(FurniMaker.python) && File.file?(SCRIPT)
 
       cmd = [FurniMaker.python, '-I', SCRIPT, photo, picture, out_dir] + (crop ? ['--crop', *crop.map(&:to_s)] : [])
-      line = IO.popen(cmd, err: File::NULL, &:read).to_s.lines.last.to_s
+      line = HiddenSpawn.capture(*cmd, merge_err: false).first.to_s.lines.last.to_s
       JSON.parse(line)
     rescue JSON::ParserError, SystemCallError => e
       { 'ok' => false, 'error' => "the measurement did not answer (#{e.message})" }

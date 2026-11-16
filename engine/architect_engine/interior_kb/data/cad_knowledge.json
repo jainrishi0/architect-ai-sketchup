@@ -1,0 +1,1503 @@
+{
+ "domain": "CAD automation knowledge notes: wardrobes, panelling, ceilings, bathrooms, kitchens, bedrooms, living, dining, furniture, dimensions, grid, construction, drafting, byelaws",
+ "version": 1,
+ "chunks": [
+  {
+   "id": "cad-wd-sizes",
+   "topic": "storage",
+   "rooms": [
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "wardrobe size",
+    "wardrobe height",
+    "loft",
+    "shutter width",
+    "plinth",
+    "almari"
+   ],
+   "title": "Wardrobe sizes: height, shutters, loft, plinth",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s3",
+   "text": "Standard 600 deep (560-650); 650+ for sliding (track takes about 80); 250-350 for an open shoe or accessory unit. Overall height 2100-2400 to the loft line; loft 400-600 on top up to the ceiling. Plinth 100, skirting 50. Carcass 18 mm BWP ply or HDHMR, back 6-8 mm, shelves 18 mm, drawer box about 16 mm. Shutter 18 mm, 450-600 wide each, 2-3 mm gaps. Bay width 450-600 for shelves, 800-1000 for hanging, never over 1000 without a partition (shelf sag). Handle bar 450 typical, centre about 1000 from floor."
+  },
+  {
+   "id": "cad-wd-hang",
+   "topic": "storage",
+   "rooms": [
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "hanging space",
+    "long hang",
+    "short hang",
+    "rod height",
+    "drawer height",
+    "shelf pitch",
+    "wardrobe interior",
+    "trouser"
+   ],
+   "title": "Wardrobe interior: hanging, shelves, drawers, rod",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s3-s4",
+   "text": "Long hang 1500-1700 clear (coats 150 cm, dresses 80-100 cm). Short hang 900-1050 clear; two short hangs stack in one 2100 bay. Trousers folded on a hanger about 700. Rod 25 mm steel, 50 below the shelf above; single-hang rod height 1700-1800 from floor. Shelf pitch 300-400 adjustable, 250 for shoes; folded stacks 300 wide x 350 deep. Drawer front 150-200, deep drawer 250-300, locker drawer 150 under a shelf. Kids' room: low rods about 1200 and open niches."
+  },
+  {
+   "id": "cad-wd-hinges",
+   "topic": "storage",
+   "rooms": [
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "hinges per shutter",
+    "hinge count",
+    "wardrobe hinge",
+    "shutter hinge"
+   ],
+   "title": "Hinges per wardrobe shutter",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s3; standards.json joinery.hinges_by_door_height_mm",
+   "text": "Hinges per shutter by shutter height: 2 up to 900, 3 up to 1500, 4 up to 2100, 5 above. The loft shutter is counted separately (2 hinges on a typical 400-600 loft). Confirm the count against the hinge maker's chart for door weight and width."
+  },
+  {
+   "id": "cad-wd-clear",
+   "topic": "storage",
+   "rooms": [
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "wardrobe clearance",
+    "space in front of wardrobe",
+    "walk in wardrobe aisle",
+    "closet aisle",
+    "bed to wardrobe"
+   ],
+   "title": "Clearance in front of a wardrobe and walk-in aisle",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s3; WALL_PANELLING.md s10",
+   "text": "Keep 900-1000 in front of hinged shutters and 1000 between bed and wardrobe. Hinged shows the whole interior but needs 900 in front; sliding saves floor space. Walk-in aisle 900-1200; an island needs 900-1200 all round; 1100-1250 for two people."
+  },
+  {
+   "id": "cad-wd-walkin",
+   "topic": "storage",
+   "rooms": [
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "walk in wardrobe",
+    "walk-in closet",
+    "dressing room",
+    "closet layout",
+    "island closet",
+    "u shaped closet",
+    "linear closet"
+   ],
+   "title": "Walk-in wardrobe layouts and minimum sizes",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s5",
+   "text": "Minimum inside (W x D): linear 1500 x 1500 (600 unit + 900-1000 aisle); L 1700 x 1700 (600 units on two walls, 900-1100 aisle); parallel 2100 wide (600 + 900-1200 + 600); U 2100 x 2100 (600 on three sides, 900-1200 centre); island 3000 x 3000 (island 600-1100 wide, 900-1200 aisle all round). A walk-in works best as the passage between bedroom and en-suite: door from the bedroom, wardrobes on one or both sides, bath door at the far end."
+  },
+  {
+   "id": "cad-wd-presets",
+   "topic": "storage",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "wardrobe bay mix",
+    "reach in wardrobe",
+    "wardrobe preset",
+    "dresser wardrobe",
+    "shoe and bag",
+    "symmetrical wardrobe"
+   ],
+   "title": "Reach-in wardrobe bay-mix presets (2.4-2.8 m wide)",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s4",
+   "text": "Symmetrical: hanging | shelves + drawers | hanging. Shoe and bag: double short hang | full-height narrow shelves. Dresser: long hang over a full row of glass-front accessory drawers. Dual hang: two bays of stacked short hangs | one narrow shelf tower. Long-garment mix: shelves | long hang | drawers | extra-tall hang. Balanced core: long hang | central drawer and jewellery tray stack | shoe tower. Master gets a long-hang bay, a locker and a dresser mirror; guest room gets symmetrical."
+  },
+  {
+   "id": "cad-wd-sheet",
+   "topic": "storage",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "wardrobe drawing",
+    "wardrobe sheet",
+    "wardrobe shop drawing",
+    "wardrobe elevation",
+    "joinery drawing"
+   ],
+   "title": "What a wardrobe drawing sheet must show",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s2",
+   "text": "Plan strip with every bay width chained and shutter swings; closed (shutter) elevation with widths, grooves, handles, loft line, skirting and overall height; open internal elevation naming every compartment with its clear height chained and bay widths at the bottom; a section through each bay type at 1:20-1:25 (depth, back panel, rod, drawer); 1:5 details (shutter edge, gola or handle profile, drawer front, hinge or track, LED profile); specification and hardware tables, finish legend and notes. The cad_bridge wardrobe_sheets action draws this set."
+  },
+  {
+   "id": "cad-wd-light",
+   "topic": "lighting",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "wardrobe lighting",
+    "wardrobe led",
+    "closet light",
+    "gola profile",
+    "profile glass",
+    "wardrobe finish"
+   ],
+   "title": "Wardrobe lighting and finishes",
+   "region": "IN",
+   "source": "CAD knowledge: WARDROBE_REFERENCES.md s6",
+   "text": "LED profile under each shelf front or inside the verticals, warm white 3000 K; perimeter cove plus linear recessed lights over walk-ins. Backlit or shaped mirror at a dresser end; full-height mirror on a back wall. Profile-glass (tinted) shutters on aluminium frames, fluted or grooved panels between shutters, gola (handle-less) profiles. Finishes: matte lacquer, laminate or veneer; dark-bronze metal frame for open walk-ins."
+  },
+  {
+   "id": "cad-wd-build",
+   "topic": "storage",
+   "rooms": [
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "wardrobe construction",
+    "wardrobe carcass",
+    "sliding wardrobe",
+    "wardrobe types",
+    "how wardrobe is built"
+   ],
+   "title": "How a wardrobe is built and which type to pick",
+   "region": "IN",
+   "source": "CAD knowledge: WALL_PANELLING.md s10",
+   "text": "Parts: carcass (sides, top, bottom, back, partitions, shelves), fronts, hardware (hinges, channels, handles, rods), finish (laminate, acrylic, veneer, lacquer, glass). Types: hinged, sliding, coplanar sliding, folding, open, walk-in, built-in alcove. Structure 18-25 mm, back 6-8 mm, drawer boxes about 16 mm. Method: measure the alcove and services, plan hanging/shelves/drawers/loft/mirror/light, cut and edge-band, assemble with cams or dowels on levelled legs, fit internals and LED, hang and align fronts, finish."
+  },
+  {
+   "id": "cad-pn-styles",
+   "topic": "panelling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "dining",
+    "all"
+   ],
+   "tags": [
+    "feature wall",
+    "wall panelling styles",
+    "fluted panel",
+    "shaker panel",
+    "jali",
+    "wainscot",
+    "dado",
+    "backlit panel",
+    "slatted wall",
+    "3d wall panel"
+   ],
+   "title": "Feature-wall panelling styles and where they go",
+   "region": "IN",
+   "source": "CAD knowledge: WALL_PANELLING.md s1-s2",
+   "text": "A feature wall is one accent wall (behind bed, TV, sofa, reception) with three layers: framework (GI channels, ply or MDF battens, aluminium profile), panel (MDF, ply, gypsum, POP, laminate, veneer, acrylic, fabric, stone), finish (paint, PU, laminate, veneer, glass, LED). Fluted/slatted: TV, bed, living walls. Shaker/boxed: classic and modern-classic. Geometric 3D: statement walls. Jali: partitions, pooja units. Backlit: reception, TV, headboard. Fabric/acoustic: home theatre, bedroom. Wainscot: lower wall to 900-1200 with a top rail, in dining and corridors. Vertical slats make a room look taller, horizontal wider."
+  },
+  {
+   "id": "cad-pn-frame",
+   "topic": "panelling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "panel framework",
+    "batten grid",
+    "gi frame",
+    "wall batten spacing",
+    "panel fixing",
+    "gypsum board on gi frame",
+    "panel substructure"
+   ],
+   "title": "Panel frameworks: battens, GI frame, aluminium profile",
+   "region": "IN",
+   "source": "CAD knowledge: WALL_PANELLING.md s3-s4",
+   "text": "Direct fix for small light panels on a flat plastered wall. Batten grid: 25-50 ply or MDF battens at 400-600 c/c, packed level, plugged and screwed, for most MDF, veneer and laminate walls. GI frame: perimeter channels with studs at 450-600, then board, for gypsum, POP, heavy panels and services behind. Aluminium profile for slatted or removable panels; closely spaced ply ribs or curved GI for curves. Gypsum: 12-12.5 mm board, drywall screws about 150 apart, tape, compound, sand, prime, paint; extra framing around light cut-outs and AC grilles."
+  },
+  {
+   "id": "cad-pn-mdf",
+   "topic": "panelling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "mdf panelling",
+    "mdf swell",
+    "mr mdf",
+    "hdhmr",
+    "moisture panel",
+    "wpc panel",
+    "bend ply",
+    "curved panel"
+   ],
+   "title": "MDF panelling: damp, edges, bend ply ribs",
+   "region": "IN",
+   "source": "CAD knowledge: WALL_PANELLING.md s6-s8",
+   "text": "MDF machines cleanly for paint, CNC, grooves and flutes. Seal every edge; standard MDF swells near floors, windows and baths, so use MR MDF, HDHMR, WPC or PVC in damp places. Bend ply flexes one way only: make a full-size template, build ply or MDF ribs (or bent GI channels) at 150-200 c/c for tight curves and 300-400 for gentle ones, fix one edge, bend gradually screwing and gluing at each rib, use two crossed layers of 4-6 mm ply for a stiff face. Use a GI rib frame where a curve must line up with a gypsum ceiling or cove."
+  },
+  {
+   "id": "cad-pn-rules",
+   "topic": "panelling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "all"
+   ],
+   "tags": [
+    "panel rules",
+    "tv wall service access",
+    "panel backlight",
+    "feature wall default",
+    "panel section",
+    "access hatch"
+   ],
+   "title": "Rules for a panelled wall: points, access, backlight, defaults",
+   "region": "IN",
+   "source": "CAD knowledge: WALL_PANELLING.md s11",
+   "text": "Electrical and TV points are fixed first and shown cut through the panel. The section shows masonry, plaster, framework size and spacing, panel thickness, finish, skirting and the ceiling junction. Keep service access: a removable panel or hatch behind the TV, AC and plumbing. Backlight only translucent or open surfaces (flutes, jali, acrylic, coves), never solid laminate. A wardrobe on the same wall takes the panel's groove rhythm, colour and lighting. Modern Indian default: base walls and ceilings GI frame with 12 mm gypsum; feature wall fluted or shaker MDF; wardrobe BWP carcass with laminate or acrylic face; screens CNC MDF or acrylic jali. Draw at 1:5 the batten fixing, panel joint, skirting edge, ceiling top and LED channel."
+  },
+  {
+   "id": "cad-pn-materials",
+   "topic": "materials",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "mdf vs plywood",
+    "hdhmr",
+    "particle board",
+    "pop vs gypsum",
+    "board material",
+    "wpc pvc",
+    "panel material choice"
+   ],
+   "title": "Board materials compared: MDF, ply, HDHMR, gypsum, POP, WPC",
+   "region": "IN",
+   "source": "CAD knowledge: WALL_PANELLING.md s9",
+   "text": "MDF: smooth, paints well, needs MR grade near moisture; panels, jali, shutters. Plywood (BWP): strong, holds screws; carcass, shelves, curves. HDHMR: dense, moisture resistant, heavy; kitchens, wardrobes. Particle board: cheap, weak, careful edge banding; budget carcass. Gypsum board: flat and fast but not a decorative face; base walls, partitions, ceilings. POP: mouldable but cracks; cornices, jali, classical work. WPC/PVC: waterproof but can look cheap; baths, balconies, utility."
+  },
+  {
+   "id": "cad-ce-drops",
+   "topic": "ceiling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "dining",
+    "all"
+   ],
+   "tags": [
+    "false ceiling drop",
+    "ceiling drop",
+    "peripheral band",
+    "tray ceiling",
+    "coffer",
+    "ceiling over beam",
+    "false ceiling height",
+    "cove lip"
+   ],
+   "title": "False-ceiling drops, bands and cove dimensions",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_DINING_REFERENCES.md s1; CEILING_PARTITION_BRIEF.md s1",
+   "text": "Drops below the slab: plain flat 100-150; hiding a beam 300-450 (the beam depth); raised central coffer 150-250 above the band; tray ceiling 1-2 ft total; commercial coffers 1.5-3 ft; offices 2-4 ft. Flat gypsum 75-150; with cove lighting 100-200; with AC ducts 250-400+; concealed AC and lights 300-500+; minimum cavity 100. Finished height 2700-3000 in homes, 2400-2700 in compact rooms. Peripheral band 450-600 wide (1200-1500 to cover a beam). Cove: lip 60-100 high, recess 75-150 deep, set back 20-50 from the face; LED strip in an aluminium profile."
+  },
+  {
+   "id": "cad-ce-detail",
+   "topic": "ceiling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "dining",
+    "all"
+   ],
+   "tags": [
+    "shadow gap",
+    "shadow groove",
+    "curtain pocket",
+    "pelmet",
+    "curtain slot",
+    "ceiling curve radius",
+    "access panel ceiling"
+   ],
+   "title": "Shadow grooves, curtain pockets and curved ceiling edges",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_DINING_REFERENCES.md s1; CEILING_PARTITION_BRIEF.md s1",
+   "text": "Shadow grooves 6 x 6, 12 x 12 or 20 x 12 mm at the wall junction or between ceiling levels, often painted black. Curtain pocket (pelmet slit) 150-250 wide along the window wall, recessed into the false ceiling, track inside, sometimes a linear LED washing the curtain; the ceiling closes against the wall with a shadow-gap trim. Concave corners at R50-R350; rounded coffers with corner radii 150-600. Never hide an inaccessible valve, drain, junction, sprinkler or detector: give each a 450 x 450 access panel."
+  },
+  {
+   "id": "cad-ce-frame",
+   "topic": "ceiling",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "gypsum ceiling framework",
+    "ceiling channel spacing",
+    "hanger spacing",
+    "false ceiling frame",
+    "ceiling section channel",
+    "gypsum board screws",
+    "false ceiling construction"
+   ],
+   "title": "Gypsum ceiling framework: channels, hangers, board",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_PARTITION_BRIEF.md s3; CEILING_DINING_REFERENCES.md s2, s10.2; standards.json false_ceiling",
+   "text": "Perimeter channel 20 x 27 x 30 (0.55 GI) fixed to the wall at 450-610. Intermediate main channel 45 x 15 x 15 (0.9 GI) at 1200 c/c. Ceiling section (furring channel) at 450-457 c/c. Hangers (rod, wire or strap with level adjuster) at 1200 c/c, first and last within 450 of a wall; soffit cleat with expansion fastener at each. Board 12-12.5 mm gypsum (moisture-resistant in wet areas), 25 mm drywall screws about 150-230 apart, tape and 2-3 coats of compound, primer, paint. Use 12 mm ply backing for curves, coves and fixtures. Check the chosen system's datasheet."
+  },
+  {
+   "id": "cad-ce-types",
+   "topic": "ceiling",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "false ceiling types",
+    "pop ceiling",
+    "pvc ceiling",
+    "gypsum vs pop",
+    "stretch ceiling",
+    "baffle ceiling",
+    "wooden ceiling",
+    "ceiling material choice"
+   ],
+   "title": "False-ceiling types and where each goes",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_DINING_REFERENCES.md s10.1; CEILING_PARTITION_BRIEF.md s2",
+   "text": "Gypsum board is the default for homes (about 70 percent of the residential market): straight, layered, cove-lit. POP: cornices, curves, mouldings, not wet zones. PVC/uPVC: baths, balconies, utility (waterproof, poor fire). Modular T-grid 600 x 600: offices. Metal clip-in: kitchens, utility, clean rooms. Baffle: high ceilings only. Wood veneer on 12 ply: bedrooms, pooja, premium. Stretch fabric: seamless and backlit, can tear. Fabric/acoustic: home theatre. Cost rises with levels, curves, deeper drops, light and AC cut-outs."
+  },
+  {
+   "id": "cad-ce-rcp",
+   "topic": "ceiling",
+   "rooms": [
+    "living",
+    "bedroom",
+    "dining",
+    "all"
+   ],
+   "tags": [
+    "reflected ceiling plan",
+    "rcp",
+    "downlight spacing",
+    "cove led",
+    "fan position",
+    "chandelier position",
+    "ceiling lighting rules"
+   ],
+   "title": "Reflected ceiling plan conventions and light placement",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_DINING_REFERENCES.md s3",
+   "text": "The RCP carries a room box (size, FFL-to-slab height, false-ceiling drop), a level legend (each level shaded) and a symbol legend (recessed spot 3 inch, adjustable spot, COB, surface cylinder, pendant, cove strip, track, AC slot, fan, 450 x 450 access panel). Chain every coffer (band, coffer, band) and fix lights off the walls. Rules seen: downlights 450-600 off the walls at about 900-1200 spacing along the band; fan at the centre of the coffer (two fans in a long living/dining room); chandelier centred over the dining table; cove LED 3000-3500 K warm white. Show existing beams dashed. Sections A-A and B-B sit under the plan at 1:10-1:25."
+  },
+  {
+   "id": "cad-di-dims",
+   "topic": "dining",
+   "rooms": [
+    "dining"
+   ],
+   "tags": [
+    "dining chair clearance",
+    "dining circulation",
+    "round dining table",
+    "crockery unit",
+    "place setting"
+   ],
+   "title": "Dining table, chair and circulation dimensions",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_DINING_REFERENCES.md s4; standards.json ergonomics.dining",
+   "text": "Per place setting 600 wide x 400 deep; chair pulled out 450-500; circulation behind the chair 900 or more (460-610 is the bare minimum). Rectangular table for 6: 760-1000 wide x 1600-2440 long, room zone about 2335-2590 x 3350-3660 with chairs and clearances; 8-10 seats need a table of 2200-2400. Round table diameter 1050-1300 for 4. Crockery or bar units 400-525 deep, base 860 high, glass shutters above to about 2200 total. Chandelier drop 750-900 above the table. Table to wall: 813 with no traffic, 914 for an edge walked past, 1118 to walk past."
+  },
+  {
+   "id": "cad-di-points",
+   "topic": "dining",
+   "rooms": [
+    "dining",
+    "kitchen"
+   ],
+   "tags": [
+    "socket height",
+    "switch height dining",
+    "electrical points elevation",
+    "counter socket height",
+    "plug point height"
+   ],
+   "title": "Socket heights seen on dining and kitchen elevations",
+   "region": "IN",
+   "source": "CAD knowledge: CEILING_DINING_REFERENCES.md s4",
+   "text": "Sockets are marked with their height on elevations: 1050 over the counter, 1600 inside a cabinet, 50 at the floor for a robot vacuum, 140 for an island outlet; a 220 V output is marked for curtain LED and cabinet LED. Furniture plans dimension every item and every clearance and show people figures to show use."
+  },
+  {
+   "id": "cad-ba-rules",
+   "topic": "bathroom",
+   "rooms": [
+    "bathroom"
+   ],
+   "tags": [
+    "bathroom layout rules",
+    "bath door corner",
+    "wet zone",
+    "wc clearance",
+    "bath planning",
+    "toilet layout",
+    "wc centre distance"
+   ],
+   "title": "Bathroom layout rules from the owner's references",
+   "region": "IN",
+   "source": "CAD knowledge: BATH_REFERENCES.md",
+   "text": "The door sits at a corner and opens back against the side wall (never mid-wall). The wet zone (shower or tub behind glass, usually under the window) is at the far end; the basin or vanity is nearest the door, the WC between them or in its own alcove. WC centre at least 0.45 m from a side wall; clear floor in front of every fitting and nothing under the door swing. Minimum line along one 2.3 m wall: basin 0.77, WC 0.77, shower 0.70. Ideal 1.5 x 2.9 m bath: shower 0.9 deep across the far end, WC in the middle, basin by the door. The glass partition runs straight across the width, full height and frameless."
+  },
+  {
+   "id": "cad-ba-sizes",
+   "topic": "bathroom",
+   "rooms": [
+    "bathroom"
+   ],
+   "tags": [
+    "small bathroom size",
+    "master bathroom size",
+    "double vanity",
+    "shower enclosure size",
+    "bathtub size",
+    "linen cupboard",
+    "public toilet cubicle",
+    "bath module"
+   ],
+   "title": "Bathroom sizes: small, master, shower, tub, vanity",
+   "region": "IN",
+   "source": "CAD knowledge: BATH_REFERENCES.md; standards.json bathrooms",
+   "text": "Small baths 1.5-1.65 x 2.4-3.05 m: line along one long wall (basin or 600-900 vanity, WC, shower across the end 0.9-1.12 deep behind glass, window over it). Master baths 2.9 x 2.75 up to 3.5 x 3.6 m: double vanity 1.8-2.1 m; WC in its own alcove about 0.9 wide with a stub wall or door; shower 0.9 x 1.8, 1.07 x 1.52 or a walk-in 1.2 deep; freestanding tub 0.9 x 1.83 only if asked; linen cupboard about 0.6 deep. Public WC cubicles 0.9-1.0 x 1.5-1.8, basins at about 0.6 centres. Modules (W x D): powder 1200 x 1500, common 1500 x 2400, attached 1800 x 2400, master 2100 x 3000. NBC minimums: bath 1.8 m2 / 1.2 m wide, WC 1.1 m2 / 0.9 m wide."
+  },
+  {
+   "id": "cad-ba-finish",
+   "topic": "bathroom",
+   "rooms": [
+    "bathroom"
+   ],
+   "tags": [
+    "bathroom finishes",
+    "wall hung wc",
+    "floating vanity",
+    "shower glass",
+    "linear drain",
+    "bathroom lighting",
+    "bathroom tiles",
+    "backlit mirror"
+   ],
+   "title": "Bathroom fittings and finishes seen in the renders",
+   "region": "IN",
+   "source": "CAD knowledge: BATH_REFERENCES.md; standards.json interiors.bathroom",
+   "text": "WC wall-hung with concealed cistern and flush plate, with a tall cabinet or lit niche above. Vanity floating in wood (often fluted) with a stone top, vessel or set-in basin, wall-mounted mixer. Mirror oval or arched, back-lit. Shower full-height clear glass with a black or brass frame, rain head, hand shower, lit niche and a linear drain at the wall with no step. Large-format stone-look tiles on floor and walls (vertical stack or terrazzo alternatives). Cove or recessed downlight over the wet zone, pendant or wall light beside the mirror. Basin rim 820, WC seat 480, mirror 1200-1900, shower head 2000, wet tile dado 2100."
+  },
+  {
+   "id": "cad-ki-types",
+   "topic": "kitchen",
+   "rooms": [
+    "kitchen"
+   ],
+   "tags": [
+    "kitchen layout types",
+    "l shaped kitchen",
+    "u shaped kitchen",
+    "parallel kitchen",
+    "island kitchen",
+    "galley kitchen",
+    "kitchen island size",
+    "single wall kitchen",
+    "rasoi layout"
+   ],
+   "title": "Kitchen plan types and their sizes",
+   "region": "IN",
+   "source": "CAD knowledge: KITCHEN_REFERENCES.md",
+   "text": "Single wall: 2.7-5.2 m long x 600 deep, order fridge, tall unit, hob, sink, counter; hob and sink 1.0-1.2 m apart with 600 counter beside each. Parallel: 1.0-1.2 m clear between runs, wet run on one wall and cooking on the other. L-shape: legs 2.4-4.2 m, sink under the window, hob on the other leg, magic corner or carousel. U-shape: 2.2-4.0 m wide with 1.0-1.2 m clear. Island: 900-1200 deep (900 seats one side, 1200 both), aisles 1.0-1.3 m round it, 300 overhang for stools at 600 centres. Golden triangle total 4-7 m (NKBA: legs 1200-2700, total at most 7900)."
+  },
+  {
+   "id": "cad-ki-heights",
+   "topic": "kitchen",
+   "rooms": [
+    "kitchen"
+   ],
+   "tags": [
+    "kitchen heights",
+    "base unit height",
+    "wall unit bottom",
+    "backsplash height",
+    "chimney height",
+    "tall unit",
+    "kitchen socket height",
+    "kitchen drawer sizes",
+    "kitchen elevation"
+   ],
+   "title": "Kitchen elevation heights, drawers and points",
+   "region": "IN",
+   "source": "CAD knowledge: KITCHEN_REFERENCES.md",
+   "text": "From the floor: plinth 100 (75-150); base units 750 to a counter at 850 (820-900) with a 20-40 stone top; backsplash 600 (450-750) with an LED profile under the wall units; wall units 600-900 high with the bottom at 1450-1500; loft to the false ceiling 300-600; tall units 2100-2400. Chimney hood 650-750 above the hob. Drawers: cutlery 150, cup and saucer 200, thali or plate basket 250-300, bottle pull-out 150-200. Unit widths 450, 600, 900 or 1200. Sockets 1100-1200 over the counter and 300 clear of the hob; chimney point 2100, fridge 300. Downlights 450-900 from the wall."
+  },
+  {
+   "id": "cad-ki-india",
+   "topic": "kitchen",
+   "rooms": [
+    "kitchen"
+   ],
+   "tags": [
+    "indian kitchen",
+    "oven microwave tall unit",
+    "grain trolley",
+    "ro purifier",
+    "gas cylinder",
+    "pantry pull out",
+    "kitchen work aisle",
+    "kitchen plumbing",
+    "kitchen waste fall"
+   ],
+   "title": "Indian kitchen practice and kitchen services",
+   "region": "IN",
+   "source": "CAD knowledge: KITCHEN_REFERENCES.md; standards.json interiors.kitchen, ergonomics.kitchen",
+   "text": "Indian practice: the tall unit holds the oven and microwave at 900-1500 with a grain trolley below; a 450 pantry pull-out sits beside the fridge; the RO purifier is above the sink; the gas cylinder stands in the base unit beside the hob. Work zones run storage, preparation, cleaning, cooking, serving. Work aisle 1067 for one cook and 1219 for two. Plumbing plan: CWS 20 supply with angle valves, 50 waste at a 1:100 fall, dishwasher and RO points, floor drain. Counter 850 depth 600, wall unit gap 600, wall unit 700 high x 330 deep."
+  },
+  {
+   "id": "cad-bd-plan",
+   "topic": "bedroom",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "bed out of sight",
+    "bed door sightline",
+    "master suite sequence",
+    "headboard wall",
+    "bedroom planning rules",
+    "dressing before bath",
+    "bedroom privacy"
+   ],
+   "title": "Bedroom planning rules: sightline, suite sequence, headboard wall",
+   "region": "IN",
+   "source": "CAD knowledge: BEDROOM_REFERENCES.md s1",
+   "text": "The bed is out of the door's line of sight: enter through a small lobby or dressing passage so the bed is seen from the side, or put a full-height partition behind the headboard with the bed facing away from the entry. Master suite sequence: bedroom, then dressing or walk-in, then bath; the bath door opens off the dressing passage, never onto the bed. Walk-in aisle 1100-1250, linen and shoe storage near the bath door. Headboard wall is solid, never a window wall and not shared with a WC (a bath vanity behind is acceptable). The TV or study wall faces the bed; TV unit 350-450 deep, desk 600 deep."
+  },
+  {
+   "id": "cad-bd-clear",
+   "topic": "bedroom",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "bed clearance",
+    "space beside bed",
+    "bed to tv distance",
+    "bedside table size",
+    "dresser size",
+    "king bed size",
+    "queen bed size",
+    "bedroom furniture sizes",
+    "master bedroom size"
+   ],
+   "title": "Bedroom clearances, furniture sizes and room sizes",
+   "region": "IN",
+   "source": "CAD knowledge: BEDROOM_REFERENCES.md s1",
+   "text": "Bed sides 600 minimum, 750-1000 in a master. Bed foot to TV unit or wardrobe 800-1000, never under 750. In front of a hinged wardrobe 900+ (1000 when it shares the bed-foot aisle). Sitting nook (two chairs and a round table) about 1800 x 1500. King bed 1800 x 2000 (with frame 1950-2100 x 2100-2200); queen 1500-1600 x 2000; twin 1000-1100 x 2000 with a 500 table between. Bedside table 450-600 x 400-450 x 450-550 high. Dresser 400-550 deep x 740-1100 wide with a mirror 600-700 x 1300-1800. Desk 1200-1400 x 600 x 750. Smallest workable double room about 3.0 x 3.6 m; Indian master about 3.6-4.3 x 4.0-5.4 m; master suite with dressing and bath 6-8 x 3.5-4.5 m."
+  },
+  {
+   "id": "cad-bd-headboard",
+   "topic": "panelling",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "bed back elevation",
+    "headboard wall elevation",
+    "headboard height",
+    "bed back panel",
+    "bedroom feature wall",
+    "side panels"
+   ],
+   "title": "Bed-back (headboard) wall elevation: zones and heights",
+   "region": "IN",
+   "source": "CAD knowledge: BEDROOM_REFERENCES.md s2",
+   "text": "Across the wall: side panels 450-1300 wide (fluted, wood or louvers), bed zone 2000-2500 wide, side-table zones 450-600; the chain is symmetrical (side panel, side table, bed, side table, side panel) with the overall below. Height bands: skirting 100; bedside top 450-550; headboard top 1050-1200 (1500 for a tall upholstered panel); feature panel to 2100-2400; cove or false ceiling at 2600-2750; slab above."
+  },
+  {
+   "id": "cad-lv-plan",
+   "topic": "living",
+   "rooms": [
+    "living",
+    "dining"
+   ],
+   "tags": [
+    "living room layout",
+    "sofa tv distance",
+    "coffee table distance",
+    "foyer",
+    "pooja unit size",
+    "open plan kitchen island",
+    "dining table size india",
+    "living plan conventions"
+   ],
+   "title": "Living, dining and foyer plan dimensions",
+   "region": "IN",
+   "source": "CAD knowledge: LIVING_REFERENCES.md s1",
+   "text": "Sofa faces the TV wall about 3000-3500 apart for a 55-65 inch TV; coffee table 400-450 from the sofa; rug under the front legs; lounge chair and side table or lamp in a corner. Dining table 900-1050 x 1800-2400 with 750 chairs both sides, 900+ clear behind; buffet or crockery unit 450-525 deep on the side wall; pendant 750-900 above the table. Foyer: console or shoe unit 300-450 deep, mirror, bench, key niche; main switch board and DB on the foyer wall. Pooja unit 750-900 wide with an arch or CNC jali shutter. Open plan: island stools on one side with a 1000-1200 aisle to the base run."
+  },
+  {
+   "id": "cad-lv-tvwall",
+   "topic": "panelling",
+   "rooms": [
+    "living"
+   ],
+   "tags": [
+    "tv wall elevation",
+    "tv height",
+    "tv unit",
+    "sofa wall",
+    "living elevation",
+    "tv socket height",
+    "living room wall heights",
+    "tv panel width"
+   ],
+   "title": "TV wall and sofa wall elevation dimensions",
+   "region": "IN",
+   "source": "CAD knowledge: LIVING_REFERENCES.md s2",
+   "text": "Height chain from the floor: skirting 100-150, the unit, TV bottom, TV top, false ceiling at 2400-2700. TV wall: stone, marble, fluted or louvered panel 2000-2600 wide; open shelving or crockery unit at the sides with shelves every 385-400 and LED; floating unit 300-450 high at +200-350; a 65 inch TV is 1440 x 810 with its bottom at +1000-1200. Sockets: TV points 1000-1200 behind the TV plus 3 at 100-250 in the unit; switch board 1100-1200 beside the door; plain-wall socket at 300; AC outlet near the ceiling. Sofa wall: moulding panels or 10 mm shadow profiles at 700-1500 bays, art centred over the sofa, wall lights at 1500-1800. Every wall gets its own numbered elevation with material callouts."
+  },
+  {
+   "id": "cad-fu-bed",
+   "topic": "sizes",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "mattress size india",
+    "single bed size",
+    "double bed size",
+    "queen bed size",
+    "king bed size",
+    "bed frame allowance",
+    "mattress length"
+   ],
+   "title": "Indian mattress sizes",
+   "region": "IN",
+   "source": "CAD knowledge: FURNITURE_STANDARDS.md s1.1-1.2",
+   "text": "Single 900 x 1900 / 900 x 2000; three-quarter 1070 x 1900 / 1100 x 2000; double 1370 x 1900 / 1350 x 1900-2000; queen 1520-1530 x 1900-2000 (common order 1525 x 2000); king 1800-1830 x 1900-2000 (common 1830 x 2000); super or California king, rare in India, 1830 x 2130 or 2000 x 2000. Indian mattress length is 1900 (6 ft 3 in) in older stock and 2000 (6 ft 6 in) in modern stock: both are kept. A frame adds about 75-150 to width and length (box storage bed +100 to +150)."
+  },
+  {
+   "id": "cad-fu-wd",
+   "topic": "storage",
+   "rooms": [
+    "bedroom"
+   ],
+   "tags": [
+    "hinged wardrobe depth",
+    "sliding wardrobe depth",
+    "wardrobe unit width",
+    "loft height wardrobe",
+    "double hang rail",
+    "wardrobe front clearance",
+    "wardrobe shutter width sliding"
+   ],
+   "title": "Wardrobe standards: hinged vs sliding, units, walk-in",
+   "region": "IN",
+   "source": "CAD knowledge: FURNITURE_STANDARDS.md s2",
+   "text": "Hinged body 550-600 deep (min 450-500, max 650); sliding 600-650 (hinged value plus about 50 for the track). Overall height 2100 (to ceiling 2400-2700); loft 450-600. Hinged shutter 450-600 each (above 650 sags); sliding shutter 600-1000 each. Unit width: 2-door 900-1200, 3-door 1350-1800, 4-door 1800-2400. Rail height full-length 1700-1800; double hang upper 1700 and lower 900-1000. Clear zone in front: hinged 900 (min 750), sliding 600-750. Walk-in minimum interior: single row 1000 x 2000; two rows 1500 wide; L 1500 x 1500; U 2100 x 2400; island 3000 x 3000; aisle min 750, comfortable 900-1000."
+  },
+  {
+   "id": "cad-fu-desk",
+   "topic": "sizes",
+   "rooms": [
+    "bedroom",
+    "study"
+   ],
+   "tags": [
+    "dressing table size",
+    "study desk size",
+    "desk height",
+    "chest of drawers size",
+    "desk chair clearance",
+    "dresser clear zone"
+   ],
+   "title": "Dresser, desk and chest sizes",
+   "region": "IN",
+   "source": "CAD knowledge: FURNITURE_STANDARDS.md s2-s3",
+   "text": "Dresser 900-1200 x 400-450 x 750-800 (min 600 x 350 x 740) with a clear zone of 900 in front (min 750); dressing mirror 600-900 x 900-1200 or full-length 450-600 x 1500-1800; stool 400 x 400 x 450. Chest of drawers 800-1200 x 450-500 x 800-1100. Study desk 1200 x 600 x 750 (min 900 x 500); comfortable 1400-1500 x 700 x 740-760; desk height 720-760 adult, kids 600-700. Chair clear zone behind a desk 900 (min 750)."
+  },
+  {
+   "id": "cad-fu-sofa",
+   "topic": "sizes",
+   "rooms": [
+    "living"
+   ],
+   "tags": [
+    "sofa size",
+    "sofa dimensions",
+    "l shaped sofa",
+    "armchair size",
+    "coffee table size",
+    "side table size",
+    "conversation distance",
+    "circulation behind sofa",
+    "recliner"
+   ],
+   "title": "Sofa, armchair and table sizes with living distances",
+   "region": "IN",
+   "source": "CAD knowledge: FURNITURE_STANDARDS.md s4",
+   "text": "1-seater 850-950 x 850-950; 2-seater 1400-1600 x 850-950; 3-seater 1800-2200 x 850-950 x 800-900 high (seat 400-450); 4-seater 2400-2700; L-shaped 2400-3000 x 1500-1700; sectional or U 3000-3600 x 2400-3000; armchair 750-900; recliner open depth 1500-1700; ottoman 400-600. Coffee table 900-1200 x 500-700 x 400-450; side table 400-550 x 450-600; console behind a sofa 1200-1800 x 300-400. Distances: sofa to coffee table 400-450; circulation behind seating 750-900 min and 1000-1200 comfortable; facing sofas 2400-3000 apart; legs-stretch zone beyond the table 450; clear in front of the main door 1000."
+  },
+  {
+   "id": "cad-fu-dining",
+   "topic": "sizes",
+   "rooms": [
+    "dining"
+   ],
+   "tags": [
+    "dining table 4 seater",
+    "dining table 8 seater",
+    "dining chair size",
+    "table edge to wall",
+    "bench seating dining"
+   ],
+   "title": "Dining table sizes by seats",
+   "region": "IN",
+   "source": "CAD knowledge: FURNITURE_STANDARDS.md s5",
+   "text": "2 seats 700-900 x 600-700; 4 seats 1000-1200 x 700-900 (1200 x 750 typical in India), round 900-1050; 6 seats 1500-1800 x 800-900 (1500-1650 x 900 typical), round 1200-1350; 8 seats 2000-2400 x 900-1000, round 1500-1800; 10 seats 2400-3000 x 1000-1100. Table height 740-760. Per person 550-600 min, 600-650 comfortable; end seat adds 350-400. Chair 400-500 x 400-500, seat 440-460. Table edge to wall 760 min (chair pulled, seated); 900-1100 when a person passes behind a seated diner. Bench for 2-3 is 1000-1500 x 350-400."
+  },
+  {
+   "id": "cad-fu-circ",
+   "topic": "circulation",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "circulation width",
+    "corridor width",
+    "door swing clearance",
+    "wheelchair turning",
+    "stair riser tread",
+    "handrail height",
+    "passage between furniture",
+    "headroom stairs",
+    "balcony railing height"
+   ],
+   "title": "Circulation: passages, doors, stairs, rails",
+   "region": "IN",
+   "source": "CAD knowledge: FURNITURE_STANDARDS.md s9",
+   "text": "Passage in a room for one person 750-900; corridor between rooms 900 min, 1000-1200 comfortable; two people passing 1200-1500; accessible corridor 1200 min (1500 preferred) with passing space 1800; wheelchair turning circle 1500; door clear opening 800-900 (wheelchair 900); door swing arc equals the leaf width, keep it free of furniture with 100-150 to an open leaf. Stairs: riser max 190 (ideal 150-175), tread min 250 (ideal 270-300), 2R + T = 600-640, headroom 2200, landing depth 1000 min, 12-15 risers per flight without a landing, handrail 900-1000. Balcony railing 1000-1100 (NBC 1100 for multi-storey). Work aisle 1000-1200; 450-600 between furniture lets you sidestep."
+  },
+  {
+   "id": "cad-md-clear",
+   "topic": "circulation",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "universal clearances",
+    "main walkway width",
+    "two person passage",
+    "furniture to wall gap",
+    "door approach",
+    "wheelchair turning circle",
+    "minimum vs comfortable"
+   ],
+   "title": "Universal clearances: minimum vs comfortable",
+   "region": "IN",
+   "source": "CAD knowledge: MASTER_DIMENSIONS.md Universal clearances",
+   "text": "Main walkway 900 min, 1050-1200 comfortable. Secondary path (beside bed or sofa) 600 min, 750 comfortable. Two-person passage 1200 min, 1350-1500 comfortable. Wheelchair turning circle 1500 (NKBA 1524), 1800 comfortable. Door approach 900 min, 1200 comfortable. Furniture-to-wall cleaning gap 75-100 min, 100-150 comfortable. Minimum works only where nothing else competes for the space: never stack minimums everywhere; keep the main routes comfortable."
+  },
+  {
+   "id": "cad-md-rooms",
+   "topic": "sizes",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "room size minimum",
+    "living room size",
+    "bedroom size",
+    "kitchen size",
+    "study size",
+    "balcony size",
+    "bathroom size",
+    "foyer size",
+    "comfortable room size"
+   ],
+   "title": "Room sizes: minimum and comfortable (W x D, mm)",
+   "region": "IN",
+   "source": "CAD knowledge: MASTER_DIMENSIONS.md Room sizes, Entrance and foyer",
+   "text": "Living 3000 x 3600 min, 3600 x 4500 comfortable. Dining 2700 x 3300 / 3000 x 3600 (6-seat set). Kitchen 2100 x 2400 / 2400 x 3000. Master bedroom 3000 x 3600 / 3300 x 3900 (queen or king plus wardrobe). Secondary bedroom 2700 x 3300 / 3000 x 3600. Bathroom 1200 x 1800 / 1500 x 2100. Study 2400 x 3000 / 2700 x 3300. Balcony 1200 x 1800 / 1500 x 2400. Foyer 1200 wide min, 1500-1800 comfortable; main door 900 x 2100 min, 1000-1050 x 2100-2200 comfortable; guest toilet 900 x 1200 / 1200 x 1500."
+  },
+  {
+   "id": "cad-md-electrical",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "switch height",
+    "socket height",
+    "pendant height",
+    "wall light height",
+    "table lamp height",
+    "bath socket height",
+    "tv socket height",
+    "electrical heights",
+    "ac indoor unit placement"
+   ],
+   "title": "Light, switch and socket heights from the floor",
+   "region": "IN",
+   "source": "CAD knowledge: MASTER_DIMENSIONS.md Lighting and electrical heights",
+   "text": "Ceiling light 2100-2400; pendant 750-900 above the table; wall light 1500-1800; floor lamp 1500-1800; table lamp 500-700. Switch 1000-1200 near doors, bedside, kitchen and bath entries. General socket 300-450 (not behind furniture); socket over a counter 1100-1300; bath socket 1200-1500 near the mirror and away from water; TV socket 1000-1200 behind the TV. Mark every electrical, data, AC, drainage and plumbing point on the plan. Keep AC indoor units off beds and seating, geysers and washing machines away from sleeping areas, and never conceal fire equipment."
+  },
+  {
+   "id": "cad-md-doors",
+   "topic": "sizes",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "door size",
+    "window size",
+    "bath door size",
+    "balcony door size",
+    "internal door width",
+    "main door size"
+   ],
+   "title": "Door and window sizes",
+   "region": "IN",
+   "source": "CAD knowledge: MASTER_DIMENSIONS.md Doors and windows",
+   "text": "Main door 900 x 2100 standard, 1000-1050 x 2100-2200 comfortable. Internal door 750-900 x 2100, bedrooms 825-900 x 2100. Bath door 700-750 x 2100, 750 comfortable and water-resistant. Window 1200 x 1200 to 1800 x 1500, comfortable 1500 x 1500. Balcony door 1500-2400 x 2100-2400, comfortable 1800 x 2200. Passage 900-1200, 1200+ comfortable."
+  },
+  {
+   "id": "cad-md-livdin",
+   "topic": "sizes",
+   "rooms": [
+    "living",
+    "dining"
+   ],
+   "tags": [
+    "sofa to tv distance",
+    "tv unit depth",
+    "rug size",
+    "accent chair size",
+    "dining table room size",
+    "sideboard depth",
+    "chair pull out"
+   ],
+   "title": "Living and dining: items and clearances (standard vs comfortable)",
+   "region": "IN",
+   "source": "CAD knowledge: MASTER_DIMENSIONS.md Living room, Dining",
+   "text": "3-seater sofa 2000-2200 x 850-950; 2-seater 1500-1800; L-shaped 2200-2800 x 1800-2500; coffee table 900-1200 x 500-600 x 400-450; TV unit depth 350-450 (450-500 comfortable); side table 450 x 450 x 550; rug 2000 x 3000 (2400 x 3400) with front sofa legs on it; accent chair 700-800 square. Sofa to coffee table 350 min, 400-450 comfortable; sofa to TV 2500 min, 3000-3500 for a 55 inch TV; between seating pieces 450 / 600-750. Dining: 4-seat 900 x 1500; 6-seat 900 x 1800 in a 3000 x 3600 room; 8-seat 1000 x 2400 in 3600 x 4200. Chair pull-out 750 min, 900 comfortable; pull-out plus walking behind 900 / 1000-1050; table to wall or sideboard 900 / 1000-1200."
+  },
+  {
+   "id": "cad-st-grid",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "structural grid",
+    "column placement",
+    "column spacing",
+    "column size",
+    "floating column",
+    "beam depth rule",
+    "beam size",
+    "column in wall"
+   ],
+   "title": "Structural grid rules: columns and beams (preliminary)",
+   "region": "IN",
+   "source": "CAD knowledge: STRUCTURAL_GRID.md; CONSTRUCTION_BRIEF.md s2",
+   "text": "Columns at footprint corners and at T/L/cross junctions of main walls (exterior walls, partitions at least 3.0 m on both legs); never at short bath or wardrobe partition junctions, never inside a room or a door opening; long side along the wall. Spacing 3.0-4.5 m preferred, 6.0 m hard limit. Columns within one wall thickness snap to one grid line; columns stack through every floor (no floating columns). Size: G+1 230 x 300 min, G+2 230 x 450, G+3 300 x 450, taller 400 x 600; the IS 13920 ductile minimum short side is 300. Beam 230 wide (hides in the wall) and span/12 deep rounded up to 50 (min 300, 380 for G+2, 450 from G+3). Preliminary only: a structural engineer designs to IS 456 and IS 1893."
+  },
+  {
+   "id": "cad-st-beams",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "beam size by span",
+    "slab thickness",
+    "chajja",
+    "parapet height",
+    "plinth height",
+    "slab span",
+    "plinth beam",
+    "lintel band"
+   ],
+   "title": "Beam sizes by span, slabs, chajja, parapet, plinth",
+   "region": "IN",
+   "source": "CAD knowledge: CONSTRUCTION_BRIEF.md s2; STRUCTURAL_GRID.md",
+   "text": "Beam by clear span: up to 3 m 230 x 300; 3-4 m 230 x 350-450; 4-5 m 300 x 450-600; 5-6 m 300 x 600-750; beyond 6 m engineer-designed. Depth span/12 continuous, span/10 simply supported. Slab 100-125 floor (125 to 3.5 m span, 150 to 4.5 m, 200 above), terrace 125-150 at 1:100 slope, sunken bath 200-300. Chajja cantilevers 450-600 at lintel level, 75-100 thick; balcony cantilevers within 1.2-1.5 m. Parapet 1000-1100 high, 230 or 115 thick. Plinth beam about 230 x 300-450; lintel and sill bands 230 x 150. Plinth height 450-600 above ground, 600-900 in flood-prone Mumbai. Never remove a wall, cut a slab or move a bath without the engineer's approval."
+  },
+  {
+   "id": "cad-co-walls",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "wall thickness",
+    "brick wall 230",
+    "partition wall 115",
+    "aac block wall",
+    "drywall partition",
+    "plaster thickness",
+    "brick size",
+    "wall build up",
+    "wet wall waterproofing"
+   ],
+   "title": "Wall thicknesses, plaster and partition choices",
+   "region": "IN",
+   "source": "CAD knowledge: CONSTRUCTION_BRIEF.md s3-s5",
+   "text": "External brick 230 (9 inch); internal load-bearing 230; brick partition 115 (150 finished with plaster, never load-bearing); thin partition 75-100; AAC external 200, internal 100-150; concrete block 200; gypsum drywall 75-150 overall (GI studs at 600, 12.5 board, 15 for impact, acoustic or fire). Brick module 230 x 115 x 75 with 10 mm joints. Plaster: internal smooth 12, rough 15, external 15-20 in two coats, RCC ceiling 6, wet walls 12-20 with waterproofing. Brick partitions take strong fixings (TV, wardrobe, sanitary ware, kitchen units) and suit bedroom, toilet and kitchen walls. A thin partition is not waterproofing. Unsupported wall height at most 15 x thickness or 4 m."
+  },
+  {
+   "id": "cad-co-floor",
+   "topic": "materials",
+   "rooms": [
+    "bathroom",
+    "kitchen",
+    "all"
+   ],
+   "tags": [
+    "floor build up",
+    "screed thickness",
+    "sunken bath",
+    "waterproofing upturn",
+    "skirting height",
+    "dado height",
+    "tile bed",
+    "ffl above slab"
+   ],
+   "title": "Floor build-up, wet-room sink, skirting and dado",
+   "region": "IN",
+   "source": "CAD knowledge: CONSTRUCTION_BRIEF.md s11-s12",
+   "text": "Typical floor: RCC slab, 40-50 screed, 10-20 tile bed, 8-12 vitrified tile; finished floor about 60-75 above the slab. Wet rooms: sunk 300, waterproofing turned up 300 (1800 at showers), brick-bat or foam fill, screed to a 1:100 fall, anti-skid tile. Skirting 75-100 of the floor tile. Dado: kitchen 600 over the counter; bath tile to 2100 or full height. Interior checklist: get the structural grid before furniture and ceilings, mark every column, beam, drop, sunk, drain and AC, keep a ceiling zone for beams, ducts, pockets and coves, leave 3-5 mm expansion gaps at PVC or WPC panels, keep valves, drains and fire equipment accessible."
+  },
+  {
+   "id": "cad-zo-zones",
+   "topic": "planning",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "zoning",
+    "intimacy gradient",
+    "public private zones",
+    "adjacency",
+    "master bedroom deepest",
+    "privacy distance entrance",
+    "service zone",
+    "circulation percent"
+   ],
+   "title": "Zoning and the intimacy gradient for a home",
+   "region": "IN",
+   "source": "CAD knowledge: ZONING_AND_SPACE_PLANNING.md s1-s2; DESIGN_AND_DRAFTING_STANDARDS.md",
+   "text": "Zones by access level: public (foyer, living, guest toilet; no view into bedrooms from the door), semi-private (dining, family lounge, puja; dining beside the kitchen), service (kitchen, utility, store, laundry, staff; never reached through a private room), private (bedrooms, attached baths, dressing; behind a lobby or corridor, master deepest). No bedroom or bath door within 3000 of the entrance door. Adjacency: living-dining and dining-kitchen essential; no direct door from kitchen or living to a bedroom, or from kitchen or dining to a WC. Compact homes keep circulation to about 10-15 percent of the floor. Stack and cluster wet areas round shared shafts."
+  },
+  {
+   "id": "cad-zo-baths",
+   "topic": "bathroom",
+   "rooms": [
+    "bathroom"
+   ],
+   "tags": [
+    "how many bathrooms",
+    "bathroom count",
+    "attached bath",
+    "powder room",
+    "common bath",
+    "bathroom placement"
+   ],
+   "title": "How many bathrooms and where they open",
+   "region": "IN",
+   "source": "CAD knowledge: ZONING_AND_SPACE_PLANNING.md s2; standards.json bathrooms",
+   "text": "1 bedroom: one bath, attached or common. 2 bedrooms: master attached plus one common. 3 bedrooms: master attached, one attached, one common (serves the third bedroom and guests). 4+ bedrooms: every bedroom attached plus a powder room near the entrance. An attached bath opens from its bedroom or dressing area, never from a corridor; a common bath and the powder room open from circulation, never from a living room, dining room or kitchen; neighbouring baths share a wall and a shaft; an outer-wall bath gets a ventilator, an internal one needs a duct and exhaust. Typical sizes (W x D): powder 1.2 x 1.5, common 1.5 x 2.4, attached 1.8 x 2.4, master 2.1 x 3.0 m."
+  },
+  {
+   "id": "cad-dr-iso",
+   "topic": "drafting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "line weight",
+    "lettering height",
+    "drawing scale",
+    "layer naming",
+    "minimum text size",
+    "plot scale",
+    "drafting standard"
+   ],
+   "title": "Drafting standards: line weights, lettering, scales, layers",
+   "region": "IN",
+   "source": "CAD knowledge: DESIGN_AND_DRAFTING_STANDARDS.md Drafting; standards.json drafting",
+   "text": "Line widths 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0 mm; construction drawings use narrow, wide, extra-wide in ratio 1:2:4 (ISO 128). Lettering heights 1.8, 2.5, 3.5, 5, 7, 10, 14, 20 mm; no plotted text below 1.8 mm (ISO 3098-1). Preferred scales 1:1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 (ISO 5455) with 1:25, 1:75, 1:125, 1:250 as common practice; a plan or section at 1:50 or 1:100, details at 1:5. Layer names Discipline-Major-Minor-Status, for example A-WALL-FULL-N (AIA / US National CAD Standard pattern)."
+  },
+  {
+   "id": "cad-dr-nbc",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "nbc minimum room size",
+    "habitable room minimum",
+    "bathroom minimum area",
+    "kitchen minimum area",
+    "ceiling height minimum",
+    "daylight window area",
+    "stair width house",
+    "nbc residential"
+   ],
+   "title": "NBC 2016 residential minimums used by the checker",
+   "region": "IN",
+   "source": "CAD knowledge: DESIGN_AND_DRAFTING_STANDARDS.md India NBC 2016; standards.json profiles",
+   "text": "First (largest) habitable room at least 9.5 m2 and 2.4 m wide; other habitable rooms 7.5 m2 and 2.4 m; kitchen 5.0 m2 and 1.8 m wide (one source gives 3.3 m2; the stricter value is used); bathroom 1.8 m2 and 1.2 m; WC 1.1 m2 and 0.9 m; combined bath and WC 2.8 m2 and 1.2 m. Habitable floor-to-ceiling 2750 min; bath or WC 2100 (sources vary 2100-2400). Daylight: window area at least 1/10 of floor area (some states 1/8). Stairs: riser max 190, tread min 250, width 900 min in a house and 1250 in apartments. Advisory planning values from secondary summaries, not code text."
+  },
+  {
+   "id": "cad-dr-light",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "lux levels india",
+    "lumen method",
+    "downlight count",
+    "light levels per room",
+    "lighting calculation"
+   ],
+   "title": "Lux targets and the lumen method for downlight counts",
+   "region": "IN",
+   "source": "CAD knowledge: DESIGN_AND_DRAFTING_STANDARDS.md Lighting; standards.json lighting",
+   "text": "Target lux used: living 150, dining 150, sleeping 100, kitchen 300 (counters need task light on top), bathroom 150, toilet 150, circulation 100. Summaries of NBC 2016 Part 8 and IS 3646 give ranges: living 100-200, bedroom 75-150, kitchen 250-500, bath 150-300, corridor 100-150. Fittings = lux x area / (lumens per fitting x utilisation x maintenance). Assumed: 12 W LED downlight about 1000 lm, utilisation 0.5 in small light-finished rooms, maintenance 0.8; replace with the chosen fitting's photometric data."
+  },
+  {
+   "id": "cad-dr-fire",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "fire exit width",
+    "travel distance",
+    "fire corridor width",
+    "fire stair width",
+    "exit door width"
+   ],
+   "title": "Fire and life-safety planning values",
+   "region": "IN",
+   "source": "CAD knowledge: DESIGN_AND_DRAFTING_STANDARDS.md Fire; INDIA_BYELAWS.md; standards.json fire",
+   "text": "Travel distance to an exit (secondary summaries of NBC 2016 Part 4, verify against the BIS text): residential 22.5 m unsprinklered and 30 m sprinklered; business, shops, restaurants 30 m and 45 m. MBBL residential stair width 1.0 m, tread 0.25, riser 0.19, 15 risers per flight. Exit door min 1000 (medium confidence), corridors per the fire rules in standards.json. Fire equipment is never concealed behind a false ceiling or panel."
+  },
+  {
+   "id": "cad-jn-board",
+   "topic": "furniture",
+   "rooms": [
+    "kitchen",
+    "bedroom"
+   ],
+   "tags": [
+    "modular cabinet size",
+    "base unit carcass",
+    "plywood carcass",
+    "edge banding",
+    "shutter size limit",
+    "modular kitchen dimensions",
+    "joinery board thickness"
+   ],
+   "title": "Modular joinery: boards, carcass sizes, edge banding",
+   "region": "IN",
+   "source": "CAD knowledge: standards.json joinery; DESIGN_AND_DRAFTING_STANDARDS.md Joinery",
+   "text": "Board 18 mm BWP/BWR ply (IS 710 / IS 303) with 1.0 mm outer and 0.8 mm inner laminate; back panel 6; edge band 2.0 shutter and 0.8 carcass. Base carcass 720 high x 560 deep on a 100 plinth with a 30 top (850 counter); wall carcass 700 x 300; wardrobe carcass 560 deep, 2100 high, rod at 1750, shelf pitch 350, drawers 200. Shutter 18 thick, 3 mm gap, max width 600. Hinges by door height: 2 up to 900, 3 up to 1600, 4 up to 2000, 5 up to 2400 (confirm with the hinge chart)."
+  },
+  {
+   "id": "cad-ac-access",
+   "topic": "accessibility",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "accessible bathroom",
+    "wheelchair door width",
+    "ramp gradient",
+    "accessible toilet size",
+    "universal accessibility india",
+    "hgsua"
+   ],
+   "title": "Accessibility values (HGSUA 2021, advisory for homes)",
+   "region": "IN",
+   "source": "CAD knowledge: standards.json accessibility_IN; MASTER_DIMENSIONS.md Accessibility",
+   "text": "Entrance door 900 min, internal door 800 min, turning circle 1500, ramp gradient 1:12 (1:20 preferred), ramp width 1200 min, accessible toilet about 2200 x 2000 (sources differ: 2200 x 2300 also reported), clear floor at fittings 762 x 1219 min (900 x 1200 comfortable), seat height 400-450 (450-500 for elders), corridor 1200 min and 1500-1800 comfortable. Mandatory for public buildings, advisory for private homes."
+  },
+  {
+   "id": "cad-byelaw-national-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "national baseline (mbbl 2016 / nbc 2016)",
+    "national",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "National baseline (MBBL 2016 / NBC 2016): bye-law values (1/1)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "National baseline (MBBL 2016 / NBC 2016) (TCPO Model Building Bye-Laws 2016 (read); NBC 2016 text itself not opened (paid BIS publication); fire parts o). Values: high rise mm 15000 (MBBL cl. 1 (definitions), 5.1; 17.5 m where stilt parking, cl. 4.28; high); stilt min clear mm 2500 (MBBL cl. 4.28, 5.3 (stilt 2.5 m for instant sanction); medium); stair width highrise mm 1000 (MBBL Table 5.1 residential dwellings; residential hotel 1.5 m; states raise it for high-ri; high); fire access mm 6000 (MBBL cl. 5.1.2, 5.2 (6 m hard open space all round, 45 t engine, 9 m turning radius); high); habitable min m2 9.5 (MBBL cl. 4.3-4.5 (single room 9.5 m2, width 2.4 m; two rooms 9.5 + 7.5 m2, width 2.1 m); high); kitchen min m2 5.0 (MBBL cl. 4.3-4.5 (width 1.8 m; 4.5 m2 with store; 7.5 m2 if also dining); high); ceiling min mm 2750 (MBBL cl. 4.3-4.5 (2.4 m under beams and for air-conditioned rooms); high); parking rule Defers to local master plan; benchmark 1.67 to 2 ECS per 100 m2 floor area for some uses (MBBL cl. 3.6; medium). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-mumbai-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "mumbai (mcgm)",
+    "mumbai",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Mumbai (MCGM): bye-law values (1/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Mumbai (MCGM) (DCPR 2034 (MCGM, sanctioned text, notified 8 May 2018); read 2026-11-13 from the MCGM portal copy. Later amend). Values: high rise mm 32000 (DCPR reg. 2(75): more than 32 m above the average ground; high); ceiling min mm 2750 (DCPR reg. 37, Table 15 (floor to lowest point of ceiling; 2.4 m air-conditioned; above 4.2; high); stair width mm 1500 (DCPR reg. 37(15)(i), Table 16 residential general, every common stair to 70 m (0.9 m insid; high); stair width highrise mm 1500 (DCPR Table 16, residential up to 70 m; high); stair width tall mm 2000 (DCPR Table 16, residential above 70 m; high); stairs above highrise 2 (DCPR reg. 47(5)(A)(a): high-rise residential up to 70 m needs an additional stair unless t; high); car bay w mm 2500 (DCPR reg. 44(1)(ii) (up to half the bays may be 2.3 x 4.5 m); high); car bay l mm 5500 (DCPR reg. 44(1)(ii); high); parking rule Carpet per flat: up to 45 m2 1 car per 4 flats (or 1 each at the owner's option); 45-60 m2 1 per 2; 60-90 m2 1 per flat; above 90 m2 2 per flat; a fraction above a half rounds up (DCPR reg. 44(2), Table 21 (redevelopment schemes under reg. 33 differ); high); visitor parking pct 25 (DCPR Table 21 (at least one); high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-mumbai-2",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "mumbai (mcgm)",
+    "mumbai",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Mumbai (MCGM): bye-law values (2/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Mumbai (MCGM) (DCPR 2034 (MCGM, sanctioned text, notified 8 May 2018); read 2026-11-13 from the MCGM portal copy. Later amend). Values: fsi base 1.0 (DCPR reg. 30, Table 12: zonal (basic) FSI 1.0 in the suburbs and extended suburbs (Island ; high); fsi max 2.5 (DCPR Table 12, suburbs, road 27 m and above: 1.0 basic + 0.5 premium + 1.0 TDR (Island Cit; high); open space pct 15 (DCPR reg. 27(1): layout open space 15% for 1,001-2,500 m2, 20% to 10,000 m2, 25% above; at; high); open space from plot m2 1001 (DCPR reg. 27(1); high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-delhi-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "delhi (dda / mcd)",
+    "delhi",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Delhi (DDA / MCD): bye-law values (1/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Delhi (DDA / MCD) (Unified Building Bye Laws for Delhi 2016, DDA compendium to 12 Feb 2020; FAR and coverage from MPD-2021 via DD). Values: high rise mm 15000 (UBBL cl. 8.0 (15 m and above; fire clearance mandatory); high); stilt min clear mm 2400 (UBBL cl. 7.15.1 (at beam soffit); high); stilt max mm 2700 (UBBL cl. 7.15.1 (at slab soffit); high); stilt fsi free True (UBBL plotted-development cl. vii (non-habitable stilt under 2.4 m used for parking is outs; medium); ramp slope 10 (UBBL cl. 8.4.7 (1:10 for cars, 1:12 on curves; width 7.2 m two-way, 4.0 m one-way); high); stair width highrise mm 1500 (UBBL cl. 8.4.3, Table 8.1 (group housing and hotels); high); stairs above highrise 2 (UBBL cl. 7.10.2 (two staircases at 15 m); high); fire access mm 6000 (UBBL cl. 8.2b-c (up to 40 m height, 9 m corner radius; 9 m wide above 40 m); high); habitable min m2 9.5 (UBBL cl. 7.1.3 Table 7.1 (garbled in extraction: about 9.5 m2 for flats above 50 m2, about; medium); ceiling min mm 2750 (UBBL cl. 7.1.3 Table 7.1; medium); parking rule Group housing 2.0 ECS per 100 m2 built-up; ECS area: open 23, basement 32, stilt 28, podium 28, stacked 16, multilevel ramp 30 m2 (MPD-2021 via DDA handbook; UBBL cl. 8.3b-c for ECS areas (ECS areas high, 2.0 ECS medium); medium). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-delhi-2",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "delhi (dda / mcd)",
+    "delhi",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Delhi (DDA / MCD): bye-law values (2/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Delhi (DDA / MCD) (Unified Building Bye Laws for Delhi 2016, DDA compendium to 12 Feb 2020; FAR and coverage from MPD-2021 via DD). Values: fsi max 2.0 (MPD-2021 group housing FAR 200, plots of at least 3,000 m2 (UBBL cl. 7.13.1 defers FAR to ; medium); ground coverage pct 33.3 (MPD-2021 group housing, DDA handbook excerpt; medium). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-bengaluru-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "bengaluru (bbmp / bda)",
+    "bengaluru",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Bengaluru (BBMP / BDA): bye-law values (1/1)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Bengaluru (BBMP / BDA) (BDA Revised Master Plan 2015 Zoning Regulations (G.O. UDD 540 BEM AA SE 2004, 22 June 2007), read 2026-11-13 f). Values: high rise mm 21000 (RMP 2015 ZR as amended (17 Oct 2026 Gazette, read through press reports only): 21 m or mor; medium); stilt fsi free True (RMP 2015 ZR 8.1(a)(i)-(ii) (open on all sides). Stilt height: 2.4 m in 2007; the 2025 amen; medium); stair width mm 1200 (RMP 2015 ZR 9.2, Table 24 residential dwellings (row housing 0.75 m, hotels 1.5 m); medium); stair width highrise mm 1200 (RMP 2015 ZR Table 24 (no wider value for high-rise residential); medium); stairs above highrise 2 (RMP 2015 ZR 9.2: high-rise and special buildings, at least two enclosed stairs; medium); car bay w mm 2500 (RMP 2015 ZR Table 23; medium); car bay l mm 5500 (RMP 2015 ZR Table 23; medium); parking rule Multi-dwelling units by floor area per flat: under 50 m2 1 car per 2 flats; 50-150 m2 1 car; 1 more per 150 m2 when the part exceeds half (RMP 2015 ZR Table 23 item 13; medium); visitor parking pct 10 (RMP 2015 ZR Table 23 item 13C; medium). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-chennai-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "chennai (cmda)",
+    "chennai",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Chennai (CMDA): bye-law values (1/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Chennai (CMDA) (Tamil Nadu Combined Development and Building Rules 2019, base Gazette text (G.O. Ms. No. 18, 4 Feb 2019); 2020). Values: high rise mm 18300 (Rules 35, 39 (above 18.30 m; a later amendment reportedly 19.5 m, not read); high); stilt fsi free True (Rules 29(2),(5), 35(10) (only if stilt stays unenclosed; stilt height figure not found); high); fire access mm 7200 (Rule 39(6),(8) (internal vehicle way 7.2 m clear, within 50 m of every block); high); habitable min m2 7.5 (Rule 52(5)-(7) (width 2.4 m); high); kitchen min m2 5.0 (Rule 52(5)-(7) (width 1.8 m with separate dining; 4.5 m2 with store; 7.5 m2 if also dining; high); ceiling min mm 2750 (Rule 52(5)-(7) (2.5 m under AC duct); high); parking rule Flat 25-50 m2: one 2-wheeler; 50-75 m2: one car per 2 flats plus 2-wheeler per flat; above 75 m2: one car per 75 m2 floor area; visitors +10% when more than 6 flats (Annexure IV Part I (1),(10); high); visitor parking pct 10 (Annexure IV Part I (1) (when more than 6 flats); high); fsi base 2.0 (Rule 35 (normal FSI up to 18.30 m); high-rise 2.0 / 2.5 / 3.25 on 12 / 15 / 18 m roads, Ru; high); fsi max 3.0 (Derived: normal 2.0 plus premium 50% on roads 18 m and above (Rule 49); premium charged at; medium). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-chennai-2",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "chennai (cmda)",
+    "chennai",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Chennai (CMDA): bye-law values (2/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Chennai (CMDA) (Tamil Nadu Combined Development and Building Rules 2019, base Gazette text (G.O. Ms. No. 18, 4 Feb 2019); 2020). Values: ground coverage pct 50 (Rule 39 table (high-rise only; non-high-rise coverage not read); high); open space pct 10 (Rule 41 (min 100 m2, width 10 m; payment in lieu possible for 3,000-10,000 m2); high); open space from plot m2 3000 (Rule 41 (applies to the area above the first 3,000 m2); high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-hyderabad-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "hyderabad (ghmc / hmda)",
+    "hyderabad",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Hyderabad (GHMC / HMDA): bye-law values (1/1)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Hyderabad (GHMC / HMDA) (AP Building Rules 2012, G.O.Ms.168 (text Telangana retained); amendments 2013-2026 not read; March 2026 raise ). Values: high rise mm 18000 (G.O.Ms.168 rule 7 (18 m or more; excludes parapet, stair head, lift room, tank). 2026 pres; high); stilt min clear mm 2500 (G.O.Ms.168 rule 5(c), 13(c) (4.5 m where mechanical parking lift). No FSI table in text so; high); aisle mm 4500 (G.O.Ms.168 rule 13(c) (minimum driveway); high); ramp slope 8 (G.O.Ms.168 rule 13(c) (two ramps min 3.6 m or one min 5.4 m); high); fire access mm 7000 (G.O.Ms.168 rule 13(c) and rule 7 (7 m kept for fire vehicles; 7 m service road on 30 m+ ro; high); parking rule Parking area as % of built-up area: GHMC apartments 30%, other HMDA municipalities 20%; no per-flat ECS (G.O.Ms.168 rule 13 Table-V (column mapping inferred from garbled extraction); medium); visitor parking pct 10 (G.O.Ms.168 rule 13(c)(xii) (of Table-V parking area); high); open space pct 10 (G.O.Ms.168 rule 7 (high-rise: organised open space, min 3 m wide, pockets min 50 m2; min p; high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-kolkata-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "kolkata (kmc)",
+    "kolkata",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Kolkata (KMC): bye-law values (1/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Kolkata (KMC) (KMC Building Rules 2009 (Gazette 9 Sep 2009), consolidated copy with later insertions such as rule 69A; 2025 T). Values: high rise mm 15500 (Rule 123 (fire provisions for residential 15.5 m and above); high); car bay w mm 2500 (Rule 77 (12.5 m2, headroom 2.2 m if covered); high); car bay l mm 5000 (Rule 77; high); aisle mm 4000 (Rule 77 (circulation driveway for cars; 5 m for trucks); high); ramp slope 6 (Rule 80 (basement ramp min 4.0 m wide, 1 in 6; one ramp under 1,000 m2 basement parking, t; high); stair width highrise mm 1250 (Rules 125-127 Table 8A (15.5 m and above, given with 2 staircases; table text garbled); medium); stairs above highrise 2 (Rules 125-127 (2 above 15.5 m, mandatory above 20 m; table garbled); medium); fire access mm 6000 (Rules 68, 80, 118 (clear drive 4 m to 15.5 m, 5 m to 25.5 m, 6 m above); high); habitable min m2 6.0 (Rule 106 (width 2.4 m); high); kitchen min m2 4.5 (Rules 106-109 (width 1.5 m; 9.5 m2 with 2.4 m width if also eating); high); ceiling min mm 2900 (Rule 106 (flat roof); kitchen 2.5 m; high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-kolkata-2",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "kolkata (kmc)",
+    "kolkata",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Kolkata (KMC): bye-law values (2/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Kolkata (KMC) (KMC Building Rules 2009 (Gazette 9 Sep 2009), consolidated copy with later insertions such as rule 69A; 2025 T). Values: parking rule Multiple tenements by floor area: under 50 m2 none for first 5 then 1 per 6 flats; 50-75 m2 none for first 3 then 1 per 4; 75-100 m2 1 per 2 flats; 100 m2+ 1 per 100 m2 (Rule 78 Table 6; a 2025 proposed amendment may replace Table 6 (status not checked); medium); fsi base 2.25 (Rule 69 Table 3, residential, road 9-15 m (single value by road width: 1.25 at 2.4-3.5 m u; high); fsi max 3.0 (Rule 69 Table 3, road above 24 m; rule 69A bonuses (+10% to +20%) not combinable; high); ground coverage pct 50 (Rule 70 Table 4 (60% up to 200 m2, 50% from 500 m2, 45% above 5,000 m2); high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-pune-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "pune (pmc / pcmc, maharashtra udcpr)",
+    "pune",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Pune (PMC / PCMC, Maharashtra UDCPR): bye-law values (1/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Pune (PMC / PCMC, Maharashtra UDCPR) (UDCPR 2020 sanctioned Dec 2020 text; amendments since 2021 not read). Values: high rise mm 24000 (UDCPR cl. 1.3 'special building' (above 24 m); fire lift and lift triggers at 15 m; GPT ch; medium); stilt min clear mm 2400 (UDCPR 8.1.1 (under beam; stack parking up to 4.5 m); high); stilt fsi free True (UDCPR 6.8(ii) (stilt, podium, basement parking incl. passages excluded from FSI; parking f; high); car bay w mm 2500 (UDCPR 8.1.1 (up to half of spaces may be 2.3 x 4.5 m); high); car bay l mm 5000 (UDCPR 8.1.1; high); aisle mm 3000 (UDCPR 8.1.1 (drive for cars; 2.0 m scooters); high); ramp slope 8 (UDCPR 9.12 (two ramps of 3 m or one of 6 m); high); stair width highrise mm 1500 (UDCPR Tables 9D, 9G (above 24 m; 1.0 m to 15 m, 1.2 m 15-24 m); high); stairs above highrise 2 (UDCPR 1.3, 9.28.7 (special building: two staircases, one fire escape); high); fire access mm 6000 (UDCPR 3.3.9, 9.12, 9.30 (6 m hard margins all round, 45 t; gate 6 m clear, 4.5 m headroom); high); ceiling min mm 2750 (UDCPR 9.2, Table 9A (2.4 m air-conditioned); room area/width left to owner; high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-pune-2",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "pune (pmc / pcmc, maharashtra udcpr)",
+    "pune",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Pune (PMC / PCMC, Maharashtra UDCPR): bye-law values (2/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Pune (PMC / PCMC, Maharashtra UDCPR) (UDCPR 2020 sanctioned Dec 2020 text; amendments since 2021 not read). Values: parking rule Carpet per flat: 150 m2+ 2 cars; 80-150 m2 1 car; 40-80 m2 1 car per 2 flats; 30-40 m2 1 car per 2 flats; under 30 m2 none; scooters extra; Pune city factor 1.00 (UDCPR Tables 8B, 8C; high); visitor parking pct 5 (UDCPR Table 8B (extra 5% in each residential row); high); fsi base 1.1 (UDCPR Table 6G (basic FSI, outside congested area); high); fsi max 3.0 (UDCPR Table 6G, road 30 m+ (1.10 basic + 0.50 premium + 1.40 TDR); 12-15 m road 2.25; 15-2; high); open space pct 10 (UDCPR 3.4 (recreational open space; up to 50% on podium roof); high); open space from plot m2 4000 (UDCPR 3.4 (developments of 0.4 ha or more); high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-ahmedabad-1",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "ahmedabad (amc / auda)",
+    "ahmedabad",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Ahmedabad (AMC / AUDA): bye-law values (1/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Ahmedabad (AMC / AUDA) (Gujarat CGDCR 2017 Part II and Part III (notified 12 Oct 2017, D1 category); amendments after 2018-2019 only p). Values: high rise mm 25000 (CGDCR Part II/III (fire lift, lift and special-building margin steps at 25 m; definition o; medium); stilt min clear mm 3000 (CGDCR Part III 13.1.5 (hollow plinth) (ground to the floor above); high); stilt max mm 3500 (CGDCR Part III 13.1.5 (hollow plinth); high); stilt fsi free True (CGDCR Part II 6.3.2 (parking area excluded from FSI; up to 16.5 m2 services allowed in hol; high); car bay w mm 2500 (CGDCR Part III 13.1.14, 13.2; high); car bay l mm 5500 (CGDCR Part III 13.1.14, 13.2; high); aisle mm 5500 (CGDCR Part III 13.1.14 (double-sided parking; 3.0 m single-sided); high); ramp slope 7 (CGDCR Part III 13.1.14 (width 3.0 m, 4.5 m level platform each end); high); stair width highrise mm 2000 (CGDCR Part III 13.1.13 Table 13.2, Dwelling-3 above 25 m (table text slightly garbled; two; medium); fire access mm 4500 (CGDCR Part II 6.7, 6.17 Table 6.46 (4.5 m clear strip around ramps and ground parking; spe; medium); ceiling min mm 2900 (CGDCR Part III 13.1.5-13.1.9 (service spaces 2.1 m); no minimum room areas found (2.9 m be; high). Confirm with the local authority before approval."
+  },
+  {
+   "id": "cad-byelaw-ahmedabad-2",
+   "topic": "architecture",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "byelaws",
+    "building bye-laws",
+    "ahmedabad (amc / auda)",
+    "ahmedabad",
+    "fsi",
+    "far",
+    "setback",
+    "plot coverage",
+    "parking",
+    "stair width",
+    "lift"
+   ],
+   "title": "Ahmedabad (AMC / AUDA): bye-law values (2/2)",
+   "region": "IN",
+   "source": "CAD knowledge: INDIA_BYELAWS.md; data/city_rules.json",
+   "text": "Ahmedabad (AMC / AUDA) (Gujarat CGDCR 2017 Part II and Part III (notified 12 Oct 2017, D1 category); amendments after 2018-2019 only p). Values: parking rule Dwelling-3 apartments: parking area equal to 20% of utilised FSI; at least 50% of required parking must be cars; stacked counted 1.5x (CGDCR Part II Table 6.44, 6.15 notes; high); visitor parking pct 10 (CGDCR Part II Table 6.44 (of required parking, half at ground level); high); fsi base 1.8 (CGDCR Part II Table 6.5, D1 zone R1 free FSI (R2: 1.2); high); fsi max 2.7 (CGDCR Part II Table 6.5, zone R1 free 1.8 + chargeable 0.9 at 40% of jantri (R2: 1.8). Cor; high); open space pct 10 (CGDCR Part II 6.17.5 Table 6.49 (common plot; min 200 m2, no side under 10 m); high); open space from plot m2 2000 (CGDCR Part II 6.17.5 (units of 2,000 m2+; smaller units with buildings above 25 m: 10% or ; high). Confirm with the local authority before approval."
+  }
+ ]
+}

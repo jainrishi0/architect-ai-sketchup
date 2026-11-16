@@ -57,6 +57,7 @@ PIECES = {
     "dining table": {"mode": "floor", "front": 0, "rooms": ("dining", "living", "kitchen", "room"), "chair": "dining_chair",
                      "sizes": [{"template": "dining_table", "params": {"seats": 6, "length": 1800, "depth": 900}},
                                {"template": "dining_table", "params": {"seats": 4, "length": 1400, "depth": 800}}]},
+    "rug": {"mode": "rug", "front": 0, "rooms": ("living", "bedroom", "dining", "study", "room", "theatre", "hall"), "sizes": []},  # laid by _add_rug
 }
 MAIN = tuple(PIECES)
 # piece -> the model-library kind (models.KINDS) the owner's .skp files of it are filed under
@@ -314,6 +315,45 @@ def _anchor(ops, zone, pattern):
     return b and (op_footprint(b)[0], (math.cos(math.radians(b["rot"] + 90)), math.sin(math.radians(b["rot"] + 90))))
 
 
+_RUG_GROUP = re.compile(r"\bsofa\b|\bcoffee table\b|\bdining table\b|^(?:custom )?(?:single )?bed\b(?!side)", re.I)
+
+
+def _add_rug(ops, zone, room_pts, z0, out):
+    """A rug under the room's group (bed, sofa and coffee table, or dining table: its bounds plus 500 mm), else in the middle of the room;
+    300 mm clear of the walls like the styling pass's rugs. A room that has a rug already is told so (never a second one on top of it)."""
+    from shapely.ops import unary_union
+
+    from . import styling as S
+
+    if any(o.get("_zone") == zone and o.get("op") == "furniture" and o["name"].startswith("Rug") for o in ops):
+        out.setdefault("not_applied", []).append("rug: this room already has one")
+        return
+    room = Polygon(room_pts).buffer(0).buffer(-S.RUG_EDGE_MM)
+    grp = [op_footprint(o)[0] for o in ops if o.get("_zone") == zone and o.get("op") == "furniture" and "tree" in o and _RUG_GROUP.search(o["name"])]
+    if grp:
+        x0, y0, x1, y1 = unary_union(grp).bounds
+        want = box(x0 - 500, y0 - 500, x1 + 500, y1 + 500)
+    else:
+        c = room.centroid
+        want = box(c.x - 1200, c.y - 850, c.x + 1200, c.y + 850)
+    rect = want.intersection(room)
+    for _ in range(14):  # a room that is not a rectangle: shrink until the box lies inside
+        if rect.is_empty:
+            break
+        x0, y0, x1, y1 = rect.bounds
+        if room.buffer(1).contains(box(x0, y0, x1, y1)):
+            break
+        rect = box(x0 + 100, y0 + 100, x1 - 100, y1 - 100)
+    if rect.is_empty or rect.bounds[2] - rect.bounds[0] < 1200 or rect.bounds[3] - rect.bounds[1] < 900:
+        out.setdefault("refused", []).append({"piece": "rug", "reason": "no free floor of 1.2 x 0.9 m, 300 mm clear of the walls"})
+        return
+    op = S.rug(rect.bounds, (0, 0), S.materials()[0])
+    op["at"][2] = z0
+    op["_zone"] = zone
+    ops.append(op)
+    out.setdefault("added", []).append(op["name"])
+
+
 def add_pieces(ops, s, zone, room_pts, room_type, pieces, lined, fin, lod, style, out):
     """Place each piece of `pieces` in the room where it fits; ops are appended, `out` gets added / refused (with the reason)."""
     from . import cad_house as CH
@@ -333,6 +373,9 @@ def add_pieces(ops, s, zone, room_pts, room_type, pieces, lined, fin, lod, style
         bad = allowed(piece, room_type)
         if bad:
             refuse(piece, bad)
+            continue
+        if piece == "rug":
+            _add_rug(ops, zone, room_pts, z0, out)
             continue
         got, why = None, None
         for size in spec["sizes"]:

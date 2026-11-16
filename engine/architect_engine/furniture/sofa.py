@@ -20,8 +20,10 @@ def _section(spec, name, width, depth, arms, std, lod, mats, at=(0, 0, 0), rot=0
     back_t = spec.number("back_thickness", design=180, lo=100, hi=350)
     r = spec.number("corner_radius", design=45 if arm == "track" else 80, lo=0, hi=150)  # measured: upholstery 35-100 mm (REVIEWS F)
     n_arms = {"both": 2, "left": 1, "right": 1, "none": 0}[arms] if arm != "none" else 0
+    if n_arms and width - n_arms * arm_w < 400:  # a small armchair: slim the arms instead of refusing it
+        arm_w = max(40, (width - 400) / n_arms)
     inner = width - n_arms * arm_w
-    if inner < 400:
+    if inner < 250:
         raise ValueError(f"{name}: width too small for its arms (inner seat width {inner:.0f} mm)")
     n = seats or max(1, round(inner / s["seat_width_per_person_mm"]))
     x0 = arm_w if arms in ("both", "left") and arm != "none" else 0
@@ -134,14 +136,31 @@ def curved(spec, std, lod):
     kids.append(band("Back frame", r_out, r_back_in, a0, a1, base_z, back_h, "back frame"))
     if arm != "none":
         for nm, b0, b1 in (("Arm - left", a1 - arm_a, a1), ("Arm - right", a0, a0 + arm_a)):
-            kids.append(band(nm, r_back_in, r_front, b0, b1, base_z, seat_h + 160, "arm", 4))
+            kids.append(band(nm, r_back_in, r_front, b0, b1, base_z, seat_h + 160, "arm", 10))
     inner0, inner1 = a0 + arm_a, a1 - arm_a
     step = (inner1 - inner0) / seats
     gap = math.degrees(8 / radius)
     for i in range(seats):
         b0, b1 = inner0 + i * step + gap, inner0 + (i + 1) * step - gap
-        kids.append(band(f"Seat cushion {i + 1}", r_back_in - 20, r_front + 15, b0, b1, base_top, seat_h, "seat cushion", 6))
-        kids.append(band(f"Back cushion {i + 1}", r_back_in, r_back_in - 170, b0, b1, seat_h + 5, back_h - 30, "back cushion", 6))
+        if lod >= 2:  # soft tailored cushions (piped, rounded) set tangent to the arc, not extruded sectors
+            am = math.radians((b0 + b1) / 2)
+            half = math.radians((b1 - b0) / 2)
+
+            def soft(name, r_hi, r_lo, z0, z1, rz_, tilt, role):
+                rm = (r_hi + r_lo) / 2
+                w_, d_ = max(100.0, 2 * (r_lo + 0.25 * (r_hi - r_lo)) * math.sin(half) - 6), r_hi - r_lo
+                rot = math.degrees(am) - 90.0
+                c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+                cx_, cy_ = cx + rm * math.cos(am), cy + rm * math.sin(am)
+                org = (cx_ - (c * w_ / 2 - s_ * d_ / 2), cy_ - (s_ * w_ / 2 + c * d_ / 2), z0)
+                n_ = P.cushion(name, w_, d_, z1 - z0, min(55.0, w_ / 2 - 1, d_ / 2 - 1), lod, mats["fabric"], org, rz=rz_, tilt=tilt, role=role, welt=True)
+                n_["rot"] = rot
+                return n_
+            kids.append(soft(f"Seat cushion {i + 1}", r_back_in - 20, r_front + 15, base_top, seat_h, 45, 0.0, "seat cushion"))
+            kids.append(soft(f"Back cushion {i + 1}", r_back_in, r_back_in - 170, seat_h + 5, back_h - 30, 70, -6.0, "back cushion"))
+        else:
+            kids.append(band(f"Seat cushion {i + 1}", r_back_in - 20, r_front + 15, b0, b1, base_top, seat_h, "seat cushion", 14))
+            kids.append(band(f"Back cushion {i + 1}", r_back_in, r_back_in - 170, b0, b1, seat_h + 5, back_h - 30, "back cushion", 14))
     if leg_style != "none" and leg_h > 0:
         for a in [a0 + 3, (a0 + a1) / 2, a1 - 3]:
             for rr in (r_out - 80, r_front + 80):

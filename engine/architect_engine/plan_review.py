@@ -21,6 +21,7 @@ Per option (`review_option`):
 
 import math
 import os
+import re
 import sys
 import threading
 
@@ -58,7 +59,7 @@ PLAN_RULES = {"plan:zoning": "no room opens off the foyer; bedrooms deeper than 
               "plan:daylight": "glazing >= 1/10 of the floor in every habitable room", "plan:bath-ventilation": "a bath without a window has its own shaft",
               "plan:bed-clearance": ">= 600 mm both long sides of a double bed", "plan:circulation": "circulation <= 18 % of carpet (code-side limit of this planner)",
               "plan:wet-stack": "every wet room pairs with another or has its own shaft", "plan:windows": "windows only in outer walls",
-              "plan:stair": "first-floor stair head and arrival", "plan:plot-fit": "the footprint fits the buildable box the programme assumes (3 m front, 1.5 m rear, 1 m sides: assumed, check the local byelaws)",
+              "plan:stair": "first-floor stair head and arrival", "plan:plot-fit": "the footprint fits the buildable box the programme assumes (3 m front, 1.5 m rear, 1 m sides; 1.5 m, 1 m and 0.6 m on a plot under 120 m2: assumed, check the local byelaws)",
               "plan:overlap": "rooms do not overlap and tile the footprint", "plan:sanitary": "sanitary fixtures do not overlap"}
 
 
@@ -470,11 +471,18 @@ def compact_options(prog, facing="S"):
     def compact_room(r):
         r = dict(r, min_width_mm=min(r["min_width_mm"], COMPACT_W.get(r["type"], r["min_width_mm"])))
         if r["type"] == "kitchen":  # NBC 5 m2 net and a 2.1 m working width, drawn with the walls
-            r.update(area_m2=max(r["area_m2"], 6.0), min_width_mm=2300)
+            r.update(area_m2=max(r["area_m2"], 7.0), min_width_mm=2300)
+        if r["type"] == "bedroom":  # NBC 7.5 m2 clear, with the walls and a wardrobe wall
+            r["area_m2"] = max(r["area_m2"], 11.0)
+        if r["type"] == "dining":  # the band the kitchen and its utility stack in: deep enough for a 2.1 m working kitchen
+            r["area_m2"] = max(r["area_m2"], 9.0 if prog.get("floors", 1) > 1 else 11.5)
+        if r["type"] == "utility":  # a washing niche beside the kitchen: a deep kitchen matters more than a roomy utility
+            r.update(area_m2=min(r["area_m2"], 1.8), min_width_mm=1000)
         if r["type"] == "living" and r["name"] == "Living room":  # a narrow flat's living room is the deepest band: 13.5 m2 clears the NBC width
-            r["area_m2"] = max(r["area_m2"], 13.5)
+            r["area_m2"] = max(r["area_m2"], 11.5 if prog.get("floors", 1) > 1 else 13.5)  # a duplex also carries the stair on this floor
         return r
-    cprog = dict(prog, rooms=[compact_room(r) for r in prog["rooms"]])
+    cprog = dict(prog, rooms=[compact_room(r) for r in prog["rooms"] if not (prog.get("floors", 1) > 1 and r["type"] == "utility")])
+    # a duplex's ground floor has no separate utility: the wash area is part of the kitchen (deep enough for a 2.1 m working kitchen)
     # a plot, first the planner's plot mode with the narrow-front arrangement on (it draws inside the buildable box); failing that the flat
     # is drawn free and chosen by its fit in the box, the outer wall faces (OUTSIDE beyond the wall centres) included
     free = dict(cprog, buildable_mm=None, plot_mm=None)
@@ -492,6 +500,7 @@ def compact_options(prog, facing="S"):
     with _LOCK:
         old = (planner.LIM, planner.PER, planner.PICK_FILTER, planner.ASPECTS, planner.NARROW)
         planner.LIM = planner.LIM_COMPACT
+        planner.FREE = bool(prog.get("compact"))
         try:
             if bu:
                 planner.NARROW, planner.PER = True, 16
@@ -504,6 +513,7 @@ def compact_options(prog, facing="S"):
                 opts = planner.options(cprog, facing)
         finally:
             planner.LIM, planner.PER, planner.PICK_FILTER, planner.ASPECTS, planner.NARROW = old
+            planner.FREE = False
     opts = [o for o in opts if not o["assess"].get("fallback")]
     for o in opts:
         o["assess"]["compact"] = True
@@ -544,7 +554,13 @@ def _smaller(brief, k, lean):
 # The least carpet (sq ft) the compact planner (compact_options) was measured to draw free of a plot, per BHK (2026-11-15: 1 BHK from 350,
 # 2 BHK from 600; the plans come out larger than the brief since NBC-minimum rooms do not shrink: 350 sq ft gives about 500).
 PLANNER_MIN_CARPET_SQFT = {1: 350, 2: 600, 3: 900, 4: 1300, 5: 1700, 6: 2100, 7: 2500, 8: 2900, 9: 3300, 10: 3700}  # 3+: a practical floor (not measured)
-MAX_RUNS = 2  # planning runs a fallback may spend (each is 10-80 s)
+MAX_RUNS = 4  # planning runs a fallback may spend (each is 10-80 s): the request, the request on two floors, then one BHK fewer
+OVERSHOOT_REFUSED = 1.15  # a plan this much wider or deeper than the buildable box is refused, not offered flagged (it cannot be built on the plot)
+
+
+def programme_box(b):
+    from . import programme as P
+    return P.from_brief(b).get("buildable_mm") or (0, 0)
 
 
 def fit_candidates(brief):
@@ -560,7 +576,7 @@ def fit_candidates(brief):
     own = int(brief.get("floors") or 1)
     for k in range(int(brief["bhk"]), 0, -1):
         for lean in (False, True):
-            for fl in ([own, 2] if plotted and own == 1 else [own]):
+            for fl in (sorted({own, 1, 2}, key=lambda f_: (f_ != own, f_)) if plotted else [own]):  # a plot: the request's floors, then one floor, then two
                 b = _smaller(brief, k, lean) if (k != brief["bhk"] or lean) else dict(brief)
                 b["floors"] = fl
                 pp = P.from_brief(b)
@@ -576,11 +592,23 @@ def fit_candidates(brief):
                     b["carpet_sqft"] = least
                 elif room is None and not pp["fits"] and k == brief["bhk"] and not lean:
                     b["carpet_sqft"] = int(need * fl * 10.764 * 1.1)  # the stated carpet cannot hold the rooms: the least that can
+                if plotted and fl > 1 and b.get("carpet_sqft") and b["carpet_sqft"] < 550 * fl <= int(room * fl * 0.85 * 10.764 or 0):
+                    b["carpet_sqft"] = 550 * fl  # measured 2026-11-16: a duplex drawn on a small plot passes from about 550 sq ft a floor (800 in all failed circulation)
                 key = (k, fl, b.get("carpet_sqft"), json.dumps(b.get("must_have")), json.dumps(b.get("rooms")))
                 if key not in seen:
                     seen.add(key)
                     out.append((b, k))
-    return sorted(out, key=lambda c: (-c[1], -(c[0].get("carpet_sqft") or 0), c[0].get("floors") != brief.get("floors")))  # within a BHK: the most carpet kept, then the request's own floors
+    if plotted:  # the standard small-plot programme beside each full one with two or more bedrooms: tried only after the full programme did not draw
+        for b, k in list(out):
+            if k >= 2 and not b.get("compact") and b.get("floors", 1) == 1:  # the packing search draws one floor only
+                for ref in (640, 600):  # two carpet targets: the packing is sensitive to it (measured on the 77 m2 box of a 30 x 40 ft plot: 600 and 640 sq ft draw, 560, 596 and 663 do not; scaled by box area)
+                    bb = dict(b, compact=True)
+                    room = max(0, programme_box(bb)[0]) * max(0, programme_box(bb)[1]) / 1e6
+                    cap = int(round(ref * room / 77.0)) * b.get("floors", 1)
+                    bb["carpet_sqft"] = min(b["carpet_sqft"], cap) if b.get("carpet_sqft") else cap
+                    if (bb, k) not in out:
+                        out.append((bb, k))
+    return sorted(out, key=lambda c: (-c[1], c[0].get("floors") != own, bool(c[0].get("compact")), -(c[0].get("carpet_sqft") or 0)))  # a BHK: the request's own floors, the full programme first, then the most carpet
 
 
 # ---- the entry point ------------------------------------------------------------------------------------------------------------
@@ -623,7 +651,7 @@ def draft(brief, out_dir, ai=True, report=None, asker=None):
         return S.from_brief(b, out_dir, options_fn=options_fn)
 
     cands = fit_candidates(brief)
-    res, used, tried, drawn = None, None, [], []
+    res, used, tried, drawn, over = None, None, [], [], []
     for b, k in cands[:MAX_RUNS]:
         label = f"{k} BHK" + (f" on {b['floors']} floors" if b.get("floors", 1) > 1 else "")
         try:
@@ -640,6 +668,15 @@ def draft(brief, out_dir, ai=True, report=None, asker=None):
         tried.append(f"{label}: " + "; ".join(c["name"] + " (" + c["detail"][:80] + ")" for c in bad[:2]))
         if not any(c["id"] == "plan:plot-fit" for c in bad) and res is None:  # fits the plot, misses another code check: offered, flagged
             res, used = r, (b, k)
+        else:
+            m = re.search(r"footprint ([\d.]+) x ([\d.]+) m .* buildable box of ([\d.]+) x ([\d.]+) m", " ".join(c["detail"] for c in bad))
+            if m:
+                over.append(max(float(m.group(1)) / float(m.group(3)), float(m.group(2)) / float(m.group(4))))
+    if res is None and drawn and over and min(over) > OVERSHOOT_REFUSED:  # nothing drawn is near the plot: refused with the numbers, not built
+        bu = programme.from_brief(brief).get("buildable_mm")
+        raise ValueError(f"no plan that fits this plot could be drawn: the planner's best plans are {min(over) - 1:.0%} or more over the plot's buildable box"
+                         + (f" ({max(0, bu[0]) / 1000:.1f} x {max(0, bu[1]) / 1000:.1f} m = {max(0, bu[0]) * max(0, bu[1]) / 1e6:.0f} m2 after the assumed setbacks)" if bu else "")
+                         + f". Tried: {'; '.join(tried)}. Use a larger plot, fewer rooms, or more floors than the planner can draw here (a 1 BHK from about 30 x 40 ft).")
     if res is None and drawn:  # every drafted candidate misfits the plot: the largest tried is offered, flagged (never presented as a fit)
         used = drawn[0]
         res = r if used == drawn[-1] else run(used[0])
@@ -652,7 +689,7 @@ def draft(brief, out_dir, ai=True, report=None, asker=None):
                          f"about {need:.0f} m2 of footprint at NBC minimums and this planner draws one from about {PLANNER_MIN_CARPET_SQFT[1]} sq ft of carpet{box}.")
     b, k = used
     clean = not res["options"][0]["review"]["code_failed"]
-    changed = (k != brief["bhk"] or b.get("carpet_sqft") != brief.get("carpet_sqft") or b.get("must_have") != brief.get("must_have")
+    changed = (b.get("compact") or k != brief["bhk"] or b.get("carpet_sqft") != brief.get("carpet_sqft") or b.get("must_have") != brief.get("must_have")
                or b.get("floors") != brief.get("floors"))
     fallback = {"requested_bhk": brief["bhk"], "offered_bhk": k, "floors": b.get("floors"), "carpet_sqft": b.get("carpet_sqft"),
                 "extras_dropped": b.get("must_have") != brief.get("must_have"), "reason": _reason(brief, b, k), "tried": tried,
@@ -678,7 +715,14 @@ def _reason(brief, b, k):
     carpet = (f"; carpet target lowered from {brief.get('carpet_sqft')} to {b.get('carpet_sqft')} sq ft, the most this plot holds"
               if brief.get("carpet_sqft") and b.get("carpet_sqft") != brief.get("carpet_sqft") else "")
     extras = "" if b.get("must_have") == brief.get("must_have") else "; extras (theatre, island, staff room, walk-in, pantry, study) dropped"
+    if b.get("compact") and k == brief["bhk"]:
+        return (f"the full {k} BHK programme (every bedroom with its own bath and wardrobe alcove, a utility room) does not fit {box or 'the plot'}; the standard Indian "
+                "small-plot programme was used: one attached bath and one common bath, built-in wardrobes, the wash area in the kitchen, a compact foyer" + carpet + extras)
     if k != brief["bhk"]:
+        room = bu and max(0, bu[0]) * max(0, bu[1]) / 1e6
+        if box and room and need <= room:  # it fits on paper: the planner, not the arithmetic, could not draw it
+            return (f"a {brief['bhk']} BHK needs about {need:.0f} m2 per floor at NBC minimums and {box} has {room:.0f} m2, but the planner could not draw one "
+                    f"inside it that passes every check (its narrow-plot plans leave the kitchen or a bedroom under the NBC size); the largest it drew that fits is {k} BHK" + carpet + extras)
         return (f"a {brief['bhk']} BHK needs about {need:.0f} m2 per floor at NBC minimums, " +
                 (f"{box} holds less" if box else f"{brief.get('carpet_sqft')} sq ft cannot hold it with circulation") + f"; the largest that fits is {k} BHK" + carpet + extras)
     if b.get("floors") != brief.get("floors"):

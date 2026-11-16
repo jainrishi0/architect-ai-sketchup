@@ -1365,11 +1365,11 @@ module ArchitectAI
       b = browser or return false
       prof = File.join(Dir.tmpdir, "ai_draw_profile_#{Process.pid}_#{rand(1_000_000)}")
       cmd = [b, '--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', "--user-data-dir=#{prof}"] + args_list
-      pid = Process.spawn(*cmd, %i[out err] => File::NULL)
+      pid = HiddenSpawn.spawn(*cmd, %i[out err] => File::NULL)
       t = Time.now
       while Time.now - t < timeout
         done = begin
-          Process.wait(pid, Process::WNOHANG)
+          HiddenSpawn.wait(pid, Process::WNOHANG)
         rescue StandardError
           pid
         end
@@ -1379,12 +1379,12 @@ module ArchitectAI
         sleep 0.4
       end
       begin
-        Process.kill('KILL', pid)
+        HiddenSpawn.kill(pid, tree: true)
       rescue StandardError
         nil
       end
       begin
-        Process.wait(pid)
+        HiddenSpawn.wait(pid)
       rescue StandardError
         nil
       end
@@ -1459,7 +1459,8 @@ module ArchitectAI
           end
           made << { 'scene' => s[:name], 'png' => file, 'section_plane' => sp ? s[:name] : nil }
         end
-        model.entities.active_section_plane = saved_sp
+        # the plane active before may be one of the room's own planes just erased and made again (a second run): never reactivate a deleted one
+        model.entities.active_section_plane = saved_sp&.valid? ? saved_sp : nil
         view.camera = saved_cam
         pg = model.pages[specs.last[:name]]
         model.pages.selected_page = pg if pg

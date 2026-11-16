@@ -16,6 +16,7 @@ import json
 import math
 import os
 import sys
+import re as _re
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -454,6 +455,223 @@ def corner_eyes(poly, clearance=420.0, inset=600.0):
     return out or [c]
 
 
+# -- furniture-aware hero view -----------------------------------------------------------------------------------------------
+# A composed interior photograph: stand near a corner, look across the room (not at the nearest wall), wide lens, eye ~1.3 m, verticals
+# straight (two-point: the camera is level and the frame is shifted), the hero piece whole in frame, floor + two walls + ceiling in view,
+# nothing closer than 0.6 m in the middle of the frame and never inside or against furniture. room['furniture'] = [{name, min [x,y,z], max [x,y,z]} mm].
+HERO_RX = {
+    'living': r'sofa|couch|tv|television|coffee|lounge', 'drawing': r'sofa|couch|tv|coffee|lounge',
+    'bed': r'\bbed\b|bed_|bedstead|headboard|mattress', 'master': r'\bbed\b|bed_|headboard',
+    'dining': r'dining[ _]?table|dining', 'kitchen': r'kitchen|base[ _]cabinet|counter|hob|sink|island',
+}
+HERO_PRIMARY = {'living': r'sofa|couch', 'drawing': r'sofa|couch', 'dining': r'table'}
+MIN_FIRST_HIT = 600.0  # mm: the nearest surface in the middle of the frame
+EYE_H = 1300.0
+SIDE_REACH = 9000.0
+
+
+def _rx(room):
+    key = (str(room.get('type') or '') + ' ' + str(room.get('name') or '')).lower()
+    for k, v in HERO_RX.items():
+        if k in key:
+            return _re.compile(v, _re.I)
+    return None
+
+
+def _boxes(room):
+    out = []
+    for f in room.get('furniture') or []:
+        lo, hi = f['min'], f['max']
+        if hi[0] - lo[0] < 60 or hi[1] - lo[1] < 60 or hi[2] - lo[2] < 150:  # (a rug is not an obstacle)
+            continue
+        out.append({'name': str(f.get('name') or ''), 'lo': [float(v) for v in lo], 'hi': [float(v) for v in hi]})
+    return out
+
+
+def _ray_box(o, d, b):
+    """Distance along ray (o, d) in plan to the rectangle b (slab test), or None."""
+    t0, t1 = 0.0, 1e18
+    for k in (0, 1):
+        if abs(d[k]) < 1e-12:
+            if o[k] < b['lo'][k] or o[k] > b['hi'][k]:
+                return None
+            continue
+        a, c = (b['lo'][k] - o[k]) / d[k], (b['hi'][k] - o[k]) / d[k]
+        if a > c:
+            a, c = c, a
+        t0, t1 = max(t0, a), min(t1, c)
+        if t0 > t1:
+            return None
+    return t0 if t0 > 1e-6 else None
+
+
+def _first_hit(o, ang, poly, blockers):
+    d = (math.cos(ang), math.sin(ang))
+    best = ray_depth(o, ang, poly)
+    wall = best
+    for b in blockers:
+        t = _ray_box(o, d, b)
+        if t is not None and t < best:
+            best = t
+    return best, wall
+
+
+def _project(eye, yaw, pitch, hfov, vfov, pt):
+    """pt (x, y, z) mm -> (x_n, y_n) in -1..1 for a two-point camera (level, frame shifted by pitch), or None behind the lens."""
+    rx, ry, rz = pt[0] - eye[0], pt[1] - eye[1], pt[2] - eye[2]
+    fx, fy = math.cos(yaw), math.sin(yaw)
+    fwd = rx * fx + ry * fy
+    if fwd < 80:
+        return None
+    right = rx * fy - ry * fx
+    return (right / fwd / math.tan(hfov / 2), (rz / fwd - math.tan(pitch)) / math.tan(vfov / 2))
+
+
+def _corners(b):
+    """The points that must be in frame: the top face of the piece (its feet may leave the frame at the near edge, as in a photograph)."""
+    return [(x, y, b['hi'][2]) for x in (b['lo'][0], b['hi'][0]) for y in (b['lo'][1], b['hi'][1])]
+
+
+def hero_d(e, b):
+    dx = max(b['lo'][0] - e[0], 0.0, e[0] - b['hi'][0])
+    dy = max(b['lo'][1] - e[1], 0.0, e[1] - b['hi'][1])
+    return math.hypot(dx, dy)
+
+
+def plan_hero(room, aspect=16 / 9, floor_z=0.0, ceil_h=3000.0):
+    """The best camera for a room: {eye, target, focal_mm, hfov, vfov, pitch_deg, yaw_deg, score, notes}. None when nothing fits."""
+    poly = [list(map(float, p[:2])) for p in room['outline']]
+    boxes = _boxes(room)
+    rx = _rx(room)
+    hero = [b for b in boxes if rx and rx.search(b['name']) and (b['hi'][2] - b['lo'][2]) > 250] or [b for b in boxes if (b['hi'][0] - b['lo'][0]) * (b['hi'][1] - b['lo'][1]) > 400000 and (b['hi'][2] - b['lo'][2]) > 400]
+    tall = [b for b in boxes if b['hi'][2] - floor_z > EYE_H - 100]
+    prim_rx = _re.compile(HERO_PRIMARY.get(next((k for k in HERO_PRIMARY if k in (str(room.get('type') or '') + ' ' + str(room.get('name') or '')).lower()), ''), r'.'), _re.I)
+    prim = [bool(prim_rx.search(b['name'])) for b in hero] or [True]
+    if not any(prim):
+        prim = [True] * len(hero)
+    doors = [list(map(float, d[:2])) for d in room.get('doors') or []]
+    wins = [list(map(float, w[:2])) for w in room.get('windows') or []]
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    cen = centroid(poly) if pip(centroid(poly), poly) else pole(poly)[0]
+    span = min(max(xs) - min(xs), max(ys) - min(ys))
+    hc = None
+    if hero:
+        hc = [sum((b['lo'][0] + b['hi'][0]) / 2 for b in hero) / len(hero), sum((b['lo'][1] + b['hi'][1]) / 2 for b in hero) / len(hero)]
+    step = 150.0
+    cands = []
+    x = min(xs) + 200
+    while x <= max(xs) - 200:
+        y = min(ys) + 200
+        while y <= max(ys) - 200:
+            e = (x, y)
+            if pip(e, poly) and edge_dist(e, poly) >= 200 and not any(b['lo'][0] - 350 <= x <= b['hi'][0] + 350 and b['lo'][1] - 350 <= y <= b['hi'][1] + 350 and b['lo'][2] < EYE_H + 200 for b in boxes):
+                cands.append(e)
+            y += step
+        x += step
+    pool = []
+    for e in cands:
+        # a corner view: close to two walls that meet (the nearest wall edge and the farthest-away direction), so the room opens in front
+        dists = sorted(seg_dist(e, poly[i - 1], poly[i]) for i in range(len(poly)))
+        corner_pen = max(0.0, dists[1] - 1500.0) / 1000.0  # far from the second-nearest wall: not a corner
+        for fm in ((16.0, 18.0, 20.0) if span < 4600 else (18.0, 20.0, 24.0)):
+            hf = 2 * math.atan(18.0 / fm)
+            vf = 2 * math.atan(math.tan(hf / 2) / aspect)
+            aim_pt = hc or cen
+            base_deg = math.degrees(math.atan2(aim_pt[1] - e[1], aim_pt[0] - e[0]))
+            for off in range(-72, 73, 6):  # looking toward the hero (or the room's middle), not at the nearest wall
+                yd = (base_deg + off) % 360.0
+                yaw = math.radians(yd)
+                # nothing closer than MIN_FIRST_HIT in the middle 70 % of the frame; side walls at the edges
+                mids, depths = [], []
+                bad = False
+                for i in range(15):
+                    a = yaw + hf / 2 * (i / 7.0 - 1.0)
+                    h, w = _first_hit(e, a, poly, tall)
+                    depths.append((h, w))
+                    if (3 <= i <= 11 and h < MIN_FIRST_HIT) or (h < w - 1.0 and h < 1100.0):  # a piece of furniture right in front of the lens
+                        bad = True
+                        break
+                if bad:
+                    continue
+                walls = [d[1] for d in depths]
+                if min(walls[0], walls[-1]) < 200:
+                    continue
+                mean_w = sum(walls) / len(walls)
+                if mean_w < 2500:
+                    continue
+                # both side walls in view: the leftmost and rightmost rays hit walls within reach and not the same wall plane
+                side = 0.0
+                if walls[0] < SIDE_REACH and walls[-1] < SIDE_REACH:
+                    side = 1.0
+                far = max(walls)
+                # pitch (two-point): floor at the nearest hero base ... ceiling at the median far wall
+                near = max(min(d[0] for d in depths[3:12]), 900.0)
+                top = math.atan2(floor_z + ceil_h - (floor_z + EYE_H), min(mean_w, 6000.0))
+                bot = -math.atan2(EYE_H, min(max(near, 1800.0), 3500.0))
+                pitch = max(math.radians(-12), min(math.radians(10), (top + bot) / 2))
+                # hero whole in frame
+                ins = []
+                for b in hero:
+                    pr = [_project((e[0], e[1], floor_z + EYE_H), yaw, pitch, hf, vf, c) for c in _corners(b)]
+                    ins.append(-0.5 if any(q is None for q in pr) else sum(1 for q in pr if abs(q[0]) <= 0.94 and abs(q[1]) <= 0.94) / 4.0)
+                # the primary piece (the sofa, the bed, the table) whole; the others (the TV unit, a coffee table) count in the average
+                hs = (0.25 * sum(ins) / len(ins) + 0.75 * min(v for v, pr_ in zip(ins, prim) if pr_)) if hero else 0.6
+                if hero and min(hero_d(e, b) for b, pr_ in zip(hero, prim) if pr_) < 1100:
+                    hs -= 0.6  # right against the hero piece
+                # the hero box near the middle of the frame, large enough
+                cover = 0.0
+                if hero:
+                    pr = [_project((e[0], e[1], floor_z + EYE_H), yaw, pitch, hf, vf, c) for b in hero for c in _corners(b)]
+                    pr = [q for q in pr if q]
+                    if pr:
+                        wd = max(q[0] for q in pr) - min(q[0] for q in pr)
+                        cover = min(wd / 1.2, 1.0)
+                # windows and doors
+                def seen(pt, slack=0.9):
+                    bb = math.atan2(pt[1] - e[1], pt[0] - e[0]) - yaw
+                    bb = (bb + math.pi) % (2 * math.pi) - math.pi
+                    return abs(bb) < hf / 2 * slack
+                wn = sum(1 for w in wins if seen(w) and math.hypot(w[0] - e[0], w[1] - e[1]) > 700)
+                dn = sum(1 for d in doors if seen(d))
+                near_door = any(math.hypot(d[0] - e[0], d[1] - e[1]) < 1100 for d in doors)
+                toward = 0.0
+                if hc:
+                    bb = math.atan2(hc[1] - e[1], hc[0] - e[0]) - yaw
+                    bb = (bb + math.pi) % (2 * math.pi) - math.pi
+                    toward = max(0.0, 1.0 - abs(bb) / (hf / 2))
+                    dh = math.hypot(hc[0] - e[0], hc[1] - e[1])
+                else:
+                    dh = mean_w
+                sc = (3.0 * hs + 1.0 * cover + 1.6 * side + 0.8 * min(mean_w / 5000.0, 1.4) + 1.2 * toward + (0.5 + 0.5 * min(wn, 2) if wn else 0.0)
+                      - 0.5 * dn - (1.5 if near_door else 0.0) - 0.9 * corner_pen - (0.6 if fm == 24.0 else 0.0) - (0.25 if fm <= 18.0 and span > 4200 else 0.0) - (0.35 if fm == 16.0 else 0.0)
+                      - (1.2 if dh < 1600 else 0.0))
+                pool.append((sc, e, yaw, pitch, fm, hf, vf, {'hero_in_frame': round(hs, 2), 'side_walls': side, 'windows_in_view': wn, 'doors_in_view': dn, 'mean_wall_mm': round(mean_w)}))
+                if len(pool) > 4000:
+                    pool.sort(key=lambda t: -t[0])
+                    del pool[1500:]
+    if not pool:
+        return None
+    pool.sort(key=lambda t: -t[0])
+
+    def pack(t):
+        sc, e, yaw, pitch, fm, hf, vf, info = t
+        L = 1000.0
+        return {'eye': [round(e[0]), round(e[1]), round(floor_z + EYE_H)], 'target': [round(e[0] + L * math.cos(yaw)), round(e[1] + L * math.sin(yaw)), round(floor_z + EYE_H + L * math.tan(pitch))],
+                'focal_mm': fm, 'hfov': round(math.degrees(hf), 1), 'vfov': round(math.degrees(vf), 1), 'pitch_deg': round(math.degrees(pitch), 1),
+                'yaw_deg': round(math.degrees(yaw) % 360.0, 1), 'two_point': True, 'score': round(sc, 2), **info}
+    picked = []
+    for t in pool:  # distinct views: another eye 0.5 m away or another direction 20 degrees off
+        if all(math.hypot(t[1][0] - q[1][0], t[1][1] - q[1][1]) > 500 or abs((math.degrees(t[2] - q[2]) + 180) % 360 - 180) > 20 for q in picked):
+            picked.append(t)
+        if len(picked) >= 30:
+            break
+    out = pack(picked[0])
+    out['candidates'] = [pack(t) for t in picked]  # the renderer ray-tests these against the real geometry and takes the first that passes
+    out['hero_boxes'] = [{'lo': b['lo'], 'hi': b['hi']} for b, pr_ in zip(hero, prim) if pr_]
+    return out
+
+
+
 def plan_room_cameras(room):
     """room {id, name, type, outline, z (floor, mm), doors: [[x, y]], windows: [[x, y]]} ->
     {id, name, hero, corner, pano, notes}: hero / corner = {eye [x,y,z], target [x,y,z], focal_mm, hfov, two_point, name, score, ...}."""
@@ -463,6 +681,7 @@ def plan_room_cameras(room):
     wins = [list(map(float, w[:2])) for w in room.get('windows') or []]
     cen = centroid(poly) if pip(centroid(poly), poly) else pole(poly)[0]
     mid, clear = pole(poly)
+    hero_view = plan_hero(room, floor_z=z) if room.get('furniture') is not None else None
     eyes = corner_eyes(poly)
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
     span = min(max(xs) - min(xs), max(ys) - min(ys))
@@ -483,6 +702,8 @@ def plan_room_cameras(room):
                 'hfov': round(hfov_for(focal), 1), 'two_point': True, 'score': round(sc, 2), **info}
     label = room.get('name') or room.get('type') or room.get('id')
     hero = cam(best[0], f'AI {label} hero', 1300.0)
+    if hero_view:  # furniture-aware: the hero piece whole, nothing in the lens, verticals straight
+        hero = {'name': f'AI {label} hero', **hero_view}
     second = next((t for t in best[1:] if abs((t[3]['yaw_deg'] - best[0][3]['yaw_deg'] + 180) % 360 - 180) >= 70 and math.hypot(t[1][0] - best[0][1][0], t[1][1] - best[0][1][1]) > 800), None)
     corner = cam(second, f'AI {label} corner', 1350.0) if second else None
     notes = [] if wins else ['no window found: the hero view is the deepest corner view']

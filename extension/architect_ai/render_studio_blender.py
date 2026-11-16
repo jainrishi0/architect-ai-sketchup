@@ -25,6 +25,7 @@ T0 = time.time()
 W, H = int(job["width"]), int(job["height"])
 LIGHT = job["lighting"]
 POST = job.get("post") or {}
+USER_POST = dict(POST)  # what the caller asked for (the preset fills in the rest)
 NIGHT = bool(LIGHT.get("night"))
 
 
@@ -80,7 +81,8 @@ def post_lut():
     luts = []
     mult = np.ones(3)
     if POST.get("white_balance_k"):
-        m = kel(6500.0) / kel(float(POST["white_balance_k"]))  # a lamp of k kelvin is made neutral
+        lin_ = lambda v: np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)  # (kel() is display-encoded; the grade works on linear light)
+        m = lin_(kel(6500.0)) / lin_(kel(float(POST["white_balance_k"])))  # a lamp of k kelvin is made neutral
         mult = m / (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2])
     stops = (float(POST.get("exposure") or 0.0) if job.get("post_only") else 0.0) + AUTO_STOPS
     if stops:
@@ -111,6 +113,7 @@ def post(img):
     t = time.time()
     luts = post_lut() if (POST.get("white_balance_k") or POST.get("contrast") or AUTO_STOPS or (job.get("post_only") and POST.get("exposure"))) else None
     bloom = float(POST.get("bloom", 0.0))
+    vig = float(POST.get("vignette", 0.0))
     bmap = None
     if bloom > 0:
         k = max(1, int(math.ceil(math.sqrt(W * H / 1.0e6))))
@@ -125,6 +128,11 @@ def post(img):
         c = img[y:y + step]
         if luts:
             c = np.stack([luts[i][c[..., i]] for i in range(3)], axis=-1)
+        if vig > 0:  # a soft darkening toward the corners (a lens, a photograph): the middle keeps its light
+            yy = (np.arange(y, y + c.shape[0], dtype=np.float32) / H - 0.5)[:, None] * 2.0
+            xx = (np.arange(W, dtype=np.float32) / W - 0.5)[None, :] * 2.0
+            r2 = np.clip((xx * xx * 0.55 + yy * yy * 0.9) - 0.12, 0, 1)
+            c = (c.astype(np.float32) * (1.0 - vig * r2 * r2 ** 0.5)[..., None] + 0.5).astype(np.uint8)
         if bmap is not None:
             ys = np.clip((np.arange(y, y + c.shape[0]) // k), 0, bmap.shape[0] - 1)
             xs = np.clip((np.arange(W) // k), 0, bmap.shape[1] - 1)
@@ -181,6 +189,11 @@ if job.get("post_only"):
         AUTO_STOPS, med0 = auto_level(img, float(job["auto_level"]))
         result_extra = {"auto_stops": round(AUTO_STOPS, 2), "median_before": round(med0, 3)}
     post(img)
+    if os.path.abspath(job["output"]) == os.path.abspath(job["input"]):  # the picture handed in is kept (never overwritten): the graded one replaces it, the original stays beside it
+        keep = os.path.splitext(job["input"])[0] + "_original.png"
+        if not os.path.exists(keep):
+            import shutil
+            shutil.copyfile(job["input"], keep)
     write_png(job["output"], img)
     write_thumb(job["thumb"], img)
     json.dump({"seconds": round(time.time() - T0, 1), **result_extra}, open(job["result"], "w", encoding="utf-8"))
@@ -212,6 +225,15 @@ import re as _re  # noqa: E402
 
 _FABRIC = _re.compile(r"fabric|linen|velvet|boucle|wool|leather|upholst|cushion|curtain|drape|sofa|throw|carpet|rug", _re.I)
 _MIRROR = _re.compile(r"mirror", _re.I)
+_STONE = _re.compile(r"marble|granite|quartz|terrazzo|porcelain|tile|polished|travertine|slate|countertop|worktop", _re.I)
+_WOODFLOOR = _re.compile(r"parquet|herringbone|laminate|oak|walnut|teak|rosewood|veneer", _re.I)
+_PAINTED = _re.compile(r"paint|microcement|plaster|gypsum", _re.I)
+_BRONZE = _re.compile(r"bronze|smoked.*mirror|mirror.*smoked|antique.*mirror", _re.I)
+_METAL = _re.compile(r"brass|gold|bronze|steel|chrome|aluminium|aluminum|copper|nickel|metal|iron|black_?frame|profile", _re.I)
+_VELVET = _re.compile(r"velvet|plush", _re.I)
+_BOUCLE = _re.compile(r"boucle|terry|shearling|textured_?fabric|knit", _re.I)
+_SMOKED = _re.compile(r"smoked|tinted|bronze.*glass|grey.*glass|black.*glass|dark.*glass|glass.*(smoke|tint|bronze|dark|black)", _re.I)
+_WOODMAT = _re.compile(r"wood|timber|oak|walnut|teak|ply|veneer|plank|parquet|slat", _re.I)
 _GRAINY = _re.compile(r"wood|timber|oak|walnut|teak|ply|laminate|marble|granite|stone|quartz|travertine|slate|tile|concrete|terrazzo", _re.I)
 
 
@@ -258,36 +280,88 @@ def upgrade_materials():
             glassy = b.inputs["Transmission Weight"].default_value > 0.5
         except KeyError:
             pass
-        if glassy:
-            if thick.get(nm, 1.0) < 0.06:  # a window pane: thin glass (no refraction, a Fresnel reflection), clean light through it
-                out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
-                if out is not None:
-                    fr = nt.nodes.new("ShaderNodeFresnel")
-                    fr.inputs["IOR"].default_value = 1.45
-                    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
-                    gl = _new_glossy(nt)
-                    gl.inputs["Roughness"].default_value = 0.0
-                    mx = nt.nodes.new("ShaderNodeMixShader")
-                    nt.links.new(fr.outputs["Fac"], mx.inputs[0])
-                    nt.links.new(tr.outputs["BSDF"], mx.inputs[1])
-                    nt.links.new(gl.outputs["BSDF"], mx.inputs[2])
-                    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
-                    done["thin_glass"] += 1
-            else:  # a glass object: real index of refraction
-                _set(b, "IOR", 1.5)
-                done["glass"] += 1
+        if glassy:  # glass is made per object by glass_pass()
             continue
         if _MIRROR.search(nm):
             _set(b, "Metallic", 1.0)
             _set(b, "Roughness", 0.012)
-            _set(b, "Base Color", (0.92, 0.93, 0.94, 1))
+            _set(b, "Base Color", (0.62, 0.47, 0.34, 1) if _BRONZE.search(nm) else (0.92, 0.93, 0.94, 1))  # a bronze mirror reflects in bronze
             done["mirror"] += 1
             continue
+        if _METAL.search(nm) and not _FABRIC.search(nm) and not any(x.type == "TEX_IMAGE" for x in nt.nodes):  # a real metal: reflective, a little brushed
+            _set(b, "Metallic", 1.0)
+            if not b.inputs["Roughness"].is_linked:
+                _set(b, "Roughness", 0.22)
+            done["metal"] = done.get("metal", 0) + 1
+        if _STONE.search(nm) and not _FABRIC.search(nm):  # polished stone and tile: a clear coat that mirrors the window and the lamps
+            if _set(b, "Coat Weight", 0.55):
+                _set(b, "Coat Roughness", 0.06)
+                done["coat"] = done.get("coat", 0) + 1
+        elif _WOODFLOOR.search(nm) and not _FABRIC.search(nm):  # lacquered timber: a satin coat
+            if _set(b, "Coat Weight", 0.14):  # satin, not a mirror: a floor reflects the lamps softly
+                _set(b, "Coat Roughness", 0.34)
+            rb_ = b.inputs["Roughness"]  # a timber floor is matt to satin, never a mirror
+            if not rb_.is_linked:
+                rb_.default_value = max(float(rb_.default_value), 0.5)
+            else:
+                mxr = nt.nodes.new("ShaderNodeMath")
+                mxr.operation = "MAXIMUM"
+                mxr.inputs[1].default_value = 0.5
+                src_ = rb_.links[0].from_socket
+                nt.links.new(src_, mxr.inputs[0])
+                nt.links.new(mxr.outputs[0], rb_)
+            _set(b, "Specular IOR Level", 0.35)
+            done["coat"] = done.get("coat", 0) + 1
         if _FABRIC.search(nm):  # cloth: a soft sheen at the grazing edges
             if _set(b, "Sheen Weight", 0.55):
                 _set(b, "Sheen Roughness", 0.45)
                 _set(b, "Sheen Tint", (0.95, 0.95, 0.95, 1))
                 done["sheen"] += 1
+            if _VELVET.search(nm):  # velvet: a strong, wide sheen that brightens at the edges and in the folds
+                _set(b, "Sheen Weight", 1.0)
+                _set(b, "Sheen Roughness", 0.30)
+                _set(b, "Sheen Tint", (1.0, 0.96, 0.9, 1))
+                _set(b, "Roughness", 0.78)
+            elif _BOUCLE.search(nm) and not any(x.type == "TEX_IMAGE" for x in nt.nodes):  # boucle: curly loops, a matt cloth with a fine relief
+                _set(b, "Roughness", 0.92)
+                ns2 = nt.nodes.new("ShaderNodeTexNoise")
+                ns2.inputs["Scale"].default_value, ns2.inputs["Detail"].default_value = 260.0, 3.0
+                co2 = nt.nodes.new("ShaderNodeTexCoord")
+                nt.links.new(co2.outputs["Object"], ns2.inputs["Vector"])
+                bp2 = nt.nodes.new("ShaderNodeBump")
+                bp2.inputs["Strength"].default_value, bp2.inputs["Distance"].default_value = 0.8, 0.004
+                nt.links.new(ns2.outputs["Fac"], bp2.inputs["Height"])
+                if not b.inputs["Normal"].is_linked:
+                    nt.links.new(bp2.outputs["Normal"], b.inputs["Normal"])
+                done["boucle"] = done.get("boucle", 0) + 1
+        elif _WOODMAT.search(nm) and not any(x.type == "TEX_IMAGE" for x in nt.nodes):  # a timber with no picture: grain lines in colour and relief
+            co3 = nt.nodes.new("ShaderNodeTexCoord")
+            mp3 = nt.nodes.new("ShaderNodeMapping")
+            mp3.inputs["Scale"].default_value = (2.0, 90.0, 2.0)
+            nt.links.new(co3.outputs["Object"], mp3.inputs["Vector"])
+            ns3 = nt.nodes.new("ShaderNodeTexNoise")
+            ns3.inputs["Scale"].default_value, ns3.inputs["Detail"].default_value, ns3.inputs["Distortion"].default_value = 6.0, 8.0, 0.6
+            nt.links.new(mp3.outputs["Vector"], ns3.inputs["Vector"])
+            if not b.inputs["Base Color"].is_linked:
+                base3 = list(b.inputs["Base Color"].default_value)
+                mx3 = nt.nodes.new("ShaderNodeMix")
+                mx3.data_type, mx3.blend_type = "RGBA", "MULTIPLY"
+                mx3.inputs[0].default_value = 0.55
+                mx3.inputs[6].default_value = base3
+                rp3 = nt.nodes.new("ShaderNodeMapRange")
+                rp3.inputs["To Min"].default_value, rp3.inputs["To Max"].default_value = 0.72, 1.12
+                nt.links.new(ns3.outputs["Fac"], rp3.inputs["Value"])
+                cm3 = nt.nodes.new("ShaderNodeCombineColor")
+                for k3 in ("Red", "Green", "Blue"):
+                    nt.links.new(rp3.outputs["Result"], cm3.inputs[k3])
+                nt.links.new(cm3.outputs["Color"], mx3.inputs[7])
+                nt.links.new(mx3.outputs[2], b.inputs["Base Color"])
+            bp3 = nt.nodes.new("ShaderNodeBump")
+            bp3.inputs["Strength"].default_value, bp3.inputs["Distance"].default_value = 0.25, 0.0015
+            nt.links.new(ns3.outputs["Fac"], bp3.inputs["Height"])
+            if not b.inputs["Normal"].is_linked:
+                nt.links.new(bp3.outputs["Normal"], b.inputs["Normal"])
+            done["grain"] = done.get("grain", 0) + 1
         elif _GRAINY.search(nm) and not b.inputs["Roughness"].is_linked:  # no roughness map: a little variation, so a floor is not one gloss
             base_r = float(b.inputs["Roughness"].default_value)
             ns = nt.nodes.new("ShaderNodeTexNoise")
@@ -304,9 +378,298 @@ def upgrade_materials():
     return done
 
 
+def texture_pass():
+    """A finish whose library texture set exists on disk but whose SketchUp material carries no picture (the OBJ then has only its colour,
+    so a parquet floor rendered as one flat beige): the set's colour / roughness / relief maps are laid in world space, box projected, at the
+    set's real tile size, with a slow brightness drift so a large surface is never one repeating tile."""
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0:
+            continue
+        rec = records.get(norm(_re.sub(r"\.\d{3}$", "", mat.name)))
+        tex = (rec or {}).get("texture") or {}
+        maps = tex.get("maps") if tex.get("available") else None
+        nt = mat.node_tree
+        if not maps or any(x.type == "TEX_IMAGE" for x in nt.nodes):
+            continue
+        b = _principled(nt)
+        if b is None or not os.path.isfile(maps.get("diff", "")):
+            continue
+        tile = float((tex.get("tile_mm") or [1000.0])[0]) / 1000.0
+        if _re.search(r"parquet|herringbone", mat.name, _re.I):
+            tile = min(tile, 1.2)  # a chevron floor reads as planks 60-90 mm wide
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (1.0 / tile,) * 3
+        nt.links.new(geo.outputs["Position"], mp.inputs["Vector"])
+
+        def img(path, data):
+            t = nt.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(path, check_existing=True)
+            t.image.colorspace_settings.is_data = data
+            t.projection, t.projection_blend = "BOX", 0.2
+            t.interpolation = "Smart" if hasattr(t, "interpolation") else t.interpolation
+            nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+            return t
+        d = img(maps["diff"], False)
+        ns = nt.nodes.new("ShaderNodeTexNoise")  # slow drift of brightness across a big surface
+        ns.inputs["Scale"].default_value, ns.inputs["Detail"].default_value = 0.35, 3.0
+        nt.links.new(geo.outputs["Position"], ns.inputs["Vector"])
+        drift = nt.nodes.new("ShaderNodeMapRange")
+        drift.inputs["To Min"].default_value, drift.inputs["To Max"].default_value = 0.88, 1.10
+        nt.links.new(ns.outputs["Fac"], drift.inputs["Value"])
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1.0
+        nt.links.new(d.outputs["Color"], mx.inputs[6])
+        nt.links.new(drift.outputs["Result"], mx.inputs[7])
+        nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+        if os.path.isfile(maps.get("rough", "")):
+            r = img(maps["rough"], True)
+            rng = nt.nodes.new("ShaderNodeMapRange")
+            base_r = float(rec.get("roughness", 0.6))
+            rng.inputs["To Min"].default_value, rng.inputs["To Max"].default_value = 0.28, min(1.0, max(0.55, base_r))
+            nt.links.new(r.outputs["Color"], rng.inputs["Value"])
+            nt.links.new(rng.outputs["Result"], b.inputs["Roughness"])
+        bump = nt.nodes.new("ShaderNodeBump")  # relief from the colour picture (tangent-space normal maps need UVs; a box projection has none)
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.35, 0.003
+        nt.links.new(d.outputs["Color"], bump.inputs["Height"])
+        bev = next((x for x in nt.nodes if x.type == "BEVEL"), None)
+        if bev is not None:
+            nt.links.new(bump.outputs["Normal"], bev.inputs["Normal"])
+        else:
+            nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+        n += 1
+    return n
+
+
+TEX_LAID = texture_pass()
 MAT_UPGRADES = upgrade_materials()
 
+# ---- glass: per object, a thin sheet (pane, table top, curtain) or a solid ---------------------------------------------------
+_SHEER = _re.compile(r"sheer|voile|curtain", _re.I)
+LIGHTING_DAYLIGHT = LIGHT["mode"] in ("day", "site_sun", "overcast", "golden_hour")
+# a window-view filter: what a camera ray sees through a pane (the garden, the sky) is held down by this many stops, so the
+# view stays in the picture and does not burn out against a room lit to the exposure of its own walls (light rays are not touched)
+WINDOW_ND = {"day": 0.70, "site_sun": 0.70, "overcast": 0.60, "golden_hour": 0.30, "dusk": 0.55, "warm_evening": 0.55, "night": 1.0}.get(LIGHT["mode"], 0.25)
+WINDOW_ND = float(LIGHT.get("window_nd", WINDOW_ND))
+
+
+def _closed_mesh(o):
+    import bmesh
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(o.data)
+        return all(len(e.link_faces) == 2 for e in bm.edges)
+    finally:
+        bm.free()
+
+
+def _camera_ray_mix(nt, fac_value):
+    """A node that is 1 for everything but camera rays, fac_value for camera rays."""
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = 0.0, 1.0
+    mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = 1.0, fac_value
+    nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"])
+    return mr.outputs["Result"]
+
+
+def _thin_glass(mat, tint_amount=0.35, nd=1.0):
+    """A sheet of glass: clear to light (shadow rays too, so the sun reaches the room), a Fresnel reflection, a faint tint."""
+    nt = mat.node_tree
+    b = _principled(nt)
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    col = list(b.inputs["Base Color"].default_value)[:3]
+    tint = [1.0 - tint_amount + tint_amount * c for c in col]
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    gl = _new_glossy(nt)
+    gl.inputs["Roughness"].default_value = 0.01
+    gl.inputs["Color"].default_value = (1, 1, 1, 1)
+    mx = nt.nodes.new("ShaderNodeMixShader")
+    # Schlick on |I . N|: a sheet whose face points the wrong way (SketchUp's OBJ often does) must still reflect 4 % head on, not
+    # behave as the inside of glass (the Fresnel node then returns total reflection and the pane renders as a black mirror)
+    gm = nt.nodes.new("ShaderNodeNewGeometry")
+    dt = nt.nodes.new("ShaderNodeVectorMath")
+    dt.operation = "DOT_PRODUCT"
+    nt.links.new(gm.outputs["Incoming"], dt.inputs[0])
+    nt.links.new(gm.outputs["Normal"], dt.inputs[1])
+    ab = nt.nodes.new("ShaderNodeMath")
+    ab.operation = "ABSOLUTE"
+    nt.links.new(dt.outputs["Value"], ab.inputs[0])
+    om = nt.nodes.new("ShaderNodeMath")
+    om.operation = "SUBTRACT"
+    om.inputs[0].default_value = 1.0
+    nt.links.new(ab.outputs[0], om.inputs[1])
+    pw = nt.nodes.new("ShaderNodeMath")
+    pw.operation = "POWER"
+    pw.inputs[1].default_value = 5.0
+    nt.links.new(om.outputs[0], pw.inputs[0])
+    sc_ = nt.nodes.new("ShaderNodeMath")
+    sc_.operation = "MULTIPLY_ADD"
+    sc_.inputs[1].default_value, sc_.inputs[2].default_value = 0.96, 0.04
+    nt.links.new(pw.outputs[0], sc_.inputs[0])
+    fr = type("F", (), {"outputs": {"Fac": sc_.outputs[0]}})()
+    if nd < 1.0:  # the window-view filter, on camera rays only
+        mul = nt.nodes.new("ShaderNodeMix")
+        mul.data_type, mul.blend_type = "RGBA", "MULTIPLY"
+        mul.inputs[0].default_value = 1.0
+        mul.inputs[6].default_value = (*tint, 1)
+        g = nt.nodes.new("ShaderNodeCombineColor")
+        f = _camera_ray_mix(nt, nd)
+        for k in ("Red", "Green", "Blue"):
+            nt.links.new(f, g.inputs[k])
+        nt.links.new(g.outputs["Color"], mul.inputs[7])
+        nt.links.new(mul.outputs[2], tr.inputs["Color"])
+    else:
+        tr.inputs["Color"].default_value = (*tint, 1)
+    nt.links.new(fr.outputs["Fac"], mx.inputs[0])
+    nt.links.new(tr.outputs["BSDF"], mx.inputs[1])
+    nt.links.new(gl.outputs["BSDF"], mx.inputs[2])
+    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
+
+
+def _sheer(mat):
+    """A sheer curtain: light goes through it and is scattered (a soft glow, a soft shadow), the rest of it is cloth."""
+    nt = mat.node_tree
+    b = _principled(nt)
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    col = list(b.inputs["Base Color"].default_value)[:3]
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    tl = nt.nodes.new("ShaderNodeBsdfTranslucent")
+    tl.inputs["Color"].default_value = (*[min(1.0, c * 0.9) for c in col], 1)
+    df = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    df.inputs["Color"].default_value = (*[min(1.0, c * 0.9) for c in col], 1)
+    if WINDOW_ND < 1.0:  # what is seen of the daylight behind a sheer is held down like the window view
+        g2 = nt.nodes.new("ShaderNodeCombineColor")
+        f2 = _camera_ray_mix(nt, 1.2 * WINDOW_ND)
+        for k in ("Red", "Green", "Blue"):
+            nt.links.new(f2, g2.inputs[k])
+        nt.links.new(g2.outputs["Color"], tr.inputs["Color"])
+        m_ = nt.nodes.new("ShaderNodeMix")
+        m_.data_type, m_.blend_type = "RGBA", "MULTIPLY"
+        m_.inputs[0].default_value = 1.0
+        m_.inputs[6].default_value = (*[min(1.0, c * 0.9) for c in col], 1)
+        nt.links.new(g2.outputs["Color"], m_.inputs[7])
+        nt.links.new(m_.outputs[2], tl.inputs["Color"])
+    m1 = nt.nodes.new("ShaderNodeMixShader")
+    m1.inputs[0].default_value = 0.5
+    nt.links.new(tl.outputs["BSDF"], m1.inputs[1])
+    nt.links.new(df.outputs["BSDF"], m1.inputs[2])
+    m2 = nt.nodes.new("ShaderNodeMixShader")
+    m2.inputs[0].default_value = 0.34  # how much of the curtain is cloth (the rest is see-through: the garden shows through a sheer)
+    ls = nt.nodes.new("ShaderNodeLightPath")  # a shadow ray sees a thinner cloth: the sun comes through and lies on the floor as a patch
+    sh = nt.nodes.new("ShaderNodeMapRange")
+    sh.inputs["To Min"].default_value, sh.inputs["To Max"].default_value = 0.55, 0.10
+    nt.links.new(ls.outputs["Is Shadow Ray"], sh.inputs["Value"])
+    nt.links.new(sh.outputs["Result"], m2.inputs[0])
+    nt.links.new(tr.outputs["BSDF"], m2.inputs[1])
+    nt.links.new(m1.outputs["Shader"], m2.inputs[2])
+    nt.links.new(m2.outputs["Shader"], out.inputs["Surface"])
+
+
+def glass_pass():
+    done = {"thin": 0, "solid": 0, "sheer": 0}
+    cache = {}
+    for o in list(scene.objects):
+        if o.type != "MESH":
+            continue
+        d = o.dimensions
+        thin = min(d.x, d.y, d.z) < 0.06
+        closed = None
+        for sl in o.material_slots:
+            m = sl.material
+            if m is None or not m.use_nodes:
+                continue
+            b = _principled(m.node_tree)
+            if b is None:
+                continue
+            try:
+                tw = b.inputs["Transmission Weight"].default_value
+            except KeyError:
+                continue
+            if tw <= 0.5:
+                continue
+            kind = "sheer" if _SHEER.search(m.name) else "thin" if thin else "solid"
+            if kind == "solid":
+                if closed is None:
+                    closed = _closed_mesh(o)
+                if not closed:  # an open shell cannot refract: a sheet
+                    kind = "thin"
+            key = (m.name, kind)
+            if key not in cache:
+                mm = m.copy()
+                mm.name = f"{m.name}.{kind}"
+                if kind == "thin":
+                    _thin_glass(mm, tint_amount=0.62 if _SMOKED.search(m.name) else 0.35, nd=WINDOW_ND if min(d.x, d.y) < 0.06 and d.z > 0.5 else 1.0)  # a vertical pane is a window; a table top is not
+                elif kind == "sheer":
+                    _sheer(mm)
+                else:
+                    bb = _principled(mm.node_tree)
+                    _set(bb, "IOR", 1.5)
+                    _set(bb, "Roughness", 0.0)
+                    _set(bb, "Transmission Weight", 1.0)
+                    _set(bb, "Alpha", 1.0)
+                    col = list(bb.inputs["Base Color"].default_value)[:3]
+                    _set(bb, "Base Color", (*[0.8 + 0.2 * c for c in col], 1))
+                cache[key] = mm
+            sl.material = cache[key]
+            done[kind] += 1
+    return done
+
+
+GLASS = glass_pass()
+MAT_UPGRADES.update({"glass_" + k: v for k, v in GLASS.items()})
+
 # ---- lighting presets ---------------------------------------------------------------------------------------------
+# Units: the sun lamp is the real sun scaled down (strength S W/m2 stands for S * 24 W/m2); lamps are in lumens and made
+# consistent with it (point watts = lumens * pi / 683 / 24; an emitting surface: strength = lumens / 683 / 24 / area).
+SCALE = 1.0 / 24.0
+SUN_BASE, SKY_BASE = 6.0, 1.0
+SUN_MULT = float(LIGHT.get("sun_strength", 2.0))  # a clear key light: crisp sun patches, deeper shadows
+SKY_MULT = float(LIGHT.get("sky_strength", 0.7))
+GAIN = float(LIGHT.get("interior_gain", 1.0))
+MODE = LIGHT["mode"]
+LAMPS_ON = (MODE in ("night", "dusk", "golden_hour", "warm_evening")) or bool(LIGHT.get("lamps"))
+if "lamps" in LIGHT and not LIGHT["lamps"]:
+    LAMPS_ON = False
+LIGHT_COUNT = {"downlight": 0, "pendant": 0, "strip": 0, "lamp": 0, "sconce": 0, "portal": 0, "extra": 0}
+
+
+def lm_to_w(lm):
+    return lm * math.pi / 683.0 * SCALE
+
+
+def lm_to_strength(lm, area):
+    return lm / 683.0 * SCALE / (math.pi * max(area, 1e-4))
+
+
+def lamp_rgb(k):
+    c = np.clip(kel(float(k)), 0.01, 1.0) ** 2.2  # sRGB-ish to linear
+    return tuple(float(v) for v in c / c.max())
+
+
+def studio_hdri(name):
+    """A CC0 studio-light panorama that ships inside Blender's own install (datafiles/studiolights/world): nothing is downloaded."""
+    p = os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "studiolights", "world", name + ".exr")
+    return p if os.path.isfile(p) else None
+
+
+def env_node(nt, name, rot_deg=0.0):
+    """An environment texture node (rotated about Z) with the named studio light, or None."""
+    p = studio_hdri(name)
+    if not p:
+        return None
+    env = nt.nodes.new("ShaderNodeTexEnvironment")
+    env.image = bpy.data.images.load(p, check_existing=True)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(rot_deg))
+    nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
+    return env
+
+
 def sky_node(nt, elev, rot):
     sky = nt.nodes.new("ShaderNodeTexSky")
     types = [i.identifier for i in bpy.types.ShaderNodeTexSky.bl_rna.properties["sky_type"].enum_items]
@@ -319,8 +682,8 @@ def sky_node(nt, elev, rot):
     return sky
 
 
-def set_world(elev_deg, rot_deg, strength, sun_energy, sun_colour, flat=None):
-    """Replace the sky and the sun lamp. flat: a plain RGB world (overcast, night)."""
+def set_world(elev_deg, rot_deg, sky_strength, sun_energy, sun_colour, flat=None):
+    """Replace the sky and the sun lamp. flat: a plain RGB world (overcast)."""
     w = bpy.data.worlds.new("StudioSky")
     scene.world = w
     w.use_nodes = True
@@ -328,42 +691,557 @@ def set_world(elev_deg, rot_deg, strength, sun_energy, sun_colour, flat=None):
     bgn = next(n for n in nt.nodes if n.type == "BACKGROUND")
     if flat is None:
         sky = sky_node(nt, math.radians(elev_deg), math.radians(rot_deg))
-        nt.links.new(sky.outputs["Color"], bgn.inputs["Color"])
+        for k, v in (("air_density", 0.8), ("aerosol_density", 1.6), ("ozone_density", 1.0)):
+            if hasattr(sky, k):
+                setattr(sky, k, v)
+        # camera rays see the sky as it is; the light the sky throws into the room is a little less blue (a bounced, hazy sky)
+        hs = nt.nodes.new("ShaderNodeHueSaturation")
+        hs.inputs["Saturation"].default_value = 0.40
+        nt.links.new(sky.outputs["Color"], hs.inputs["Color"])
+        lpw = nt.nodes.new("ShaderNodeLightPath")
+        mxc = nt.nodes.new("ShaderNodeMix")
+        mxc.data_type = "RGBA"
+        nt.links.new(lpw.outputs["Is Camera Ray"], mxc.inputs[0])
+        nt.links.new(hs.outputs["Color"], mxc.inputs[6])
+        view_env = None if LIGHT.get("plain_view") else env_node(nt, "forest", float(LIGHT.get("view_rot", 200.0)))  # a window shows a real garden: trees, sky, light
+        if view_env is not None:
+            vg = nt.nodes.new("ShaderNodeMix")
+            vg.data_type, vg.blend_type = "RGBA", "MULTIPLY"
+            vg.inputs[0].default_value = 1.0
+            vg.inputs[7].default_value = (*(float(LIGHT.get("view_gain", 0.55)),) * 3, 1)
+            nt.links.new(view_env.outputs["Color"], vg.inputs[6])
+            nt.links.new(vg.outputs[2], mxc.inputs[7])
+            VIEW_ENV[0] = True
+        else:
+            nt.links.new(sky.outputs["Color"], mxc.inputs[7])
+        nt.links.new(mxc.outputs[2], bgn.inputs["Color"])
     else:
         bgn.inputs["Color"].default_value = (*flat, 1)
-    bgn.inputs["Strength"].default_value = strength
+    bgn.inputs["Strength"].default_value = sky_strength * SKY_MULT
     for o in [o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN"]:
         bpy.data.objects.remove(o)
     if sun_energy > 0:
         el, ro = math.radians(elev_deg), math.radians(rot_deg)
         s = bpy.data.objects.new("StudioSun", bpy.data.lights.new("StudioSun", "SUN"))
-        s.data.energy, s.data.angle, s.data.color = sun_energy, math.radians(0.6), sun_colour
+        s.data.energy, s.data.angle, s.data.color = sun_energy * SUN_MULT, math.radians(0.55), sun_colour
         s.rotation_euler = (math.pi / 2 - el, 0, math.pi - ro)
         scene.collection.objects.link(s)
 
 
-MODE = LIGHT["mode"]
-# the median grey each preset is metered to (night dark, dusk and golden low, overcast flat), and a colour grade for the sky-less interior
-METER = {"day": 0.40, "site_sun": 0.40, "golden_hour": 0.35, "overcast": 0.38, "dusk": 0.28, "night": 0.18}.get(MODE, 0.40)
-GRADE_K = {"golden_hour": 8200.0, "dusk": 7600.0, "overcast": 5400.0}.get(MODE)  # a lamp of k kelvin is made neutral: high k warms, low k cools
-if GRADE_K and not POST.get("white_balance_k"):
-    POST["white_balance_k"] = GRADE_K
-if MODE == "site_sun" or LIGHT.get("sun_elevation") is not None or LIGHT.get("sun_azimuth") is not None:
-    el = LIGHT.get("sun_elevation", 40.0)
-    ro = LIGHT.get("sun_azimuth", 115.0)
-    if el > 0:
-        set_world(el, ro, 0.5, 3.5, (1.0, 0.95, 0.88))
+VIEW_ENV = [False]
+SUN_AIM = None
+SUN_FREE = []
+NIGHT_VIEW = None  # the background node's camera-ray strength at night, set once the exposure is known
+
+
+def night_world():
+    """A night: the lamps do the lighting. Camera rays see a dark blue sky (so a window is not a black hole), every other ray a
+    faint cool ambient, so the sky does not light the room."""
+    w = bpy.data.worlds.new("StudioNight")
+    scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")  # horizon glow to zenith
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.5, (0.050, 0.080, 0.160, 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.95, (0.006, 0.012, 0.045, 1)
+    nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+    view = nt.nodes.new("ShaderNodeBackground")
+    nenv = None if LIGHT.get("plain_view") else env_node(nt, "night", float(LIGHT.get("view_rot", 200.0)))
+    if nenv is not None:  # a dark blue sky with the lights of the neighbourhood at the horizon
+        nt.links.new(nenv.outputs["Color"], view.inputs["Color"])
+        VIEW_ENV[0] = True
     else:
-        set_world(el, ro, 0.15, 0, (1, 1, 1))
+        nt.links.new(ramp.outputs["Color"], view.inputs["Color"])
+    amb = nt.nodes.new("ShaderNodeBackground")
+    amb.inputs["Color"].default_value = (0.35, 0.50, 1.0, 1)
+    amb.inputs["Strength"].default_value = 0.0002 * SKY_MULT
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mx = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0])
+    nt.links.new(amb.outputs["Background"], mx.inputs[1])
+    nt.links.new(view.outputs["Background"], mx.inputs[2])
+    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
+    view.inputs["Strength"].default_value = 0.004
+    for o in [o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN"]:
+        bpy.data.objects.remove(o)
+    return view
+
+
+# a colour grade and a meter target per preset, applied unless the caller asked for its own
+def _unblocked(dg, pts, d):
+    """Fraction of the points from which a ray along d leaves the house (panes of glass and curtains do not count as blockers)."""
+    free = 0
+    for p in pts:
+        o = Vector(p)
+        ok = True
+        for _ in range(6):
+            hit, loc, _n, _i, ob, _m = scene.ray_cast(dg, o, d)
+            if not hit:
+                break
+            if ob is not None and (_re.search(r"glass|curtain|sheer|tree|backdrop", ob.name, _re.I) or ob.hide_render):
+                o = loc + d * 0.01
+                continue
+            ok = False
+            break
+        free += ok
+    return free / max(len(pts), 1)
+
+
+def _patch_visible(dg, pts, d, eye, fwd3, vfov_):
+    """How much of the sunlight that comes through the window lands where the camera looks (inside its view)."""
+    hf = math.atan(math.tan(math.radians(vfov_) / 2) * W / H)
+    vis = n = 0
+    for p in pts:
+        hit, loc, _n, _i, ob, _m = scene.ray_cast(dg, p + (-d) * 0.0, -d)  # into the room
+        o = p
+        for _ in range(5):
+            hit, loc, _n, _i, ob, _m = scene.ray_cast(dg, o, -d)
+            if hit and ob is not None and _re.search(r"glass|curtain|sheer", ob.name, _re.I):
+                o = loc - d * 0.01
+                continue
+            break
+        if not hit:
+            continue
+        n += 1
+        v = loc - eye
+        if v.length < 0.2:
+            continue
+        # angles in the camera's own frame
+        up = Vector((0, 0, 1))
+        right = fwd3.cross(up).normalized()
+        upc = right.cross(fwd3).normalized()
+        z_ = v.dot(fwd3)
+        if z_ <= 0.1:
+            continue
+        if abs(math.atan2(v.dot(right), z_)) < hf and abs(math.atan2(v.dot(upc), z_)) < math.radians(vfov_) / 2:
+            vis += 1
+    return vis / max(n, 1)
+
+
+def aim_sun(default=(115.0, 40.0)):
+    """The sun for a day preset, put where it comes in through a window of the room the camera is in and lies on the floor and
+    the walls as patches: windows near the camera and in front of it, then the (azimuth, elevation) nearest to straight in
+    through the window that no wall, slab or parapet outside blocks."""
+    fr = job.get("frames")
+    cams_ = job.get("cameras") or [{}]
+    c0 = fr[len(fr) // 2] if fr else cams_[0]
+    if not c0.get("eye"):
+        return default
+    eye, tgt = Vector(c0["eye"]), Vector(c0["target"])
+    fwd = Vector((tgt.x - eye.x, tgt.y - eye.y, 0)).normalized()
+    fwd3 = (tgt - eye).normalized()
+    vfov_ = float(cams_[0].get("fov") or 40.0)
+    wins = []
+    for o in scene.objects:
+        if o.type == "LIGHT" and o.name.startswith("Portal") and o.data.type == "AREA":
+            d = Vector((o.location.x - eye.x, o.location.y - eye.y, 0))
+            dist = d.length
+            if dist > 9.5 or dist < 0.3:
+                continue
+            sc = o.data.size * o.data.size_y / (1.0 + dist) * (0.4 + max(0.0, fwd.dot(d.normalized())) + 0.5 * abs(fwd.cross(d.normalized()).z))
+            wins.append((sc, o))
+    if not wins:
+        return default
+    wins.sort(key=lambda t: -t[0])
+    dg = bpy.context.evaluated_depsgraph_get()
+    best, bs = default, -1.0
+    for _sc, o in wins[:3]:
+        out = (o.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()
+        az0 = math.degrees(math.atan2(out.x, out.y))
+        pts = [o.matrix_world @ Vector((u * o.data.size / 2, v * o.data.size_y / 2, 0.0)) + out * 0.08 for u in (-0.7, 0.0, 0.7) for v in (-0.7, 0.0, 0.7)]
+        for da in (-45, -35, -28, -20, -12, 0, 12, 20, 28, 35, 45):
+            for el in (30, 36, 42, 48, 55):
+                az = az0 + da
+                r = math.radians
+                d = Vector((math.cos(r(el)) * math.sin(r(az)), math.cos(r(el)) * math.cos(r(az)), math.sin(r(el))))
+                if d.dot(out) <= 0.15:
+                    continue
+                fr_ = _unblocked(dg, pts, d)
+                if fr_ < 0.3:
+                    continue
+                vis = _patch_visible(dg, pts, d, eye, fwd3, vfov_)
+                score = fr_ * (0.4 + 1.6 * vis) * (1.0 + 0.3 * (abs(da) >= 12) - 0.012 * abs(el - 40) - 0.004 * abs(da)) * (0.5 + 0.5 * math.sin(r(el)))
+                if score > bs:
+                    best, bs = (az % 360.0, float(el)), score
+                    SUN_FREE.append(round(fr_, 2))
+        if bs > 0.45:
+            break
+    return best
+
+
+PRESET = {  # meter (median display grey), white balance (kelvin of a lamp made neutral), contrast, bloom
+    "day": (0.50, 7600.0, 0.14, 0.10), "site_sun": (0.50, 7600.0, 0.14, 0.10), "overcast": (0.50, 5600.0, 0.03, 0.06),
+    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.58, 2950.0, 0.32, 0.30), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
+}
+METER, _WB, _CON, _BLOOM = PRESET.get(MODE, PRESET["day"])
+METER = float(LIGHT.get("meter", METER))
+if "vignette" not in POST:
+    POST["vignette"] = {"night": 0.45, "dusk": 0.35, "golden_hour": 0.25, "warm_evening": 0.38}.get(MODE, 0.12)
+METER_PCT = {"night": 82, "dusk": 70, "golden_hour": 60, "warm_evening": 85}.get(MODE, 50)  # a night room is metered on its lit parts, not its dark corners
+if _WB and not POST.get("white_balance_k"):
+    POST["white_balance_k"] = _WB
+if "contrast" not in POST:
+    POST["contrast"] = _CON
+if "bloom" not in POST:
+    POST["bloom"] = _BLOOM
+GRADE_K = None
+
+if MODE == "site_sun" or LIGHT.get("sun_elevation") is not None or LIGHT.get("sun_azimuth") is not None:
+    el = float(LIGHT.get("sun_elevation", 40.0))
+    ro = float(LIGHT.get("sun_azimuth", 115.0))
+    if el > 3:
+        set_world(el, ro, SKY_BASE * 1.0, SUN_BASE * 1.5 * min(1.0, 0.25 + math.sin(math.radians(el)) * 0.9), (1.0, 0.95, 0.88))
+    elif el > -4:  # dawn / dusk
+        set_world(el, ro, 0.25, 0, (1, 1, 1))
+        WINDOW_ND = 0.55
+    else:
+        NIGHT_VIEW = night_world()
+elif MODE == "day":
+    _az, _el = (LIGHT["azimuth"], LIGHT.get("elevation", 42.0)) if LIGHT.get("azimuth") is not None else aim_sun()
+    SUN_AIM = (round(_az, 1), round(_el, 1))
+    set_world(_el, _az, SKY_BASE * 1.0, SUN_BASE * 1.5, (1.0, 0.95, 0.88))  # (a high-key day: the sky fills the shadows)
 elif MODE == "golden_hour":
-    set_world(7.0, LIGHT.get("azimuth", 250.0), 0.45, 5.0, (1.0, 0.62, 0.34))
+    set_world(7.0, LIGHT.get("azimuth", 250.0), 0.8, SUN_BASE * 0.35, (1.0, 0.62, 0.34))
 elif MODE == "dusk":
-    set_world(-2.0, LIGHT.get("azimuth", 250.0), 0.22, 0, (1, 1, 1))
+    set_world(-2.5, LIGHT.get("azimuth", 250.0), 0.35, 0, (1, 1, 1))
+elif MODE == "warm_evening":  # lamps and coves do the lighting; a soft evening sky only comes through the sheers
+    set_world(-1.5, LIGHT.get("azimuth", 250.0), float(LIGHT.get("evening_sky", 0.06)), 0, (1, 1, 1))
 elif MODE == "night":
-    set_world(-30.0, 0, 0.012, 0, (1, 1, 1), flat=(0.035, 0.05, 0.10))
+    NIGHT_VIEW = night_world()
 elif MODE == "overcast":
-    set_world(40.0, 0, 0.9, 0, (1, 1, 1), flat=(0.62, 0.66, 0.72))
-# "day" keeps the calibrated HDRI sky of the Cycles set-up
+    set_world(40.0, 0, 0.55, 0, (1, 1, 1), flat=(0.62, 0.66, 0.72))
+
+
+# ---- the room's fixtures as real emitters --------------------------------------------------------------------------------------
+def _bbox(o):
+    pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    return Vector([min(p[i] for p in pts) for i in range(3)]), Vector([max(p[i] for p in pts) for i in range(3)])
+
+
+def _area(o):
+    s = o.matrix_world.median_scale
+    return sum(p.area for p in o.data.polygons) * s * s
+
+
+def _emit_material(o, kelvin, strength, tag):
+    """The object's emitter material copied with this emission (warm by kelvin); the original stays for the others."""
+    col = lamp_rgb(kelvin)
+    for i, sl in enumerate(o.material_slots):
+        m = sl.material
+        if m is None or not m.use_nodes:
+            continue
+        key = (m.name, round(strength, 3), kelvin)
+        if key not in _EMIT_CACHE:
+            mm = m.copy()
+            mm.name = f"{m.name}.{tag}"
+            b = _principled(mm.node_tree)
+            if b is not None:
+                _set(b, "Emission Color", (*col, 1))
+                _set(b, "Emission Strength", strength)
+                _set(b, "Base Color", (0.9, 0.88, 0.8, 1))
+            _EMIT_CACHE[key] = mm
+        sl.material = _EMIT_CACHE[key]
+
+
+_EMIT_CACHE = {}
+_NEW_LIGHTS = []
+
+
+def _lamp(kind, loc, lm, kelvin, name, direction=None, cone_deg=None, radius=0.04, size=None):
+    """kind: SPOT (cone_deg, direction), POINT, AREA (size = (x, y), direction)."""
+    L = bpy.data.objects.new(name, bpy.data.lights.new(name, kind))
+    d = L.data
+    d.color = lamp_rgb(kelvin)
+    if kind == "SPOT":
+        omega = 2 * math.pi * (1 - math.cos(math.radians(cone_deg) / 2))
+        d.energy = lm_to_w(lm * 4 * math.pi / omega) * GAIN
+        d.spot_size, d.spot_blend, d.shadow_soft_size = math.radians(cone_deg), 0.55, radius
+    elif kind == "POINT":
+        d.energy, d.shadow_soft_size = lm_to_w(lm) * GAIN, radius
+    else:
+        d.shape = "RECTANGLE"
+        d.size, d.size_y = size
+        d.energy = lm_to_w(lm) * GAIN  # a Lambertian rectangle (spread 180): the same lumens
+        d.spread = math.radians(180)
+    L.location = loc
+    if direction is not None:
+        L.rotation_euler = Vector(direction).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(L)
+    _NEW_LIGHTS.append(L)
+    return L
+
+
+_TOK = lambda pat: _re.compile(r"(?<![a-z0-9])(" + pat + r")(?![a-z0-9])", _re.I)
+_RX_GLOBE = _TOK(r"globe|opal|opal_globe|glow_ball|orb")
+_RX_PENDANT = _TOK(r"pendant|chandelier|hanging_light|hanging_lamp|loop_pendant|linear_pendant|light_bar|bar_light|linear_light")
+_RX_STRIP = _TOK(r"led|led_strip|led_profile|cove|cove_light|strip_light|backlight|under_cabinet_led|under_cabinet_light|light_strip|profile_light|shelf_led|shelf_light|wall_wash|wallwash|uplight|light_slot|light_gap|shadow_gap_light|niche_light")
+_RX_LAMP = _TOK(r"table_lamp|floor_lamp|lamp|reading_light|desk_lamp|bedside_lamp")
+_RX_SCONCE = _TOK(r"sconce|wall_light|wall_lamp|wall_washer|picture_light")
+_RX_SKIP = _re.compile(r"rod|cable|canopy|stem|wire|chain|base_|socket|switch|plug|glass_top|post", _re.I)
+
+
+def build_fixtures():
+    for o in [o for o in scene.objects if o.type == "LIGHT" and o.data.type in ("SPOT", "POINT") and o.name.split(".")[0] in ("Downlight", "Bulb")]:
+        bpy.data.objects.remove(o)  # the set-up's rough stand-ins
+    meshes = [o for o in scene.objects if o.type == "MESH" and not o.hide_render]
+    emitter_names = {m for m, v in emissive.items() if v}
+    taken = []  # (kind, location) already given a light: a fixture is lit once
+    pend = []
+    for o in meshes:
+        mats = [m.name for m in o.data.materials if m]
+        lo, hi = _bbox(o)
+        size = hi - lo
+        centre = (lo + hi) / 2
+        nm = o.name
+        all_em = bool(mats) and all(m.split(".")[0] in emitter_names or emissive.get(m) for m in mats)
+        if all_em and max(size.x, size.y) < 0.3 and size.z < 0.12:  # a downlight diffuser: a spot cone + the glowing face
+            if LAMPS_ON:
+                _lamp("SPOT", (centre.x, centre.y, lo.z - 0.012), 600 * 0.6, 3300, "Downlight", (0, 0, -1), 62, 0.03)
+                _emit_material(o, 3300, lm_to_strength(600 * 0.4, max(size.x * size.y * 0.78, 1e-3)) * 0.5 + 6.0, "dl")
+            else:
+                _emit_material(o, 3000, 0.0, "dl_off")
+            LIGHT_COUNT["downlight"] += 1
+            taken.append(("downlight", centre))
+        elif all_em and max(size.x, size.y, size.z) >= 0.3:  # a strip (cove, under-cabinet, backlight): the surface itself emits
+            length = max(size.x, size.y, size.z)
+            lm = 1200.0 * length
+            _emit_material(o, 2900, lm_to_strength(lm, _area(o)) * GAIN if LAMPS_ON else 0.0, "strip")
+            LIGHT_COUNT["strip"] += 1
+            taken.append(("strip", centre))
+        elif _RX_GLOBE.search(nm) and not _RX_SKIP.search(nm) and max(size.x, size.y, size.z) < 0.5:  # an opal globe: it glows itself and lights its surroundings
+            if LAMPS_ON:
+                _lamp("POINT", (centre.x, centre.y, centre.z), 250, 2700, "Globe", radius=max(0.03, 0.4 * max(size.x, size.y)))
+                _emit_material(o, 2700, min(40.0, lm_to_strength(250 * 0.5, max(_area(o), 1e-3))), "globe")
+            LIGHT_COUNT["pendant"] += 1
+            taken.append(("pendant", centre))
+        elif _RX_PENDANT.search(nm) and not _RX_SKIP.search(nm) and max(size.x, size.y) < 1.5:
+            pend.append((o, lo, hi))
+        elif _RX_STRIP.search(nm) and not _RX_SKIP.search(nm) and not all_em and max(size.x, size.y, size.z) >= 0.3 and sorted([size.x, size.y, size.z])[1] <= 0.25:  # a line, not a ceiling or panel that merely carries the word cove
+            length = max(size.x, size.y, size.z)
+            if LAMPS_ON:
+                _emit_material(o, 2900, lm_to_strength(1200.0 * length, _area(o)) * GAIN, "strip")
+            LIGHT_COUNT["strip"] += 1
+            taken.append(("strip", centre))
+        elif _RX_SCONCE.search(nm) and not _RX_SKIP.search(nm) and max(size.x, size.y, size.z) < 0.8:
+            if LAMPS_ON:
+                _lamp("POINT", (centre.x, centre.y, centre.z), 300, 2700, "Sconce", radius=0.04)
+                _emit_material(o, 2700, lm_to_strength(300 * 0.3, _area(o)), "sconce")
+            LIGHT_COUNT["sconce"] += 1
+            taken.append(("sconce", centre))
+        elif (_RX_LAMP.search(nm) or ("shade" in nm.lower() and "pendant" not in nm.lower())) and not _RX_SKIP.search(nm) and max(size.x, size.y) < 0.8 and size.z < 1.0:
+            if LAMPS_ON:
+                _lamp("POINT", (centre.x, centre.y, centre.z), 600, 2700, "Lamp", radius=0.05)
+                _emit_material(o, 2700, lm_to_strength(600 * 0.35, _area(o)), "shade")
+            LIGHT_COUNT["lamp"] += 1
+            taken.append(("lamp", centre))
+    # pendants: the pieces of one fitting (drum, cap, rod) stand within 0.3 m of each other in plan; the light is under the drum
+    pend.sort(key=lambda t: -(t[2].x - t[1].x) * (t[2].y - t[1].y))
+    groups = []
+    for o, lo, hi in pend:
+        c = (lo + hi) / 2
+        for g in groups:
+            if (g["c"].x - c.x) ** 2 + (g["c"].y - c.y) ** 2 < 0.3 ** 2:
+                g["lo"].z = min(g["lo"].z, lo.z)
+                break
+        else:
+            groups.append({"c": c, "lo": lo.copy(), "w": max(hi.x - lo.x, hi.y - lo.y), "o": o})
+    for g in groups:
+        if g["w"] < 0.08:
+            continue
+        LIGHT_COUNT["pendant"] += 1
+        if not LAMPS_ON:
+            continue
+        r = min(0.45 * g["w"], 0.3)
+        z = g["lo"].z
+        _lamp("POINT", (g["c"].x, g["c"].y, z - 0.03), 800 * 0.5, 2700, "Pendant", radius=0.05)
+        _emit_material(g["o"], 2700, lm_to_strength(800 * 0.3, _area(g["o"])), "pend")  # the shade glows
+        # a glowing diffuser disc under the drum (what the camera sees and what lights the table)
+        me = bpy.data.meshes.new("PendantDisc")
+        import bmesh
+        bm = bmesh.new()
+        bmesh.ops.create_circle(bm, cap_ends=True, radius=r, segments=32, matrix=__import__("mathutils").Matrix.Translation((g["c"].x, g["c"].y, z - 0.004)) @ __import__("mathutils").Matrix.Rotation(math.pi, 4, "X"))
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new("PendantDisc", me)
+        mt = bpy.data.materials.new("PendantGlow")
+        mt.use_nodes = True
+        b = _principled(mt.node_tree)
+        _set(b, "Emission Color", (*lamp_rgb(2700), 1))
+        _set(b, "Emission Strength", lm_to_strength(800 * 0.5, math.pi * r * r) * GAIN)
+        _set(b, "Base Color", (0.9, 0.85, 0.7, 1))
+        me.materials.append(mt)
+        scene.collection.objects.link(ob)
+        ob.visible_shadow = False
+    return LIGHT_COUNT
+
+
+def _glow_bar(loc, sz, kelvin, lm):
+    """A thin emissive bar (the LED profile) at loc; sz = (x, y) metres: the long side is the run."""
+    import bmesh
+    from mathutils import Matrix
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(loc) @ Matrix.Diagonal((sz[0], sz[1], 0.012, 1.0)))
+    me = bpy.data.meshes.new("GlowBar")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("GlowBar", me)
+    mt = bpy.data.materials.new("GlowBarMat")
+    mt.use_nodes = True
+    b = _principled(mt.node_tree)
+    _set(b, "Base Color", (0.9, 0.85, 0.75, 1))
+    _set(b, "Emission Color", (*lamp_rgb(kelvin), 1))
+    _set(b, "Emission Strength", min(60.0, lm_to_strength(lm * 0.5, max(sz[0] * sz[1], 1e-4)) * GAIN))
+    me.materials.append(mt)
+    scene.collection.objects.link(ob)
+    ob.visible_shadow = False
+
+
+# fixtures the SketchUp side listed by type (Procedural light rig: its own names), when none was found by name
+def add_rig_fixtures():
+    n = 0
+    for f in job.get("fixtures") or []:
+        if not LAMPS_ON or str(f.get("fitting", "")).startswith("Window"):
+            continue
+        loc = Vector([v / 1000.0 for v in f["location_mm"]])
+        if any((loc - c).length < 0.45 for _k, c in TAKEN_ALL):
+            continue
+        fit = str(f.get("fitting", ""))
+        k = f.get("kelvin") or 2900
+        if f["kind"] == "SPOT":
+            _lamp("SPOT", loc, 600, k, "RigDownlight", (0, 0, -1), float(f.get("beam_deg", 80)), 0.03)
+        elif f["kind"] == "POINT":
+            _lamp("POINT", loc, 800 if "Pendant" in fit else 600 if "lamp" in fit.lower() else 150, k, "RigPoint", radius=max(0.02, float(f.get("radius_mm", 50)) / 1000))
+        else:
+            sz = [max(0.02, s / 1000.0) for s in f.get("size_mm", [20, 400])]
+            length = max(sz)
+            _lamp("AREA", loc, 1200 * length, k, "RigStrip", f.get("direction") or (0, 0, -1), size=(sz[0], sz[1]))
+            _glow_bar(loc, sz, k, 1200 * length)  # the strip itself is seen as a hot line, not just its light
+        n += 1
+    return n
+
+
+TAKEN_ALL = []
+FIX = build_fixtures()
+for _o in scene.objects:
+    if _o.type == "LIGHT" and _o.name.startswith(("Downlight", "Sconce", "Lamp", "Pendant")):
+        TAKEN_ALL.append((_o.name, _o.location.copy()))
+FIX["rig"] = add_rig_fixtures()
+n_spot, n_bulb = FIX["downlight"], FIX["lamp"] + FIX["pendant"]
+if not LAMPS_ON:  # lamps off: the diffusers stay dark (no emission from the set-up's LED material)
+    for _m in bpy.data.materials:
+        if _m.use_nodes and emissive.get(_m.name.split(".")[0]) or emissive.get(_m.name):
+            _b = _principled(_m.node_tree)
+            if _b is not None:
+                _set(_b, "Emission Strength", 0.0)
+
+
+# ---- the view from a window: a ring of garden trees and a hedge on the plot's edge (one mesh; nothing is downloaded) -------------------
+def backdrop():
+    import bmesh
+    from mathutils import Matrix
+    rng = np.random.RandomState(11)
+    cx, cy = (hx0 + hx1) / 2, (hy0 + hy1) / 2
+    r0 = max(hx1 - hx0, hy1 - hy0) / 2 + 11.0
+    bm_t, bm_f, bm_h = bmesh.new(), bmesh.new(), bmesh.new()
+    n = 0
+    for k in range(46):
+        a = 2 * math.pi * (k + rng.uniform(-0.35, 0.35)) / 46
+        d = r0 + rng.uniform(0, 14) + (6 if rng.rand() < 0.4 else 0)
+        x, y = cx + d * math.cos(a) * 1.15, cy + d * math.sin(a)
+        h = rng.uniform(5.0, 9.5)
+        bmesh.ops.create_cone(bm_t, cap_ends=True, segments=7, radius1=0.16, radius2=0.1, depth=h * 0.55, matrix=Matrix.Translation((x, y, low + h * 0.27)))
+        for _ in range(5):
+            rr = rng.uniform(1.8, 3.0) * (h / 7.0)
+            m = Matrix.Translation((x + rng.uniform(-1.3, 1.3), y + rng.uniform(-1.3, 1.3), low + h * 0.62 + rng.uniform(-0.4, 1.8)))
+            bmesh.ops.create_icosphere(bm_f, subdivisions=3, radius=rr, matrix=m)
+        n += 1
+    # a clipped hedge along the near edge, 1.4 m high
+    for k in range(40):
+        a = 2 * math.pi * k / 40
+        x, y = cx + (r0 - 5.0) * math.cos(a) * 1.15, cy + (r0 - 5.0) * math.sin(a)
+        bmesh.ops.create_icosphere(bm_h, subdivisions=2, radius=1.4, matrix=Matrix.Translation((x, y, low + 0.7)) @ Matrix.Diagonal((1.6, 1.6, 0.8, 1.0)))
+    for bm_, nm_, col, rough in ((bm_t, "Trunks", (0.12, 0.08, 0.05), 0.9), (bm_f, "Foliage", (0.07, 0.16, 0.05), 0.8), (bm_h, "Hedge", (0.06, 0.15, 0.05), 0.8)):
+        me = bpy.data.meshes.new(nm_)
+        bm_.to_mesh(me)
+        bm_.free()
+        for p in me.polygons:
+            p.use_smooth = nm_ != "Trunks"
+        ob = bpy.data.objects.new("backdrop " + nm_, me)
+        mt = bpy.data.materials.new(nm_)
+        mt.use_nodes = True
+        b = _principled(mt.node_tree)
+        _set(b, "Roughness", rough)
+        if nm_ != "Trunks":  # leaf colour varies: a noise through a dark-to-light green ramp
+            co = mt.node_tree.nodes.new("ShaderNodeTexCoord")
+            ns = mt.node_tree.nodes.new("ShaderNodeTexNoise")
+            ns.inputs["Scale"].default_value, ns.inputs["Detail"].default_value = 2.2, 6.0
+            rp = mt.node_tree.nodes.new("ShaderNodeValToRGB")
+            rp.color_ramp.elements[0].color = (0.025, 0.07, 0.02, 1)
+            rp.color_ramp.elements[1].color = (0.16, 0.30, 0.07, 1)
+            mt.node_tree.links.new(co.outputs["Object"], ns.inputs["Vector"])
+            mt.node_tree.links.new(ns.outputs["Fac"], rp.inputs["Fac"])
+            mt.node_tree.links.new(rp.outputs["Color"], b.inputs["Base Color"])
+        else:
+            _set(b, "Base Color", (*col, 1))
+        me.materials.append(mt)
+        scene.collection.objects.link(ob)
+        ob.visible_shadow = False  # the garden never shades the house (the sun patches are the point)
+    return n
+
+
+def ceiling_cap():
+    """A room modelled without a ceiling shows the sky (and lights the room blue). When the camera stands inside the walls and nothing is above it,
+    a flat warm-white ceiling is laid at the top of the walls for the picture only (the SketchUp model is not touched)."""
+    cams = job.get("cameras") or []
+    if not cams or job.get("type") in ("top", "panorama") or not LAMPS_ON:
+        return 0
+    import bmesh
+    from mathutils import Matrix
+    eye = Vector(cams[0]["eye"])
+    walls = [o for o in scene.objects if o.type == "MESH" and not o.hide_render and _re.search(r"(^|[^a-z])walls?([^a-z]|$)", o.name, _re.I)]
+    if not walls:
+        return 0
+    los, his = zip(*[_bbox(o) for o in walls])
+    lo = Vector([min(v[i] for v in los) for i in range(3)])
+    hi = Vector([max(v[i] for v in his) for i in range(3)])
+    if not (lo.x < eye.x < hi.x and lo.y < eye.y < hi.y) and job.get("auto_interior"):
+        eye = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 1.3))  # the composed view stands inside the walls: probe the room centre
+    if not (lo.x < eye.x < hi.x and lo.y < eye.y < hi.y) or hi.z < eye.z + 0.8:
+        return 0
+    dg_ = bpy.context.evaluated_depsgraph_get()  # a real ceiling exists when a big flat piece (not a rose or a rod) is hit overhead: nothing is added
+    foot = (hi.x - lo.x) * (hi.y - lo.y)
+    for fx_ in (0.2, 0.4, 0.6, 0.8):
+        for fy_ in (0.2, 0.4, 0.6, 0.8):
+            ok_, _l, _n, _i, ob_, _m = scene.ray_cast(dg_, Vector((lo.x + fx_ * (hi.x - lo.x), lo.y + fy_ * (hi.y - lo.y), 1.3)), Vector((0, 0, 1)))
+            if ok_ and ob_ is not None:
+                a_, b__ = _bbox(ob_)
+                if (b__.x - a_.x) * (b__.y - a_.y) > 0.4 * foot and b__.z - a_.z < 0.6:
+                    return 0
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z - 0.01)) @ Matrix.Diagonal((hi.x - lo.x, hi.y - lo.y, 0.02, 1.0)))
+    me = bpy.data.meshes.new("CeilingCap")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("CeilingCap", me)
+    mt = bpy.data.materials.new("CeilingCapMat")
+    mt.use_nodes = True
+    b_ = _principled(mt.node_tree)
+    _set(b_, "Base Color", (0.88, 0.86, 0.82, 1))
+    _set(b_, "Roughness", 0.9)
+    me.materials.append(mt)
+    scene.collection.objects.link(ob)
+    return 1
+
+
+CEILING_CAP = ceiling_cap()
+
+BACKDROP = 0 if (job.get("type") == "top" or job.get("no_backdrop") or VIEW_ENV[0]) else backdrop()  # (the panorama already has the trees)
 
 # ---- engine and quality ---------------------------------------------------------------------------------------------
 engine = job["engine"]  # CYCLES | EEVEE
@@ -402,6 +1280,12 @@ scene.render.image_settings.color_mode = "RGB"
 scene.render.image_settings.color_depth = "8"
 scene.render.film_transparent = False
 scene.view_settings.exposure = 0.0
+if LIGHT.get("view_transform"):
+    scene.view_settings.view_transform = LIGHT["view_transform"]
+if LIGHT.get("look"):
+    scene.view_settings.look = LIGHT["look"]
+print("VIEW", scene.view_settings.view_transform, "|", scene.view_settings.look,
+      [i.identifier for i in bpy.types.ColorManagedViewSettings.bl_rna.properties["look"].enum_items])
 
 # ---- cameras ----------------------------------------------------------------------------------------------------------
 def make_camera(c):
@@ -452,40 +1336,13 @@ def aim(cam, eye, target, two_point=False, level=False):
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 
 
-# ---- rendering one still, in bands when it is too big for one buffer ---------------------------------------------------
-def render_bands(tag, bands):
-    out = np.zeros((H, W, 3), dtype=np.uint8)
-    tmp = f"{job['base']}.studio_{tag}.png"
-    for i in range(bands):
-        y0, y1 = H * i // bands, H * (i + 1) // bands
-        pad = 24 if bands > 1 else 0  # each band is rendered a little taller and trimmed: the denoiser leaves a faint line at a border
-        r0, r1 = max(0, y0 - pad), min(H, y1 + pad)
-        if bands > 1:
-            scene.render.use_border, scene.render.use_crop_to_border = True, True
-            scene.render.border_min_x, scene.render.border_max_x = 0.0, 1.0
-            scene.render.border_min_y, scene.render.border_max_y = (H - r1) / H, (H - r0) / H
-        else:
-            scene.render.use_border = False
-        scene.render.filepath = tmp
-        progress("rendering", i, bands, band=i + 1, bands=bands)
-        bpy.ops.render.render(write_still=True)
-        b = read_png(tmp)
-        if b.shape[1] == W and abs(b.shape[0] - (r1 - r0)) <= 2 and b.shape[0] != r1 - r0:  # the border rounds to a pixel more or less
-            b = b[:r1 - r0] if b.shape[0] > r1 - r0 else np.concatenate([b, np.repeat(b[-1:], r1 - r0 - b.shape[0], axis=0)])
-        if b.shape[:2] != (r1 - r0, W):
-            raise SystemExit(f"band {i + 1}/{bands} came out {b.shape[1]}x{b.shape[0]}, wanted {W}x{r1 - r0}")
-        out[y0:y1] = b[y0 - r0:y0 - r0 + (y1 - y0)]
-    scene.render.use_border = False
-    if os.path.exists(tmp):
-        os.remove(tmp)
-    return out
-
-
 def meter(target_grey):
-    """A photographer's metering: quarter-size previews, then the exposure that puts the median on a mid grey."""
+    """A photographer's metering: quarter-size previews, then the exposure that puts the median on a mid grey. A night room needs
+    many stops more than a day room (the lamps are 1/1000 of the sun), so the range is wide and the steps repeat."""
     step = 0.0
     saved = (scene.render.resolution_percentage, getattr(scene.cycles, "samples", 0))
-    for _ in range(2):
+    lo_r, hi_r = -6.0, 13.0
+    for _ in range(2 if FAST else 4):
         scene.render.resolution_percentage = 25
         if engine == "CYCLES":
             scene.cycles.samples = 24
@@ -495,54 +1352,593 @@ def meter(target_grey):
         bpy.ops.render.render(write_still=True)
         g = read_png(p).astype(np.float32) / 255.0
         os.remove(p)
-        m = float(np.median(g @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)))
-        d = max(-2.0 - step, min(4.5 - step, 1.3 * math.log2(target_grey / max(m, 1e-3))))
+        m = float(np.percentile(g @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32), METER_PCT))
+        d = max(lo_r - step, min(hi_r - step, 1.4 * math.log2(target_grey / max(m, 1e-3))))
+        if abs(m - target_grey) < 0.025 and abs(d) < 0.25:
+            break
         scene.view_settings.exposure += d
         step += d
-        if abs(d) < 0.1:
-            break
     scene.render.resolution_percentage = saved[0]
     if engine == "CYCLES":
         scene.cycles.samples = saved[1]
     return step
 
 
+def set_night_view():
+    """Night: what a window shows is set against the exposure the room was metered to (the sky must not light the room)."""
+    if NIGHT_VIEW is not None:
+        NIGHT_VIEW.inputs["Strength"].default_value = 0.5 * SKY_MULT / (2.0 ** scene.view_settings.exposure)
+
+
+# ---- tiles: a picture too big for one buffer is rendered in overlapping tiles and stitched with a feathered blend ----------------
+def vram_free_mb():
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10)
+        return float(r.stdout.strip().splitlines()[0])
+    except Exception:
+        return 8000.0
+
+
+def plan_tiles():
+    """(rows, cols, pad, tile_mp). A tile is sized by the memory left on the card: the scene itself (about 3 GB with the
+    textures) stays resident, the rest is render buffers, denoise guides and the denoiser (about 250 MB per megapixel)."""
+    px = W * H
+    free = vram_free_mb()
+    budget = float(job.get("tile_mp") or max(4.0, min(40.0, (free - 3000.0) / 250.0))) * 1e6
+    if engine != "CYCLES" and not job.get("tile_mp"):
+        budget = 60e6
+    n = max(int(job.get("bands", 1)) if not job.get("tile_mp") else 1, math.ceil(px / budget))
+    if n <= 1:
+        return 1, 1, 0, budget / 1e6
+    cols = max(1, min(n, int(round(math.sqrt(n * W / H)))))
+    rows = math.ceil(n / cols)
+    return rows, cols, int(job.get("tile_pad", 64)), budget / 1e6
+
+
+def unique_path(p):
+    """Never overwrite: an existing file keeps its name, the new one gets _2, _3 ..."""
+    if not os.path.exists(p) or job.get("overwrite"):
+        return p
+    stem, ext = os.path.splitext(p)
+    k = 2
+    while os.path.exists(f"{stem}_{k}{ext}"):
+        k += 1
+    return f"{stem}_{k}{ext}"
+
+
+def _save_render_as(path, fmt, depth, mode="RGBA", codec="ZIP", multilayer=False):
+    img = bpy.data.images.get("Render Result")
+    if img is None:
+        return False
+    st = scene.render.image_settings
+    old = (getattr(st, "media_type", None), st.file_format, st.color_depth, st.color_mode)
+    try:
+        if hasattr(st, "media_type"):  # Blender 5: a multilayer EXR is a media type, not a file format
+            st.media_type = "MULTI_LAYER_IMAGE" if multilayer else "IMAGE"
+        st.file_format, st.color_depth, st.color_mode = fmt, depth, mode
+        try:
+            st.exr_codec = codec
+        except (AttributeError, TypeError):
+            pass
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        img.save_render(path, scene=scene)
+        return True
+    except Exception as e:  # noqa: BLE001
+        result.setdefault("extra_errors", []).append(f"{os.path.basename(path)}: {e}")
+        return False
+    finally:
+        if old[0] is not None:
+            st.media_type = old[0]
+        st.file_format, st.color_depth, st.color_mode = old[1:]
+
+
+PASSES = [p for p in (job.get("passes") or [])]
+EXTRA_FILES = []
+OUT_STEM = os.path.splitext(job["output"])[0]
+
+
+result = {}
+PASS_NODE = None
+PASS_SOCKETS = {"depth": ["Depth"], "normal": ["Normal"], "object_index": ["Object Index", "IndexOB"], "material_index": ["Material Index", "IndexMA"],
+                "denoise_albedo": ["Denoising Albedo"], "denoise_normal": ["Denoising Normal"]}
+
+
+def setup_passes():
+    """Passes on request: a compositor File Output (multilayer EXR) beside the picture. The picture itself still comes from Composite."""
+    global PASS_NODE
+    if not PASSES or engine != "CYCLES":
+        return
+    vl = scene.view_layers[0]
+    if "depth" in PASSES:
+        vl.use_pass_z = True
+    if "normal" in PASSES:
+        vl.use_pass_normal = True
+    if "object_index" in PASSES:
+        vl.use_pass_object_index = True
+        for i, o in enumerate(scene.objects):
+            o.pass_index = i + 1
+    if "material_index" in PASSES:
+        vl.use_pass_material_index = True
+        for i, m in enumerate(bpy.data.materials):
+            m.pass_index = i + 1
+    if "denoise_albedo" in PASSES or "denoise_normal" in PASSES:
+        vl.cycles.denoising_store_passes = True
+    ng = bpy.data.node_groups.new("StudioPasses", "CompositorNodeTree")
+    scene.compositing_node_group = ng
+    rl = ng.nodes.new("CompositorNodeRLayers")
+    ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")  # (Blender 5: the group's output is the picture)
+    comp = ng.nodes.new("NodeGroupOutput")
+    ng.links.new(rl.outputs["Image"], comp.inputs[0])
+    fo = ng.nodes.new("CompositorNodeOutputFile")
+    fo.format.media_type = "MULTI_LAYER_IMAGE"
+    fo.format.file_format = "OPEN_EXR_MULTILAYER"
+    fo.format.color_depth = "16"
+    linked = []
+    for p in PASSES:
+        for nm in PASS_SOCKETS.get(p, []):
+            if nm in rl.outputs:
+                fo.file_output_items.new("RGBA", p)
+                ng.links.new(rl.outputs[nm], fo.inputs[p])
+                linked.append(p)
+                break
+    result["passes_linked"] = linked
+    PASS_NODE = fo
+
+
+def pass_target(tag):
+    if PASS_NODE is None:
+        return
+    d = f"{OUT_STEM}_passes"
+    os.makedirs(d, exist_ok=True)
+    PASS_NODE.directory = d
+    PASS_NODE.file_name = (tag + "_") if tag else "passes_"
+
+
+def collect_passes():
+    if PASS_NODE is None:
+        return
+    d = f"{OUT_STEM}_passes"
+    if os.path.isdir(d):
+        for fn in sorted(os.listdir(d)):
+            EXTRA_FILES.append(os.path.join(d, fn))
+
+
+def save_extras(tag):
+    """After a render: the linear EXR intermediate, beside the picture (the passes are written by the compositor during the render)."""
+    if job.get("exr"):
+        p = f"{OUT_STEM}_exr/{tag}.exr" if tag else f"{OUT_STEM}.exr"
+        if _save_render_as(p, "OPEN_EXR", "16"):
+            EXTRA_FILES.append(p)
+
+
+def seam_check(img, xs, ys):
+    """How much a tile seam shows: the change across the seam line against the change one row (column) either side of it, the
+    worst seam of the picture. About 1 is no seam; the picture's own edges and fine detail move it little (they are on both sides)."""
+    L = lambda a: a[..., :3].astype(np.float32) @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    worst, n = 0.0, 0
+    for y in ys[1:-1]:
+        if 8 < y < H - 8:
+            band = L(img[y - 6:y + 6:1, ::max(1, W // 4096)])
+            d = np.abs(np.diff(band, axis=0)).mean(axis=1)  # change between consecutive rows, 11 values; the seam is index 5
+            ref = (d[:4].sum() + d[7:].sum()) / 7.0
+            worst, n = max(worst, float(d[5] / max(ref, 1e-3))), n + 1
+    for x in xs[1:-1]:
+        if 8 < x < W - 8:
+            band = L(img[::max(1, H // 4096), x - 6:x + 6])
+            d = np.abs(np.diff(band, axis=1)).mean(axis=0)
+            ref = (d[:4].sum() + d[7:].sum()) / 7.0
+            worst, n = max(worst, float(d[5] / max(ref, 1e-3))), n + 1
+    return round(worst, 2), n
+
+
+def render_tiles(tag):
+    rows, cols, pad, tile_mp = plan_tiles()
+    xs = [W * c // cols for c in range(cols + 1)]
+    ys = [H * r // rows for r in range(rows + 1)]
+    out = np.zeros((H, W, 3), dtype=np.uint8)
+    tmp = f"{job['base']}.studio_{tag}.png"
+    f = pad // 2
+    total = rows * cols
+    t0 = time.time()
+    for r in range(rows):
+        for c in range(cols):
+            i = r * cols + c
+            x0, x1, y0, y1 = xs[c], xs[c + 1], ys[r], ys[r + 1]
+            ex0, ex1, ey0, ey1 = max(0, x0 - pad), min(W, x1 + pad), max(0, y0 - pad), min(H, y1 + pad)
+            if total > 1:
+                scene.render.use_border, scene.render.use_crop_to_border = True, True
+                scene.render.border_min_x, scene.render.border_max_x = ex0 / W, ex1 / W
+                scene.render.border_min_y, scene.render.border_max_y = (H - ey1) / H, (H - ey0) / H
+            else:
+                scene.render.use_border = False
+            scene.render.filepath = tmp
+            pass_target(f"tile_r{r}_c{c}" if total > 1 else "")
+            progress("rendering", i, total, band=i + 1, bands=total, tile=[r, c], tile_mp=round(tile_mp, 1))
+            bpy.ops.render.render(write_still=True)
+            b = read_png(tmp)
+            eh, ew = ey1 - ey0, ex1 - ex0
+            if b.shape[0] != eh or b.shape[1] != ew:  # the border rounds to a pixel more or less
+                if abs(b.shape[0] - eh) <= 3 and abs(b.shape[1] - ew) <= 3:
+                    b = b[:eh, :ew]
+                    if b.shape[0] < eh:
+                        b = np.concatenate([b, np.repeat(b[-1:], eh - b.shape[0], axis=0)])
+                    if b.shape[1] < ew:
+                        b = np.concatenate([b, np.repeat(b[:, -1:], ew - b.shape[1], axis=1)], axis=1)
+                else:
+                    raise SystemExit(f"tile {r},{c} came out {b.shape[1]}x{b.shape[0]}, wanted {ew}x{eh}")
+            save_extras(f"tile_r{r}_c{c}" if total > 1 else "")
+            px0, px1 = (x0 - f if c > 0 else 0), (min(W, x1 + f) if c < cols - 1 else W)
+            py0, py1 = (y0 - f if r > 0 else 0), (min(H, y1 + f) if r < rows - 1 else H)
+            src = b[py0 - ey0:py1 - ey0, px0 - ex0:px1 - ex0]
+            if (c > 0 or r > 0) and total > 1:
+                w = np.ones((py1 - py0, px1 - px0), dtype=np.float32)
+                if c > 0:
+                    w *= np.clip((np.arange(px0, px1, dtype=np.float32) - (x0 - f)) / max(2 * f, 1), 0, 1)[None, :]
+                if r > 0:
+                    w *= np.clip((np.arange(py0, py1, dtype=np.float32) - (y0 - f)) / max(2 * f, 1), 0, 1)[:, None]
+                for y in range(0, src.shape[0], 512):  # row blocks: a 40 MP tile is never converted whole
+                    hb = min(512, src.shape[0] - y)
+                    dst = out[py0 + y:py0 + y + hb, px0:px1].astype(np.float32)
+                    ww = w[y:y + hb, :, None]
+                    out[py0 + y:py0 + y + hb, px0:px1] = (dst * (1 - ww) + src[y:y + hb].astype(np.float32) * ww + 0.5).astype(np.uint8)
+            else:
+                out[py0:py1, px0:px1] = src
+            del b, src
+    scene.render.use_border = False
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    result["tiles"] = {"rows": rows, "cols": cols, "pad": pad, "tile_mp": round(tile_mp, 1), "vram_free_mb": round(vram_free_mb()), "seconds": round(time.time() - t0, 1)}
+    if total > 1:
+        worst, n = seam_check(out, xs, ys)
+        result["tiles"]["seam_ratio"], result["tiles"]["seams"] = worst, n
+        result["tiles"]["seam_ok"] = worst < 1.6
+    return out
+
+
+render_bands = lambda tag, bands: render_tiles(tag)  # (the name the older code used)
+
+
+# ---- fast cycles (frame sequences): fewer bounces, persistent data, no bevel nodes -------------------------------------------------
+FAST = engine == "CYCLES" and (bool(job.get("fast")) or (job["type"] in ("video", "walkthrough") and int(job["samples"]) <= 32))
+
+
+def strip_bevel():
+    n = 0
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        nt = m.node_tree
+        for b in [x for x in nt.nodes if x.type == "BEVEL"]:
+            src = b.inputs["Normal"].links[0].from_socket if b.inputs["Normal"].is_linked else None
+            for lk in list(b.outputs["Normal"].links):
+                to = lk.to_socket
+                nt.links.remove(lk)
+                if src is not None:
+                    nt.links.new(src, to)
+            nt.nodes.remove(b)
+            n += 1
+    return n
+
+
+if FAST:
+    sc = scene.cycles
+    for _k, _v in (("max_bounces", 6), ("diffuse_bounces", 3), ("glossy_bounces", 3), ("transmission_bounces", 6), ("transparent_max_bounces", 10),
+                   ("adaptive_threshold", 0.07), ("denoising_prefilter", "FAST"), ("sample_clamp_indirect", 6.0), ("denoising_quality", "BALANCED")):
+        try:
+            setattr(sc, _k, _v)
+        except (AttributeError, TypeError):
+            pass
+    scene.render.use_persistent_data = True
+    scene.render.image_settings.compression = 5
+    result_fast_bevel = strip_bevel()
+    POST["bloom"] = 0 if POST.get("bloom_fast") is None else POST["bloom_fast"]  # a frame sequence skips the bloom pass
+    if not USER_POST.get("contrast"):
+        POST["contrast"] = 0  # (the preset S curve is a per-frame pass; a fast frame skips it unless asked)
+setup_passes()
+
+
+# ---- the camera path: [{eye, target, fov | lens, t}] resampled to the frame rate ---------------------------------------------------
+def vfov_of(f, default_v):
+    """Vertical field of view in degrees from a path point: fov (horizontal, degrees) or lens (mm on a 36 mm wide film)."""
+    if f.get("lens"):
+        h = 2 * math.atan(18.0 / float(f["lens"]))
+    elif f.get("fov"):
+        h = math.radians(float(f["fov"]))
+    else:
+        return default_v
+    return math.degrees(2 * math.atan(math.tan(h / 2) * H / W))
+
+
+def resample_path(frames):
+    """Keyframes with a time t (seconds) become one point per frame at job fps over job duration_s; plain frame lists pass through."""
+    fps, dur = job.get("fps"), job.get("duration_s")
+    if not (fps and dur and len(frames) >= 2 and all("t" in f for f in frames)):
+        return frames
+    kf = sorted(frames, key=lambda f: f["t"])
+    n = max(2, int(round(fps * dur)))
+    t0, t1 = kf[0]["t"], kf[-1]["t"]
+    out = []
+    for i in range(n):
+        t = t0 + (t1 - t0) * i / (n - 1)
+        j = max(0, min(len(kf) - 2, next((k for k in range(len(kf) - 1) if kf[k]["t"] <= t <= kf[k + 1]["t"]), len(kf) - 2)))
+        a, b = kf[j], kf[j + 1]
+        u = 0.0 if b["t"] == a["t"] else min(1.0, max(0.0, (t - a["t"]) / (b["t"] - a["t"])))
+        lerp = lambda p, q: [p[k] + (q[k] - p[k]) * u for k in range(3)]
+        d = {"eye": lerp(a["eye"], b["eye"]), "target": lerp(a["target"], b["target"]), "t": t}
+        for k in ("fov", "lens"):
+            if k in a and k in b:
+                d[k] = a[k] + (b[k] - a[k]) * u
+        out.append(d)
+    return out
+
+
+def paused():
+    ctl = job.get("control")
+    if not ctl or not os.path.exists(ctl):
+        return False
+    try:
+        return open(ctl, encoding="utf-8").read().strip().lower().startswith("pause")
+    except OSError:
+        return False
+
+
 # ---- the job ------------------------------------------------------------------------------------------------------------
 cams = job["cameras"]
 bands = int(job.get("bands", 1))
-result = {"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "samples": job["samples"], "bands": bands, "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal}}
+result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "samples": job["samples"], "bands": bands,
+          "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal, "fixtures": FIX, "lamps_on": LAMPS_ON, "ceiling_cap": CEILING_CAP}, "sun_aim": SUN_AIM, "window_nd": WINDOW_ND, "fast": FAST,
+          "backdrop_trees": BACKDROP, "passes": PASSES})
+def pick_hero(hero, aspect):
+    """The first planned view that passes a ray test on the real geometry: a 12 x 8 grid of rays from the eye; reject when more than 15 % hit
+    something nearer than 1.2 m, when the hero piece is cut by the frame or covers under 10 % of it, or when floor / ceiling do not both show."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    scored = []
+    cands_ = list(hero["candidates"])
+    sec_pts = []  # the room's other big pieces that make the picture (a wardrobe wall): a view that shows one is preferred
+    if hero.get("boxes"):
+        for o_ in scene.objects:
+            if o_.type == "MESH" and not o_.hide_render and _re.search(r"wardrobe", o_.name, _re.I):
+                a_, b_ = _bbox(o_)
+                if (b_.x - a_.x) * (b_.y - a_.y) * (b_.z - a_.z) > 0.8:
+                    sec_pts.append((a_ + b_) / 2)
+    if hero.get("boxes"):  # a ring of eye-level views around the hero piece (the planner's own often stand along one wall): the ray test keeps those inside the room
+        bx = hero["boxes"][0]
+        cx_, cy_ = (bx["lo"][0] + bx["hi"][0]) / 2000.0, (bx["lo"][1] + bx["hi"][1]) / 2000.0
+        for hf_ in ((62.0, 76.0) if aspect < 1.0 else (74.0, 90.0)):
+          for rr in (3.0, 3.8, 4.6):
+            for k_ in range(24):
+                an = math.radians(k_ * 15.0)
+                ex, ey = cx_ + rr * math.cos(an), cy_ + rr * math.sin(an)
+                yw = math.degrees(math.atan2(cy_ - ey, cx_ - ex))
+                cands_.append({"eye": [round(ex * 1000), round(ey * 1000), 1300], "target": [round(cx_ * 1000), round(cy_ * 1000), 1100], "focal_mm": round(18.0 / math.tan(math.radians(hf_) / 2), 1),
+                               "hfov": hf_, "yaw_deg": round(yw, 2), "pitch_deg": -2.0, "two_point": True})
+    for c in cands_:
+        eye = Vector([v / 1000.0 for v in c["eye"]])
+        yaw, pitch, hf = math.radians(c["yaw_deg"]), math.radians(c["pitch_deg"]), math.radians(c["hfov"])
+        vf = 2 * math.atan(math.tan(hf / 2) / aspect)
+        fwd, right = Vector((math.cos(yaw), math.sin(yaw), 0)), Vector((math.sin(yaw), -math.cos(yaw), 0))
+        near = top_ok = bot_ok = 0
+        for iy in range(8):
+            for ix in range(12):
+                u, v = (ix + 0.5) / 6.0 - 1.0, 1.0 - (iy + 0.5) / 4.0
+                d = (fwd + right * (u * math.tan(hf / 2)) + Vector((0, 0, 1)) * (v * math.tan(vf / 2) + math.tan(pitch))).normalized()
+                ok, loc, nrm, _i, _o, _m = scene.ray_cast(dg, eye, d, distance=60.0)
+                dist = (loc - eye).length if ok else 60.0
+                near += dist < 1.2
+                if iy == 0 and ok and nrm.z < -0.5:
+                    top_ok += 1
+                if iy == 7 and ok and nrm.z > 0.5:
+                    bot_ok += 1
+        nf = near / 96.0
+        cover, cut = 0.0, False
+        for b in hero.get("boxes") or []:
+            lo, hi = [x / 1000.0 for x in b["lo"]], [x / 1000.0 for x in b["hi"]]
+            pr = []
+            for x in (lo[0], hi[0]):
+                for y in (lo[1], hi[1]):
+                    r_ = Vector((x - eye.x, y - eye.y, hi[2] - eye.z))
+                    f_ = r_.dot(fwd)
+                    if f_ < 0.08:
+                        cut = True
+                        continue
+                    pr.append((r_.dot(right) / f_ / math.tan(hf / 2), (r_.z / f_ - math.tan(pitch)) / math.tan(vf / 2)))
+            if pr:
+                if any(abs(q[0]) > 0.97 or abs(q[1]) > 0.97 for q in pr):
+                    cut = True
+                cover = max(cover, (max(q[0] for q in pr) - min(q[0] for q in pr)) * 0.5 * (max(abs(q[1]) for q in pr) + 0.25) * 0.5)
+        ang_, dist_h = 40.0, 0.0
+        if hero.get("boxes"):  # the angle between the view and the hero's long axis (a bed seen three-quarter, about 40 degrees) and the distance to it
+            b0 = hero["boxes"][0]
+            dx_, dy_ = (b0["hi"][0] - b0["lo"][0]), (b0["hi"][1] - b0["lo"][1])
+            ax_ = Vector((1, 0, 0)) if dx_ >= dy_ else Vector((0, 1, 0))
+            ang_ = math.degrees(math.acos(min(1.0, abs(fwd.dot(ax_)))))
+            dist_h = math.hypot((b0["lo"][0] + b0["hi"][0]) / 2000.0 - eye.x, (b0["lo"][1] + b0["hi"][1]) / 2000.0 - eye.y)
+        sec_in = 0
+        for sp_ in sec_pts[:1]:
+            r2_ = sp_ - eye
+            f2_ = r2_.dot(fwd)
+            if f2_ > 0.3 and abs(r2_.dot(right) / f2_ / math.tan(hf / 2)) < 0.9:
+                sec_in = 1
+        passed = nf <= 0.15 and not cut and (cover >= 0.10 or not hero.get("boxes")) and top_ok >= 3 and bot_ok >= 3
+        scored.append((passed, -(nf * 3.0 + (1.0 if cut else 0.0) + (0.0 if top_ok >= 3 and bot_ok >= 3 else 0.5)), c, {"near": round(nf, 2), "cut": cut, "cover": round(cover, 2), "ang": round(ang_, 1), "sec": sec_in, "dist": round(dist_h, 2), "ceil_rays": top_ok, "floor_rays": bot_ok}))
+        if passed and hero.get("boxes") is None:
+            return c, scored[-1][3], True, len(scored)
+    ok_ = [t for t in scored if t[0]]
+    if ok_:  # of the views that pass, the one that shows the hero piece biggest and whole (a bed about half the frame width), not just the first
+        top = max(ok_, key=lambda t: min(t[3]["cover"], 0.18) - 0.5 * t[3]["near"] - 0.35 * abs(t[3]["ang"] - 40.0) / 90.0 - 0.10 * max(0.0, 4.2 - t[3]["dist"]) - 0.05 * max(0.0, t[3]["dist"] - 5.2) + 0.12 * t[3]["sec"])
+        return top[2], top[3], True, len(scored)
+    best = max(scored, key=lambda t: t[1])
+    return best[2], best[3], False, len(scored)
+
+
+def auto_hero():
+    """No room records (a model that is not an AI house): the room is the walls' footprint, the hero piece the bed (else the largest soft piece);
+    candidate views stand 0.35 m inside each corner and edge middle, eye 1.3 m, looking at the hero; pick_hero ray-tests them on the real geometry."""
+    walls = [o for o in scene.objects if o.type == "MESH" and not o.hide_render and _re.search(r"(^|[^a-z])walls?([^a-z]|$)", o.name, _re.I)]
+    if not walls:
+        return None
+    los, his = zip(*[_bbox(o) for o in walls])
+    lo = Vector([min(v[i] for v in los) for i in range(3)])
+    hi = Vector([max(v[i] for v in his) for i in range(3)])
+    pieces = []
+    for o in scene.objects:
+        if o.type != "MESH" or o.hide_render:
+            continue
+        a, b = _bbox(o)
+        if lo.x - 0.2 < a.x and b.x < hi.x + 0.2 and lo.y - 0.2 < a.y and b.y < hi.y + 0.2 and b.z < 2.0 and (b.x - a.x) * (b.y - a.y) > 0.25:
+            pieces.append((o, a, b))
+    bed = [t for t in pieces if _re.search(r"(^|[^a-z])bed([^a-z]|$)|bed_", t[0].name, _re.I) and (t[2].x - t[1].x) * (t[2].y - t[1].y) > 1.2]
+    hero = bed or [t for t in pieces if _re.search(r"sofa|couch|dining|table", t[0].name, _re.I)]
+    if not hero:
+        return None
+    ha = Vector([min(t[1][i] for t in hero) for i in range(3)])
+    hb = Vector([max(t[2][i] for t in hero) for i in range(3)])
+    centre = (ha + hb) / 2
+    inset = 0.35
+    pts = []
+    xs, ys = (lo.x + inset, (lo.x + hi.x) / 2, hi.x - inset), (lo.y + inset, (lo.y + hi.y) / 2, hi.y - inset)
+    for x in xs:
+        for y in ys:
+            if (x, y) == (xs[1], ys[1]):
+                continue
+            pts.append((x, y))
+    cands = []
+    for x, y in pts:
+        d = math.hypot(centre.x - x, centre.y - y)
+        if d < 2.2 or d > 7.5:
+            continue
+        yaw = math.degrees(math.atan2(centre.y - y, centre.x - x))
+        corner = (x in (xs[0], xs[2])) and (y in (ys[0], ys[2]))
+        for hf in (60.0, 70.0):
+            cands.append((abs(d - 3.8) + (0.0 if corner else 0.8) + (0.0 if hf == 60.0 else 0.2), {
+                "eye": [round(x * 1000), round(y * 1000), 1300], "target": [round(centre.x * 1000), round(centre.y * 1000), 1100], "focal_mm": round(18.0 / math.tan(math.radians(hf) / 2), 1),
+                "hfov": hf, "yaw_deg": round(yaw, 2), "pitch_deg": 0.0, "two_point": True}))
+    if not cands:
+        return None
+    cands.sort(key=lambda t: t[0])
+    return {"candidates": [c for _s, c in cands], "boxes": [{"lo": [round(v * 1000) for v in ha], "hi": [round(v * 1000) for v in hb]}]}
+
+
+if job.get("auto_interior") and not job.get("hero") and job["type"] == "photo":
+    _ci = Vector(cams[0]["eye"])
+    _walls = [o for o in scene.objects if o.type == "MESH" and _re.search(r"(^|[^a-z])walls?([^a-z]|$)", o.name, _re.I)]
+    _inside = False
+    if _walls:
+        _bs = [_bbox(o) for o in _walls]
+        _inside = min(a.x for a, b in _bs) < _ci.x < max(b.x for a, b in _bs) and min(a.y for a, b in _bs) < _ci.y < max(b.y for a, b in _bs) and _ci.z < max(b.z for a, b in _bs)
+    if not _inside:  # the SketchUp view is outside the room (an aerial view): compose a view inside it
+        job["hero"] = auto_hero()
+        result["auto_interior"] = bool(job["hero"])
+
+HERO_PICK = None
+if job.get("hero") and job.get("hero", {}).get("candidates") and job["type"] == "photo":
+    _hc, _hinfo, _hok, _hn = pick_hero(job["hero"], float(W) / float(H))
+    _vf = 2 * math.atan(math.tan(math.radians(_hc["hfov"]) / 2) / (float(W) / float(H)))
+    cams[0].update({"eye": [v / 1000.0 for v in _hc["eye"]], "target": [v / 1000.0 for v in _hc["target"]], "fov": math.degrees(_vf)})
+    job["two_point"] = True
+    HERO_PICK = {"passed": _hok, "tried": _hn, "view": {k: _hc[k] for k in ("eye", "target", "focal_mm", "yaw_deg", "pitch_deg")}, **_hinfo}
+    result["hero_pick"] = HERO_PICK
 cam = make_camera(cams[0])
 two = bool(job.get("two_point"))
 
+def wb_in_view():
+    """White balance as the view transform's curve white level: no post pass, so a frame costs the render alone."""
+    if not POST.get("white_balance_k"):
+        return False
+    lin_ = lambda v: np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+    m = lin_(kel(6500.0)) / lin_(kel(float(POST["white_balance_k"])))
+    m = m / (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2])
+    vs = scene.view_settings
+    vs.use_curve_mapping = True
+    vs.curve_mapping.white_level = (1.0 / m[0], 1.0 / m[1], 1.0 / m[2])
+    vs.curve_mapping.update()
+    return True
+
+
 if job["type"] in ("video", "walkthrough"):
-    frames = job["frames"]  # [{eye, target}] metres
+    frames = resample_path(job["frames"])  # [{eye, target, fov?, lens?}] metres
     os.makedirs(job["frames_dir"], exist_ok=True)
     mid = frames[len(frames) // 2]
     aim(cam, mid["eye"], mid["target"], two)
-    progress("metering", 0, 1)
-    step = meter(METER) if not LIGHT.get("exposure_fixed") else 0.0
-    scene.view_settings.exposure += float(POST.get("exposure", 0.0))
-    result["metered_stops"] = round(step, 2)
     n = len(frames)
-    for i, f in enumerate(frames):
+    marker = os.path.join(job["frames_dir"], "frames_done.txt")
+    done_n = 0
+    if job.get("resume") and os.path.exists(marker):
+        try:
+            done_n = int(open(marker).read().strip())
+        except ValueError:
+            done_n = 0
+        while done_n > 0 and not os.path.exists(os.path.join(job["frames_dir"], f"frame_{done_n:05d}.png")):
+            done_n -= 1  # a frame the marker names is gone: start again from the last one that is there
+    progress("metering", 0, 1)
+    fixed = LIGHT.get("exposure_fixed")
+    resumed_exposure = LIGHT.get("exposure_resume") is not None
+    if resumed_exposure:
+        scene.view_settings.exposure = float(LIGHT["exposure_resume"])  # resume: the total the first run metered (post exposure included)
+        step = float(LIGHT["exposure_resume"])
+    elif not fixed:
+        step = meter(METER)
+    else:
+        step = 0.0
+    if not resumed_exposure:
+        scene.view_settings.exposure += float(POST.get("exposure", 0.0))
+    set_night_view()
+    result["metered_stops"] = round(step, 2)
+    result["exposure_total"] = round(scene.view_settings.exposure, 3)
+    in_view = FAST and wb_in_view()  # fast frames: the white balance rides the view transform
+    need_post = bool(POST.get("contrast")) or bool(POST.get("bloom")) or (bool(POST.get("white_balance_k")) and not in_view)
+    result["post_flags"] = {"in_view": in_view, "need_post": need_post, "post": {k: POST.get(k) for k in ("white_balance_k", "contrast", "bloom")}}
+    if in_view:
+        POST["white_balance_k"] = 0  # (already in the render)
+    default_v = float(cams[0]["fov"])
+    sh = cam.data.sensor_height
+    for i, f in enumerate(frames):  # the whole path as camera keyframes: one animation render keeps the scene loaded between frames
         aim(cam, f["eye"], f["target"], two)
-        out = os.path.join(job["frames_dir"], f"frame_{i + 1:05d}.png")
-        scene.render.filepath = out
-        progress("rendering", i, n, frame=i + 1, frames=n)
-        bpy.ops.render.render(write_still=True)
-    if POST.get("white_balance_k") or POST.get("contrast") or POST.get("bloom"):
-        for i in range(n):  # the same post as a still, frame by frame
-            p = os.path.join(job["frames_dir"], f"frame_{i + 1:05d}.png")
-            im = read_png(p)
-            post(im)
-            write_png(p, im)
+        cam.data.lens = sh / (2.0 * math.tan(math.radians(vfov_of(f, default_v)) / 2.0))
+        cam.keyframe_insert("location", frame=i + 1)
+        cam.keyframe_insert("rotation_euler", frame=i + 1)
+        cam.data.keyframe_insert("lens", frame=i + 1)
+    scene.render.filepath = os.path.join(job["frames_dir"], "frame_#####")
+    scene.render.use_file_extension = True
+    chunk = max(6, int(job.get("fps") or 24))
+    t_chunks, t_post = [], []
+    i0 = done_n
+    while i0 < n:
+        if paused():
+            result.update({"paused": True, "frames_done": i0, "frames": n, "exposure_total": round(scene.view_settings.exposure, 3)})
+            json.dump(result, open(job["result"], "w", encoding="utf-8"), indent=1)
+            progress("paused", i0, n, frame=i0, frames=n)
+            sys.exit(0)
+        i1 = min(n, i0 + chunk)
+        scene.frame_start, scene.frame_end = i0 + 1, i1
+        progress("rendering", i0, n, frame=i0 + 1, frames=n)
+        t1 = time.time()
+        bpy.ops.render.render(animation=True)
+        t_chunks.append((time.time() - t1) / (i1 - i0))
+        if need_post:  # the same post as a still, frame by frame
+            t2 = time.time()
+            for k in range(i0, i1):
+                p = os.path.join(job["frames_dir"], f"frame_{k + 1:05d}.png")
+                im = read_png(p)
+                post(im)
+                write_png(p + ".part", im)
+                os.replace(p + ".part", p)
+            t_post.append((time.time() - t2) / (i1 - i0))
+        with open(marker + ".tmp", "w") as mf:
+            mf.write(str(i1))
+        os.replace(marker + ".tmp", marker)  # a finished frame is one that is graded and listed here
+        i0 = i1
+    result["frame_seconds"] = {"count": n - done_n, "mean": round(sum(t_chunks) / max(len(t_chunks), 1), 2), "post_mean": round(sum(t_post) / max(len(t_post), 1), 2), "chunk": chunk}
+    result["frames_resumed_from"] = done_n
     progress("encoding", n, n)
     ff = job.get("ffmpeg")
     if ff:
+        outv = unique_path(job["output"])
         cmd = [ff, "-y", "-loglevel", "error", "-framerate", str(job["fps"]), "-i", os.path.join(job["frames_dir"], "frame_%05d.png"),
-               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium", "-movflags", "+faststart", job["output"]]
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium", "-movflags", "+faststart", outv]
         r = subprocess.run(cmd, capture_output=True, text=True)
         result["ffmpeg_rc"] = r.returncode
+        result["output"] = outv
         if r.returncode:
             result["ffmpeg_error"] = r.stderr[-400:]
     last = read_png(os.path.join(job["frames_dir"], f"frame_{n:05d}.png"))
@@ -552,14 +1948,22 @@ else:
     c = cams[0]
     aim(cam, c["eye"], c["target"], two, level=bool(c.get("level")))
     dof_on(cam, c["eye"], c["target"])
+    if wb_in_view():  # the white balance rides the view transform: a glowing diffuser goes white, not cyan, and the post pass has less to do
+        POST["white_balance_k"] = 0
     progress("metering", 0, 1)
     step = meter(METER)
+    set_night_view()
+    if NIGHT_VIEW is not None:
+        step += meter(METER)
+        set_night_view()
     scene.view_settings.exposure += float(POST.get("exposure", 0.0))
     result["metered_stops"] = round(step, 2)
-    img = render_bands("still", bands)
+    img = render_tiles("still")
     progress("post", 0, 1)
     result["post_s"] = post(img)
-    write_png(job["output"], img)
+    outp = unique_path(job["output"])
+    write_png(outp, img)
+    result["output"] = outp
     write_thumb(job["thumb"], img)
     if job.get("jpeg"):
         jm = bpy.data.images.new("full", W, H, alpha=False)
@@ -569,12 +1973,14 @@ else:
         jm.pixels.foreach_set(rgba.reshape(-1))
         jm.file_format = "JPEG"
         scene.render.image_settings.quality = 88
-        jm.filepath_raw = job["jpeg"]
+        jm.filepath_raw = unique_path(job["jpeg"])
         jm.save()
         bpy.data.images.remove(jm)
     m = img[::max(1, H // 540), ::max(1, W // 960)].astype(np.float32) / 255.0
     lum = m @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     result["mean"], result["spread"], result["clipped"] = round(float(lum.mean()), 3), round(float(lum.std()), 3), round(float((lum > 0.99).mean()), 3)
+    collect_passes()
+    result["extra_files"] = EXTRA_FILES
 
 result["seconds"] = round(time.time() - T0, 1)
 json.dump(result, open(job["result"], "w", encoding="utf-8"), indent=1)

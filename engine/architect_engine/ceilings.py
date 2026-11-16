@@ -18,7 +18,7 @@ from .furniture import geom as g
 from .furniture import parts as P
 from .furniture.finishes import FINISHES
 
-KINDS = ("slats", "baffles", "beams", "layered", "grid", "metal", "vault")
+KINDS = ("slats", "baffles", "beams", "layered", "grid", "metal", "vault", "raft", "coffer")
 GRID = {"module": 600, "tee_w": 24, "tee_d": 38, "tile_t": 15, "drop": 150}  # exposed T-grid, lay-in tiles, hung 150 below the soffit
 STRIP = {"w": 84, "pitch": 100, "d": 16, "carrier_pitch": 1200, "drop": 120}  # aluminium linear strips on carriers
 VAULT = {"rise_ratio": 0.12, "rise_max": 450, "t": 12, "segments": 12, "inset": 300}  # a gypsum barrel vault along the long side
@@ -36,6 +36,14 @@ def _bbox(face):
 def feature(face, z_soffit, kind, finish=None, lod=2):
     if kind not in KINDS:
         raise ValueError(f"ceiling feature: one of {', '.join(KINDS)}")
+    if kind in ("raft", "coffer"):  # arch_treatments: curved-corner raft with LED lip, coffered beams
+        from . import arch_treatments as AT
+        node = AT.CEILING_FEATURES[kind](face, z_soffit, lod)
+        if node is None:
+            return None
+        x0, y0, x1, y1 = _bbox(face)
+        return {"tree": node, "avoid": [(x0 + 400, y0 + 400, x1 - 400, y1 - 400)] if kind == "raft" else [], "linear": [], "bom": node["bom"],
+                "note": f"{kind} ceiling feature"}
     x0, y0, x1, y1 = _bbox(face)
     W, D = x1 - x0, y1 - y0
     along_x = W >= D  # members run along the long side (slats, baffles); beams span the short side

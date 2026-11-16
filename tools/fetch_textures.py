@@ -40,7 +40,8 @@ ACG_HOST = "https://ambientcg.com/get?file="
 ACG_IDS = {  # set -> tile size in mm when the API gives none (dimension 0)
     "WoodFloor051": None, "WoodFloor064": 1200, "Tiles107": None, "Tiles143": None, "Marble012": 1200, "Marble016": 1200,
     "Marble014": 1200, "Travertine009": None, "Plaster001": 1500, "Fabric061": None, "Concrete034": None,
-    "Terrazzo019L": None, "Wood092": None, "Bricks105": None}
+    "Terrazzo019L": None, "Wood092": None, "Bricks105": None,
+    "Metal009": 600}  # 2026-11-15 (package F, owner: "you can download those"): linear brushed metal for steel, aluminium, brass
 ACG_MAPS = {"Color": "diff", "NormalGL": "nor_gl", "Roughness": "rough"}
 MAX_BYTES = 20 * 2**20  # per download (docs/ASSET_SOURCES.md rule 3)
 

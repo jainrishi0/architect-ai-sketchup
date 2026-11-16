@@ -364,7 +364,7 @@ def pouf(b, width, height):
     r = W / 2
     if shape == "round":
         prof = [(0, lh), (r * .86, lh), (r * .97, lh + bh * .1), (r, lh + bh * .45), (r * .97, lh + bh * .85), (r * .78, lh + bh * .98), (r * .5, lh + bh), (0, lh + bh)]
-        b.turn("Pouf body", prof, (r, r, 0), fab, "upholstered body")
+        b.turn("Pouf body", prof, (r, r, 0), fab, "upholstered body", soft=4)
         zm = lh + bh * 0.45
         b.shell("Welt band", [(r - 8, zm - 7), (r, zm - 7), (r, zm + 7), (r - 8, zm + 7)], (r, r, 0), fab, "piping", seg=b.seg * 2)
         b.turn("Top button", [(0, 0), (22, 0), (22, 5), (0, 8)], (r, r, lh + bh - 8), fab, "button", seg=max(8, b.seg))

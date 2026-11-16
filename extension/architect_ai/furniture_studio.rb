@@ -189,15 +189,17 @@ module ArchitectAI
       rows, hardware, mats = [], Hash.new(0), Hash.new { |h, k| h[k] = { area: 0.0, edge: 0.0 } }
       foam = fabric = 0.0
       items.each do |g|
-        s = JSON.parse(g.get_attribute(DICT, 'schedule'))
-        s['cutting_list'].each do |b|
+        s = (JSON.parse(g.get_attribute(DICT, 'schedule').to_s) rescue nil)
+        next unless s.is_a?(Hash) # a piece with no stored schedule (a house build's furniture) is skipped, never a TypeError
+
+        (s['cutting_list'] || []).each do |b|
           rows << ['Board', g.name, b['part'], b['material'], Units.length(b['thickness_mm']), Units.length(b['length_mm']),
                    Units.length(b['width_mm']), b['qty'], 'fabrication']
           m = mats[[b['material'], b['thickness_mm']]]
           m[:area] += b['length_mm'] * b['width_mm'] * b['qty'] / 1e6
           m[:edge] += (b['edge_band_visible_m'] + b['edge_band_hidden_m']) * b['qty']
         end
-        s['hardware'].each { |h| hardware[[h['item'], h['basis'], h['modelled'] ? 'modelled in 3D' : 'schedule only (not modelled)']] += h['qty'] }
+        (s['hardware'] || []).each { |h| hardware[[h['item'], h['basis'], h['modelled'] ? 'modelled in 3D' : 'schedule only (not modelled)']] += h['qty'] }
         if (u = s['upholstery'])
           foam += u['foam_m3']
           fabric += u['fabric_m2']

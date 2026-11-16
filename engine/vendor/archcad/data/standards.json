@@ -1,0 +1,2249 @@
+{
+  "schema_version": 1,
+  "note": "Machine-readable design and drafting rules. Every value carries its source and confidence. 'secondary' means the value is consistently reported by secondary sources but was not read in the official code text; verify against the adopted code and local bye-laws before relying on it for approval drawings. All lengths mm, areas m2.",
+  "profiles": {
+    "IN-NBC-2016": {
+      "label": "India, National Building Code 2016 Part 3 (residential minimums, advisory)",
+      "rooms": {
+        "habitable_first": {
+          "min_area_m2": 9.5,
+          "min_width_mm": 2400
+        },
+        "habitable_other": {
+          "min_area_m2": 7.5,
+          "min_width_mm": 2400
+        },
+        "kitchen": {
+          "min_area_m2": 5.0,
+          "min_width_mm": 1800
+        },
+        "bathroom": {
+          "min_area_m2": 1.8,
+          "min_width_mm": 1200
+        },
+        "toilet": {
+          "min_area_m2": 1.1,
+          "min_width_mm": 900
+        },
+        "bath_wc_combined": {
+          "min_area_m2": 2.8,
+          "min_width_mm": 1200
+        }
+      },
+      "heights": {
+        "habitable_min_mm": 2750,
+        "wet_min_mm": 2100
+      },
+      "daylight": {
+        "habitable_opening_to_floor_min": 0.1
+      },
+      "stairs": {
+        "riser_max_mm": 190,
+        "tread_min_mm": 250,
+        "width_min_house_mm": 900,
+        "width_min_apartment_mm": 1250
+      },
+      "sources": [
+        {
+          "ref": "BIS: Guide for using NBC 2016",
+          "url": "https://www.bis.gov.in/wp-content/uploads/2022/08/Booklet-Guide-for-Using-NBC-2016.pdf",
+          "type": "primary (structure of the code)"
+        },
+        {
+          "ref": "NBC 2016 thumb rules (room sizes, heights, stairs)",
+          "url": "https://infralens.in/thumbrules",
+          "type": "secondary"
+        },
+        {
+          "ref": "Bathroom regulations India (NBC 2016 & bye-laws)",
+          "url": "https://www.studiomatrx.org/guides/bathroom-building-regulations-india",
+          "type": "secondary"
+        },
+        {
+          "ref": "Habitable room window area 1/10 of floor",
+          "url": "https://infralens.in/thumbrules/habitable-room-window-area-natural-light",
+          "type": "secondary"
+        },
+        {
+          "ref": "Staircase dimensions NBC India",
+          "url": "https://www.aadityainterior.com/blog/staircase-dimensions-riser-tread-and-width-nbc-india",
+          "type": "secondary"
+        }
+      ],
+      "confidence": {
+        "rooms.habitable_first": "high (consistent across sources)",
+        "rooms.habitable_other": "high",
+        "rooms.kitchen": "medium (one source gives 3.3 m2; 5.0 m2 is the majority figure and the stricter one)",
+        "rooms.bathroom": "medium",
+        "rooms.toilet": "medium",
+        "rooms.bath_wc_combined": "medium",
+        "heights.habitable_min_mm": "high",
+        "heights.wet_min_mm": "low (sources give 2100, 2200 or 2400)",
+        "daylight.habitable_opening_to_floor_min": "medium (state rules may require 1/8; climate guidance ranges 1/6 to 1/12)",
+        "stairs": "medium (width varies 900-1250 by building type)"
+      }
+    }
+  },
+  "drafting": {
+    "line_widths_mm": {
+      "series": [
+        0.13,
+        0.18,
+        0.25,
+        0.35,
+        0.5,
+        0.7,
+        1.0,
+        1.4,
+        2.0
+      ],
+      "construction_drawings": "ISO 128-23: normally three widths (narrow, wide, extra-wide) in ratio 1:2:4",
+      "source": "https://www.slideshare.net/slideshow/introduction-of-technical-drawing-standard/128049466; ISO 128-24 sample https://cdn.standards.iteh.ai/samples/29095/b2e50c3f669649ae9387373c7a73346d/ISO-128-24-1999.pdf",
+      "confidence": "high"
+    },
+    "lettering_heights_mm": {
+      "series": [
+        1.8,
+        2.5,
+        3.5,
+        5.0,
+        7.0,
+        10.0,
+        14.0,
+        20.0
+      ],
+      "min_plotted_mm": 1.8,
+      "source": "ISO 3098-1 lettering height series (ratio of about the square root of 2)",
+      "confidence": "medium (from standard practice; ISO text not read here)"
+    },
+    "scales": {
+      "iso_5455_preferred": [
+        1,
+        2,
+        5,
+        10,
+        20,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ],
+      "practice_additional": [
+        25,
+        75,
+        125,
+        250,
+        300
+      ],
+      "by_drawing": {
+        "site": [
+          200,
+          500
+        ],
+        "plan": [
+          50,
+          100
+        ],
+        "section": [
+          50,
+          100
+        ],
+        "elevation": [
+          50,
+          100
+        ],
+        "detail": [
+          5,
+          10,
+          20
+        ]
+      },
+      "source": "ISO 5455 recommended scales; 1:25 (interior details), 1:75, 1:125, 1:250 and 1:300 (key plans) are common in architectural practice but are not ISO 5455 preferred",
+      "confidence": "medium"
+    },
+    "layer_naming": {
+      "format": "Discipline-Major-Minor-Status (US National CAD Standard / AIA CAD Layer Guidelines)",
+      "disciplines": {
+        "A": "architectural",
+        "I": "interiors",
+        "S": "structural",
+        "M": "mechanical",
+        "E": "electrical",
+        "P": "plumbing",
+        "F": "fire protection",
+        "C": "civil",
+        "L": "landscape",
+        "G": "general"
+      },
+      "major_groups_architectural": [
+        "WALL",
+        "DOOR",
+        "GLAZ",
+        "FLOR",
+        "CLNG",
+        "ROOF",
+        "EQPM",
+        "FURN",
+        "ANNO",
+        "AREA",
+        "DETL",
+        "ELEV",
+        "SECT"
+      ],
+      "status_codes": {
+        "N": "new",
+        "E": "existing",
+        "D": "demolish",
+        "F": "future",
+        "T": "temporary",
+        "X": "not in contract"
+      },
+      "sources": [
+        "https://pages.uoregon.edu/arch/landcad/Layer_Standards.htm",
+        "https://WWW.USF.EDU/administrative-services/documents/design-construction/guide-autocad-layers.pdf"
+      ],
+      "confidence": "medium (structure well established; status-code list from a single source)"
+    }
+  },
+  "zoning": {
+    "zones": {
+      "public": [
+        "living",
+        "foyer"
+      ],
+      "semi_private": [
+        "dining",
+        "pooja"
+      ],
+      "service": [
+        "kitchen",
+        "utility",
+        "store",
+        "laundry",
+        "servant"
+      ],
+      "private": [
+        "sleeping",
+        "bathroom",
+        "toilet",
+        "dress"
+      ],
+      "circulation": [
+        "circulation",
+        "stair"
+      ]
+    },
+    "entrance_room_zones": [
+      "public"
+    ],
+    "private_door_min_distance_from_entrance_mm": 3000,
+    "master_bedroom_deepest": true,
+    "adjacency": {
+      "codes": {
+        "2": "essential",
+        "1": "desirable",
+        "0": "neutral",
+        "-1": "keep apart"
+      },
+      "pairs": [
+        [
+          "living",
+          "dining",
+          2
+        ],
+        [
+          "dining",
+          "kitchen",
+          2
+        ],
+        [
+          "kitchen",
+          "utility",
+          2
+        ],
+        [
+          "living",
+          "kitchen",
+          1
+        ],
+        [
+          "sleeping",
+          "bathroom",
+          1
+        ],
+        [
+          "sleeping",
+          "toilet",
+          1
+        ],
+        [
+          "living",
+          "sleeping",
+          -1
+        ],
+        [
+          "kitchen",
+          "sleeping",
+          -1
+        ],
+        [
+          "kitchen",
+          "toilet",
+          -1
+        ],
+        [
+          "kitchen",
+          "bathroom",
+          -1
+        ],
+        [
+          "dining",
+          "toilet",
+          -1
+        ],
+        [
+          "living",
+          "toilet",
+          -1
+        ],
+        [
+          "living",
+          "bathroom",
+          -1
+        ],
+        [
+          "dining",
+          "bathroom",
+          -1
+        ]
+      ]
+    },
+    "sources": [
+      "C. Alexander et al., A Pattern Language (1977), Pattern 127 Intimacy Gradient: entrance, then common areas, then private rooms",
+      "https://illustrarch.com/articles/architectural-diagrams/75204-architectural-zoning-diagrams.html",
+      "https://illustrarch.com/articles/architectural-diagrams/98402-bubble-diagram-residential-layout.html",
+      "https://open-exam-prep.com/study-guides/are/ch11-pa-programming-feasibility/pa-adjacency-diagrams-graphics",
+      "https://www.studiomatrx.org/guides/space-zoning-indian-homes",
+      "https://www.studiomatrx.org/guides/space-zoning-indian-homes (four zones incl. service; kitchen as the bridge; service circulation parallel to public)",
+      "https://www.studiomatrx.org/students/small-space-design/glossary/circulation-ratio (10-15 % circulation in an efficient compact home)",
+      "https://open-exam-prep.com/study-guides/ncidq-idfx/programming/net-to-gross-efficiency"
+    ],
+    "confidence": "medium: planning convention, not code; the 3000 mm door distance, the 6000 mm wet-room cluster radius, the 15 % circulation ceiling and the adjacency weights are office defaults",
+    "note": "The entrance opens into the public zone (living or foyer). Bedrooms and baths sit behind a corridor, deeper than the common rooms, and the master bedroom is the deepest bedroom.",
+    "service_rule": "service rooms are never reached through a private room; the kitchen bridges service and social space (dining on one side, utility on the other)",
+    "wet_cluster_max_mm": 6000,
+    "circulation_max_ratio": 0.15
+  },
+  "vastu": {
+    "type": "traditional Indian planning guidance (Vastu Shastra); not a building code and not an engineering or scientific requirement",
+    "method": "Vastu Purusha Mandala read as a 3 x 3 grid on the footprint: eight directional zones plus the centre (Brahmasthan). A room's zone is the zone of its centroid; the entrance's zone is the zone of the door centre. Directions follow true north from site.north_deg.",
+    "rooms": {
+      "entrance": {
+        "preferred": [
+          "N",
+          "NE",
+          "E"
+        ],
+        "acceptable": [
+          "NW",
+          "W",
+          "SE",
+          "S"
+        ],
+        "avoid": [
+          "SW"
+        ]
+      },
+      "kitchen": {
+        "preferred": [
+          "SE"
+        ],
+        "acceptable": [
+          "NW",
+          "E",
+          "S"
+        ],
+        "avoid": [
+          "NE",
+          "SW",
+          "C"
+        ]
+      },
+      "master_bedroom": {
+        "preferred": [
+          "SW"
+        ],
+        "acceptable": [
+          "S",
+          "W"
+        ],
+        "avoid": [
+          "NE",
+          "SE",
+          "C"
+        ]
+      },
+      "sleeping": {
+        "preferred": [
+          "W",
+          "NW",
+          "S",
+          "SW"
+        ],
+        "acceptable": [
+          "E",
+          "N"
+        ],
+        "avoid": [
+          "NE",
+          "SE",
+          "C"
+        ]
+      },
+      "living": {
+        "preferred": [
+          "N",
+          "NE",
+          "E"
+        ],
+        "acceptable": [
+          "NW",
+          "W",
+          "C"
+        ],
+        "avoid": [
+          "SW"
+        ]
+      },
+      "dining": {
+        "preferred": [
+          "W",
+          "E"
+        ],
+        "acceptable": [
+          "N",
+          "S",
+          "NW",
+          "C"
+        ],
+        "avoid": []
+      },
+      "bathroom": {
+        "preferred": [
+          "NW",
+          "W"
+        ],
+        "acceptable": [
+          "S",
+          "SE",
+          "E"
+        ],
+        "avoid": [
+          "NE",
+          "SW",
+          "C"
+        ]
+      },
+      "toilet": {
+        "preferred": [
+          "NW",
+          "W"
+        ],
+        "acceptable": [
+          "S",
+          "SE",
+          "E"
+        ],
+        "avoid": [
+          "NE",
+          "SW",
+          "C"
+        ]
+      },
+      "pooja": {
+        "preferred": [
+          "NE"
+        ],
+        "acceptable": [
+          "E",
+          "N"
+        ],
+        "avoid": [
+          "S",
+          "SW",
+          "SE",
+          "C"
+        ]
+      },
+      "stair": {
+        "preferred": [
+          "S",
+          "W",
+          "SW"
+        ],
+        "acceptable": [
+          "SE",
+          "NW"
+        ],
+        "avoid": [
+          "NE",
+          "C"
+        ]
+      },
+      "store": {
+        "preferred": [
+          "SW",
+          "NW"
+        ],
+        "acceptable": [
+          "S",
+          "W"
+        ],
+        "avoid": [
+          "NE"
+        ]
+      }
+    },
+    "brahmasthan_keep_clear_of": [
+      "bathroom",
+      "toilet",
+      "kitchen",
+      "stair"
+    ],
+    "openings": "more window area on the north and east faces than on the south and west faces",
+    "entrance_padas": {
+      "note": "Each face split into 8 padas, numbered clockwise round the plot: E1 at the north-east corner to E8, S1 at the south-east corner, W1 at the south-west corner, N1 at the north-west corner. Commonly cited auspicious padas below; traditions differ (9 or 16 padas per face, different lists).",
+      "auspicious": [
+        "N3",
+        "N4",
+        "N5",
+        "E3",
+        "E4",
+        "S3",
+        "S4",
+        "W3",
+        "W4"
+      ],
+      "confidence": "low"
+    },
+    "sources": [
+      "https://housing.com/news/vastu-shastra-tips-main-door/",
+      "https://housing.com/news/cosmic-floor-plan-vastu-purusha-mandala-architecture",
+      "https://www.studiomatrx.org/guides/vastu-house-plan-india",
+      "https://www.studiomatrx.org/guides/vastu-modern-homes",
+      "https://www.lntrealty.com/blogs/vastu-for-home-plans-guide/",
+      "https://www.jkcement.com/blog/vastu/vastu-shastra-for-home/amp/",
+      "https://www.bajajfinserv.in/house-plan-as-per-vastu",
+      "https://www.freepressjournal.in/horoscope/conscious-vaastu-rethinking-the-fear-of-south-facing-entrances"
+    ],
+    "confidence": "medium for kitchen SE, master SW, pooja NE and an open centre (sources agree); low for toilets and entrance (sources disagree)"
+  },
+  "fire": {
+    "type": "NBC 2016 Part 4 (Fire and Life Safety) values as reported by secondary summaries; the BIS text was not read",
+    "travel_distance_max_m": {
+      "unsprinklered": 22.5,
+      "sprinklered": 30.0,
+      "confidence": "low: summaries give 22.5 or 30 m for residential; the stricter value is used unless the brief says sprinklered",
+      "by_building_type": {
+        "shop": {
+          "unsprinklered": 30.0,
+          "sprinklered": 45.0
+        },
+        "mall": {
+          "unsprinklered": 30.0,
+          "sprinklered": 45.0
+        },
+        "office": {
+          "unsprinklered": 30.0,
+          "sprinklered": 45.0
+        },
+        "restaurant": {
+          "unsprinklered": 30.0,
+          "sprinklered": 45.0
+        },
+        "hotel": {
+          "unsprinklered": 22.5,
+          "sprinklered": 30.0
+        },
+        "note": "business and assembly 30 m, residential (hotels) 22.5 m, +50 % with sprinklers: NBC 2016 Part 4 as commonly quoted in secondary summaries; verify against the BIS text"
+      }
+    },
+    "exit_door_min_width_mm": {
+      "value": 1000,
+      "confidence": "medium"
+    },
+    "corridor_min_width_mm": {
+      "value": 1000,
+      "confidence": "medium"
+    },
+    "stair_min_width_mm": {
+      "dwelling": 1000,
+      "apartments_low_rise": 1250,
+      "high_rise": 1500,
+      "confidence": "medium: dwelling 1.0 m and apartments 1.25 m agree across summaries; local bye-laws may differ"
+    },
+    "detection": {
+      "smoke": [
+        "sleeping",
+        "living",
+        "dining",
+        "circulation"
+      ],
+      "heat": [
+        "kitchen"
+      ],
+      "note": "heat, not smoke, detectors in kitchens to avoid false alarms (common practice); IS 2189 governs detector systems",
+      "confidence": "medium"
+    },
+    "extinguishers": {
+      "note": "one ABC portable extinguisher near the entrance, outside the kitchen; a fire blanket in the kitchen (ABC powder is unsuitable on cooking-oil fires); IS 2190 governs selection",
+      "confidence": "medium"
+    },
+    "sources": [
+      "https://infralens.in/code/NBC-2016-Part-4-2016",
+      "https://infralens.in/knowledge/nbc-2016-part-4-fire-safety",
+      "https://www.iscodehub.com/is/nbc-2016/fire-safety",
+      "https://flamekite.com/blog/fire-exit-rules",
+      "https://www.sobha.com/blog/national-building-code-of-india-residential-apartments/",
+      "https://services.bis.gov.in/tmp/SR2190.pdf",
+      "https://www.studiomatrx.org/guides/kitchen-fire-safety-india"
+    ]
+  },
+  "lighting": {
+    "target_lux": {
+      "living": 150,
+      "dining": 150,
+      "sleeping": 100,
+      "kitchen": 300,
+      "bathroom": 150,
+      "toilet": 150,
+      "circulation": 100,
+      "other": 150
+    },
+    "lux_confidence": "low-medium: summaries of NBC 2016 Part 8 and IS 3646 give ranges (living 100-200, bedroom 75-150, kitchen 250-500, bath 150-300, corridor 100-150); mid values used; kitchen counters need task lighting on top",
+    "method": "lumen method: fittings = lux x area / (lumens per fitting x utilisation factor x maintenance factor)",
+    "fitting_lumens": 1000,
+    "fitting_watts": 12,
+    "utilisation_factor": 0.5,
+    "maintenance_factor": 0.8,
+    "factors_confidence": "assumption: a 12 W LED downlight of about 1000 lm, UF 0.5 for small rooms with light finishes, MF 0.8 for clean rooms; replace with the chosen fitting's photometric data",
+    "sources": [
+      "https://www.studiomatrx.org/guides/home-lighting-design-guide-india",
+      "https://frontdesk.co.in/forum/showthread.php?tid=2792",
+      "https://law.resource.org/pub/in/bis/S05/is.3646.2.1966.pdf",
+      "https://www.ledyilighting.com/residential-recommended-lighting-levels/"
+    ]
+  },
+  "false_ceiling": {
+    "system": "suspended GI metal-frame (MF) ceiling with gypsum board",
+    "board_mm": 12.5,
+    "ceiling_section_max_centres_mm": 450,
+    "primary_channel_centres_mm": 1200,
+    "hanger_max_centres_mm": 1200,
+    "perimeter_fixing_centres_mm": 600,
+    "board_screw_centres_mm": 230,
+    "confidence": "medium for sections 450 / primaries 1200 / perimeter 600 (British Gypsum White Book, MF system); screw spacing 230 mm is common practice (secondary); Indian Gyproc products use similar spacings but check the chosen system's datasheet",
+    "sources": [
+      "https://www.british-gypsum.com/documents/white-book/british-gypsum-wb-gypceiling-mf.pdf",
+      "https://www.british-gypsum.com/documents/white-book/british-gypsum-wb-gypceiling-corridor.pdf",
+      "https://www.british-gypsum.com/technical-support/self-help-tools/faqs/what-centres-are-gypframe-gl1-lining-channels-gypframe-gl2-brackets-gypframe-gl9-brackets-and"
+    ]
+  },
+  "joinery": {
+    "board_mm": 18,
+    "back_panel_mm": 6,
+    "board_material": "18 mm BWP/BWR plywood (IS 710 / IS 303) with 1.0 mm outer and 0.8 mm inner laminate",
+    "edge_band_mm": {
+      "shutter": 2.0,
+      "carcass": 0.8
+    },
+    "base": {
+      "plinth_mm": 100,
+      "carcass_height_mm": 720,
+      "carcass_depth_mm": 560,
+      "countertop_mm": 30
+    },
+    "wall": {
+      "carcass_height_mm": 700,
+      "carcass_depth_mm": 300
+    },
+    "wardrobe": {
+      "carcass_depth_mm": 560,
+      "height_mm": 2100,
+      "rod_height_mm": 1750,
+      "shelf_pitch_mm": 350,
+      "drawer_height_mm": 200,
+      "drawers": 2
+    },
+    "shutter_mm": 18,
+    "shutter_gap_mm": 3,
+    "max_shutter_width_mm": 600,
+    "hinges_by_door_height_mm": [
+      [
+        900,
+        2
+      ],
+      [
+        1600,
+        3
+      ],
+      [
+        2000,
+        4
+      ],
+      [
+        2400,
+        5
+      ]
+    ],
+    "hinge_inset_mm": 100,
+    "confidence": "medium for carcass sizes (720 x 560 x 18 mm is the common European modular base; plinth 100 and 30 mm top make the 850 counter); low-medium for the hinge count rule (common catalogue guidance, confirm against the hinge maker's chart for door weight and width)",
+    "sources": [
+      "https://neff-home.com/ie/discover/kitchen-planning-tips/steps/kitchen-grids",
+      "https://www.beautifulhomes.asianpaints.com/interior-design-services/blogs/a-guide-to-standard-kitchen-cabinet-dimensions.html",
+      "https://www.coohom.com/article/modular-kitchen-cabinets-dimensions-an-expert-guide",
+      "https://www.cabinetnow.com/frameless-cabinet-specs/"
+    ]
+  },
+  "accessibility_IN": {
+    "type": "Harmonised Guidelines and Standards for Universal Accessibility in India 2021 (CPWD / MoHUA), as reported by secondary summaries; mandatory for public buildings, advisory for private homes",
+    "entrance_door_min_mm": 900,
+    "internal_door_min_mm": 800,
+    "turning_circle_mm": 1500,
+    "accessible_toilet_min_mm": [
+      2200,
+      2000
+    ],
+    "ramp_max_gradient": "1:12 (1:20 preferred)",
+    "ramp_min_width_mm": 1200,
+    "confidence": "medium for doors, turning circle and ramp gradient (sources agree); low for the toilet size (2200 x 2000 vs 2200 x 2300 reported)",
+    "sources": [
+      "https://www.cet.ac.in/wp-content/uploads/2021/12/ready-reference-booklet.pdf",
+      "https://www.studiomatrx.org/guides/accessible-home-design-india",
+      "https://www.studiomatrx.org/guides/bathroom-accessibility-standards-india",
+      "https://gmda.assam.gov.in/sites/default/files/swf_utility_folder/departments/gmda_webcomindia_org_oid_4/do_u_want_2_know/overview_of_the_harmonized_guidelines.pdf"
+    ]
+  },
+  "dimensions": {
+    "note": "Searchable dimension database (mm). Tiers: min, standard, comfortable, premium, accessible. 'basis' says whether a value is a code minimum or a recommendation; see the cited section for the source of each.",
+    "items": [
+      {
+        "item": "single bed",
+        "min": "900x1900",
+        "standard": "900x1950",
+        "comfortable": "1050x2000",
+        "premium": "1200x2000",
+        "basis": "recommendation (furniture practice)"
+      },
+      {
+        "item": "double / queen bed",
+        "min": "1350x1900",
+        "standard": "1500x1950",
+        "comfortable": "1500x2000",
+        "premium": "1800x2000 (king)",
+        "basis": "recommendation (furniture practice)"
+      },
+      {
+        "item": "clearance beside a bed",
+        "min": 600,
+        "standard": 750,
+        "comfortable": 900,
+        "accessible": 1000,
+        "basis": "recommendation; this tool keeps 600 clear"
+      },
+      {
+        "item": "wardrobe depth",
+        "min": 550,
+        "standard": 600,
+        "comfortable": 650,
+        "basis": "interiors.wardrobe"
+      },
+      {
+        "item": "kitchen counter height",
+        "min": 800,
+        "standard": 850,
+        "comfortable": 900,
+        "accessible": 750,
+        "basis": "interiors.kitchen (recommendation)"
+      },
+      {
+        "item": "kitchen work aisle",
+        "min": 1067,
+        "standard": 1067,
+        "comfortable": 1219,
+        "accessible": 1500,
+        "basis": "ergonomics.kitchen (NKBA recommendation)"
+      },
+      {
+        "item": "door clear width, main",
+        "min": 900,
+        "standard": 1000,
+        "comfortable": 1050,
+        "accessible": 900,
+        "basis": "fire.exit_door_min_width_mm (code summary) and accessibility_IN"
+      },
+      {
+        "item": "door clear width, bedroom",
+        "min": 800,
+        "standard": 900,
+        "comfortable": 900,
+        "accessible": 900,
+        "basis": "recommendation; accessibility_IN internal 800 min"
+      },
+      {
+        "item": "door clear width, bath / WC",
+        "min": 700,
+        "standard": 750,
+        "comfortable": 800,
+        "accessible": 900,
+        "basis": "recommendation; accessibility_IN"
+      },
+      {
+        "item": "corridor width (dwelling)",
+        "min": 1000,
+        "standard": 1100,
+        "comfortable": 1200,
+        "accessible": 1200,
+        "basis": "fire.corridor_min_width_mm (code summary)"
+      },
+      {
+        "item": "stair flight width (dwelling)",
+        "min": 1000,
+        "standard": 1000,
+        "comfortable": 1200,
+        "basis": "fire.stair_min_width_mm (code summary)"
+      },
+      {
+        "item": "stair riser",
+        "max": 190,
+        "standard": 175,
+        "comfortable": 165,
+        "basis": "IN-NBC-2016 stairs (code summary)"
+      },
+      {
+        "item": "stair tread (going)",
+        "min": 250,
+        "standard": 270,
+        "comfortable": 300,
+        "basis": "IN-NBC-2016 stairs (code summary)"
+      },
+      {
+        "item": "habitable room floor-to-ceiling",
+        "min": 2750,
+        "standard": 2850,
+        "comfortable": 3000,
+        "basis": "IN-NBC-2016 heights (code)"
+      },
+      {
+        "item": "turning circle (wheelchair)",
+        "accessible": 1500,
+        "basis": "accessibility_IN"
+      },
+      {
+        "item": "ramp gradient",
+        "max": "1:12",
+        "comfortable": "1:20",
+        "basis": "accessibility_IN"
+      },
+      {
+        "item": "dining table to wall",
+        "min": 813,
+        "standard": 914,
+        "comfortable": 1118,
+        "basis": "ergonomics.dining (NKBA recommendation)"
+      },
+      {
+        "item": "WC seat height",
+        "standard": 480,
+        "accessible": 480,
+        "basis": "interiors.bathroom"
+      },
+      {
+        "item": "basin rim height",
+        "standard": 820,
+        "accessible": 800,
+        "basis": "interiors.bathroom"
+      }
+    ]
+  },
+  "ergonomics": {
+    "kitchen": {
+      "work_triangle_total_max_mm": 7900,
+      "work_triangle_leg_min_mm": 1200,
+      "work_triangle_leg_max_mm": 2700,
+      "work_aisle_one_cook_min_mm": 1067,
+      "work_aisle_multi_cook_min_mm": 1219,
+      "source": "https://kb.nkba.org/uploads/2022/05/Kitchen-Planning-Guidelines.pdf",
+      "type": "planning recommendation, not code",
+      "confidence": "high for triangle; medium for aisles"
+    },
+    "dining": {
+      "table_to_wall_no_traffic_mm": 813,
+      "table_to_wall_edge_past_mm": 914,
+      "table_to_wall_walk_past_mm": 1118,
+      "source": "https://kb.nkba.org/uploads/2022/05/Kitchen-Planning-Guidelines.pdf (secondary summaries disagree: 813 vs 914 for the no-traffic case)",
+      "confidence": "medium"
+    },
+    "accessibility_example_us_ada": {
+      "door_clear_width_min_mm": 815,
+      "turning_circle_mm": 1525,
+      "forward_clear_floor_mm": [
+        760,
+        1220
+      ],
+      "source": "https://www.access-board.gov/ada/guides/chapter-3-clear-floor-or-ground-space-and-turning-space/",
+      "scope": "US ADA-covered spaces only",
+      "confidence": "high"
+    }
+  },
+  "mep": {
+    "electrical_IN": {
+      "voltage_drop": {
+        "mv_per_a_per_m": {
+          "1.5": 29,
+          "2.5": 18,
+          "4": 11,
+          "6": 7.3,
+          "10": 4.4
+        },
+        "limit_pct": {
+          "lighting": 3,
+          "other": 5
+        },
+        "routing_factor": 1.25,
+        "drops_m": 3,
+        "confidence": "medium for mV/A/m (copper, PVC, 2-core: BS 7671 Appendix 4 values as published in cable datasheets); low for the 3 % / 5 % limits (BS 7671 convention; IS 732 limits not verified here); cable lengths are estimated from room positions",
+        "sources": [
+          "https://www.tlc-direct.co.uk/Figures/Tab4.6.htm",
+          "https://tradecalculator-3zc.pages.dev/reference/voltage-drop-coefficients/",
+          "https://paigewire.com/resources/volt-loss-metric"
+        ]
+      },
+      "lighting_circuit_max_points": 10,
+      "lighting_circuit_max_w": 800,
+      "lighting_cable_mm2": 1.5,
+      "power_cable_min_mm2": 4.0,
+      "socket_6a_circuit_cable_mm2": 2.5,
+      "mcb_a": {
+        "lighting": 6,
+        "socket_6a": 16,
+        "socket_16a": 20,
+        "ac": 20,
+        "geyser": 20
+      },
+      "rccb_ma": 30,
+      "assumed_point_loads_w": {
+        "light": 60,
+        "fan": 75,
+        "socket_6a": 100,
+        "socket_16a": 1000,
+        "geyser": 2000,
+        "ac_per_tr": 1100
+      },
+      "demand_factor": 0.6,
+      "sources": [
+        {
+          "ref": "CPWD General Specifications for Electrical Works Part I (Internal) 2013, citing IS 732",
+          "url": "https://www.dgll.nic.in/sites/default/files/2023-06/CPWD%20%E0%A4%95%E0%A5%87%20General%20Specifications%20for%20Electrical%20Works%20(Part-1%20Internal)%202013_compressed.pdf",
+          "type": "primary (government specification)"
+        },
+        {
+          "ref": "IS 732:2019 summary",
+          "url": "https://www.iscodehub.com/is/is-732",
+          "type": "secondary"
+        },
+        {
+          "ref": "Residential electrical systems guide India",
+          "url": "https://www.studiomatrx.org/guides/residential-electrical-systems-guide-india",
+          "type": "secondary"
+        }
+      ],
+      "confidence": {
+        "lighting circuit 10 points / 800 W": "high (CPWD)",
+        "lighting 1.5 mm2, power 4 mm2 minimum": "high (CPWD)",
+        "6A socket circuits on 2.5 mm2": "medium (vendor/practice; CPWD power minimum is 4 mm2)",
+        "MCB ratings": "medium-low (vendor guidance)",
+        "30 mA RCCB": "medium (common practice)",
+        "assumed point loads and 0.6 demand factor": "assumption, not a code value"
+      }
+    },
+    "plumbing": {
+      "dfu": {
+        "wc_private": 3,
+        "lavatory": 1,
+        "shower": 2,
+        "kitchen_sink": 2
+      },
+      "trap_mm": {
+        "lavatory": 32,
+        "shower": 40,
+        "kitchen_sink": 40,
+        "wc": 100
+      },
+      "branch_mm": {
+        "waste": 50,
+        "soil": 100
+      },
+      "stack_mm": 100,
+      "slope_percent": {
+        "up_to_65mm": 2.0,
+        "75mm_and_over": 1.0
+      },
+      "water_lpcd": {
+        "general_low": 150,
+        "general_high": 200,
+        "mig_lig_ews": 135,
+        "flushing_share": 45
+      },
+      "occupants_per_bedroom": 2,
+      "storage_days": 1,
+      "sources": [
+        {
+          "ref": "IPC Table 709.1 drainage fixture units (study summary)",
+          "url": "https://open-exam-prep.com/study-guides/va-plumber/sanitary-drainage-systems/drainage-fixture-units",
+          "type": "secondary"
+        },
+        {
+          "ref": "NBC 2016 Part 9 water demand (CGWA/secondary)",
+          "url": "https://www.studiomatrx.org/guides/nbc-2016-part-9-plumbing-india",
+          "type": "secondary"
+        },
+        {
+          "ref": "Meghalaya PHED domestic needs",
+          "url": "https://megphed.gov.in/standards/domestic_non_domestic_needs.htm",
+          "type": "secondary (state department)"
+        }
+      ],
+      "confidence": {
+        "DFU values": "medium (IPC values via study summaries; private WC 3 DFU)",
+        "slopes 2% / 1%": "medium (IPC 704.1 from general knowledge; not verified in a primary text)",
+        "pipe sizes 32/40/50/100 mm": "medium (common minimums; size from the adopted code for large systems)",
+        "water demand 135 lpcd": "medium (NBC reduced figure for MIG/LIG/EWS; 150-200 general)",
+        "occupants per bedroom, storage days": "assumption"
+      }
+    },
+    "hvac_IN": {
+      "heat_load": {
+        "method": "simplified peak cooling load (CLTD-style): conduction through exterior walls, glass and roof at an equivalent temperature difference, solar gain through glass by facade, people, lights, equipment and fresh air; +10 % safety",
+        "outdoor_db_c": 40,
+        "indoor_db_c": 24,
+        "u_w_m2k": {
+          "wall": 2.0,
+          "glass": 5.8,
+          "roof": 2.5
+        },
+        "cltd_k": {
+          "wall": 12,
+          "roof": 22,
+          "glass": 8
+        },
+        "solar_w_m2_by_facade": {
+          "N": 110,
+          "E": 450,
+          "S": 250,
+          "W": 500
+        },
+        "shading_coefficient": 0.8,
+        "people_w": {
+          "sensible": 75,
+          "latent": 55
+        },
+        "occupants": {
+          "living": 4,
+          "dining": 4,
+          "sleeping": 2
+        },
+        "equipment_w": {
+          "living": 300,
+          "dining": 100,
+          "sleeping": 150
+        },
+        "fresh_air_l_s_per_person": 5,
+        "latent_g_per_kg": 6,
+        "safety_factor": 1.1,
+        "confidence": "assumption: textbook-style coefficients for a hot Indian summer (brick wall U 2.0, single glass U 5.8, peak solar by facade); a design-grade load needs the ISHRAE or ASHRAE procedure with local climate data and actual constructions"
+      },
+      "tonnage_by_area_sqft": [
+        [
+          120,
+          1.0
+        ],
+        [
+          180,
+          1.5
+        ],
+        [
+          260,
+          2.0
+        ]
+      ],
+      "top_floor_add_tr": 0.5,
+      "sources": [
+        {
+          "ref": "LG India: which AC capacity do you need",
+          "url": "https://tc-pocdn-rty.lg.com/in/magazine/which-ac-capacity-do-you-actually-need/",
+          "type": "manufacturer guidance"
+        },
+        {
+          "ref": "Haier India tonnage guide",
+          "url": "https://www.haier.com/in/blogs/how-to-calculate-the-perfect-ac-tonnage-for-your-room-a-step-by-step-guide.shtml",
+          "type": "manufacturer guidance"
+        },
+        {
+          "ref": "Ondoorservice 1 vs 1.5 vs 2 ton",
+          "url": "https://ondoorservice.in/blog/1-ton-vs-1-5-ton-vs-2-ton-ac-which-is-best-2026",
+          "type": "secondary"
+        }
+      ],
+      "confidence": {
+        "tonnage chart": "low-medium (rule of thumb; sources differ; a heat-load calculation per ISHRAE/ASHRAE should govern)",
+        "top floor +0.5 TR": "low (single source)"
+      }
+    }
+  },
+  "interiors": {
+    "kitchen": {
+      "counter_height_mm": 850,
+      "counter_depth_mm": 600,
+      "wall_unit_gap_mm": 600,
+      "wall_unit_height_mm": 700,
+      "wall_unit_depth_mm": 330,
+      "tall_unit_height_mm": 2100,
+      "fridge_height_mm": 1800,
+      "backsplash_tile": true,
+      "sources": [
+        "https://housing.com/news/10-important-standard-kitchen-dimensions/",
+        "https://www.houseyog.com/blog/kitchen-platform-height-depth-walkway/",
+        "https://www.asianpaints.com/content/ap/en/home/blogs/standard-kitchen-cabinet-sizes.html"
+      ],
+      "confidence": "medium (counter 850-900, gap 450-600, wall unit 600-900 high, 300-350 deep across Indian sources)"
+    },
+    "bathroom": {
+      "basin_rim_mm": 820,
+      "wc_seat_mm": 480,
+      "mirror_bottom_mm": 1200,
+      "mirror_top_mm": 1900,
+      "shower_head_mm": 2000,
+      "sources": [
+        "https://www.freepressjournal.in/amp/press-release/wash-basin-height-finding-the-perfect-fit-for-your-space",
+        "https://www.studiomatrx.org/guides/bathroom-accessibility-standards-india"
+      ],
+      "confidence": "basin rim medium (810-910 mm); WC seat medium (comfort height 480-500 mm; standard pans are lower - check the cut-sheet); mirror and shower head are office defaults"
+    },
+    "finishes": {
+      "wet_tile_dado_mm": 2100,
+      "skirting_mm": 100,
+      "wet_false_ceiling_mm": 2400,
+      "source": "office defaults (no published standard found); adjust per project",
+      "confidence": "assumption"
+    },
+    "wardrobe": {
+      "depth_mm": 600,
+      "height_mm": 2100,
+      "source": "common practice",
+      "confidence": "medium"
+    }
+  },
+  "layers": {
+    "note": "Office layer standard on the US National CAD Standard / AIA CAD Layer Guidelines pattern (discipline-major-minor; -IDEN for labels, -PATT for hatches). Colours are AutoCAD colour numbers; line weights follow the ISO 128 series and are applied to the DWG during export (DXF R12 cannot carry them). Text belongs only on layers marked annotation.",
+    "sources": [
+      "https://forums.autodesk.com/autodesk/attachments/autodesk/66/350158/1/NCS_v5_AIA%20CAD%20Layer%20Guidelines.pdf",
+      "https://blog.draftsperson.net/the-aia-cad-layer-format"
+    ],
+    "items": {
+      "A-WALL": {
+        "color": 7,
+        "lineweight_mm": 0.5,
+        "annotation": false,
+        "description": "Walls: cut outline"
+      },
+      "A-WALL-PATT": {
+        "color": 8,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Walls: cut hatch"
+      },
+      "A-DOOR": {
+        "color": 3,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Doors: leaves and swings"
+      },
+      "A-DOOR-IDEN": {
+        "color": 3,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Door tags (keyed to the door schedule)"
+      },
+      "A-GLAZ": {
+        "color": 4,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Windows and glazing"
+      },
+      "A-GLAZ-IDEN": {
+        "color": 4,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Window tags (keyed to the window schedule)"
+      },
+      "A-OPEN": {
+        "color": 8,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Openings without doors"
+      },
+      "A-AREA-IDEN": {
+        "color": 2,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Room name and area tags"
+      },
+      "A-ROOM-NUMB": {
+        "color": 2,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Room numbers"
+      },
+      "A-ROOM-TAG": {
+        "color": 2,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Room names on non-plan sheets"
+      },
+      "A-AREA": {
+        "color": 2,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Room areas"
+      },
+      "A-FURN": {
+        "color": 5,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Loose furniture"
+      },
+      "A-FURN-IDEN": {
+        "color": 5,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Furniture labels"
+      },
+      "A-FIXT": {
+        "color": 5,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Fixed equipment: sanitaryware, appliances, joinery"
+      },
+      "A-FIXT-IDEN": {
+        "color": 5,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Fixture labels"
+      },
+      "A-FLOR": {
+        "color": 7,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Flooring: thresholds and edges"
+      },
+      "A-FLOR-PATT": {
+        "color": 8,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Flooring: tile joints"
+      },
+      "A-CEIL": {
+        "color": 8,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Ceiling: grid, framework, bulkheads"
+      },
+      "A-ELEV": {
+        "color": 7,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "Elevations: outlines"
+      },
+      "A-ELEV-GLAZ": {
+        "color": 4,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Elevations: glazing"
+      },
+      "A-GRND": {
+        "color": 8,
+        "lineweight_mm": 0.5,
+        "annotation": false,
+        "description": "Ground, floor and level lines"
+      },
+      "A-DETL": {
+        "color": 7,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "Details: cut outline"
+      },
+      "A-DETL-PATT": {
+        "color": 8,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Details: material hatch"
+      },
+      "A-SECT": {
+        "color": 1,
+        "lineweight_mm": 0.35,
+        "annotation": true,
+        "description": "Section and elevation marks"
+      },
+      "A-GRID": {
+        "color": 1,
+        "lineweight_mm": 0.13,
+        "annotation": true,
+        "description": "Grid lines and bubbles"
+      },
+      "A-DIMS": {
+        "color": 1,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Dimensions"
+      },
+      "A-ANNO": {
+        "color": 7,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "General notes and labels"
+      },
+      "A-ANNO-LEVL": {
+        "color": 7,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Level marks (FFL)"
+      },
+      "A-LEGEND": {
+        "color": 7,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Legends"
+      },
+      "A-SCHED": {
+        "color": 7,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Schedules and tables"
+      },
+      "A-TITLE": {
+        "color": 7,
+        "lineweight_mm": 0.35,
+        "annotation": true,
+        "description": "Title block and border"
+      },
+      "A-DISCLAIMER": {
+        "color": 1,
+        "lineweight_mm": 0.25,
+        "annotation": true,
+        "description": "Disclaimer text"
+      },
+      "E-LITE": {
+        "color": 2,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Electrical: lighting"
+      },
+      "E-LITE-IDEN": {
+        "color": 2,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Electrical: lighting labels"
+      },
+      "E-POWR": {
+        "color": 6,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Electrical: power"
+      },
+      "E-POWR-IDEN": {
+        "color": 6,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Electrical: power labels"
+      },
+      "E-WIRE": {
+        "color": 8,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Electrical: circuit wiring"
+      },
+      "M-HVAC": {
+        "color": 4,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "HVAC equipment"
+      },
+      "M-HVAC-IDEN": {
+        "color": 4,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "HVAC labels"
+      },
+      "M-HVAC-PIPE": {
+        "color": 8,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "HVAC refrigerant and drain"
+      },
+      "P-SAN": {
+        "color": 6,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "Plumbing: soil, waste and vent"
+      },
+      "P-SAN-IDEN": {
+        "color": 6,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Plumbing: drainage labels"
+      },
+      "P-CW": {
+        "color": 4,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Plumbing: cold water"
+      },
+      "P-CW-IDEN": {
+        "color": 4,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Plumbing: water labels"
+      },
+      "P-FIXT": {
+        "color": 5,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Plumbing fixtures"
+      },
+      "P-FIXT-IDEN": {
+        "color": 5,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Plumbing fixture labels"
+      },
+      "F-FIRE": {
+        "color": 1,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Fire safety equipment"
+      },
+      "F-FIRE-IDEN": {
+        "color": 1,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Fire safety labels"
+      },
+      "F-EGRS": {
+        "color": 1,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "Escape routes"
+      },
+      "F-EGRS-IDEN": {
+        "color": 1,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Escape route labels"
+      },
+      "G-ZONE-PUBL": {
+        "color": 3,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Zoning: public"
+      },
+      "G-ZONE-SEMI": {
+        "color": 2,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Zoning: semi-private"
+      },
+      "G-ZONE-SERV": {
+        "color": 6,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Zoning: service"
+      },
+      "G-ZONE-PRIV": {
+        "color": 5,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Zoning: private"
+      },
+      "G-ZONE-OTHR": {
+        "color": 8,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Zoning: other"
+      },
+      "G-ZONE-LINK": {
+        "color": 7,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Zoning: links"
+      },
+      "G-ZONE-IDEN": {
+        "color": 7,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Zoning labels"
+      },
+      "S-COLS": {
+        "color": 7,
+        "lineweight_mm": 0.5,
+        "annotation": false,
+        "description": "Structural columns (RCC)"
+      },
+      "S-COLS-PATT": {
+        "color": 8,
+        "lineweight_mm": 0.13,
+        "annotation": false,
+        "description": "Column hatch"
+      },
+      "S-COLS-IDEN": {
+        "color": 7,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Column marks and sizes"
+      },
+      "A-MATL-BRICK": {
+        "color": 30,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: brick"
+      },
+      "A-MATL-RCC": {
+        "color": 8,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: rcc"
+      },
+      "A-MATL-PCC": {
+        "color": 9,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: pcc"
+      },
+      "A-MATL-SCREED": {
+        "color": 9,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: screed"
+      },
+      "A-MATL-PAINT": {
+        "color": 254,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: paint"
+      },
+      "A-MATL-TEXTURE": {
+        "color": 42,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: texture"
+      },
+      "A-MATL-WOOD": {
+        "color": 32,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: wood"
+      },
+      "A-MATL-VENEER": {
+        "color": 32,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: veneer"
+      },
+      "A-MATL-LAMINATE": {
+        "color": 51,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: laminate"
+      },
+      "A-MATL-FLUTED": {
+        "color": 22,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: fluted"
+      },
+      "A-MATL-FABRIC": {
+        "color": 41,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: fabric"
+      },
+      "A-MATL-LINEN": {
+        "color": 254,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: linen"
+      },
+      "A-MATL-MARBLE": {
+        "color": 254,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: marble"
+      },
+      "A-MATL-STONE": {
+        "color": 252,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: stone"
+      },
+      "A-MATL-TILE": {
+        "color": 253,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: tile"
+      },
+      "A-MATL-GRANITE": {
+        "color": 250,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: granite"
+      },
+      "A-MATL-GLASS": {
+        "color": 131,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: glass"
+      },
+      "A-MATL-MIRROR": {
+        "color": 151,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: mirror"
+      },
+      "A-MATL-BLACK": {
+        "color": 250,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: black"
+      },
+      "A-MATL-METAL": {
+        "color": 252,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: metal"
+      },
+      "A-MATL-GYPSUM": {
+        "color": 255,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: gypsum"
+      },
+      "A-MATL-FLOOR": {
+        "color": 42,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: floor"
+      },
+      "A-MATL-RUG": {
+        "color": 43,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: rug"
+      },
+      "A-MATL-PLANT": {
+        "color": 94,
+        "lineweight_mm": 0.0,
+        "annotation": false,
+        "description": "Superhatch fill: plant"
+      },
+      "A-ELEV-PATT": {
+        "color": 8,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Material hatch on elevations (plinth cladding)"
+      },
+      "S-FNDN": {
+        "color": 5,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "Foundations and plinth walls in section (indicative)"
+      },
+      "S-FNDN-PATT": {
+        "color": 8,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Concrete hatch of footings in section"
+      },
+      "S-BEAM": {
+        "color": 5,
+        "lineweight_mm": 0.25,
+        "annotation": false,
+        "description": "Beams above (hidden line in plan)"
+      },
+      "S-BEAM-IDEN": {
+        "color": 5,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Beam marks and sizes"
+      },
+      "P-SHFT": {
+        "color": 6,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "Plumbing ducts, shafts and stacks"
+      },
+      "P-SHFT-IDEN": {
+        "color": 6,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "Duct and stack labels"
+      },
+      "M-HVAC-EQPM": {
+        "color": 4,
+        "lineweight_mm": 0.35,
+        "annotation": false,
+        "description": "AC outdoor units and ledges"
+      },
+      "M-HVAC-EQPM-IDEN": {
+        "color": 4,
+        "lineweight_mm": 0.18,
+        "annotation": true,
+        "description": "AC outdoor unit labels"
+      },
+      "A-SITE": {
+        "color": 8,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Site plan: plot line, gate, parking bays, yards"
+      },
+      "A-ENTR": {
+        "color": 8,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Entourage on elevations and sections: people and cars for scale"
+      },
+      "L-PLNT": {
+        "color": 3,
+        "lineweight_mm": 0.09,
+        "annotation": false,
+        "description": "Landscape: trees and shrubs (site plan, elevations, sections)"
+      },
+      "P-HW": {
+        "color": 1,
+        "lineweight_mm": 0.18,
+        "annotation": false,
+        "description": "Hot water supply"
+      }
+    }
+  },
+  "programmes": {
+    "note": "Space-programme rules for non-residential types. Ranges from secondary sources; state whether a figure includes circulation and support. Not code unless marked.",
+    "office": {
+      "zones": {
+        "public": [
+          "reception",
+          "waiting",
+          "visitor meeting"
+        ],
+        "semi_private": [
+          "open workstations",
+          "meeting rooms",
+          "collaboration"
+        ],
+        "private": [
+          "cabins",
+          "focus rooms",
+          "director suite"
+        ],
+        "service": [
+          "pantry",
+          "toilets",
+          "server",
+          "store",
+          "print",
+          "risers"
+        ]
+      },
+      "open_workstation_m2_per_person": [
+        5.5,
+        10
+      ],
+      "overall_m2_per_person": [
+        10,
+        12
+      ],
+      "meeting_m2_per_seat": [
+        2.0,
+        3.0
+      ],
+      "quiet_m2_per_10_workstations": [
+        1,
+        10
+      ],
+      "asr_a12_minimum": {
+        "first_workstation_m2": 8,
+        "each_further_m2": 6,
+        "movement_area_m2_per_workstation": 1.5,
+        "type": "national workplace rule (Germany)"
+      },
+      "layout_rules": [
+        "reception and visitor meeting rooms at the entrance",
+        "open work in the deep daylight zone",
+        "cabins and focus rooms on the perimeter or core edge",
+        "pantry, toilets, server, store and print round the service core",
+        "every desk within a short walk of the core"
+      ],
+      "sources": [
+        "https://www.mcgill.ca/buildings/files/buildings/offices_standard_to_post_on_web_20240508.pdf",
+        "https://dbp.cornell.edu/wp-content/uploads/2024/07/Office_Space_Guidelines_July2024.pdf",
+        "https://uni-heidelberg.de/en/node/43021",
+        "https://www.studiomatrx.org/students/workplace-and-office-design/space-standards-and-densities",
+        "https://www.oktra.co.uk/?p=37380",
+        "https://arcedior.com/blog/workstation-sizes-india-guideline",
+        "https://arcedior.com/blog/open-office-layout-standards-clearances-2025",
+        "https://infralens.in/boq/office-workstation-cluster"
+      ],
+      "workstation_mm": {
+        "standard": [
+          1500,
+          750
+        ],
+        "compact": [
+          1200,
+          600
+        ],
+        "dual_monitor_width": [
+          1500,
+          1600
+        ]
+      },
+      "clearances_mm": {
+        "behind_chair": [
+          900,
+          1100
+        ],
+        "internal_aisle": [
+          1050,
+          1200
+        ],
+        "main_aisle": [
+          1200,
+          1500
+        ],
+        "back_to_back_desks": [
+          1980,
+          2440
+        ]
+      },
+      "cabin_sqft": [
+        60,
+        100
+      ],
+      "open_seat_sqft": [
+        25,
+        30
+      ],
+      "types": {
+        "open_plan": "rows or clusters of workstations in one space; densest; noise and distraction need quiet rooms",
+        "cellular": "enclosed single or double offices along the facade off a corridor; private, least efficient",
+        "group_or_team": "team zones of 5-20 desks, each with its own meeting and storage",
+        "combi": "cellular rooms round a shared central zone for meetings, print and pantry",
+        "activity_based": "no fixed desks; focus rooms, phone booths, collaboration and touchdown desks; 0.7-0.8 desks per person typical"
+      }
+    },
+    "hotel": {
+      "zones": {
+        "front_of_house": [
+          "arrival",
+          "lobby",
+          "reception",
+          "lounge",
+          "restaurant",
+          "bar",
+          "function rooms",
+          "guest lifts"
+        ],
+        "guest_private": [
+          "guestrooms",
+          "suites"
+        ],
+        "back_of_house": [
+          "kitchen",
+          "receiving",
+          "stores",
+          "laundry",
+          "housekeeping",
+          "linen rooms",
+          "staff areas",
+          "engineering",
+          "service lifts",
+          "back office"
+        ]
+      },
+      "guestroom_share_of_gross": [
+        0.45,
+        0.85
+      ],
+      "boh_share_of_gross": [
+        0.15,
+        0.35
+      ],
+      "rooms_per_floor": [
+        16,
+        24
+      ],
+      "linen_room_every_n_rooms": [
+        12,
+        15
+      ],
+      "layout_rules": [
+        "guest and service traffic never mix; separate guest and service lifts",
+        "double-loaded guestroom corridor is the most economical",
+        "plan the core first: guest lifts, service lift, stairs, linen, chutes",
+        "bath at the corridor side of each room, sharing a shaft with the neighbour",
+        "reception backed by the back office; restaurant backed by the kitchen (BOH)"
+      ],
+      "sources": [
+        "https://archgyan.com/how-to-design-a-hotel/",
+        "https://www.studiomatrx.org/students/hospitality-design/the-invisible-engine",
+        "https://www.studiomatrx.org/students/hospitality-design/space-programming-and-the-key-count",
+        "https://matterport.com/learn/travel-and-hospitality/hotel-space-planning",
+        "https://www.homestyler.com/article/essential-dimensions-for-hotel-guest-rooms"
+      ],
+      "room_m2": {
+        "economy": [
+          18,
+          22
+        ],
+        "midscale": [
+          22,
+          28
+        ],
+        "upscale": [
+          28,
+          36
+        ],
+        "junior_suite": [
+          36,
+          48
+        ],
+        "standard_king_midscale": [
+          28,
+          30
+        ],
+        "upper_upscale": [
+          32,
+          38
+        ],
+        "luxury_min": 40
+      },
+      "bath_m2": {
+        "economy": [
+          3.0,
+          3.5
+        ],
+        "midscale": [
+          4.0,
+          5.5
+        ]
+      },
+      "room_layout": [
+        "entry vestibule with bath and wardrobe (service core, about 30 %)",
+        "circulation spine 900-1000 mm (about 30 %)",
+        "bed and living zone at the window (about 40 %)"
+      ],
+      "corridor_clear_mm": [
+        1500,
+        1800
+      ],
+      "net_to_gross": [
+        0.65,
+        0.72
+      ],
+      "meeting_m2_per_room_convention": [
+        6,
+        8
+      ],
+      "laundry_kg_per_room_day": [
+        4,
+        6
+      ],
+      "kitchen_min_ceiling_mm": 3000,
+      "clearances_mm": {
+        "beside_bed_midscale": 900,
+        "wardrobe_depth": 600,
+        "desk_width": [
+          1200,
+          1400
+        ]
+      }
+    },
+    "restaurant": {
+      "area_per_seat_sqft": {
+        "banquet": [
+          10,
+          11
+        ],
+        "fast_food": [
+          11,
+          14
+        ],
+        "full_service": [
+          12,
+          15
+        ],
+        "table_service_hotel": [
+          15,
+          18
+        ],
+        "fine_dining": [
+          18,
+          20
+        ]
+      },
+      "dining_share": 0.6,
+      "kitchen_and_storage_share": 0.4,
+      "kitchen_sqft_per_seat": 5,
+      "kitchen_flow": [
+        "receiving",
+        "storage (dry, cold)",
+        "pre-preparation",
+        "cooking line",
+        "plating / service pass",
+        "dishwash"
+      ],
+      "min_gap_between_chairs_in": 18,
+      "zones": {
+        "public": [
+          "entry",
+          "waiting",
+          "dining",
+          "bar",
+          "toilets"
+        ],
+        "back_of_house": [
+          "kitchen",
+          "stores",
+          "dishwash",
+          "staff",
+          "office"
+        ]
+      },
+      "layout_rules": [
+        "kitchen behind the dining room with a direct service pass",
+        "guests never pass through the kitchen or stores",
+        "toilets off the dining room, not through the kitchen",
+        "receiving and garbage at a separate service entry"
+      ],
+      "confidence": "low-medium: industry guides, not code",
+      "sources": [
+        "https://www.restaurant-furniture.com/restaurant-design/",
+        "https://www.designingbuildings.co.uk/wiki/Structuring_a_restaurant_floor_plan",
+        "https://totalfood.com/how-to-create-a-restaurant-floor-plan/",
+        "https://www.kitchencut.com/create-restaurant-floor-plan-kitchen-cut/",
+        "https://pos.toasttab.com/blog/on-the-line/average-restaurant-square-footage"
+      ]
+    }
+  },
+  "bathrooms": {
+    "modules_mm": {
+      "powder": [
+        1200,
+        1500
+      ],
+      "common": [
+        1500,
+        2400
+      ],
+      "attached": [
+        1800,
+        2400
+      ],
+      "master": [
+        2100,
+        3000
+      ]
+    },
+    "module_note": "width x depth: powder ~4x5 ft (WC + basin), common ~5x8 ft, attached ~6x8 ft, master ~7x10 ft (WC, basin, shower)",
+    "max_aspect": 1.8,
+    "linear": {
+      "min_width_mm": 1500,
+      "max_aspect": 2.2,
+      "note": "a linear bath (fixtures in one row along the long wall) at least 1.5 m wide may run to 2.2:1; reviewed plans: 1.7 x 3.65 (Closed Open House), 1.5 x 4.3 (5'0\" x 14'3\" master strip), 1.7 x 2.4 compact strips; docs/knowledge/drawing-reviews batches 06, 07, 10"
+    },
+    "count_rule": {
+      "1": "one bath (attached or common)",
+      "2": "master attached + one common",
+      "3": "master attached + one attached + one common (serves the third bedroom and guests)",
+      "4+": "every bedroom attached + powder room near the entrance"
+    },
+    "placement": [
+      "a bath opens from its bedroom (attached) or from circulation (common, powder), never from the living, dining or kitchen",
+      "the powder room is near the entrance, off the foyer or hall",
+      "baths cluster round shared shafts, back to back where possible",
+      "a dressing area between bedroom and bath is preferred in master suites"
+    ],
+    "confidence": "medium: common Indian residential practice from design guides; sizes are typical, not code minimums (NBC minimums: bath 1.8 m2 / 1.2 m wide, WC 1.1 m2 / 0.9 m wide)",
+    "sources": [
+      "https://www.houseyog.com/blog/standard-bathroom-size-india/",
+      "https://www.studiomatrx.org/guides/2bhk-house-plan-india",
+      "https://www.studiomatrx.org/guides/3bhk-house-design-india",
+      "https://www.houzz.in/magazine/standard-bathroom-dimensions-that-ensure-efficiency-and-comfort-stsetivw-vs~110984947",
+      "https://www.nobroker.in/blog/3-bedroom-house-plans",
+      "https://www.houseyog.com/blog/master-bedroom-size-layout-india/"
+    ]
+  },
+  "structure": {
+    "type": "thumb rules for preliminary layout; a structural engineer designs to IS 456 / IS 1893",
+    "grid_rules": [
+      "columns only at corners and T/L/cross junctions of main walls (exterior, or partitions of 3.0 m or more); none at short partition junctions",
+      "columns within one half wall thickness of a grid line snap onto it, so columns line up and beams run straight",
+      "column long side along the wall; minimum 230x300 (never 230x230); 230x450 from G+2; 300x450 from G+2 long spans",
+      "beam width 230, depth span/12 rounded up to 50 (min 380, 450 for 3+ storeys); cantilevers within 1.5 m",
+      "see docs/knowledge/STRUCTURAL_GRID.md",
+      "columns stand only in walls, never inside a room or in a door opening",
+      "grid lines follow wall lines that run across the plan; columns line up across floors",
+      "spans (column to column) 3.0-4.5 m for a house; beyond 4.5 m use deeper beams and a thicker slab",
+      "beams run over walls so they are hidden; a beam crossing a room is flagged"
+    ],
+    "span_preferred_mm": [
+      3000,
+      4500
+    ],
+    "span_max_mm": 6000,
+    "column_mm": [
+      {"storeys_max": 2, "span_max_mm": 3600, "size_mm": [230, 300], "note": "G+1, light spans; 230x230 is below the 300 mm minimum of IS 13920 in Zones III-V"},
+      {"storeys_max": 2, "span_max_mm": 6000, "size_mm": [230, 450], "note": "G+1 with spans over 3.6 m"},
+      {"storeys_max": 3, "span_max_mm": 4500, "size_mm": [230, 450], "note": "G+2"},
+      {"storeys_max": 3, "span_max_mm": 6000, "size_mm": [300, 450], "note": "G+2 with spans over 4.5 m"},
+      {"storeys_max": 4, "span_max_mm": 4500, "size_mm": [300, 450], "note": "G+3"},
+      {"storeys_max": 4, "span_max_mm": 6000, "size_mm": [300, 600], "note": "G+3 with spans over 4.5 m"},
+      {"storeys_max": 6, "span_max_mm": 6000, "size_mm": [400, 600], "note": "G+5"}
+    ],
+    "column_tributary_m2": [
+      12,
+      25
+    ],
+    "beam_depth_span_ratio": 12,
+    "beam_depth_min_mm": 300,
+    "beam_depth_min_3_storeys_mm": 380,
+    "beam_depth_min_3plus_storeys_mm": 450,
+    "beam_width_mm": 230,
+    "column_min_spacing_mm": 2400,
+    "main_wall_min_mm": 3000,
+    "grid_snap_mm": 120,
+    "cantilever_max_mm": 1500,
+    "slab_mm_by_span": [
+      [
+        2500,
+        100
+      ],
+      [
+        3500,
+        125
+      ],
+      [
+        4500,
+        150
+      ],
+      [
+        6000,
+        200
+      ]
+    ],
+    "storey_height_mm": {
+      "clear_ceiling": 3000,
+      "slab": 200,
+      "finishes": 100,
+      "plinth": 600,
+      "parapet": 1100
+    },
+    "confidence": "low-medium: secondary Indian guides; preliminary sizes only",
+    "sources": [
+      "https://infralens.in/thumbrules/rcc-column-size-by-storey",
+      "https://www.ultratechcement.com/for-homebuilders/home-building-explained-single/descriptive-articles/slab-thickness-for-residential-building",
+      "https://www.studiomatrx.org/guides/duplex-house-plans",
+      "https://hindi.bmtpc.org/DataFiles/CMS/file/aam%20admi%20serise/construction%20specification.pdf"
+    ]
+  },
+  "services": {
+    "stack_rules": [
+      "baths are stacked above baths and back to back, so one stack serves two",
+      "every wet room reaches a stack: on its outer wall or in a duct shared with its neighbour",
+      "the WC soil branch reaches the stack within 1.5-2 m",
+      "an internal (windowless) bath gets a duct for its pipes and a mechanical exhaust ducted to the shaft or facade",
+      "a duct needs an access panel; a token 300 mm duct does not fit a 110 soil stack, its vent and two water risers"
+    ],
+    "soil_stack_mm": 110,
+    "waste_stack_mm": 75,
+    "waste_branch_mm": [
+      40,
+      50
+    ],
+    "vent_mm": [
+      50,
+      75
+    ],
+    "trap_seal_mm": 50,
+    "max_soil_branch_mm": 2000,
+    "duct_clear_mm": [
+      600,
+      450
+    ],
+    "duct_width_range_mm": [
+      450,
+      900
+    ],
+    "bath_ventilator_m2": 0.3,
+    "bath_exhaust_ach": [
+      6,
+      8
+    ],
+    "ots_ventilation_shaft": {
+      "up_to_12_5m_building": {
+        "area_m2": 3.0,
+        "min_width_m": 1.5
+      },
+      "up_to_15_5m_building": {
+        "area_m2": 6.5,
+        "min_width_m": 2.5
+      },
+      "note": "combined kitchen and toilet ventilation shaft (open to sky); NBC-derived table as quoted in secondary sources; local bye-laws govern"
+    },
+    "ac_outdoor_unit": {
+      "unit_mm": [
+        850,
+        300
+      ],
+      "ledge_mm": [
+        1000,
+        600
+      ],
+      "front_clearance_mm": 500,
+      "service_side_clearance_mm": 600,
+      "other_side_clearance_mm": 150,
+      "rules": [
+        "outdoor unit on an external ledge, balcony or terrace of the same room's outer wall, so refrigerant and drain runs stay short",
+        "condensate drains to a rainwater or waste pipe, never onto the facade or the floor below",
+        "keep the front (air discharge) clear; never in a closed shaft without airflow",
+        "a room with no outer wall needs the unit elsewhere with a longer pipe run, which is flagged"
+      ],
+      "confidence": "low: manufacturer installation clearances (check the chosen model); ledge size is a planning allowance",
+      "sources": [
+        "https://webstore.uk.fujitsu-general.com/product/attachment/AJY108LALDH/installation%20space.pdf",
+        "https://www.pickhvac.com/central-air-conditioner/dimensions/",
+        "https://www.manualslib.com/manual/2913647/Midea-18k.html?page=32"
+      ]
+    },
+    "confidence": "medium for pipe sizes and stack rules; low for shaft sizes (local bye-laws differ)",
+    "sources": [
+      "https://www.studiomatrx.org/guides/soil-waste-vent-stack-india",
+      "https://www.studiomatrx.org/guides/plumbing-efficient-bathroom-layout-india",
+      "https://www.studiomatrx.org/guides/building-plumbing-services-guide-india",
+      "https://www.studiomatrx.org/guides/apartment-bathroom-design-india",
+      "https://www.studiomatrx.org/guides/bathroom-ventilation-standards-india",
+      "https://www.studiomatrx.org/guides/plumbing-planning-new-homes-india",
+      "https://www.bricknbolt.com/blogs-and-articles/construction-guide/ots-in-house"
+    ]
+  }
+}

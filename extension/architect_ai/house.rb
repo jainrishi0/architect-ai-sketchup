@@ -213,7 +213,7 @@ module ArchitectAI
           text += "; review: #{best['headline']}" if best['headline']
           text += "; #{rv['fallback']['reason']}" if rv['fallback']
           done.call(true, "#{text}. A draft to review and edit (Ctrl+Z to undo)",
-                    'options' => opts.map { |o| o.slice('key', 'title', 'folder', 'svg_text', 'pros', 'cons', 'checks_passed', 'checks', 'carpet_m2', 'failing', 'floors', 'review') },
+                    'options' => opts.map { |o| o.slice('key', 'title', 'folder', 'svg_text', 'pros', 'cons', 'checks_passed', 'checks', 'carpet_m2', 'failing', 'floors', 'review', 'options_note') },
                     'recommended' => d['recommended'], 'review' => rv,
                     'parts' => b['operations'].size, 'rooms' => b['report']['rooms'], 'design' => b['design'], 'choices' => b['choices'],
                     'brief' => d['brief'], 'programme' => d['programme'], 'report' => rep, 'checks' => d['checks'], 'folder' => dir)

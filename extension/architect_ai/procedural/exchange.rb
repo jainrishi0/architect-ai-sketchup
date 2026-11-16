@@ -179,11 +179,11 @@ module ArchitectAI
         exe = blender or return { 'ok' => false, 'error' => 'Blender not installed' }
         script = File.join(__dir__, 'blender_exchange.py')
         File.delete(out_json) if File.exist?(out_json)
-        pid = Process.spawn(exe, '-b', '--factory-startup', '-P', script, '--', src, glb, out_json, scale.to_s, %i[out err] => File::NULL)
+        pid = HiddenSpawn.spawn(exe, '-b', '--factory-startup', '-P', script, '--', src, glb, out_json, scale.to_s, %i[out err] => File::NULL)
         begin
-          Timeout.timeout(limit) { Process.wait(pid) }
+          Timeout.timeout(limit) { HiddenSpawn.wait(pid) }
         rescue Timeout::Error
-          Process.kill('KILL', pid) rescue nil
+          HiddenSpawn.kill(pid, tree: true) rescue nil
           return { 'ok' => false, 'error' => "Blender did not finish in #{limit} s" }
         end
         File.exist?(out_json) ? JSON.parse(File.read(out_json)).merge('exe' => exe) : { 'ok' => false, 'error' => 'Blender wrote no result' }

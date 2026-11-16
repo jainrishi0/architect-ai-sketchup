@@ -207,6 +207,13 @@ def layout(data):
         if rr:
             ops.append(S.rug(rr, t, rug_m))
             styling.append(ops[-1]["name"])
+        rects = {}
+        for pk, pr in placed:  # first piece of each kind (a second bedside is left bare)
+            rects.setdefault(pk, pr)
+        tops = {pk: kit.get(pk)["bounds"][1][2] for pk in rects}
+        dops = S.decor(kind, rects, tops, t)
+        ops += dops
+        styling += [o["name"] for o in dops]
         ceiling = rm.get("ceiling_mm") or rm["height_mm"]
         keep = [(f"{'the swing of door' if o['kind'] == 'door' else 'the wall point'} {o['id']}", r) for o, r, _ in zones
                 if o["kind"] in ("door", "plate")]

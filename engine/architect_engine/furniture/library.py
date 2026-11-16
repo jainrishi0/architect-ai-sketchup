@@ -4,7 +4,7 @@ asset panel: room, asset category, styles, size ranges, size presets.
 
 An item the library offers = template x style x style variant x size preset (variants: 3 per style)."""
 
-from . import lib_a, lib_b, lib_c  # noqa: F401  (importing registers the templates in LIB)
+from . import lib_a, lib_b, lib_c, lib_d  # noqa: F401  (importing registers the templates in LIB)
 from .lib_core import LIB, auto_presets
 from .styles import GROUP, STYLES
 

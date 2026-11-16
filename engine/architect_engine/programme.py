@@ -37,6 +37,17 @@ RULES = ["single floor unless the brief asks for more", "no room opens off the f
          "wet rooms stacked on shared walls or their own shafts"]
 
 
+SMALL_PLOT_M2 = 120  # plots under this area take the small-plot margins (about 30 x 40 ft and smaller)
+
+
+def margins(w_mm, d_mm):
+    """(front, rear, side, small) setbacks in mm for a plot w x d mm (width along the road). A plot under 120 m2 takes the small-plot
+    margins most Indian byelaws allow: 1.5 m front, 1.0 m rear, 0.6 m each side; a larger plot 3, 1.5 and 1 m. Assumed: the city's byelaws
+    and the road side decide. plot_site, plan_edit and plan_review read this one function so the house, its site and the review agree."""
+    small = w_mm * d_mm < SMALL_PLOT_M2 * 1e6
+    return (1500, 1000, 600, True) if small else (3000, 1500, 1000, False)
+
+
 def _count(brief, t):
     return sum(r["count"] for r in brief.get("rooms") or [] if r.get("type") == t)
 
@@ -67,8 +78,9 @@ def from_brief(brief):
     add("kitchen", "Kitchen", note="island: aisles >= 1070 mm all round" if _wants(brief, "island") else "")
     if _wants(brief, "island"):
         rooms[-1]["base"], rooms[-1]["min_width_mm"] = 16.0, 3600
-    walk_in = _wants(brief, "walk-in", "walk in", "dressing") or _count(brief, "wardrobe") >= beds > 0
-    attached = max(_count(brief, "bathroom"), beds)
+    compact = bool(brief.get("compact"))  # the Indian small-plot 2BHK: one attached bath + one common bath, built-in wardrobes, no utility room
+    walk_in = (_wants(brief, "walk-in", "walk in", "dressing") or _count(brief, "wardrobe") >= beds > 0) and not compact
+    attached = 1 if compact and beds > 1 else max(_count(brief, "bathroom"), beds)
     for i in range(beds):
         name = "Master bedroom" if i == 0 else f"Bedroom {i + 1}"
         add("bedroom", name, master=i == 0)
@@ -76,7 +88,7 @@ def from_brief(brief):
             add("wardrobe", f"{name} dressing", master=i == 0)
         if i < attached:
             add("bathroom", f"{name} bath", master=i == 0)
-    for _ in range(max(0, _count(brief, "bathroom") - beds)):
+    for _ in range(max(0, _count(brief, "bathroom") - beds) if not compact else (1 if beds > 1 else 0)):
         add("bathroom", "Common bath")
     if bhk >= 3 or _wants(brief, "powder", "guest toilet"):
         rooms.append({"name": "Powder room", "type": "bathroom", "zone": "public", "base": 2.5, "nbc": 1.1,
@@ -84,7 +96,7 @@ def from_brief(brief):
     for t, name in (("study", "Study"), ("theatre", "Home theatre"), ("utility", "Utility"), ("pantry", "Pantry"), ("garage", "Garage")):
         for i in range(_count(brief, t) or (1 if _wants(brief, name.split()[-1].lower()) else 0)):
             add(t, name if i == 0 else f"{name} {i + 1}")
-    if not any(r["type"] == "utility" for r in rooms) and bhk >= 1:  # reviewers: even a 1BHK needs a washing area by the kitchen
+    if not compact and not any(r["type"] == "utility" for r in rooms) and bhk >= 1:  # reviewers: even a 1BHK needs a washing area by the kitchen
         add("utility", "Utility")
     if _wants(brief, "staff", "maid", "servant", "help"):
         add("room", "Staff room")
@@ -111,6 +123,8 @@ def from_brief(brief):
     fits = sum(r["nbc"] for r in rooms) <= budget
     for r in rooms:
         a = max(r["base"] * scale, r["nbc"])
+        if compact:  # drawn clear sizes lose the wall thickness: keep the second bedroom and kitchen over their NBC minimum once drawn
+            a = max(a, {"Bedroom 2": 8.6, "Kitchen": 5.8}.get(r["name"], 0))
         r["area_m2"] = round(a * 2) / 2
         w = max(r["min_width_mm"], math.sqrt(a * 1e6 / 1.3))  # a 1 : 1.3 room unless the minimum width is wider
         r["size_mm"] = [int(round(w, -2)), int(round(a * 1e6 / w, -2))]
@@ -133,13 +147,13 @@ def from_brief(brief):
     # parking or a lawn, 1.5 m rear, 1 m side margins both sides, for windows); the city's own byelaws decide the real numbers
     # small plots (under 120 m2, about 30 x 40 ft and below) take the small-plot margins most Indian byelaws allow: 1.5 m front,
     # 1.0 m rear, 0.6 m each side (assumed: the city's byelaws and the plot's road side decide)
-    small = bool(plot) and plot[0] * plot[1] < 120
-    front, rear, side = (1500, 1000, 600) if small else (3000, 1500, 1000)
+    front, rear, side, small = margins(plot[0] * 1000, plot[1] * 1000) if plot else (3000, 1500, 1000, False)
     buildable = [round(plot[0] * 1000 - 2 * side), round(plot[1] * 1000 - front - rear)] if plot else None
     if buildable:
         warnings.append(f"plot {plot[0]:.1f} x {plot[1]:.1f} m: buildable {buildable[0] / 1000:.1f} x {buildable[1] / 1000:.1f} m "
-                        f"after {front / 1000:g} m front, {rear / 1000:g} m rear and {side / 1000:g} m side margins each side (assumed: check the local byelaws)")
+                        f"after {front / 1000:g} m front, {rear / 1000:g} m rear and {side / 1000:g} m side margins each side "
+                        f"({'the small-plot margins most byelaws allow under 120 m2; ' if small else ''}assumed: check the local byelaws)")
     return {"rooms": rooms, "floors": floors, "carpet_m2": carpet, "plot_mm": [round(v * 1000) for v in plot] if plot else None,
             "buildable_mm": buildable, "rooms_m2": used, "circulation_m2": round((carpet or used / (1 - CIRCULATION)) - used, 1),
-            "scale": round(scale, 2), "fits": fits, "warnings": warnings,
+            "scale": round(scale, 2), "fits": fits, "warnings": warnings, "compact": compact,
             "rules": RULES + [f"client: avoid {a}" for a in brief.get("avoid") or []], "unclear": list(brief.get("unclear") or [])}

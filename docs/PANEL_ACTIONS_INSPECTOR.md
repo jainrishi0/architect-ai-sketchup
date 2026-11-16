@@ -4,8 +4,10 @@ Code: `extension/architect_ai/inspector.rb` (`ArchitectAI::Inspector`, wrappers 
 The five actions still have to be registered in `Actions::PUBLIC` (and in the MCP list if wanted): the file does not
 register itself.
 
-Status: written and read through, **not yet run in SketchUp and not syntax-checked** (no Ruby on this machine outside
-SketchUp). Run the test script at the end before building the screen on it.
+Status (2026-11-15): run through the real Properties screen in SketchUp 2026 by `A:\SKETCHUP\FurniMaker\review\assets_panel_test.rb`
+on a library sofa placed in a 2BHK: opens by itself on selection, length field, height from floor, turn, flip, sit on the floor,
+duplicate, material replace from the finishes library, texture scale (proportional) and angle change the face UVs, restore
+default, hide, delete and undo (results in `assets_panel_result.json`).
 
 Every action answers `done.call(ok, text, data)`. `ok` false means nothing changed; `text` says why. All lengths are
 millimetres, all angles degrees. The object is always the **one group or component selected in SketchUp**.

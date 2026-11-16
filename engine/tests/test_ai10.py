@@ -20,7 +20,7 @@ class Materials(unittest.TestCase):
         self.assertEqual(a["gaps"], [])
         rows = {r["id"]: r for r in a["finishes"]}
         self.assertTrue(all(r["roughness"] is not None and r["metallic"] is not None for r in rows.values()))
-        self.assertTrue(all(r["alpha"] < 1 for r in rows.values() if r["category"] == "Glass"))
+        self.assertTrue(all(r["alpha"] < 1 for r in rows.values() if r["category"] == "Glass" and (r.get("metallic") or 0) < 0.9))
         tex = [r for r in rows.values() if r["textured"]]
         self.assertGreater(len(tex), 40)
         self.assertTrue(all(r["license"] and r["source"] and r["tile_mm"] for r in tex))  # provenance and real size

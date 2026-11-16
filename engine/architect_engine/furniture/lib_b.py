@@ -57,18 +57,38 @@ def kitchen_tall(b, width, depth, height):
 
 @lib("kitchen_run", "kitchen", "kitchen", "Kitchen run (base + wall + counter)", "lib", "Kitchen",
      size={"width": (1800, 3000, 4800), "depth": (550, 600, 650), "height": (2000, 2100, 2300)},
-     fields=[("drawer_bank", "Drawer bank", C, ["centre", "none"]), ("handle_style", "Handles", C, HANDLE_CH)],
+     fields=[("drawer_bank", "Drawer bank", C, ["centre", "none"]), ("handle_style", "Handles", C, HANDLE_CH),
+             ("splash", "Splashback", C, ["stone", "tile"]), ("fittings", "Hob, sink, tap and hood", C, ["yes", "no"]),
+             ("end", "Run end", C, ["square", "curved"])],
      roles=["carcass", "shutter", "hardware", "counter"])
 def kitchen_run(b, width, depth, height):
     W, D, H = width, depth, height
     k = b.std["kitchen"]
     hs, bank = b.choice("handle_style", HANDLE_CH, "profile"), b.choice("drawer_bank", ["centre", "none"], "centre")
     ct, total, ov = k["counter_mm"], k["counter_height_mm"], k["counter_overhang_mm"]
-    counter, splash = b.m("counter", "quartz_white"), b.m("splash", "tile_grey")
-    _base_run(b, 0.0, W, D, total - ct, bank, hs)
+    counter = b.m("counter", "quartz_white")
+    splash = counter if b.choice("splash", ["stone", "tile"], "stone") == "stone" else b.m("splash", "tile_grey")  # full stone splashback
+    curved = b.choice("end", ["square", "curved"], "square") == "curved" and W >= 2100
+    _base_run(b, 0.0, W - 600 if curved else W, D, total - ct, bank, hs)
+    if curved:  # a rounded end unit closes the run (references 01, 17)
+        b.mesh("Curved end unit", g.rounded_box(600, D, total - ct, 290, 8, rz=0), (W - 600, 0, 0), b.m("shutter", "walnut"), "shutter", smooth=True)
     b.solid("Countertop", (0, -ov, total - ct), (W, D + ov, ct), counter, "countertop")
     zw, wd = k["wall_mount_height_mm"], k["wall_depth_mm"]
     b.panel("Backsplash", (0, D - 10, total), (W, 10, zw - total), splash)
+    if b.choice("fittings", ["yes", "no"], "yes") == "yes" and W >= 1800:
+        black, steel, brass = FINISHES["black_metal"], FINISHES["brushed_steel"], b.m("hardware", "brass")
+        hx = W * 0.68
+        hy = D * 0.1
+        b.solid("Hob", (hx - 290, hy, total), (580, 460, 8), black, "hob")
+        for i, (dx, dy) in enumerate(((-140, 115), (140, 115), (-140, 345), (140, 345))):  # four burner rings
+            b.turn(f"Burner {i + 1}", [(0, 0), (70, 0), (70, 3), (0, 3)], (hx + dx, hy + dy, total + 8), steel, "hob ring")
+        sx = W * 0.28
+        b.solid("Sink", (sx - 380, D * 0.18, total), (760, 440, 6), steel, "sink")
+        b.solid("Sink drainer grooves", (sx + 40, D * 0.18 + 30, total + 6), (300, 380, 2), black, "sink")
+        b.rod("Tap stem", (sx - 380 + 40, D - 90, total), (sx - 380 + 40, D - 90, total + 280), 14, brass, "tap")
+        b.rod("Tap spout", (sx - 380 + 40, D - 90, total + 280), (sx - 380 + 40, D - 260, total + 250), 11, brass, "tap")
+        b.mesh("Hood housing", g.rounded_box(760, 460, H - zw - 120, 150, 8, rz=0), (hx - 380, D - 470, zw + 120),
+               b.m("shutter", "walnut"), "hood", smooth=True)
     n = max(1, round(W / 600))
     b.cab(W, H - zw, wd, [{"type": "shelves", "shelves": 1}] * n, at=(0, D - wd, zw), shutters=True, plinth=False, name="Wall cabinets", handle_style=hs)
 
@@ -84,7 +104,9 @@ def kitchen_island(b, width, depth, height):
     bd, tt = 600.0, 40.0
     _base_run(b, 0.0, W, bd, H - tt, bank, hs)
     b.panel("Seating side panel", (0, bd, 100), (W, 18, H - tt - 100), back)
-    b.solid("Island top", (0, -20, H - tt), (W, D + 20, tt), counter, "countertop")
+    b.mesh("Island top", g.rounded_box(W, D + 20, tt, 55, 8, rz=tt * 0.35), (0, -20, H - tt), counter, "countertop", smooth=True)
+    for nm, x in (("Waterfall end - left", 0.0), ("Waterfall end - right", W - 40.0)):  # stone falls to the floor at both ends
+        b.solid(nm, (x, -20, 0), (40, bd + 20, H - tt), counter, "countertop")
     ov = D - bd - 18
     nb = int(W // 800) + 2
     for i in range(nb):
@@ -111,12 +133,12 @@ def breakfast_counter(b, width, depth, height):
 # ===================================================== BATHROOM ==========================================
 @lib("vanity_basin", "bathroom", "sanitary", "Vanity with basin and tap", "lib", "Bathroom",
      size={"width": (600, 900, 1500), "depth": (400, 480, 550), "height": (1000, 1060, 1250)},
-     fields=[("basin", "Basin", C, ["vessel_round", "vessel_square"]), ("fronts", "Fronts", C, ["doors", "drawers"]),
+     fields=[("basin", "Basin", C, ["vessel_round", "vessel_square", "shell", "stone_trough"]), ("fronts", "Fronts", C, ["doors", "drawers"]),
              ("mount", "Mounting", C, ["floor", "wall_hung"]), ("handle_style", "Handles", C, HANDLE_CH)],
      roles=["carcass", "shutter", "hardware", "counter"])
 def vanity_basin(b, width, depth, height):
     W, D, H = width, depth, height
-    hs, basin = b.choice("handle_style", HANDLE_CH, "bar"), b.choice("basin", ["vessel_round", "vessel_square"], "vessel_round")
+    hs, basin = b.choice("handle_style", HANDLE_CH, "bar"), b.choice("basin", ["vessel_round", "vessel_square", "shell", "stone_trough"], "vessel_round")
     fronts, mount = b.choice("fronts", ["doors", "drawers"], "doors"), b.choice("mount", ["floor", "wall_hung"], "floor")
     counter, chrome, cer = b.m("counter", "quartz_white"), b.m("hardware", "chrome"), b.m("ceramic", "porcelain_white")
     ct, tap_h = 30.0, 260.0
@@ -130,13 +152,18 @@ def vanity_basin(b, width, depth, height):
         b.cab(W, ch, D, [{"type": "shelves", "shelves": 1}] * max(1, round(W / 600)), at=(0, 0, z0), shutters=True, plinth=mount == "floor", wet=True,
               name="Vanity", handle_style=hs)
     b.solid("Vanity top", (0, -20, zc - ct), (W, D + 20, ct), counter, "countertop")
+    b.solid("Stone upstand", (0, D - 14, zc), (W, 14, 100), counter, "countertop")
     cx, cy, bh = W / 2, D / 2 - 20, 130.0
-    if basin == "vessel_round":
-        r = min(220.0, W * 0.36, D * 0.5 - 20)
+    if basin in ("vessel_round", "shell"):
+        r = min(220.0 if basin == "vessel_round" else 270.0, W * 0.36, D * 0.5 - 20)
         prof = [(0, 0), (r * .45, 0), (r * .78, bh * .45), (r, bh), (r - 12, bh), (r * .72, bh * .55), (r * .3, bh * .2), (0, bh * .2)]
-        b.turn("Vessel basin", prof, (cx, cy, zc), cer, "basin")
+        if basin == "shell":  # a shallow shell-shaped dish with a rolled rim
+            prof = [(0, 0), (r * .55, 0), (r * .9, bh * .30), (r, bh * .58), (r - 12, bh * .58), (r * .85, bh * .30), (r * .5, bh * .10), (0, bh * .10)]
+        b.turn("Vessel basin", prof, (cx, cy, zc), cer, "basin", soft=3 if basin == "shell" else 0)
     else:
-        sw, sd = min(520.0, W * 0.7), min(380.0, D - 90)
+        trough = basin == "stone_trough"
+        cer = counter if trough else cer  # a long stone trough in the stone top
+        sw, sd = (min(W * 0.85, 900.0), min(300.0, D - 110)) if trough else (min(520.0, W * 0.7), min(380.0, D - 90))
         b.solid("Basin floor", (cx - sw / 2, cy - sd / 2, zc), (sw, sd, 22), cer, "basin")
         b.solid("Basin wall front", (cx - sw / 2, cy - sd / 2, zc + 22), (sw, 14, bh - 22), cer, "basin")
         b.solid("Basin wall back", (cx - sw / 2, cy + sd / 2 - 14, zc + 22), (sw, 14, bh - 22), cer, "basin")
@@ -246,7 +273,7 @@ def wc_fitting(b, width, depth, height):
     typ = b.choice("type", ["close_coupled", "wall_hung"], "close_coupled")
 
     def slab(name, w, ln, x, y, z, h, mat, role):
-        b.mesh(name, g.extrude(g.rounded_rect(w, ln, w * 0.48, 6), h, "XY"), (x, y, z), mat, role, smooth=True)
+        b.mesh(name, g.rounded_box(w, ln, h, w * 0.48, 3, rz=min(h * 0.4, 36.0)), (x, y, z), mat, role, smooth=True)  # soft eased top edge
     if typ == "close_coupled":
         cd = 190.0
         bl = D - cd + 40

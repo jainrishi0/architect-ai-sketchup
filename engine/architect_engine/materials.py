@@ -31,7 +31,7 @@ def audit():
                 gaps.append(f"{fid}: texture without a licence record")
         if m.get("roughness") is None or m.get("metallic") is None:
             gaps.append(f"{fid}: no PBR roughness / metallic")
-        if m.get("category") == "Glass" and not (m.get("alpha") or 1) < 1:
+        if m.get("category") == "Glass" and (m.get("metallic") or 0) < 0.9 and not (m.get("alpha") or 1) < 1:  # a mirror (metallic glass) is opaque
             gaps.append(f"{fid}: glass without transparency")
         if not (isinstance(m.get("color"), list) and len(m["color"]) == 3):
             gaps.append(f"{fid}: no base colour")

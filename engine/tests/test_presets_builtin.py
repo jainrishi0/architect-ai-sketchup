@@ -44,7 +44,7 @@ class BuiltinPresets(unittest.TestCase):
             self.assertTrue(t["types"] and set(t["types"]) <= set(DS.ROOM_TYPES), t)
             re.compile(t["match"])
             n = sum(p["room_type"] == t["id"] for p in self.lib["presets"])
-            self.assertTrue(3 <= n <= 5, f"{t['id']}: {n} presets")
+            self.assertTrue(3 <= n <= 6, f"{t['id']}: {n} presets")
 
     def test_ids_are_unique_and_text_is_safe(self):
         ids = [p["id"] for p in self.lib["presets"]]

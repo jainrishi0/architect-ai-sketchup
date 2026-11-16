@@ -81,7 +81,7 @@ PBR = {
     "fabric_charcoal": (1, 0, "rough_linen", True), "wallpaper_linen": (1, 0, "rough_linen", True),
     "lampshade_linen": (1, 0, "rough_linen", True), "curtain_linen": (1, 0, "rough_linen", True),
     "rug_wool": (1, 0, "poly_wool_herringbone", False), "parquet_oak": (1, 0, "herringbone_parquet", False),
-    "terrazzo": (1, 0, "terrazzo_tiles", False), "marble_tile": (0.3, 0, "marble_01", False), "microcement": (0.6, 0, "Plaster001", True),  # Q11: marble_tile was a worn mosaic set and microcement a stained plaster (both read as dirt)
+    "terrazzo": (1, 0, "Terrazzo019L", False), "marble_tile": (0.3, 0, "Marble012", False), "microcement": (0.6, 0, "Plaster001", True),  # F (15 Nov): terrazzo_tiles was orange and marble_01 yellow: neither could carry their finish colour;  # Q11: marble_tile was a worn mosaic set and microcement a stained plaster (both read as dirt)
     "rosewood": (1, 0, "rosewood_veneer1", False), "accent_terracotta": (1, 0, "rough_linen", True),
     "accent_sage": (1, 0, "rough_linen", True), "accent_ochre": (1, 0, "rough_linen", True), "fabric_boucle": (1, 0, "curly_teddy_natural", False),
     "fabric_green": (1, 0, "velour_velvet", True), "leather_tan": (1, 0, "brown_leather", False),
@@ -90,7 +90,7 @@ PBR = {
     "oak": (1, 0, "oak_veneer_01", False), "laminate_oak": (1, 0, "oak_veneer_01", False),
     "walnut": (1, 0, "walnut_veneer_02", False), "teak": (1, 0, "teak_veneer", False), "ply_raw": (1, 0, "plywood", False),
     "oak_floor": (1, 0, "wood_floor", False),
-    "granite_black": (1, 0, "granite_tile", True), "marble_white": (1, 0, "marble_01", False),
+    "granite_black": (1, 0, "granite_tile", True), "marble_white": (1, 0, "Marble012", False),
     # concrete: one fine, even concrete grain tinted to each finish's grey (concrete_wall_003, a stained and peeling
     # wall, read as rust on beams and columns - corrected after the A visual review)
     "sandstone": (1, 0, "sandstone_blocks_05", False), "concrete": (1, 0, "concrete_floor_02", True),
@@ -112,8 +112,9 @@ PBR = {
     "navy_paint": (0.85, 0, None, False), "paint_warm_white": (0.85, 0, None, False), "paint_ext_cream": (0.9, 0, None, False),
     "laminate_white": (0.45, 0, None, False), "laminate_grey": (0.45, 0, None, False), "quartz_white": (0.2, 0, None, False),
     "gypsum": (0.9, 0, None, False), "upvc_white": (0.4, 0, None, False),
-    "brass": (0.35, 1, None, False), "chrome": (0.05, 1, None, False), "brushed_steel": (0.35, 1, None, False),
-    "aluminium": (0.3, 1, None, False), "gi_steel": (0.45, 1, None, False), "black_metal": (0.7, 0, None, False),
+    # brushed metals: one linear brushed set (ambientCG Metal009) baked to each metal's colour; chrome stays a mirror
+    "brass": (0.35, 1, "Metal009", True), "chrome": (0.05, 1, None, False), "brushed_steel": (0.35, 1, "Metal009", True),
+    "aluminium": (0.3, 1, "Metal009", True), "gi_steel": (0.45, 1, None, False), "black_metal": (0.7, 0, None, False),
     "light_white": (0.5, 0, None, False), "led_emitter": (0.5, 0, None, False), "switch_white": (0.4, 0, None, False),
     "clear_glass": (0.05, 0, None, False), "mesh_grey": (0.8, 0, None, False), "foliage": (0.7, 0, None, False),
     "sheer_white": (0.9, 0, None, False), "fluted_glass": (0.15, 0, None, False), "frosted_glass": (0.6, 0, None, False), "epdm_black": (0.8, 0, None, False),
@@ -146,10 +147,20 @@ def _pbr():
             files = maps[tset]
             # textures not downloaded: the finish stays colour-only (stated in the record, never silently)
             ok = all(p.exists() for p in files.values())
-            m["texture"] = {"set": tset, "tile_mm": sets[tset]["tile_mm"], "tint": tint, "grain": tset in GRAIN,
-                            "source": sets[tset]["source"],
+            out = {k: str(p) for k, p in files.items()}
+            # the colour map baked to the finish's own colour (tools/bake_finish_textures.py): walnut dark, a linen beige,
+            # in SketchUp exactly as in the previews and renders; the photo's own map stays as diff_src
+            baked = store / "_baked" / f"{fid}.jpg"
+            if ok and baked.exists() and baked.stat().st_mtime >= files["diff"].stat().st_mtime:
+                out.update(diff=str(baked), diff_src=str(files["diff"]))
+                for k in ("rough", "nor_gl"):  # turned with the colour map where the photo's grain ran across
+                    alt = store / "_baked" / f"{fid}_{k}.jpg"
+                    if k in out and alt.exists():
+                        out[k] = str(alt)
+            m["texture"] = {"set": tset, "tile_mm": sets[tset]["tile_mm"], "tint": tint and "diff_src" not in out, "grain": tset in GRAIN,
+                            "baked": "diff_src" in out, "source": sets[tset]["source"],
                             "license": sets[tset]["license"], "available": ok,
-                            **({"maps": {k: str(p) for k, p in files.items()}} if ok else {})}
+                            **({"maps": out} if ok else {})}
 
 
 _pbr()

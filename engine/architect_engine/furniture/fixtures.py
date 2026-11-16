@@ -116,7 +116,8 @@ def bench(width=1300, depth=420, height=450, lod=2, fabric="fabric_boucle", wood
 def vase(height=320, lod=2, material="light_white"):
     """Ceramic vase (turned) with a few dried stems."""
     seg = P.ROUND_SEG[lod] * 2
-    body = g.lathe([(40, 0), (85, height * 0.35), (60, height * 0.75), (35, height * 0.9), (42, height)], seg)
+    from .lib_core import soft_profile
+    body = g.lathe(soft_profile([(40, 0), (85, height * 0.35), (60, height * 0.75), (35, height * 0.9), (42, height)], 5), max(seg, 24))
     stems = [g.frustum((0, 0, height - 20), (dx, dy, height + 280), 3, 2, 6) for dx, dy in ((60, 10), (-40, 50), (10, -70))]
     return P.node("Vase", children=[P.node("Vase body", [(body, True)], role="decor", material=FINISHES[material]),
                                     P.node("Dried stems", [(s, True) for s in stems], role="decor", material=FINISHES["teak"])],
@@ -157,20 +158,39 @@ def art(width=1000, height=700, material="accent_ochre"):
                   role="art", bom=[{"type": "item", "item": f"Framed art {width} x {height} mm", "qty": 1, "basis": "estimate"}])
 
 
+def _leaf(length, width):
+    """One leaf: a flat lens-shaped blade pointing along +y (closed solid, 3 mm thick)."""
+    pts = [(0.0, 0.0)]
+    for k in range(1, 8):
+        t = k / 8
+        w = width / 2 * math.sin(math.pi * t ** 0.8)
+        pts.append((w, length * t))
+    pts.append((0.0, length))
+    pts += [(-x, y) for x, y in reversed(pts[1:-1])]
+    return g.extrude(pts, 3, "XY")
+
+
 def plant(diameter=600, lod=2):
-    """Potted plant: tapered planter and a foliage crown of overlapping soft masses (stylised, not botanical)."""
+    """Potted plant: ceramic planter, three stems and a crown of ~36 large leaves (fiddle-leaf style) in three tiers,
+    each leaf one shared definition tilted out and up. Stylised, but reads as a plant from every side."""
+    import random
+    from .lib_core import soft_profile
     seg = P.ROUND_SEG[lod] * 2
     r = diameter / 2
-    pot = g.lathe([(r * 0.42, 0), (r * 0.55, 380), (r * 0.58, 400), (r * 0.5, 400)], seg)  # tapered planter with a rim
+    pot = g.lathe(soft_profile([(r * 0.40, 0), (r * 0.52, 120), (r * 0.58, 300), (r * 0.56, 380), (r * 0.5, 400), (r * 0.46, 392), (0.0, 392)], 3), max(seg, 24))
+    rnd = random.Random(7)
+    leaf_m = _leaf(r * 1.05, r * 0.5)
     leaves = []
-    for k, (dx, dy, dz, s) in enumerate(((0, 0, 650, 1.0), (r * 0.35, 0, 560, 0.75), (-r * 0.35, r * 0.1, 580, 0.7),
-                                          (0, -r * 0.35, 600, 0.7), (0, r * 0.3, 760, 0.6))):
-        w = diameter * 0.55 * s
-        leaves.append(g.translate(g.rounded_box(w, w, w * 0.9, w * 0.45, P.SEGMENTS[lod], rz=w * 0.4), dx - w / 2, dy - w / 2, dz - w * 0.45))
-    return P.node("Potted plant", children=[P.node("Planter", [(pot, True)], role="planter", material=FINISHES["black_metal"]),
-                                            P.node("Foliage", [(m, True) for m in leaves], role="foliage", material=FINISHES["foliage"],
-                                                   bom=[{"type": "item", "item": "Indoor plant (stylised)", "qty": 1, "basis": "estimate"}])],
-                  role="plant")
+    tiers = ((520, 28, 10, 0.7), (700, 45, 10, 0.85), (880, 62, 8, 0.65))
+    for z0, tilt, n, sc in tiers:
+        for i in range(n):
+            az = 360.0 * i / n + rnd.uniform(-12, 12) + z0 * 0.1
+            leaves.append(P.node("Leaf", [(leaf_m, True)], at=(0, 0, z0 + rnd.uniform(-30, 30)), rot=az, tilt=tilt + rnd.uniform(-10, 10),
+                                 role="foliage", material=FINISHES["foliage"], k=P.key("leaf", r, sc)))
+    stems = [g.frustum((0, 0, 380), (dx, dy, 900), 7, 4, 8) for dx, dy in ((0, 0), (r * 0.12, 0), (-r * 0.1, r * 0.1))]
+    return P.node("Potted plant", children=[P.node("Planter", [(pot, True)], role="planter", material=FINISHES["light_white"]),
+                                            P.node("Stems", [(m, True) for m in stems], role="stem", material=FINISHES["teak"])] + leaves,
+                  role="plant", bom=[{"type": "item", "item": "Indoor plant (stylised)", "qty": 1, "basis": "estimate"}])
 
 
 def mirror(width=600, height=800):

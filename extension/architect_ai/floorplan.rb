@@ -488,7 +488,7 @@ module ArchitectAI
       unless args['confirm'].to_s.strip.downcase.start_with?('y')
         text = "#{why} needs another storey. This drafts the whole plan again from the same brief with #{floors + 1} floors: the planner places the " \
                'stair core, stacked walls and slab opening for all floors together. Edits made to this plan since the draft are replaced ' \
-               '(one undo step brings them back). Confirm to do it: confirm = yes'
+               '(one undo step brings them back). Nothing changes until you confirm.'
         return done.call(false, text, 'needs' => ['confirm'], 'redraft' => true, 'floors_now' => floors, 'floors_then' => floors + 1)
       end
       House.from_brief('brief' => brief.merge('floors' => floors + 1)) do |ok, text, d|
@@ -505,7 +505,7 @@ module ArchitectAI
 
       variant = args['variant'].to_s.empty? ? tool['variants'].dig(0, 'id') : args['variant'].to_s
       v = tool['variants'].find { |x| x['id'] == variant }
-      return done.call(false, "#{tool['label']} has no variant #{variant}") if !tool['variants'].empty? && v.nil?
+      return done.call(false, "#{tool['label']} has no variant #{variant}: use #{tool['variants'].map { |x| x['id'] }.join(', ')}") if !tool['variants'].empty? && v.nil?
       return done.call(false, "#{v['label']}: #{v['why_not']}", 'available' => false) if v && !v['available']
 
       if tool['id'] == 'staircase' && !plan['stair'] # one floor: a stair means a storey above, so the plan is drafted again

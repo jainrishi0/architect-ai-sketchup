@@ -105,9 +105,12 @@ class Build:
                             k=P.key("rod", [round(c, 2) for c in v], r, r1, square, s.seg, mat["id"]),
                             bom=[{"type": "item", "item": f"{name}, length {round(math.sqrt(sum(c * c for c in v)))} mm", "qty": 1, "basis": "fabrication"}]))
 
-    def turn(s, name, profile, at, mat, role=None, seg=None, smooth=True):
-        """Turned (lathe) part: profile [(radius, z), ...] bottom to top."""
-        seg = seg or s.seg * 2
+    def turn(s, name, profile, at, mat, role=None, seg=None, smooth=True, soft=0):
+        """Turned (lathe) part: profile [(radius, z), ...] bottom to top. soft=n: n extra points per span through a
+        Catmull-Rom curve (round bellies of poufs, vases and lamp bases instead of a faceted barrel)."""
+        seg = max(seg or s.seg * 2, 24 if soft else 0)
+        if soft:
+            profile = soft_profile(profile, soft)
         return s.add(P.node(name, [(g.lathe(profile, seg), smooth)], at=at, role=role or name.lower(), material=mat,
                             k=P.key("turn", [[round(a, 2), round(b, 2)] for a, b in profile], seg, mat["id"]),
                             bom=[{"type": "item", "item": name, "qty": 1, "basis": "fabrication"}]))
@@ -157,6 +160,24 @@ class Build:
 
 
 # ---- shared pieces -------------------------------------------------------------------------------
+
+def soft_profile(pts, n=3):
+    """Catmull-Rom curve through the profile points (radius never below 0); end points stay exactly where they are."""
+    p = [tuple(q) for q in pts]
+    if len(p) < 3:
+        return p
+    rmax, zlo, zhi = max(q[0] for q in p), min(q[1] for q in p), max(q[1] for q in p)
+    ext = [p[0]] + p + [p[-1]]
+    out = [p[0]]
+    for i in range(1, len(ext) - 2):
+        a, b, c, d = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        for k in range(1, n + 1):
+            t = k / n
+            q = tuple(0.5 * ((2 * b[j]) + (-a[j] + c[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t
+                             + (-a[j] + 3 * b[j] - 3 * c[j] + d[j]) * t ** 3) for j in range(2))
+            out.append((min(max(0.0, q[0]), rmax), min(max(q[1], zlo), zhi)) if k < n else c)
+    return out
+
 
 def shell_mesh(loop, seg):
     """Closed ring solid from a profile loop; faces flipped when the loop runs the wrong way."""

@@ -729,8 +729,8 @@ module ArchitectAI
         cmd += ['-filter_complex', chain.join(';'), '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', j['output']]
       end
       j['_log'] = File.join(File.dirname(files[0]), "#{sb['id']}_join.log")
-      pid = Process.spawn(*cmd, in: File::NULL, out: j['_log'], err: [:child, :out], close_others: true)
-      j['_thr'] = Process.detach(pid)
+      pid = HiddenSpawn.spawn(*cmd, in: File::NULL, out: j['_log'], err: [:child, :out], close_others: true)
+      j['_thr'] = HiddenSpawn.detach(pid)
       j['_phase'] = 'wait_join'
       j['stage'] = 'joining the segments'
     end

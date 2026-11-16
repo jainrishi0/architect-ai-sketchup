@@ -244,7 +244,12 @@ def extract_brief(text, model=None):
               "question. style is the furniture style the words name or clearly imply (Art Deco, classical, neoclassical "
               "-> neoclassical; Japanese-Scandinavian -> japandi; null if none is named). Room types: " + ", ".join(DS.ROOM_TYPES) + ". Styles: " + ", ".join(STYLES) + ". Concepts: " +
               ", ".join(f"{k} ({c['name']})" for k, c in C.CONCEPTS.items()) + ".")
-    out, model = _chat(system, text, BRIEF_SCHEMA, model)
+    try:
+        out, model = _chat(system, text, BRIEF_SCHEMA, model)
+    except (OSError, TimeoutError):
+        # the local model is busy or gone (a GPU shared with a render): the numbers the words state are read by rule, so the plan still drafts
+        m = re.search(r"\b(\d{1,2})\s*-?\s*bhk\b", text, re.I)
+        out, model = {"bhk": int(m.group(1)) if m else 2, "rooms": [], "unclear": ["the local AI did not answer in time: the brief was read by rule; check the rooms"]}, None
     if not isinstance(out, dict) or not isinstance(out.get("rooms"), list) or not isinstance(out.get("bhk"), int):
         raise ValueError(f"the model's brief is malformed: {str(out)[:200]}")
     rooms = [r for r in out["rooms"] if isinstance(r, dict) and r.get("type") in DS.ROOM_TYPES and isinstance(r.get("count"), int)]
@@ -267,4 +272,23 @@ def extract_brief(text, model=None):
              "must_have": [str(s)[:200] for s in out.get("must_have") or []][:30],
              "avoid": [str(s)[:200] for s in out.get("avoid") or []][:30],
              "unclear": unclear}
+    plot = read_plot(text)  # the model drops "plot 30x40 ft" at times: a plot stated in the text is read, never invented
+    if plot:
+        brief[plot[0]] = plot[1]
     return {"brief": brief, "model": model}
+
+
+def read_plot(text):
+    """('plot_ft' | 'plot_m', [width, depth]) for a plot the text states ("plot 30x40 ft", "40 by 60 feet plot", "site 9 x 12 m"),
+    else None. Only sizes next to plot / site / land are read: a room size ("bedroom 12x14") is never a plot."""
+    num = r"(\d+(?:\.\d+)?)"
+    unit = r"(ft|feet|foot|'|m|mtrs?|metres?|meters?)?"
+    size = num + r"\s*(?:ft|feet|'|m)?\s*(?:x|by|\*|×)\s*" + num + r"\s*" + unit + r"\b"
+    m = re.search(r"\b(?:plot|site|land)\b(?:\s+(?:size|area|of|is|measuring|dimensions?))*[\s:=-]*" + size, text, re.I) \
+        or re.search(size + r"\s*(?:plot|site|land)\b", text, re.I)
+    if not m:
+        return None
+    w, d, u = float(m.group(1)), float(m.group(2)), (m.group(3) or "ft").lower()
+    key = "plot_m" if u.startswith("m") else "plot_ft"
+    lo, hi = (3, 300) if key == "plot_m" else (10, 1000)
+    return (key, [w, d]) if lo <= w <= hi and lo <= d <= hi else None

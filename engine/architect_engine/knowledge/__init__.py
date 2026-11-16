@@ -45,8 +45,13 @@ STOP = {"the", "a", "an", "of", "for", "in", "to", "is", "what", "how", "much", 
 
 @lru_cache(maxsize=1)
 def rules():
-    with open(os.path.join(HERE, "rules.json"), encoding="utf-8") as f:
-        return {r["id"]: r for r in json.load(f)["rules"]}
+    out = {}
+    for name in ("rules.json", "rules_cad_standards.json"):  # the second is generated from the CAD repo's data/standards.json
+        path = os.path.join(HERE, name)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                out.update({r["id"]: r for r in json.load(f)["rules"]})
+    return out
 
 
 def rule(rid):

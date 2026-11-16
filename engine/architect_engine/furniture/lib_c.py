@@ -255,7 +255,7 @@ def table_lamp(b, width, height):
     else:
         prof = [(0, 0), (rb, 0), (rb, hb * .12), (rb * .6, hb * .45), (rb * .4, hb)]
         prof.append((0, hb))
-    b.turn("Lamp base", prof, (R, R, 0), fit, "base")
+    b.turn("Lamp base", prof, (R, R, 0), fit, "base", soft=4 if typ == "globe_base" else 0)
     b.rod("Neck", (R, R, hb - 4), (R, R, H - hs * 0.4), 7, fit, "neck")
     b.shell("Lamp shade", shade_loop("cone" if typ == "cone" else "drum", R, hs), (R, R, H - hs), sm, "shade")
     _bulb(b, R, R, H - hs + 6)

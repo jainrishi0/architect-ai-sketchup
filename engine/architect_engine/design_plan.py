@@ -15,14 +15,15 @@ import copy
 import json
 import re
 
-from . import ai4_furniture as AF, assets, intent as I, piece_edits as PE
+from . import add_by_words as AW, ai4_furniture as AF, assets, intent as I, piece_edits as PE
 from . import concepts as C
 from . import design_spec as DS
+from . import arch_treatments as AT
 
 DRY = ("living", "dining", "hall", "landing", "study", "bedroom", "room")  # "the whole house" excludes wet rooms and the garage
 CEILINGS = {"flat": {"type": "flat"}, "false": {"type": "false", "drop_mm": 120}, "cove": {"type": "cove", "width_mm": 420, "drop_mm": 220}}
 FEATURE_WORDS = {"slat": "slats", "slatted": "slats", "beamed": "beams", "exposed": "beams", "batten": "slats", "beam": "beams", "baffle": "baffles", "layered": "layered", "stepped": "layered", "tray": "layered",
-                 "grid": "grid", "tiled": "grid", "metal": "metal", "aluminium": "metal", "aluminum": "metal", "vault": "vault", "barrel": "vault", "curved": "vault"}
+                 "grid": "grid", "tiled": "grid", "metal": "metal", "aluminium": "metal", "aluminum": "metal", "vault": "vault", "barrel": "vault", "curved": "vault", "raft": "raft", "floating": "raft", "coffer": "coffer", "coffered": "coffer", "caisson": "coffer"}
 SHOWN = ("floor", "walls", "ceiling", "skirting", "style", "panels", "lighting", "floor_pattern", "floor_border", "wall_feature", "rails",
          "light", "furniture", "materials", "adjust")
 UNSUPPORTED = {"furniture": "pieces can be added (a bed, sofa, wardrobe, desk ... where it fits), removed by name, or swapped for a model of your library; the layout stays as built",
@@ -178,13 +179,22 @@ def _furniture(a, phrase, ws, library=()):
     """(furniture value, questions, unsupported) for a furniture or decor ask: remove any piece by name; add a plant, art, a
     mirror or a main piece (bed, sofa, wardrobe, desk ...: built where it fits at build time, or refused with the reason);
     use one of the owner's own library models ('my grey sofa') for a piece."""
-    low = phrase.lower()
-    named = [p for p in sorted(set(DS.REMOVABLE + DS.ADDABLE), key=len, reverse=True) if re.search(rf"\b{p}s?\b", low)]
-    named = [p for p in named if not any(p != q and p in q for q in named)]  # 'table' inside 'dining table' is one piece
+    low = AW.canon(phrase.lower())  # 'study table' is a desk, 'carpet' a rug, 'reading chair' an armchair ...
+    ws = set(ws) | set(assets.words(low))
+    where = AW.LOC.search(low) if a["action"] == "add" else None  # 'a coffee table next to the sofa': the sofa is a place, not a second piece
+    head = low[:where.start()] if where and AW.named(low[:where.start()]) else low
+    where = where if head != low else None
+    named = AW.named(head)
+    if len(named) > 1 and a["action"] == "add" and all(p in DS.ADDABLE for p in named):
+        return {"add": named}, [], []  # 'a sofa and a plant': both
     if len(named) > 1:  # 'the rug near the dining table': which one is meant is asked, never guessed
         return None, [f"'{phrase}' names {' and '.join(named)}: which one should be {'removed' if a['action'] == 'remove' else 'added'}?"], []
     piece = named[0] if named else None
     piece = piece or next((SYNONYM[w] for w in ws if w in SYNONYM), None)
+    if piece == "chair" and a["action"] == "add":
+        piece = "armchair"  # a chair on its own is the seat of a living room; dining and desk chairs come with their table
+    if not piece and a["action"] == "add" and "table" in ws:
+        return None, [f"'{phrase}': which table, a coffee, side, dining or console table or a desk?"], []
     own = None
     if not piece:  # a model of the owner's named by its own words ('the Chesterfield'): its kind says the piece
         own = next((i for i in library if i.get("type") == "furniture" and (set(assets.words(i["name"])) - assets.STOP)
@@ -198,7 +208,7 @@ def _furniture(a, phrase, ws, library=()):
         return {"remove": [piece]}, [], []
     kind = AF.USE_KIND.get(piece)
     cands = AF.owner_items(library, kind) if kind else []
-    qual = set(ws) - set(assets.words(piece)) - SOURCE_WORDS - NOISE - {"a", "an", "the"}
+    qual = set(assets.words(head)) - set(assets.words(piece)) - SOURCE_WORDS - NOISE - {"a", "an", "the", "add", "put", "place"}
     scored = sorted(((len(qual & (set(assets.words(i["name"])) - assets.STOP)), i["name"], i) for i in cands), key=lambda t: (-t[0], t[1]))
     top = [t for t in scored if t[0] == scored[0][0]] if scored else []
     if own is None and kind and (set(ws) & SOURCE_WORDS or (scored and scored[0][0] > 0)):  # the owner's own piece is meant
@@ -215,6 +225,8 @@ def _furniture(a, phrase, ws, library=()):
     if piece in DS.ADDABLE and (a["action"] == "add" or piece in DS.DECOR_ADD):
         extra = sorted(qual - set(assets.words(" ".join(DS.ADDABLE))))
         note = [f"the added {piece} is the engine's own design: '{' '.join(extra)}' is not applied (name a model of your library to choose one)."] if extra else []
+        if where:
+            note.append(f"'{low[where.start():].strip()}': the {piece} stands where it fits (clear of doors, windows and furniture), not where the words say.")
         return {"add": [piece]}, note, []
     if piece in DS.MAIN_ADD:
         return None, [], [{"area": a["area"], "phrase": phrase, "reason": f"a {piece} already in a room cannot be restyled or resized yet; say 'add a {piece}', "
@@ -285,7 +297,7 @@ def _ask(a, scope, rooms, materials=(), library=()):
             from .ceilings import KINDS
             fail(f"'{phrase}' is not a known ceiling feature.", KINDS)
     elif area == "panels":
-        p = "none" if a["action"] == "remove" else next((x for x in DS.PANELS if x in ws or x.replace("_", " ") in phrase.lower()), None)
+        p = "none" if a["action"] == "remove" else next((x for x in DS.PANELS if x in ws or x.replace("_", " ") in phrase.lower()), None) or next((v for k, v in AT.ALIASES.items() if k in ws), None)
         put("panels", None if p == "none" else p) if p else fail(f"'{phrase}' is not one of the panelling styles.", DS.PANELS)
     elif area == "skirting":
         put("skirting", a["action"] != "remove")
@@ -562,7 +574,10 @@ def job(params, report=lambda p, m: None):
         report(0.1, "reading the request (local AI)")
         lib = _library(params.get("library"))
         rest = pe["rest"] if pe["edits"] else text
-        if pe["edits"] and not re.search(r"[a-z]{4,}", re.sub(r"\b(make|put|keep|set|the|room|please|also|with|them|all|house|this|that)\b", " ", rest or "")):
+        ruled = None if pe["edits"] or not isinstance(text, str) else AW.rule_add(text, rooms, params.get("selected"))  # a plain 'add a sofa to the living room'
+        if ruled:  # read by rule: the same words always give the same plan and the model cannot invent a redesign round them
+            intent_, model, warnings = ruled[0], "rules", ruled[1]
+        elif pe["edits"] and not re.search(r"[a-z]{4,}", re.sub(r"\b(make|put|keep|set|the|room|please|also|with|them|all|house|this|that)\b", " ", rest or "")):
             # only piece edits ("make the bed 200 mm wider"): read by rule, no model call
             intent_, model = {"expressible": True, "scope": [], "style": None, "concept": None, "mood": [], "variation": "none", "asks": [], "avoid": [], "unclear": []}, "rules"
             warnings = ["read by rule: a change to a piece that stands in the room"]

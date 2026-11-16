@@ -1,0 +1,3022 @@
+{
+ "source": "C:\\yqarch\\YQArch\\sys\\shortcut_6.7.4c.yqs (read-only)",
+ "version": "6.7.4c",
+ "categories": [
+  {
+   "category_cn": "【系统设定】 命令列表",
+   "category": "System Setup",
+   "list_command": "yq_systemsetup",
+   "commands": [
+    {
+     "cn": "源泉总览命令",
+     "name": "YQArch Command Pandect",
+     "command": "YQARCH",
+     "alias": "YQ"
+    },
+    {
+     "cn": "用户系统配置",
+     "name": "User Preferences",
+     "command": "YQ_SYS_SETTING",
+     "alias": "YQSYS"
+    },
+    {
+     "cn": "打开图形按钮",
+     "name": "Show YQ Toolbars",
+     "command": "YQ_TOOLBARSON",
+     "alias": "TBA"
+    },
+    {
+     "cn": "关闭图形按钮",
+     "name": "Hide YQ Toolbars",
+     "command": "YQ_TOOLBARSOFF",
+     "alias": "TBAF"
+    },
+    {
+     "cn": "选择当前用户",
+     "name": "Select Current User",
+     "command": "YQ_SETUSER",
+     "alias": "YQUSER"
+    },
+    {
+     "cn": "切换提示语言",
+     "name": "Select Language",
+     "command": "YQ_LANG",
+     "alias": "YQLANG"
+    },
+    {
+     "cn": "设定绘图单位",
+     "name": "Set Default Units",
+     "command": "YQ_SETUNITS",
+     "alias": "YQUNITS"
+    },
+    {
+     "cn": "加载源泉菜单",
+     "name": "Reload YQArch Menu",
+     "command": "YQ_MENU",
+     "alias": "YQMENU"
+    },
+    {
+     "cn": "设置图纸/符号比例",
+     "name": "Set Drawing Scale",
+     "command": "YQ_SETDWGSCALE",
+     "alias": "SD"
+    },
+    {
+     "cn": "绘制图框",
+     "name": "Drawing Frame",
+     "command": "YQ_DWGFRAME",
+     "alias": "TK"
+    },
+    {
+     "cn": "详细帮助文档",
+     "name": "YQArch Help",
+     "command": "YQ_HELP",
+     "alias": "YQHELP"
+    },
+    {
+     "cn": "源泉设计版本",
+     "name": "YQArch Version",
+     "command": "YQ_VER",
+     "alias": "YQVER"
+    },
+    {
+     "cn": "下载更新网站",
+     "name": "YQArch Website",
+     "command": "YQ_WEBSITE",
+     "alias": "YQWEB"
+    },
+    {
+     "cn": "关于源泉设计",
+     "name": "About YQArch",
+     "command": "YQ_ABOUT",
+     "alias": "YQABOUT"
+    },
+    {
+     "cn": "赞助与支持",
+     "name": "Donate & Support",
+     "command": "YQ_DONATE",
+     "alias": "YQJZ"
+    },
+    {
+     "cn": "卸载源泉设计",
+     "name": "YQArch Uninstall",
+     "command": "YQ_UNINSTALL",
+     "alias": "YQUNINST"
+    }
+   ]
+  },
+  {
+   "category_cn": "【平面墙柱】 命令列表",
+   "category": "Plane Wall/Column",
+   "list_command": "yq_wallcolumn",
+   "commands": [
+    {
+     "cn": "画轴线",
+     "name": "Draw Axis Line",
+     "command": "YQ_AXISLINE",
+     "alias": "AX"
+    },
+    {
+     "cn": "简单轴线网",
+     "name": "Draw Grid Axis",
+     "command": "YQ_GRIDAXIS",
+     "alias": "ZXW"
+    },
+    {
+     "cn": "画墙",
+     "name": "Draw Wall",
+     "command": "YQ_WALL",
+     "alias": "WW"
+    },
+    {
+     "cn": "智能墙剪",
+     "name": "Wall Scissor",
+     "command": "YQ_TRIM_FIX_WALL",
+     "alias": "TW"
+    },
+    {
+     "cn": "修正墙体厚度",
+     "name": "Change Wall Thickness",
+     "command": "YQ_WALL_CHGTHK",
+     "alias": "WWT"
+    },
+    {
+     "cn": "轴线变墙",
+     "name": "Lines to Walls",
+     "command": "YQ_LINE2WALL",
+     "alias": "XWW"
+    },
+    {
+     "cn": "墙净距偏移",
+     "name": "Wall Offseting",
+     "command": "YQ_WALL_CDOFFSET",
+     "alias": "WWO"
+    },
+    {
+     "cn": "求墙中轴线",
+     "name": "Rebuilt Wall Axis",
+     "command": "YQ_WALL2AXIS",
+     "alias": "WWA"
+    },
+    {
+     "cn": "填充墙、柱",
+     "name": "Fill in Walls/Columns",
+     "command": "YQ_FILL_WALL",
+     "alias": "WWF"
+    },
+    {
+     "cn": "画方柱子",
+     "name": "Rectangular Column",
+     "command": "YQ_R_COLUMN",
+     "alias": "ZZR"
+    },
+    {
+     "cn": "画圆柱子",
+     "name": "O Shape Column",
+     "command": "YQ_O_COLUMN",
+     "alias": "ZZC"
+    },
+    {
+     "cn": "画L型柱子",
+     "name": "L Shape Column",
+     "command": "YQ_L_COLUMN",
+     "alias": "ZZL"
+    },
+    {
+     "cn": "画T型柱子",
+     "name": "T Shape Column",
+     "command": "YQ_T_COLUMN",
+     "alias": "ZZT"
+    },
+    {
+     "cn": "画十字型柱子",
+     "name": "+ Shape Column",
+     "command": "YQ_C_COLUMN",
+     "alias": "ZZX"
+    },
+    {
+     "cn": "轴线布置柱子",
+     "name": "Arrange Columns",
+     "command": "YQ_AXIS_COLUMN",
+     "alias": "ZZBZ"
+    },
+    {
+     "cn": "变成柱子",
+     "name": "Convert to Column",
+     "command": "YQ_PLINE2COLUMN",
+     "alias": "XXZZ"
+    },
+    {
+     "cn": "填充柱子",
+     "name": "Fill in Columns",
+     "command": "YQ_FILL_COLUMN",
+     "alias": "ZZF"
+    },
+    {
+     "cn": "删除墙柱门窗",
+     "name": "Del Win/Dr/Wall/Col",
+     "command": "YQ_ERASE_WALL",
+     "alias": "EW"
+    }
+   ]
+  },
+  {
+   "category_cn": "【平面门窗】 命令列表",
+   "category": "Plane Window/Door",
+   "list_command": "yq_windowdoor",
+   "commands": [
+    {
+     "cn": "墙或轴线开普通门",
+     "name": "Open Door",
+     "command": "YQ_HOLE_DOOR",
+     "alias": "AD"
+    },
+    {
+     "cn": "两点画普通门",
+     "name": "Draw a Door",
+     "command": "YQ_DOOR",
+     "alias": "AD2"
+    },
+    {
+     "cn": "墙或轴线开普通窗",
+     "name": "Open Window",
+     "command": "YQ_HOLE_WIN",
+     "alias": "AW"
+    },
+    {
+     "cn": "两点画普通窗",
+     "name": "Draw a Window",
+     "command": "YQ_WIN",
+     "alias": "AW2"
+    },
+    {
+     "cn": "普通门窗置换",
+     "name": "Replace Window/Door",
+     "command": "YQ_WINDOOR_REPLACE",
+     "alias": "TD"
+    },
+    {
+     "cn": "墙上开门洞",
+     "name": "Auto Open Hole",
+     "command": "YQ_HOLE",
+     "alias": "HO"
+    },
+    {
+     "cn": "墙或轴线开门套门",
+     "name": "Open Pocket Door",
+     "command": "YQ_HOLE_POCKETDOOR",
+     "alias": "ADT"
+    },
+    {
+     "cn": "两点画门套门",
+     "name": "Draw a Pocket Door",
+     "command": "YQ_POCKETDOOR",
+     "alias": "ADT2"
+    },
+    {
+     "cn": "替代为门套门",
+     "name": "Replace by Pocket Door",
+     "command": "YQ_POCKETDOOR_REPLACE",
+     "alias": "TDD"
+    },
+    {
+     "cn": "墙或轴线开参数窗",
+     "name": "Open Param Window",
+     "command": "YQ_HOLE_WINDOW",
+     "alias": "WD"
+    },
+    {
+     "cn": "两点画参数窗",
+     "name": "Draw a Param Window",
+     "command": "YQ_WINDOW",
+     "alias": "WD2"
+    },
+    {
+     "cn": "替代为参数窗",
+     "name": "Replace by Param Window",
+     "command": "YQ_WINDOW_REPLACE",
+     "alias": "TDW"
+    },
+    {
+     "cn": "墙上开转角窗",
+     "name": "Open Corner Window",
+     "command": "YQ_HOLE_CORNERWINDOW",
+     "alias": "WDZ"
+    },
+    {
+     "cn": "转角窗替换样式",
+     "name": "Replace Corner Window",
+     "command": "YQ_CWINDOW_REPLACE",
+     "alias": "TDZ"
+    },
+    {
+     "cn": "门槛线管理",
+     "name": "Doorsill Manager",
+     "command": "YQ_DOORSILL",
+     "alias": "MKX"
+    },
+    {
+     "cn": "门洞线管理",
+     "name": "Door Opening Manager",
+     "command": "YQ_DOOROPENING",
+     "alias": "MDX"
+    },
+    {
+     "cn": "线变平面窗",
+     "name": "Lines to Windows",
+     "command": "YQ_LINE2WINDOW",
+     "alias": "XWD"
+    },
+    {
+     "cn": "修改门窗宽度",
+     "name": "Change Window/Door Width",
+     "command": "YQ_WIDTH_WINDOOR",
+     "alias": "CW"
+    },
+    {
+     "cn": "左右移动门窗",
+     "name": "Move Window/Door",
+     "command": "YQ_MOVE_WINDOOR",
+     "alias": "VW"
+    },
+    {
+     "cn": "修正门窗及柱子",
+     "name": "Repair Win/Door/Column",
+     "command": "YQ_REPAIR",
+     "alias": "XF"
+    },
+    {
+     "cn": "移动并修正",
+     "name": "Move and Fix",
+     "command": "YQ_MOVEANDFIX",
+     "alias": "VX"
+    },
+    {
+     "cn": "复制并修正",
+     "name": "Copy and Fix",
+     "command": "YQ_COPYANDFIX",
+     "alias": "CX"
+    },
+    {
+     "cn": "镜像并修正",
+     "name": "Mirror and Fix",
+     "command": "YQ_MIRRORANDFIX",
+     "alias": "RRX"
+    },
+    {
+     "cn": "门窗编号管理",
+     "name": "Window Serial Number",
+     "command": "YQ_WINSERIALNUMBER",
+     "alias": "WBH"
+    }
+   ]
+  },
+  {
+   "category_cn": "【建筑构件】 命令列表",
+   "category": "Building Components",
+   "list_command": "yq_components",
+   "commands": [
+    {
+     "cn": "建筑构件集",
+     "name": "Index of Arch Components",
+     "command": "YQ_SLDCOMPONENTS",
+     "alias": "GJ"
+    },
+    {
+     "cn": "自动扶梯平面立面",
+     "name": "Plan/Elev Escalator",
+     "command": "YQ_ESCALATOR",
+     "alias": "LTF"
+    },
+    {
+     "cn": "矩形楼梯间平面",
+     "name": "Plan of Staircase",
+     "command": "YQ_STAIRCASE_PLAN",
+     "alias": "LTJ"
+    },
+    {
+     "cn": "弧形楼梯平面",
+     "name": "Plan of Arc Staircase",
+     "command": "YQ_ARCSTAIR_PLAN",
+     "alias": "LTA"
+    },
+    {
+     "cn": "电梯轿厢平面",
+     "name": "Plan of Elevator",
+     "command": "YQ_LIFT_PLAN",
+     "alias": "DTJ"
+    },
+    {
+     "cn": "平开门立面",
+     "name": "Elevation of Door",
+     "command": "YQ_DOOR_ELEVATION",
+     "alias": "ADE"
+    },
+    {
+     "cn": "平开门剖面",
+     "name": "Section of Door",
+     "command": "YQ_DOOR_SECTION",
+     "alias": "ADS"
+    },
+    {
+     "cn": "绘制凸窗剖面",
+     "name": "Section of Bay Window",
+     "command": "YQ_BAYWIN_SECTION",
+     "alias": "WTS"
+    },
+    {
+     "cn": "窗户立面",
+     "name": "Elevation of Window",
+     "command": "YQ_WINDOW_ELEVATION",
+     "alias": "WDE"
+    },
+    {
+     "cn": "窗户剖面",
+     "name": "Section of Window",
+     "command": "YQ_WINDOW_SECTION",
+     "alias": "WDS"
+    },
+    {
+     "cn": "百叶立剖窗",
+     "name": "Elev/Sect of Shutter",
+     "command": "YQ_SHUTTER",
+     "alias": "BY"
+    },
+    {
+     "cn": "幕墙玻璃剖面",
+     "name": "Curtain Wall Glass",
+     "command": "YQ_CURTAINGLASS",
+     "alias": "MBL"
+    },
+    {
+     "cn": "线框变窗户立面",
+     "name": "Lines to WIN Elevation",
+     "command": "YQ_LINES2WINELEV",
+     "alias": "WDD"
+    },
+    {
+     "cn": "门窗编号变立面框",
+     "name": "WINDOW/DOOR SN. to Elev.",
+     "command": "YQ_SN2WINELEV",
+     "alias": "T2W"
+    },
+    {
+     "cn": "幕墙立面",
+     "name": "Elevation Curtain Wall",
+     "command": "YQ_CURTAINWALL",
+     "alias": "MQ"
+    },
+    {
+     "cn": "绘制幕/隔墙剖面",
+     "name": "Section of Partition\"",
+     "command": "YQ_GLASS_PARTITION",
+     "alias": "MQS"
+    },
+    {
+     "cn": "扶手栏杆立面",
+     "name": "Elevation Banister",
+     "command": "YQ_BANISTER",
+     "alias": "LG"
+    },
+    {
+     "cn": "楼梯间剖面",
+     "name": "Section of Staircase",
+     "command": "YQ_STAIRCASE_SECTION",
+     "alias": "LTP"
+    },
+    {
+     "cn": "拉线踏步",
+     "name": "Section of Steps",
+     "command": "YQ_STEP_SECTION",
+     "alias": "LXTB"
+    },
+    {
+     "cn": "绘制防水层剖面",
+     "name": "Section of Waterproof",
+     "command": "YQ_WATERPROOF",
+     "alias": "FSC"
+    },
+    {
+     "cn": "绘制粉刷层剖面",
+     "name": "Section of Stucco",
+     "command": "YQ_STUCCO",
+     "alias": "FN"
+    }
+   ]
+  },
+  {
+   "category_cn": "【装饰构件】 命令列表",
+   "category": "Decoration Components",
+   "list_command": "yq_decoration",
+   "commands": [
+    {
+     "cn": "装饰构件集",
+     "name": "Index of Deco Components",
+     "command": "YQ_SLDDECORATION",
+     "alias": "ZS"
+    },
+    {
+     "cn": "家具洁具布置",
+     "name": "Auto Arrange Furniture",
+     "command": "YQ_AUTOFURNITURE",
+     "alias": "JJ"
+    },
+    {
+     "cn": "厕所浴室布置",
+     "name": "Arrange WC/shower room",
+     "command": "YQ_ARRANGEWC",
+     "alias": "WC"
+    },
+    {
+     "cn": "衣柜平面",
+     "name": "Plan of Chest",
+     "command": "YQ_CHESTPLAN",
+     "alias": "YG"
+    },
+    {
+     "cn": "窗帘平面",
+     "name": "Plan of Curtain",
+     "command": "YQ_CURTAINPLAN",
+     "alias": "CLP"
+    },
+    {
+     "cn": "石膏线平面",
+     "name": "Plan of Plaster String",
+     "command": "YQ_PLASTERSTRINGPLAN",
+     "alias": "SGX"
+    },
+    {
+     "cn": "简易柜子平面",
+     "name": "Plan of Cupboard",
+     "command": "YQ_CUPBOARDPLAN",
+     "alias": "GZ"
+    },
+    {
+     "cn": "简易柜子立面",
+     "name": "Elev. of Cupboard",
+     "command": "YQ_CUPBOARDELEV",
+     "alias": "GZE"
+    },
+    {
+     "cn": "石材板剖面",
+     "name": "Section of Stone Tile",
+     "command": "YQ_STONETILE",
+     "alias": "STB"
+    },
+    {
+     "cn": "木方架子剖面",
+     "name": "Section of Wooden Frame",
+     "command": "YQ_WOODENFRAME",
+     "alias": "MF"
+    },
+    {
+     "cn": "层板阵列",
+     "name": "Boards Array",
+     "command": "YQ_ARRAY_BOARDS",
+     "alias": "CBZ"
+    },
+    {
+     "cn": "木工板剖面",
+     "name": "Section of Blockboard",
+     "command": "YQ_BLOCKBOARD",
+     "alias": "MGB"
+    },
+    {
+     "cn": "夹板剖面",
+     "name": "Section of Plywood",
+     "command": "YQ_PLYWOOD",
+     "alias": "JB"
+    },
+    {
+     "cn": "木地板面",
+     "name": "Section of Wood Flooring",
+     "command": "YQ_WOODFLOORING",
+     "alias": "MDB"
+    },
+    {
+     "cn": "石膏板剖面",
+     "name": "Section of Gypsum Board",
+     "command": "YQ_GYPSUMBOARD",
+     "alias": "SGB"
+    },
+    {
+     "cn": "暗藏灯槽剖面",
+     "name": "Section Light Trough",
+     "command": "YQ_LIGHTTROUGH",
+     "alias": "THDC"
+    },
+    {
+     "cn": "轻钢龙骨隔墙",
+     "name": "Partition Wall",
+     "command": "YQ_PARTITIONWALL",
+     "alias": "GQ"
+    },
+    {
+     "cn": "玻璃剖面",
+     "name": "Section of Glass",
+     "command": "YQ_GLASS",
+     "alias": "BL"
+    },
+    {
+     "cn": "型钢截面",
+     "name": "Formed Steel",
+     "command": "YQ_FORMEDSTEEL",
+     "alias": "XG"
+    },
+    {
+     "cn": "角钢架子剖面",
+     "name": "Section Iron frame",
+     "command": "YQ_IRONFRAME",
+     "alias": "JGJ"
+    },
+    {
+     "cn": "保温棉剖面",
+     "name": "Cotton Insulation",
+     "command": "YQ_INSULATION",
+     "alias": "BWM"
+    },
+    {
+     "cn": "绘制焊缝",
+     "name": "Welding Line",
+     "command": "YQ_WELDINGLINE",
+     "alias": "HF"
+    },
+    {
+     "cn": "绘制软管",
+     "name": "Draw Hose",
+     "command": "YQ_HOSE",
+     "alias": "RG"
+    },
+    {
+     "cn": "绘制管线",
+     "name": "Draw Pipe",
+     "command": "YQ_PIPE",
+     "alias": "GX"
+    },
+    {
+     "cn": "板上方孔洞",
+     "name": "Hole on Board",
+     "command": "YQ_BOARDHOLE",
+     "alias": "KD"
+    },
+    {
+     "cn": "圆柱影线",
+     "name": "Cylinder shadow",
+     "command": "YQ_CYLINDERSHADOW",
+     "alias": "YZX"
+    },
+    {
+     "cn": "画背栓孔",
+     "name": "Back-Bolt Hole",
+     "command": "YQ_BACKBOLTHOLE",
+     "alias": "BSK"
+    },
+    {
+     "cn": "平面灯具布置",
+     "name": "Arrange Lamps",
+     "command": "YQ_AUTOLAMPS",
+     "alias": "DJ"
+    },
+    {
+     "cn": "满天星铺满",
+     "name": "Random Spread",
+     "command": "YQ_RANDOMSPREAD",
+     "alias": "MTX"
+    },
+    {
+     "cn": "生成室内立面框架",
+     "name": "Indoor Elevation",
+     "command": "YQ_INDOORELEV",
+     "alias": "LM"
+    }
+   ]
+  },
+  {
+   "category_cn": "【建筑符号】 命令列表",
+   "category": "Architectural Symbols",
+   "list_command": "yq_archsymbols",
+   "commands": [
+    {
+     "cn": "建筑符号集",
+     "name": "Index of Symbols",
+     "command": "YQ_SLDSYMBOLS",
+     "alias": "FH"
+    },
+    {
+     "cn": "自动轴号尺寸线",
+     "name": "Arrange Axis Symbols",
+     "command": "YQ_AUTO_AXIS_DIM",
+     "alias": "AZH"
+    },
+    {
+     "cn": "连续轴号尺寸线",
+     "name": "Draw Axis Symbols",
+     "command": "YQ_SYMBOL_AXIS_C",
+     "alias": "ZH"
+    },
+    {
+     "cn": "建筑坐标",
+     "name": "Geodesic Coordinates",
+     "command": "YQ_GEODESIC_COORDINATES",
+     "alias": "ZB"
+    },
+    {
+     "cn": "建筑标高",
+     "name": "Designed Elevation",
+     "command": "YQ_DESIGNED_ELEVATION",
+     "alias": "BG"
+    },
+    {
+     "cn": "等高线标高",
+     "name": "Contour Elevation",
+     "command": "YQ_CONTOUR_ELEVATION",
+     "alias": "XBG"
+    },
+    {
+     "cn": "平面剖切符号",
+     "name": "Section Plane Symbol",
+     "command": "YQ_SYMBOL_SECTIONPLANE",
+     "alias": "PQF"
+    },
+    {
+     "cn": "断面符号",
+     "name": "Section Cutter Symbol",
+     "command": "YQ_SYMBOL_SECTIONCUTTER",
+     "alias": "DMF"
+    },
+    {
+     "cn": "坡度符号",
+     "name": "Slope Symbol",
+     "command": "YQ_SYMBOL_GRADIENT",
+     "alias": "PD"
+    },
+    {
+     "cn": "折断线",
+     "name": "Disconnection line",
+     "command": "YQ_DISCONNECTION_LINE",
+     "alias": "ZX"
+    },
+    {
+     "cn": "圆管剖线",
+     "name": "Pipe Cutting Symbol",
+     "command": "YQ_PIPECUTTING",
+     "alias": "GPX"
+    },
+    {
+     "cn": "对称轴",
+     "name": "Symmetry Axis",
+     "command": "YQ_SYMMETRY_AXIS",
+     "alias": "DCZ"
+    },
+    {
+     "cn": "中心线",
+     "name": "Central Line",
+     "command": "YQ_CENTRAL_LINE",
+     "alias": "ZXX"
+    },
+    {
+     "cn": "画电线半圆跨线",
+     "name": "Wire Surround",
+     "command": "YQ_WIRESURROUND",
+     "alias": "ACC"
+    },
+    {
+     "cn": "删电线半圆跨线",
+     "name": "Erase Surround",
+     "command": "YQ_ERASESURROUND",
+     "alias": "ECC"
+    },
+    {
+     "cn": "弯箭头",
+     "name": "Bent Arrow",
+     "command": "YQ_BENTARROW",
+     "alias": "AAW"
+    },
+    {
+     "cn": "出入口箭头",
+     "name": "Entrance Arrow",
+     "command": "YQ_ENTRANCEARROW",
+     "alias": "AAE"
+    }
+   ]
+  },
+  {
+   "category_cn": "【索引标题】 命令列表",
+   "category": "Indexer Symbols",
+   "list_command": "yq_indexers",
+   "commands": [
+    {
+     "cn": "索引标题集",
+     "name": "Index of Indexers",
+     "command": "YQ_SLDINDEXERS",
+     "alias": "SY"
+    },
+    {
+     "cn": "剖切索引号1",
+     "name": "Section Symbol 1",
+     "command": "YQ_IDENTIFIER1",
+     "alias": "SY1"
+    },
+    {
+     "cn": "剖切索引号2",
+     "name": "Section Symbol 2",
+     "command": "YQ_IDENTIFIER2",
+     "alias": "SY2"
+    },
+    {
+     "cn": "剖切索引号3",
+     "name": "Section Symbol 3",
+     "command": "YQ_IDENTIFIER3",
+     "alias": "SY3"
+    },
+    {
+     "cn": "立面索引号4合1",
+     "name": "Elevation Indexer (4in1)",
+     "command": "YQ_ELEVINDEXER4IN1",
+     "alias": "I0"
+    },
+    {
+     "cn": "立面索引号1",
+     "name": "Elevation Indexer 1",
+     "command": "YQ_ELEVINDEXER1",
+     "alias": "I1"
+    },
+    {
+     "cn": "立面索引号2",
+     "name": "Elevation Indexer 2",
+     "command": "YQ_ELEVINDEXER2",
+     "alias": "I2"
+    },
+    {
+     "cn": "立面索引号3",
+     "name": "Elevation Indexer 3",
+     "command": "YQ_ELEVINDEXER3",
+     "alias": "I3"
+    },
+    {
+     "cn": "立面索引号4",
+     "name": "Elevation Indexer 4",
+     "command": "YQ_ELEVINDEXER4",
+     "alias": "I4"
+    },
+    {
+     "cn": "详图符号1",
+     "name": "Detail Drawing Symbol 1",
+     "command": "YQ_DETAILSYMBOL1",
+     "alias": "XT1"
+    },
+    {
+     "cn": "详图符号2",
+     "name": "Detail Drawing Symbol 2",
+     "command": "YQ_DETAILSYMBOL2",
+     "alias": "XT2"
+    },
+    {
+     "cn": "自设索引符1",
+     "name": "Indexer l",
+     "command": "YQ_INDEXER1",
+     "alias": "S1"
+    },
+    {
+     "cn": "自设索引符2",
+     "name": "Indexer 2",
+     "command": "YQ_INDEXER2",
+     "alias": "S2"
+    },
+    {
+     "cn": "自设索引符3",
+     "name": "Indexer 3",
+     "command": "YQ_INDEXER3",
+     "alias": "S3"
+    },
+    {
+     "cn": "自设索引符4",
+     "name": "Indexer 4",
+     "command": "YQ_INDEXER4",
+     "alias": "S4"
+    },
+    {
+     "cn": "自设索引符5",
+     "name": "Indexer 5",
+     "command": "YQ_INDEXER5",
+     "alias": "S5"
+    },
+    {
+     "cn": "自设索引符6",
+     "name": "Indexer 6",
+     "command": "YQ_INDEXER6",
+     "alias": "S6"
+    },
+    {
+     "cn": "自设索引符7",
+     "name": "Indexer 7",
+     "command": "YQ_INDEXER7",
+     "alias": "S7"
+    },
+    {
+     "cn": "自设索引符8",
+     "name": "Indexer 8",
+     "command": "YQ_INDEXER8",
+     "alias": "S8"
+    },
+    {
+     "cn": "自设索引符9",
+     "name": "Indexer 9",
+     "command": "YQ_INDEXER9",
+     "alias": "S9"
+    },
+    {
+     "cn": "箭头引线",
+     "name": "Arrow Leader",
+     "command": "YQ_LEADER",
+     "alias": "AAX"
+    },
+    {
+     "cn": "多点引线",
+     "name": "Multi-Point Leader",
+     "command": "YQ_MPTLEADER",
+     "alias": "AAXX"
+    },
+    {
+     "cn": "竖直多点引线",
+     "name": "Vertical Multi-Point Leader",
+     "command": "YQ_MPTLEADER_Y",
+     "alias": "AAYY"
+    },
+    {
+     "cn": "引线增删顶点",
+     "name": "Add/Remove Leader Vertex",
+     "command": "YQ_LEADER_VERTEXES",
+     "alias": "AAV"
+    },
+    {
+     "cn": "引线加箭头",
+     "name": "Add Leader Arrows",
+     "command": "YQ_LEADER_ADDARROW",
+     "alias": "AAJ"
+    },
+    {
+     "cn": "装饰图标题文字",
+     "name": "Decoration Drawing Title",
+     "command": "YQ_DRAWINGTITLE",
+     "alias": "BT"
+    }
+   ]
+  },
+  {
+   "category_cn": "【统计工具】 命令列表",
+   "category": "Statistics Tools",
+   "list_command": "yq_statistics",
+   "commands": [
+    {
+     "cn": "统计工具集",
+     "name": "Index of Statistics",
+     "command": "YQ_SLDSTATISTICS",
+     "alias": "TJ"
+    },
+    {
+     "cn": "选择易",
+     "name": "Easy Filtered Select",
+     "command": "XC_SS",
+     "alias": "SS"
+    },
+    {
+     "cn": "自动编号",
+     "name": "Auto Serial Number",
+     "command": "YQ_AUTOSERIALNUMBER",
+     "alias": "ABH"
+    },
+    {
+     "cn": "等宽空表格",
+     "name": "Make Empty Table",
+     "command": "YQ_EMPTYTABLE",
+     "alias": "KBG"
+    },
+    {
+     "cn": "表格单元文字居中",
+     "name": "Table Texts Aligning",
+     "command": "YQ_TEXT2CENTER",
+     "alias": "BGZ"
+    },
+    {
+     "cn": "统计区域面积",
+     "name": "Cell Area by Texts",
+     "command": "YQ_CALC_CELLAREA",
+     "alias": "TMJ"
+    },
+    {
+     "cn": "输出到表格软件",
+     "name": "Texts to Cell Editor",
+     "command": "YQ_TEXTS2EXCEL",
+     "alias": "T2E"
+    },
+    {
+     "cn": "文字转表格图元",
+     "name": "Texts to TABLE",
+     "command": "YQ_TEXTS2ACADTABLE",
+     "alias": "ZBG"
+    },
+    {
+     "cn": "统计门窗表",
+     "name": "Win/Door List",
+     "command": "YQ_WINDOOR_LIST",
+     "alias": "MCB"
+    },
+    {
+     "cn": "统计图块",
+     "name": "Block List",
+     "command": "YQ_BLOCK_LIST",
+     "alias": "BBL"
+    },
+    {
+     "cn": "统计块属性",
+     "name": "Block Attributes List",
+     "command": "YQ_BLOCKATT_LIST",
+     "alias": "SXL"
+    },
+    {
+     "cn": "找坐标并列表",
+     "name": "Collect Coordinates",
+     "command": "YQ_COORDINATE_LIST",
+     "alias": "ZZB"
+    },
+    {
+     "cn": "提取字串并列表",
+     "name": "Collect any Strings",
+     "command": "YQ_STRING_LIST",
+     "alias": "TTQ"
+    },
+    {
+     "cn": "提取生成材料表",
+     "name": "Material List",
+     "command": "YQ_MATERIAL_LIST",
+     "alias": "CLB"
+    },
+    {
+     "cn": "统计面积总面积",
+     "name": "Accumulate Area",
+     "command": "YQ_CALC_SUMAREA",
+     "alias": "MJ"
+    },
+    {
+     "cn": "文字关联面积",
+     "name": "Area Link Text",
+     "command": "YQ_ASSO_AREA",
+     "alias": "PMJ"
+    },
+    {
+     "cn": "统计周长总周长",
+     "name": "Accumulate Perimeter",
+     "command": "YQ_CALC_PERIMETER",
+     "alias": "ZC"
+    },
+    {
+     "cn": "文字关联周长",
+     "name": "Perimeter Link Text",
+     "command": "YQ_ASSO_PERIMETER",
+     "alias": "PZC"
+    },
+    {
+     "cn": "根据密度算重量",
+     "name": "Calculate Weight",
+     "command": "YQ_CALWEIGHT",
+     "alias": "ZL"
+    },
+    {
+     "cn": "建筑面积分摊表",
+     "name": "Building Area Statistics",
+     "command": "YQ_AREASTAT",
+     "alias": "FTB"
+    },
+    {
+     "cn": "数字的和(＋)",
+     "name": "Addition(+)",
+     "command": "YQ_CALC_ADDITION",
+     "alias": "+"
+    },
+    {
+     "cn": "数字的差(－)",
+     "name": "Subtraction(-)",
+     "command": "YQ_CALC_SUBTRATION",
+     "alias": "-"
+    },
+    {
+     "cn": "数字的积(×)",
+     "name": "Multiplication(*)",
+     "command": "YQ_CALC_MULTIPLICATION",
+     "alias": "*"
+    },
+    {
+     "cn": "数字的商(÷)",
+     "name": "Division(/)",
+     "command": "YQ_CALC_DIVISION",
+     "alias": "/"
+    },
+    {
+     "cn": "计算数学表达式",
+     "name": "Eval. Expression",
+     "command": "YQ_CALC_EXPRESSION",
+     "alias": "JS"
+    }
+   ]
+  },
+  {
+   "category_cn": "【文字内容】 命令列表",
+   "category": "Text Content",
+   "list_command": "yq_textcontent",
+   "commands": [
+    {
+     "cn": "用户词库管理",
+     "name": "User Dictionary",
+     "command": "YQ_USERDICT",
+     "alias": "DIC"
+    },
+    {
+     "cn": "翻译选中文字",
+     "name": "Translate Text",
+     "command": "YQ_TRANSLATE",
+     "alias": "FY"
+    },
+    {
+     "cn": "列表刷新文字",
+     "name": "Update Form List",
+     "command": "YQ_UPDTEXTLIST",
+     "alias": "EQ"
+    },
+    {
+     "cn": "输入单行文本",
+     "name": "Input a Text",
+     "command": "YQ_TEXT",
+     "alias": "TT"
+    },
+    {
+     "cn": "编辑各种文字",
+     "name": "Modify any Text",
+     "command": "YQ_SUPEREDIT",
+     "alias": "TTE"
+    },
+    {
+     "cn": "用字典换字",
+     "name": "Dictionary to Text",
+     "command": "YQ_DICT2TEXT",
+     "alias": "TTG"
+    },
+    {
+     "cn": "新建或输入文本",
+     "name": "Create/Input Texts",
+     "command": "YQ_HZ_TEXT",
+     "alias": "CTT"
+    },
+    {
+     "cn": "编辑或输出文本",
+     "name": "Edit/Output Texts",
+     "command": "YQ_HZ_EDIT",
+     "alias": "CED"
+    },
+    {
+     "cn": "文字替换或计算替换",
+     "name": "Cal./Replace Text",
+     "command": "YQ_TEXT_REPLACE",
+     "alias": "TTR"
+    },
+    {
+     "cn": "替换多个文字子串",
+     "name": "Replace Substrings",
+     "command": "YQ_REPLACE_SUBSTRS",
+     "alias": "TTRS"
+    },
+    {
+     "cn": "连接多个文字",
+     "name": "Join 2 Texts",
+     "command": "YQ_TEXT_APPEND",
+     "alias": "TTA"
+    },
+    {
+     "cn": "分行合并多文字",
+     "name": "Merge Multi-Line Text",
+     "command": "YQ_JTEXT",
+     "alias": "TTJ"
+    },
+    {
+     "cn": "打断文字为两段",
+     "name": "Break Text",
+     "command": "YQ_TEXT_BREAK2",
+     "alias": "TTB"
+    },
+    {
+     "cn": "打散文字为字符",
+     "name": "Text to Characters",
+     "command": "YQ_ETEXT",
+     "alias": "TTBB"
+    },
+    {
+     "cn": "递增复制数值文字",
+     "name": "Increment Copies",
+     "command": "YQ_ARRAY_NUMBERS",
+     "alias": "1234"
+    },
+    {
+     "cn": "数字统一加增量",
+     "name": "Add Increment",
+     "command": "YQ_INCREASE_NUMBERS",
+     "alias": "INC"
+    },
+    {
+     "cn": "递增数字文字",
+     "name": "Increase Texts",
+     "command": "YQ_INCREASE_TEXT",
+     "alias": "TTZ"
+    },
+    {
+     "cn": "寻找特定文字",
+     "name": "Seek Specific Text",
+     "command": "YQ_FINDTEXT",
+     "alias": "TTF"
+    }
+   ]
+  },
+  {
+   "category_cn": "【文字其他】 命令列表",
+   "category": "Text Modify",
+   "list_command": "yq_textother",
+   "commands": [
+    {
+     "cn": "新建字体样式",
+     "name": "New Text Style",
+     "command": "YQ_SLDSTYLES",
+     "alias": "TTN"
+    },
+    {
+     "cn": "设定当前文字样式",
+     "name": "Set Current Style",
+     "command": "YQ_TEXT_CSTYLE",
+     "alias": "TTS"
+    },
+    {
+     "cn": "选样式更新文字",
+     "name": "Update Text by Style",
+     "command": "YQ_TEXT_UPDATE",
+     "alias": "TTU"
+    },
+    {
+     "cn": "自动替换缺文字档",
+     "name": "Auto Replace Fonts",
+     "command": "YQ_REPLACEFONTS",
+     "alias": "TTRF"
+    },
+    {
+     "cn": "批量文字修改排版",
+     "name": "Change Texts",
+     "command": "YQ_CHANGETEXT",
+     "alias": "TTC"
+    },
+    {
+     "cn": "修改高度/高宽比",
+     "name": "Change Height/Aspect",
+     "command": "YQ_TEXT_WIDTH",
+     "alias": "TTW"
+    },
+    {
+     "cn": "文字表格重新排序",
+     "name": "Reorder Table Texts",
+     "command": "YQ_REORDERTEXTS",
+     "alias": "TTPX"
+    },
+    {
+     "cn": "对正方式改为左下",
+     "name": "Text Alignment Left",
+     "command": "YQ_TEXT_ALIGNMENTLEFT",
+     "alias": "TTL"
+    },
+    {
+     "cn": "对正方式改为右下",
+     "name": "Text Alignment Right",
+     "command": "YQ_TEXT_ALIGNMENTRIGHT",
+     "alias": "TTLL"
+    },
+    {
+     "cn": "文字镜像/角度恢复",
+     "name": "Restore Mirrored/Rotated Text",
+     "command": "YQ_TEXT_RESTOREMIRR",
+     "alias": "TTRR"
+    },
+    {
+     "cn": "转换文字或属性定义",
+     "name": "Convert Texts/Attdefs",
+     "command": "YQ_TEXT2ATTDEF",
+     "alias": "TTSX"
+    },
+    {
+     "cn": "炸碎文字为线段",
+     "name": "Explode Texts to Lines",
+     "command": "YQ_TXTEXP",
+     "alias": "TTX"
+    }
+   ]
+  },
+  {
+   "category_cn": "【标注绘制】 命令列表",
+   "category": "Dimension Draw",
+   "list_command": "yq_dimdraw",
+   "commands": [
+    {
+     "cn": "水平垂直线性标注",
+     "name": "Dim Linear",
+     "command": "YQ_DIM_LINEAR",
+     "alias": "DD"
+    },
+    {
+     "cn": "对齐标注",
+     "name": "Dim Aligned",
+     "command": "YQ_DIM_ALIGNED",
+     "alias": "DDX"
+    },
+    {
+     "cn": "基线标注",
+     "name": "Dim Baseline",
+     "command": "YQ_DIM_BASELINE",
+     "alias": "DDB"
+    },
+    {
+     "cn": "半径标注",
+     "name": "Dim Radius",
+     "command": "YQ_DIM_RADIUS",
+     "alias": "DDR"
+    },
+    {
+     "cn": "直径标注",
+     "name": "Dim Diameter",
+     "command": "YQ_DIM_DIAMETER",
+     "alias": "DDJ"
+    },
+    {
+     "cn": "角度标注",
+     "name": "Dim Angular",
+     "command": "YQ_DIM_ANGULAR",
+     "alias": "DDAN"
+    },
+    {
+     "cn": "弧长标注",
+     "name": "Dim Arc Length",
+     "command": "YQ_DIM_ARC",
+     "alias": "DDAR"
+    },
+    {
+     "cn": "三点弧长",
+     "name": "Dim 3 Point's Arc",
+     "command": "YQ_DIM_ARC3PTS",
+     "alias": "DDA3"
+    },
+    {
+     "cn": "快速标注",
+     "name": "Dim Quick",
+     "command": "YQ_DIM_QDIM",
+     "alias": "DDQ"
+    },
+    {
+     "cn": "闭合空间自动标注",
+     "name": "Dim Closed Space",
+     "command": "YQ_DIM_CLOSEDSPACE",
+     "alias": "DDZ"
+    },
+    {
+     "cn": "闭合多段线标注",
+     "name": "Dim Pline",
+     "command": "YQ_DIM_PLINE",
+     "alias": "DDZZ"
+    },
+    {
+     "cn": "标注多段线/线边长",
+     "name": "Dim Pline/Lines",
+     "command": "YQ_DIM_POLYGONSIDES",
+     "alias": "DDSS"
+    },
+    {
+     "cn": "门窗及轴线标注",
+     "name": "Dim Axis/Windows",
+     "command": "YQ_DIM_AXISWD",
+     "alias": "DDW"
+    },
+    {
+     "cn": "图块及内墙标注",
+     "name": "Dim Blocks/Walls",
+     "command": "YQ_DIM_BLOCKS",
+     "alias": "DDWW"
+    },
+    {
+     "cn": "立面柜子标注",
+     "name": "Dim Cupboard",
+     "command": "YQ_DIM_CUPBOARD",
+     "alias": "DDGZ"
+    },
+    {
+     "cn": "楼梯踏步等分标注",
+     "name": "Dim Steps",
+     "command": "YQ_DIM_STAIRS",
+     "alias": "DDST"
+    },
+    {
+     "cn": "定数等分标注",
+     "name": "Dim Fix Length",
+     "command": "YQ_DIM_DVD",
+     "alias": "DDVD"
+    },
+    {
+     "cn": "划线按交点标注",
+     "name": "Dim Break at Inters.",
+     "command": "YQ_DIM_INTPTS",
+     "alias": "DDXX"
+    },
+    {
+     "cn": "找交点标注弦长",
+     "name": "Dim Chord at Inters.",
+     "command": "YQ_DIM_CURVEINTPTS",
+     "alias": "DDCC"
+    },
+    {
+     "cn": "找交点标注弧长",
+     "name": "Dim Arc at Inters.",
+     "command": "YQ_DIM_ARCPARTS",
+     "alias": "DDAC"
+    },
+    {
+     "cn": "选数字重建标注",
+     "name": "Dim Rebuild by Texts",
+     "command": "YQ_DIM_REARRANGE",
+     "alias": "DDP"
+    },
+    {
+     "cn": "合并绘制基线标注",
+     "name": "Dim Merge Baseline",
+     "command": "YQ_DIM_MERGEBASE",
+     "alias": "DDBB"
+    },
+    {
+     "cn": "切换标注图层",
+     "name": "Switch DIM Layer",
+     "command": "YQ_DIM_SWITCHLAYER",
+     "alias": "DDER"
+    },
+    {
+     "cn": "设定当前标注样式",
+     "name": "Set Current DimStyle",
+     "command": "YQ_DIM_CSTYLE",
+     "alias": "DDS"
+    },
+    {
+     "cn": "选样式更新标注",
+     "name": "Dim Update by Style",
+     "command": "YQ_DIM_UPDATE",
+     "alias": "DDU"
+    },
+    {
+     "cn": "切换强制源泉样式",
+     "name": "Switch YQArch Dimstyle",
+     "command": "YQ_DIM_SWITCHSTYLE",
+     "alias": "DDYQ"
+    }
+   ]
+  },
+  {
+   "category_cn": "【标注修改】 命令列表",
+   "category": "Dimension Modify",
+   "list_command": "yq_dimmodify",
+   "commands": [
+    {
+     "cn": "标注文字避让",
+     "name": "Adjust TEXT Position",
+     "command": "YQ_DIM_ADJUST",
+     "alias": "DDAA"
+    },
+    {
+     "cn": "移动脚点",
+     "name": "Extend Dim Feet",
+     "command": "YQ_DIM_EXTEND",
+     "alias": "DDE"
+    },
+    {
+     "cn": "分裂扩展为多个",
+     "name": "Split Dim",
+     "command": "YQ_DIM_DIVIDE",
+     "alias": "DD2"
+    },
+    {
+     "cn": "标注合并",
+     "name": "Merge Dims",
+     "command": "YQ_DIM_MERGE",
+     "alias": "DD1"
+    },
+    {
+     "cn": "排齐脚点界线",
+     "name": "Align Mline/Feet",
+     "command": "YQ_DIM_ALIGN",
+     "alias": "DDV"
+    },
+    {
+     "cn": "排齐界线",
+     "name": "Align Mline",
+     "command": "YQ_DIM_ALIGNDIMLINE",
+     "alias": "DDVV"
+    },
+    {
+     "cn": "排齐脚点",
+     "name": "Align Feet",
+     "command": "YQ_DIM_ALIGNPOINTS",
+     "alias": "DDL"
+    },
+    {
+     "cn": "统一界线长度",
+     "name": "Fix Extension Lens",
+     "command": "YQ_DIM_EXTLEN",
+     "alias": "DDLE"
+    },
+    {
+     "cn": "修正基线间距",
+     "name": "Adjust Base Spacing",
+     "command": "YQ_DIM_ADJUSTBASE",
+     "alias": "DDY"
+    },
+    {
+     "cn": "批量基线间距",
+     "name": "Batch Base Spacing",
+     "command": "YQ_DIM_BATCHBASE",
+     "alias": "DDYY"
+    },
+    {
+     "cn": "显示2脚线",
+     "name": "Show Extension Lines",
+     "command": "YQ_DIM_SHOWEXTLINE",
+     "alias": "DD2E"
+    },
+    {
+     "cn": "切换对齐或转角",
+     "name": "Aligned or Rotated",
+     "command": "YQ_DIM_SWITCH_AR",
+     "alias": "DDRA"
+    },
+    {
+     "cn": "翻转标注文字",
+     "name": "Overturn Dim Text",
+     "command": "YQ_DIM_REVERSE",
+     "alias": "DDFZ"
+    },
+    {
+     "cn": "固化标注文字",
+     "name": "Lock the Text Content",
+     "command": "YQ_DIM_FIX",
+     "alias": "DDF"
+    },
+    {
+     "cn": "标注恢复原值",
+     "name": "Reset Default Value",
+     "command": "YQ_DIM_RECOVER",
+     "alias": "DDRE"
+    },
+    {
+     "cn": "单位转化为米",
+     "name": "Units to Meter",
+     "command": "YQ_DIM_MMTOM",
+     "alias": "DDM"
+    },
+    {
+     "cn": "标注精度取整",
+     "name": "Rounds Dim Value",
+     "command": "YQ_DIM_ROUND",
+     "alias": "DD0"
+    },
+    {
+     "cn": "键入新标注文字",
+     "name": "New Dim Text",
+     "command": "YQ_DIM_NEWTEXT",
+     "alias": "DDN"
+    },
+    {
+     "cn": "标注文字移位",
+     "name": "Move Dim Text",
+     "command": "YQ_DIM_TEDIT",
+     "alias": "DDT"
+    },
+    {
+     "cn": "标注文字复位",
+     "name": "Reset Dim Text Home",
+     "command": "YQ_DIM_HOME",
+     "alias": "DDH"
+    }
+   ]
+  },
+  {
+   "category_cn": "【曲线工具】 命令列表",
+   "category": "Curve Tools",
+   "list_command": "yq_curvetools",
+   "commands": [
+    {
+     "cn": "多段线增删顶点",
+     "name": "Add/Remove Pl Vertex",
+     "command": "YQ_PLINE_VERTEXES",
+     "alias": "XXV"
+    },
+    {
+     "cn": "优化多段线顶点",
+     "name": "Optimize Pline",
+     "command": "YQ_PLINE_OPTIMIZE",
+     "alias": "XXY"
+    },
+    {
+     "cn": "线弧转换",
+     "name": "Line to Arc",
+     "command": "YQ_LINE2ARC",
+     "alias": "XXA"
+    },
+    {
+     "cn": "多段线改段宽",
+     "name": "Pline Segment Width",
+     "command": "YQ_PLSEGMENT_WIDTH",
+     "alias": "XXW"
+    },
+    {
+     "cn": "偏移多段线的一段",
+     "name": "Pline Segment Offset",
+     "command": "YQ_PLSEGMENT_OFFSET",
+     "alias": "XXS"
+    },
+    {
+     "cn": "连成多段线",
+     "name": "Join Pline/Arc/Line",
+     "command": "YQ_PLINE_JOIN",
+     "alias": "XXJ"
+    },
+    {
+     "cn": "连成闭合多段线",
+     "name": "Close Pline/Arc/Line",
+     "command": "YQ_PLINE_CLOSE",
+     "alias": "XXC"
+    },
+    {
+     "cn": "反转曲线方向",
+     "name": "Reverse Pline Vertexs",
+     "command": "YQ_PLINE_REVERSE",
+     "alias": "XXFZ"
+    },
+    {
+     "cn": "厚度多段线变线框",
+     "name": "W-Pline to Wireframe",
+     "command": "YQ_WPLINE2WIREFRAME",
+     "alias": "XXF"
+    },
+    {
+     "cn": "连接2多段线顶点",
+     "name": "Connect Vertexes",
+     "command": "YQ_CONNECTVERTEXES",
+     "alias": "LJX"
+    },
+    {
+     "cn": "求边界线/外轮廓线",
+     "name": "Find Border/Outline",
+     "command": "YQ_OUTLINE",
+     "alias": "LK"
+    },
+    {
+     "cn": "求内部轮廓线",
+     "name": "Find Inner Contours",
+     "command": "YQ_INNERCONTOURS",
+     "alias": "NLK"
+    },
+    {
+     "cn": "求内轮廓+偏移",
+     "name": "Inner Contours + Offset",
+     "command": "YQ_INNEROFFSET",
+     "alias": "NLKS"
+    },
+    {
+     "cn": "线条抖动",
+     "name": "Convert to Freehand",
+     "command": "YQ_TOFREEHAND",
+     "alias": "HW"
+    },
+    {
+     "cn": "等分曲线",
+     "name": "Break into Equal Parts",
+     "command": "YQ_BREAK_EQUAL",
+     "alias": "DF"
+    },
+    {
+     "cn": "两点等分",
+     "name": "Divide by 2 Points",
+     "command": "YQ_2PTSDIVIDE",
+     "alias": "DFX"
+    },
+    {
+     "cn": "用圆弧模拟椭圆",
+     "name": "Ellipse to Arcs",
+     "command": "YQ_ELLIPSE2ARC",
+     "alias": "E2A"
+    },
+    {
+     "cn": "曲线转圆弧多段线",
+     "name": "Curve to Arc Pline",
+     "command": "YQ_SPLINE2APLINE",
+     "alias": "CCA"
+    },
+    {
+     "cn": "曲线转线段多段线",
+     "name": "Curve to Line Pline",
+     "command": "YQ_SPLINE2XPLINE",
+     "alias": "CCX"
+    },
+    {
+     "cn": "等弦长分曲线",
+     "name": "Curve to Bowstrings",
+     "command": "YQ_CURVE2BOWSTRING",
+     "alias": "CCXX"
+    },
+    {
+     "cn": "求曲线投影线",
+     "name": "Curve Projection",
+     "command": "YQ_CURVEPROJECTION",
+     "alias": "CCY"
+    }
+   ]
+  },
+  {
+   "category_cn": "【特殊工具】 命令列表",
+   "category": "Extra Tools",
+   "list_command": "yq_extratools",
+   "commands": [
+    {
+     "cn": "数字行管理与应用",
+     "name": "Number Lines Manage",
+     "command": "YQ_NUMBERLINES",
+     "alias": "VV"
+    },
+    {
+     "cn": "绘制双线",
+     "name": "Double Lines",
+     "command": "YQ_DOUBLELINE",
+     "alias": "XD"
+    },
+    {
+     "cn": "修剪双线",
+     "name": "Double Lines Scissor",
+     "command": "YQ_TRIMDOUBLELINE",
+     "alias": "TX"
+    },
+    {
+     "cn": "修正双线厚度",
+     "name": "Change Dline Thickness",
+     "command": "YQ_DLINETHICKNESS",
+     "alias": "XDT"
+    },
+    {
+     "cn": "单线变双线",
+     "name": "Change to Dline",
+     "command": "YQ_2DOUBLELINE",
+     "alias": "XXD"
+    },
+    {
+     "cn": "双线净距偏移",
+     "name": "Dline Offset",
+     "command": "YQ_DLINE_OFFSET",
+     "alias": "XDO"
+    },
+    {
+     "cn": "求双线中轴线",
+     "name": "Axis of Double Lines",
+     "command": "YQ_DOUBLELINEAXIS",
+     "alias": "CE"
+    },
+    {
+     "cn": "对齐图元",
+     "name": "Objects Alignment",
+     "command": "YQ_ALIGNMENT",
+     "alias": "DQ"
+    },
+    {
+     "cn": "引线对齐",
+     "name": "Leaders Alignment",
+     "command": "YQ_LEADERALIGN",
+     "alias": "AADQ"
+    },
+    {
+     "cn": "图框按线长调整",
+     "name": "Align Frame & Line",
+     "command": "YQ_ALIGNFRAME",
+     "alias": "TKTZ"
+    },
+    {
+     "cn": "画线切割",
+     "name": "Break by a Knife",
+     "command": "YQ_BREAKBYKNIFE",
+     "alias": "BD"
+    },
+    {
+     "cn": "多线切割",
+     "name": "Break by Knives",
+     "command": "YQ_BREAKBYKNIVES",
+     "alias": "BDD"
+    },
+    {
+     "cn": "切割删除",
+     "name": "Break/Erase in Curve",
+     "command": "YQ_BREAKANDERASE",
+     "alias": "BX"
+    },
+    {
+     "cn": "切割提取大样图",
+     "name": "Copy/Paste the Detail",
+     "command": "YQ_PASTEDETAILDWG",
+     "alias": "QG"
+    },
+    {
+     "cn": "四边形及其他变形",
+     "name": "Transform",
+     "command": "YQ_TRANSFORM",
+     "alias": "TF"
+    },
+    {
+     "cn": "求矩形外框",
+     "name": "Objects Bounding Box",
+     "command": "YQ_BOUNDINGBOX",
+     "alias": "JX"
+    },
+    {
+     "cn": "变矩形外框",
+     "name": "Convert to Bounding Box",
+     "command": "YQ_TOBOUNDINGBOX",
+     "alias": "WK"
+    },
+    {
+     "cn": "最小面积矩形框",
+     "name": "Minimum Bounding Box",
+     "command": "YQ_MINBOUNDINGBOX",
+     "alias": "XJX"
+    },
+    {
+     "cn": "随意翻转",
+     "name": "Turn Objects",
+     "command": "YQ_OVERTURN",
+     "alias": "FZ"
+    },
+    {
+     "cn": "图元交换位置",
+     "name": "Exchange Location",
+     "command": "YQ_EXCHANGELOCATION",
+     "alias": "JH"
+    },
+    {
+     "cn": "按点阵布置",
+     "name": "Copy to Points",
+     "command": "YQ_COPY2POINTS",
+     "alias": "DZBZ"
+    },
+    {
+     "cn": "快捷辅助线",
+     "name": "Assistant Lines",
+     "command": "YQ_ASSISTANTLINES",
+     "alias": "FZX"
+    }
+   ]
+  },
+  {
+   "category_cn": "【修改增强】 命令列表",
+   "category": "Modify Plus",
+   "list_command": "yq_modifyplus",
+   "commands": [
+    {
+     "cn": "图元原地缩放",
+     "name": "Scale for Each",
+     "command": "YQ_SCALE_EACH",
+     "alias": "ASC"
+    },
+    {
+     "cn": "图元原地旋转",
+     "name": "Rotate for Each",
+     "command": "YQ_ROTATE_EACH",
+     "alias": "ART"
+    },
+    {
+     "cn": "图元原地镜像",
+     "name": "Mirror for Each",
+     "command": "YQ_MIRROR_EACH",
+     "alias": "AMI"
+    },
+    {
+     "cn": "XY不等比缩放",
+     "name": "XY Scale",
+     "command": "YQ_SCALEXYZ",
+     "alias": "SCX"
+    },
+    {
+     "cn": "动态拷贝",
+     "name": "Dynamic Copy",
+     "command": "YQ_DYNAMICCOPY",
+     "alias": "CV"
+    },
+    {
+     "cn": "定距拉伸",
+     "name": "Stretch with Distance",
+     "command": "YQ_STRETCH_D",
+     "alias": "STD"
+    },
+    {
+     "cn": "定距移动",
+     "name": "Move with a Distance",
+     "command": "YQ_MOVE_D",
+     "alias": "VD"
+    },
+    {
+     "cn": "记忆移动",
+     "name": "Memorial Move",
+     "command": "YQ_MOVE_MEMORIAL",
+     "alias": "VR"
+    },
+    {
+     "cn": "记忆拷贝",
+     "name": "Memorial Copy",
+     "command": "YQ_COPY_MEMORIAL",
+     "alias": "CR"
+    },
+    {
+     "cn": "同时偏移",
+     "name": "Super Offset",
+     "command": "YQ_SUPEROFFSET",
+     "alias": "SF"
+    },
+    {
+     "cn": "延长到点或线段",
+     "name": "Extend to Point",
+     "command": "YQ_EXTENDTOPOINT",
+     "alias": "EXX"
+    },
+    {
+     "cn": "连接线/弧",
+     "name": "Link Arc/Line/Pline",
+     "command": "YQ_JOIN_ARCLINE",
+     "alias": "FF"
+    },
+    {
+     "cn": "对接两组线段",
+     "name": "Connect 2 Group Lines",
+     "command": "YQ_CONNECT2GLINES",
+     "alias": "FX"
+    },
+    {
+     "cn": "快速加减遮罩",
+     "name": "Add/Remove Wipeouts",
+     "command": "YQ_QUICKWIPEOUT",
+     "alias": "ZZ"
+    },
+    {
+     "cn": "交点齐断",
+     "name": "Break All Objects",
+     "command": "YQ_BREAKALL",
+     "alias": "BA"
+    },
+    {
+     "cn": "打断并删除短线",
+     "name": "Break and Erase",
+     "command": "YQ_BREAKERASE",
+     "alias": "TE"
+    },
+    {
+     "cn": "一点打断",
+     "name": "Break At A Point",
+     "command": "YQ_BREAK_AT",
+     "alias": "BB"
+    },
+    {
+     "cn": "二点打断",
+     "name": "Break At 2 Points",
+     "command": "YQ_BREAK_AT2",
+     "alias": "BF"
+    }
+   ]
+  },
+  {
+   "category_cn": "【检查修正】 命令列表",
+   "category": "Check adn Correct",
+   "list_command": "yq_checkcorrect",
+   "commands": [
+    {
+     "cn": "拍平图元",
+     "name": "Flatten Out Objects",
+     "command": "YQ_CLEAR_Z",
+     "alias": "Z0"
+    },
+    {
+     "cn": "拍平图块",
+     "name": "Flatten Out Blocks",
+     "command": "YQ_BLOCK_Z0",
+     "alias": "BBZ0"
+    },
+    {
+     "cn": "消除重叠相同图元",
+     "name": "Eliminate Overlapping",
+     "command": "YQ_REMOVE_DUPLICATE",
+     "alias": "RD"
+    },
+    {
+     "cn": "合并重叠线",
+     "name": "Merge Overlapping Lines",
+     "command": "YQ_LINEUNION",
+     "alias": "LU"
+    },
+    {
+     "cn": "连接断线/断圆弧线",
+     "name": "Connect Lines/Arcs",
+     "command": "YQ_LINKLINEARC",
+     "alias": "LX"
+    },
+    {
+     "cn": "清除点/短线/空字等",
+     "name": "Remove Pt/Short-Lines",
+     "command": "YQ_LINECLEAN",
+     "alias": "LC"
+    },
+    {
+     "cn": "校正对齐到网格",
+     "name": "Adjust to grid",
+     "command": "YQ_ADJUST",
+     "alias": "JZ"
+    },
+    {
+     "cn": "线段斜改正",
+     "name": "Oblique Correction",
+     "command": "YQ_OBLIQUE_CORRECTION",
+     "alias": "XGZ"
+    },
+    {
+     "cn": "杂项合并图层等",
+     "name": "Dialog Merge",
+     "command": "YQ_MERGE",
+     "alias": "XHB"
+    },
+    {
+     "cn": "清理无用项目",
+     "name": "Purge All",
+     "command": "YQ_PURGEALL",
+     "alias": "PUA"
+    },
+    {
+     "cn": "清理文件夹dwg",
+     "name": "Purge DWGs in Folder",
+     "command": "YQ_PURGEFILES",
+     "alias": "PUF"
+    },
+    {
+     "cn": "查图元颜色号",
+     "name": "Check Object's Color",
+     "command": "YQ_CHECKCOLOR",
+     "alias": "CYS"
+    },
+    {
+     "cn": "找出不正交的线段",
+     "name": "Find Non-Ortho Lines",
+     "command": "YQ_FINDNONORTHOLINES",
+     "alias": "BPX"
+    },
+    {
+     "cn": "找不平行WCS平面图元",
+     "name": "Find Unmatch WCS Plan",
+     "command": "YQ_UCSMATCH",
+     "alias": "UM"
+    },
+    {
+     "cn": "线段垂直检测",
+     "name": "Orthoaxis Check",
+     "command": "YQ_CHECKORTHOAXIS",
+     "alias": "BCZ"
+    },
+    {
+     "cn": "修订云线",
+     "name": "Revcloud",
+     "command": "YQ_REVCLOUD",
+     "alias": "YX"
+    },
+    {
+     "cn": "矩形审图框",
+     "name": "Command Frame",
+     "command": "YQ_COMMENTFRAME",
+     "alias": "STK"
+    }
+   ]
+  },
+  {
+   "category_cn": "【图块属性】 命令列表",
+   "category": "Block Tools",
+   "list_command": "yq_blocktools",
+   "commands": [
+    {
+     "cn": "成片乔灌木",
+     "name": "Heap Trees",
+     "command": "YQ_HEAPTREES",
+     "alias": "ZW"
+    },
+    {
+     "cn": "环境分析符号",
+     "name": "Landscape Analyzing",
+     "command": "YQ_LANDSCAPE",
+     "alias": "HJ"
+    },
+    {
+     "cn": "改图块内图层颜色",
+     "name": "Change Block's Layer/Color",
+     "command": "YQ_BLOCK2BYLAYER",
+     "alias": "BB0"
+    },
+    {
+     "cn": "图块改基点",
+     "name": "Change Block Base Pt",
+     "command": "YQ_BLOCKBASEPOINT",
+     "alias": "BBI"
+    },
+    {
+     "cn": "图块改名",
+     "name": "Block Rename",
+     "command": "YQ_BLOCK2NEWNAME",
+     "alias": "BBR"
+    },
+    {
+     "cn": "图块批量改名",
+     "name": "Blocks Batch Rename",
+     "command": "YQ_BLOCK_BATCHRENAME",
+     "alias": "BBG"
+    },
+    {
+     "cn": "快速制作大样图块",
+     "name": "Make Detail Block",
+     "command": "YQ_QUICKDETAILBLOCK",
+     "alias": "BBD"
+    },
+    {
+     "cn": "设置图块(图框)比例",
+     "name": "Set Block Scale",
+     "command": "YQ_BLOCKSCALE",
+     "alias": "BBS"
+    },
+    {
+     "cn": "批量导出图块",
+     "name": "Write Out Blocks",
+     "command": "YQ_BLOCK_WRITEOUT",
+     "alias": "BBW"
+    },
+    {
+     "cn": "用dwg替代图中块",
+     "name": "Replace by DWG",
+     "command": "YQ_REPLACEBYDWG",
+     "alias": "BBTD"
+    },
+    {
+     "cn": "快速制作一个图块",
+     "name": "Make Block Quickly",
+     "command": "YQ_QUICKNEWBLOCK",
+     "alias": "BBN"
+    },
+    {
+     "cn": "往图块中加入图元",
+     "name": "Append to a Block",
+     "command": "YQ_BLOCK_ADD",
+     "alias": "BBA"
+    },
+    {
+     "cn": "删除块中一个图元",
+     "name": "Erase Object of Block",
+     "command": "YQ_BLOCK_REMOVE",
+     "alias": "BBE"
+    },
+    {
+     "cn": "从图块中复制图元",
+     "name": "Copy Objs in a Block",
+     "command": "YQ_BLOCK_COPY",
+     "alias": "BBC"
+    },
+    {
+     "cn": "图块加减遮罩",
+     "name": "Add Wipeout to Block",
+     "command": "YQ_BLOCKWIPEOUT",
+     "alias": "BBZZ"
+    },
+    {
+     "cn": "制作匿名加密块",
+     "name": "Create Minsert Block",
+     "command": "YQ_CREATE_MINSERT",
+     "alias": "BBJM"
+    },
+    {
+     "cn": "炸碎图块或匿名块",
+     "name": "Explode Minsert Blocks",
+     "command": "YQ_EXPLODE_MINSERT",
+     "alias": "BBX"
+    },
+    {
+     "cn": "王炸嵌套块",
+     "name": "Explode Nest Block",
+     "command": "YQ_EXPLODE_NBLOCK",
+     "alias": "BBXX"
+    },
+    {
+     "cn": "块中文字转为属性",
+     "name": "Block Text to Attr",
+     "command": "YQ_BLOCKTEXT2ATT",
+     "alias": "BBSX"
+    },
+    {
+     "cn": "修改块内属性域",
+     "name": "Modify Attributes",
+     "command": "YQ_MODIFY_ATT",
+     "alias": "SXG"
+    },
+    {
+     "cn": "递增块内属性域",
+     "name": "Increase Attributes",
+     "command": "YQ_INCREASE_ATT",
+     "alias": "SXZ"
+    },
+    {
+     "cn": "批量处理块属性",
+     "name": "Change Attributes",
+     "command": "YQ_CHANGEATTS",
+     "alias": "SXC"
+    },
+    {
+     "cn": "提取块内属性为文字",
+     "name": "Change Attr to Text",
+     "command": "YQ_BLOCKATT2TEXT",
+     "alias": "SXT"
+    },
+    {
+     "cn": "删除块内属性",
+     "name": "Erase Attr in Block",
+     "command": "YQ_ERASE_BLKATT",
+     "alias": "SXE"
+    },
+    {
+     "cn": "内部图库",
+     "name": "YQ Block Library",
+     "command": "YQ_BLOCKS",
+     "alias": "KK"
+    },
+    {
+     "cn": "用户图库",
+     "name": "User Block Library",
+     "command": "YQ_BLOCKVIEWER",
+     "alias": "BV"
+    },
+    {
+     "cn": "用户图库1",
+     "name": "User Block Library1",
+     "command": "YQ_BLOCKVIEWER1",
+     "alias": "BV1"
+    },
+    {
+     "cn": "用户图库2",
+     "name": "User Block Library2",
+     "command": "YQ_BLOCKVIEWER2",
+     "alias": "BV2"
+    },
+    {
+     "cn": "用户图库3",
+     "name": "User Block Library3",
+     "command": "YQ_BLOCKVIEWER3",
+     "alias": "BV3"
+    }
+   ]
+  },
+  {
+   "category_cn": "【填充线型】 命令列表",
+   "category": "Hatching Tools",
+   "list_command": "yq_hatchingtools",
+   "commands": [
+    {
+     "cn": "设置填充图案快捷键",
+     "name": "Hatching Shortcuts",
+     "command": "YQ_HATCHKEYS",
+     "alias": "HHSC"
+    },
+    {
+     "cn": "改填充及比例",
+     "name": "Hatching & Pattern Scale",
+     "command": "YQ_HATCHINGSCALE",
+     "alias": "XTC"
+    },
+    {
+     "cn": "快捷填充",
+     "name": "Quick Hatching",
+     "command": "YQ_HATCH_QUICK",
+     "alias": "TC"
+    },
+    {
+     "cn": "选模板填充",
+     "name": "Hatching by Template",
+     "command": "YQ_HATCH_MATCH",
+     "alias": "TCT"
+    },
+    {
+     "cn": "参数及幻灯片填充",
+     "name": "Parameter/Slids Hatching",
+     "command": "YQ_HATCH_SLIDE",
+     "alias": "TCC"
+    },
+    {
+     "cn": "设/移Hatch基准点",
+     "name": "Hatching Base Point",
+     "command": "YQ_HATCH_NEWBASE",
+     "alias": "HHI"
+    },
+    {
+     "cn": "修改填充角度",
+     "name": "Hatching Angle",
+     "command": "YQ_HATCH_ANGLE",
+     "alias": "HHA"
+    },
+    {
+     "cn": "重建填充图案边界",
+     "name": "Hatching Border",
+     "command": "YQ_HATCH_BORDER",
+     "alias": "HHB"
+    },
+    {
+     "cn": "剪裁填充图案",
+     "name": "Hatching Clipping",
+     "command": "YQ_HATCH_CLIPPING",
+     "alias": "HHJ"
+    },
+    {
+     "cn": "拆分填充图案",
+     "name": "Split Hatching",
+     "command": "YQ_HATCH_SPLIT",
+     "alias": "HHX"
+    },
+    {
+     "cn": "合并填充图案",
+     "name": "Hatching Union",
+     "command": "YQ_HATCH_UNION",
+     "alias": "HHU"
+    },
+    {
+     "cn": "去除填充关联",
+     "name": "Hatching Disassociate",
+     "command": "YQ_HATCH_DISASSO",
+     "alias": "HHGL"
+    },
+    {
+     "cn": "制作Hatch图案1mm",
+     "name": "Make Hatch .PAT 1mm",
+     "command": "YQ_MKPAT",
+     "alias": "MP"
+    },
+    {
+     "cn": "制作Hatch图案1:1",
+     "name": "Make Hatch .PAT 1:1",
+     "command": "YQ_MKPAT1",
+     "alias": "MP1"
+    },
+    {
+     "cn": "提取制作填充图案",
+     "name": "Make .PAT by Hatch",
+     "command": "YQ_MKPAT_BYHATCH",
+     "alias": "MPP"
+    },
+    {
+     "cn": "设置线型快捷键",
+     "name": "LineType Shortcuts",
+     "command": "YQ_LTYPEKEYS",
+     "alias": "LTSC"
+    },
+    {
+     "cn": "改线型及比例",
+     "name": "LineType & Scale",
+     "command": "YQ_LTSCALE",
+     "alias": "XT"
+    },
+    {
+     "cn": "切换线型",
+     "name": "Linetype Switch",
+     "command": "YQ_LTSWITCH",
+     "alias": "XTS"
+    },
+    {
+     "cn": "替换同线型比例",
+     "name": "Replace Linetype Scale",
+     "command": "YQ_PUTLTSCALE",
+     "alias": "PLTS"
+    },
+    {
+     "cn": "制作字符线型",
+     "name": "Make Linetype",
+     "command": "YQ_MKLINETYPE",
+     "alias": "MLT"
+    },
+    {
+     "cn": "载入线型",
+     "name": "Load linetypes",
+     "command": "YQ_LOADLINETYPE",
+     "alias": "LLT"
+    }
+   ]
+  },
+  {
+   "category_cn": "【图层工具】 命令列表",
+   "category": "Layer Tools",
+   "list_command": "yq_layertools",
+   "commands": [
+    {
+     "cn": "改到当前图层",
+     "name": "Change to Current Layer",
+     "command": "YQ_LAYER_2CURRENT",
+     "alias": "ERC"
+    },
+    {
+     "cn": "新建图层",
+     "name": "Make a New Layer",
+     "command": "YQ_LAYER_NEW",
+     "alias": "ERN"
+    },
+    {
+     "cn": "设定当前图层",
+     "name": "Set Current Layer",
+     "command": "YQ_LAYER_CURRENT",
+     "alias": "ERS"
+    },
+    {
+     "cn": "保存与恢复图层开关状态",
+     "name": "Save/Restore Layer Status",
+     "command": "YQ_LAYER_SAVERESTORE",
+     "alias": "ERR"
+    },
+    {
+     "cn": "通配符图层管理",
+     "name": "Wildcard Layer's Manager",
+     "command": "YQ_WLAYER",
+     "alias": "ERQ"
+    },
+    {
+     "cn": "关闭非选图层",
+     "name": "Isolate Layers",
+     "command": "YQ_LAYER_ISO",
+     "alias": "ERD"
+    },
+    {
+     "cn": "关闭图层",
+     "name": "Turn Off Layers",
+     "command": "YQ_LAYER_OFF",
+     "alias": "ERF"
+    },
+    {
+     "cn": "关闭全部图层",
+     "name": "Turn Off All Layers",
+     "command": "YQ_LAYER_OFF_ALL",
+     "alias": "ERAF"
+    },
+    {
+     "cn": "打开图层",
+     "name": "Turn On Layers",
+     "command": "YQ_LAYER_ON",
+     "alias": "ERA"
+    },
+    {
+     "cn": "打开全部图层",
+     "name": "Turn On All Layers",
+     "command": "YQ_LAYER_ON_ALL",
+     "alias": "ERAA"
+    },
+    {
+     "cn": "切换全部图层开关",
+     "name": "All Layers On/Off",
+     "command": "YQ_LAYER_ON2OFF",
+     "alias": "ERV"
+    },
+    {
+     "cn": "锁定图层",
+     "name": "Lock Layers",
+     "command": "YQ_LAYER_LOCK",
+     "alias": "ERL"
+    },
+    {
+     "cn": "锁定非选图层",
+     "name": "Isolate & Lock Layers",
+     "command": "YQ_LAYER_ISO_LOCK",
+     "alias": "ERDL"
+    },
+    {
+     "cn": "解锁图层",
+     "name": "Unlock Layers",
+     "command": "YQ_LAYER_UNLOCK",
+     "alias": "ERU"
+    },
+    {
+     "cn": "冻结图层",
+     "name": "Freeze Layers",
+     "command": "YQ_LAYER_FREEZE",
+     "alias": "ERZ"
+    },
+    {
+     "cn": "冻结非选图层",
+     "name": "Isolate & Freeze Layers",
+     "command": "YQ_LAYER_ISO_FREEZE",
+     "alias": "ERDZ"
+    },
+    {
+     "cn": "解冻图层",
+     "name": "Thaw Out Layers",
+     "command": "YQ_LAYER_THAW",
+     "alias": "ERT"
+    },
+    {
+     "cn": "关闭块内图层",
+     "name": "Turn Off Layer in Block",
+     "command": "YQ_LAYER_NOFF",
+     "alias": "ERBF"
+    },
+    {
+     "cn": "冻结块内图层",
+     "name": "Freeze Layer in Block",
+     "command": "YQ_LAYER_NFREEZE",
+     "alias": "ERBZ"
+    },
+    {
+     "cn": "解冻/解锁/打开全部图层",
+     "name": "Thaw/Unlock/Open All Layers",
+     "command": "YQ_LAYER_SHOWALL",
+     "alias": "ERER"
+    },
+    {
+     "cn": "批量替换图层",
+     "name": "Batch Replace Layers",
+     "command": "YQ_LAYER_REPLACE",
+     "alias": "ERTD"
+    },
+    {
+     "cn": "图层批量改名",
+     "name": "Layers Batch Rename",
+     "command": "YQ_LAYER_BATCHRENAME",
+     "alias": "ERG"
+    },
+    {
+     "cn": "合并图层",
+     "name": "Merge Layers",
+     "command": "YQ_MERGE_LAYER",
+     "alias": "ERM"
+    },
+    {
+     "cn": "按图元颜色重新分层",
+     "name": "Form Layers by Color",
+     "command": "YQ_FORMLAYBYCOLOR",
+     "alias": "C2ER"
+    },
+    {
+     "cn": "设置图层快捷键",
+     "name": "Layer Shortcuts",
+     "command": "YQ_LAYERKEYS",
+     "alias": "ERSC"
+    },
+    {
+     "cn": "设置通配符图层快捷键",
+     "name": "Wildcard Matching Layer",
+     "command": "YQ_WLAYERKEYS",
+     "alias": "ERW"
+    },
+    {
+     "cn": "设置颜色快捷键",
+     "name": "Color Shortcuts",
+     "command": "YQ_COLORKEYS",
+     "alias": "ERK"
+    },
+    {
+     "cn": "导出图层文件",
+     "name": "Output Layers Text",
+     "command": "YQ_OUTPUTLAYERS",
+     "alias": "ERO"
+    },
+    {
+     "cn": "导入图层文件",
+     "name": "Input Layers Text",
+     "command": "YQ_INPUTLAYERS",
+     "alias": "ERI"
+    }
+   ]
+  },
+  {
+   "category_cn": "【视口布局】 命令列表",
+   "category": "Viewport Tools",
+   "list_command": "yq_viewporttools",
+   "commands": [
+    {
+     "cn": "管理视口图层",
+     "name": "Viewport Layer Manager",
+     "command": "YQ_VPLAYER_MANAGER",
+     "alias": "VVC"
+    },
+    {
+     "cn": "冻结视口图层",
+     "name": "Freeze Viewport Layers",
+     "command": "YQ_VPLAYER_FREEZE",
+     "alias": "VVZ"
+    },
+    {
+     "cn": "冻结视口块内图层",
+     "name": "Freeze VP Layer in Block",
+     "command": "YQ_VPLAYER_NFREEZE",
+     "alias": "VVBZ"
+    },
+    {
+     "cn": "解冻视口图层",
+     "name": "Thaw Out VP Layers",
+     "command": "YQ_VPLAYER_THAW",
+     "alias": "VVT"
+    },
+    {
+     "cn": "隔离视口图层",
+     "name": "Isolate Layers in Viewport",
+     "command": "YQ_VPLAYER_ISO",
+     "alias": "VVDZ"
+    },
+    {
+     "cn": "隔离其他视口层",
+     "name": "Isolate Layers in Other VPs",
+     "command": "YQ_VPLAYER_ISOALL",
+     "alias": "VVZZ"
+    },
+    {
+     "cn": "视口图层变色",
+     "name": "Grayed VP Layers",
+     "command": "YQ_VPLAYER_GRAY",
+     "alias": "VVH"
+    },
+    {
+     "cn": "还原视口层颜色",
+     "name": "Recover VP Layer Color",
+     "command": "YQ_VPLAYER_RECOVER",
+     "alias": "VVHF"
+    },
+    {
+     "cn": "新建视口",
+     "name": "Make a New Vport",
+     "command": "YQ_VIEWPORT_NEW",
+     "alias": "VVN"
+    },
+    {
+     "cn": "拆分视口",
+     "name": "Viewport Split",
+     "command": "YQ_VIEWPORT_SPLIT",
+     "alias": "VV2"
+    },
+    {
+     "cn": "模型范围转视口",
+     "name": "New Vport from Model",
+     "command": "YQ_MODEL2VIEWPORT",
+     "alias": "MVV"
+    },
+    {
+     "cn": "闭合曲线变视口",
+     "name": "Curves to Viewports",
+     "command": "YQ_CURVE2VIEWPORT",
+     "alias": "XXVV"
+    },
+    {
+     "cn": "设定视口比例",
+     "name": "Set Vport Scale",
+     "command": "YQ_VIEWPORT_SCALE",
+     "alias": "VVS"
+    },
+    {
+     "cn": "缩放视口外框及比例",
+     "name": "Scale Viewports",
+     "command": "YQ_SCALEVPS",
+     "alias": "VVSC"
+    },
+    {
+     "cn": "对齐视口内容",
+     "name": "Vports Sync",
+     "command": "YQ_VIEWPORT_SYNC",
+     "alias": "VVDQ"
+    },
+    {
+     "cn": "平移视口视图",
+     "name": "Viewport pan",
+     "command": "YQ_VIEWPORT_PAN",
+     "alias": "VVP"
+    },
+    {
+     "cn": "锁定视口",
+     "name": "Lock Vport",
+     "command": "YQ_VIEWPORT_LOCK",
+     "alias": "VVL"
+    },
+    {
+     "cn": "锁定全部视口",
+     "name": "Lock All Vports",
+     "command": "YQ_VIEWPORT_LOCK_ALL",
+     "alias": "VVAL"
+    },
+    {
+     "cn": "解锁视口",
+     "name": "Unlock Vport",
+     "command": "YQ_VIEWPORT_UNLOCK",
+     "alias": "VVU"
+    },
+    {
+     "cn": "解锁全部视口",
+     "name": "Unlock All Vports",
+     "command": "YQ_VIEWPORT_UNLOCK_ALL",
+     "alias": "VVAU"
+    },
+    {
+     "cn": "关闭非选视口",
+     "name": "Isolate Viewports",
+     "command": "YQ_VIEWPORT_ISO",
+     "alias": "VVD"
+    },
+    {
+     "cn": "关闭视口",
+     "name": "Viewports Off",
+     "command": "YQ_VIEWPORT_OFF",
+     "alias": "VVF"
+    },
+    {
+     "cn": "关闭全部视口",
+     "name": "Set All Vports off",
+     "command": "YQ_VIEWPORT_OFF_ALL",
+     "alias": "VVAF"
+    },
+    {
+     "cn": "打开视口",
+     "name": "Viewports On",
+     "command": "YQ_VIEWPORT_ON",
+     "alias": "VVA"
+    },
+    {
+     "cn": "打开全部视口",
+     "name": "Set All Vports on",
+     "command": "YQ_VIEWPORT_ON_ALL",
+     "alias": "VVAA"
+    },
+    {
+     "cn": "视口转布局块",
+     "name": "Copy to Paper Space",
+     "command": "YQ_VIEWPORT2PSPACE",
+     "alias": "VVBB"
+    },
+    {
+     "cn": "布局批量改名",
+     "name": "Layouts Batch Rename",
+     "command": "YQ_LAYOUT_BATCHRENAME",
+     "alias": "TZG"
+    },
+    {
+     "cn": "图框拆分为布局",
+     "name": "Frames to Layouts",
+     "command": "YQ_FRAMES2LAYOUTS",
+     "alias": "TZF"
+    },
+    {
+     "cn": "图纸绘图区分割",
+     "name": "Frame Range Divideds",
+     "command": "YQ_FRAMEDIVIDED",
+     "alias": "TZFG"
+    },
+    {
+     "cn": "旋转立面视图方向",
+     "name": "Rotate VPort's Dir.",
+     "command": "YQ_UCSDIR",
+     "alias": "VVR"
+    },
+    {
+     "cn": "视图快照",
+     "name": "Snapshot of a View",
+     "command": "YQ_SNAPSHOT",
+     "alias": "KZ"
+    },
+    {
+     "cn": "超链接及视图管理",
+     "name": "Hyperlink Last View",
+     "command": "YQ_HYPERLINK",
+     "alias": "CLJ"
+    }
+   ]
+  },
+  {
+   "category_cn": "【特性刷子】 命令列表",
+   "category": "Matching Brush",
+   "list_command": "yq_matchbrush",
+   "commands": [
+    {
+     "cn": "刷子.匹配/替换图块",
+     "name": "Match Block",
+     "command": "YQ_MATCH_BLOCK",
+     "alias": "SSB"
+    },
+    {
+     "cn": "刷子.匹配动态块属性",
+     "name": "Match Dynamic Block",
+     "command": "YQ_MATCH_DYNPROPS",
+     "alias": "SSD"
+    },
+    {
+     "cn": "刷子.匹配角度",
+     "name": "Match Rotation Angle",
+     "command": "YQ_MATCH_ROTATION",
+     "alias": "SSA"
+    },
+    {
+     "cn": "刷子.匹配图层",
+     "name": "Match Layer",
+     "command": "YQ_MATCH_LAYER",
+     "alias": "SSER"
+    },
+    {
+     "cn": "刷子.匹配颜色",
+     "name": "Match Color",
+     "command": "YQ_MATCH_COLOR",
+     "alias": "SSC"
+    },
+    {
+     "cn": "刷子.匹配图层与颜色",
+     "name": "Match Layer/Color",
+     "command": "YQ_MATCH_LAYERCOLOR",
+     "alias": "SSCC"
+    },
+    {
+     "cn": "刷子.匹配视口图层状态",
+     "name": "Match Viewport Layers",
+     "command": "YQ_MATCH_VPLAYER",
+     "alias": "SSVV"
+    },
+    {
+     "cn": "刷子.匹配文字内容",
+     "name": "Match Text Content",
+     "command": "YQ_MATCH_CONTENT",
+     "alias": "SST"
+    },
+    {
+     "cn": "刷子.匹配多个文字内容",
+     "name": "Match Content of Texts",
+     "command": "YQ_MATCH_TEXTS",
+     "alias": "SSTT"
+    },
+    {
+     "cn": "刷子.匹配文字样式",
+     "name": "Match Text Style",
+     "command": "YQ_MATCH_STYLE",
+     "alias": "SSST"
+    },
+    {
+     "cn": "刷子.匹配文字高度",
+     "name": "Match Text Height",
+     "command": "YQ_MATCH_TEXTHEIGHT",
+     "alias": "SSH"
+    },
+    {
+     "cn": "刷子.匹配属性标签内容",
+     "name": "Match Text by Tag",
+     "command": "YQ_MATCH_TAGTEXT",
+     "alias": "SSQ"
+    },
+    {
+     "cn": "刷子.匹配多段线宽度",
+     "name": "Match Pline Width",
+     "command": "YQ_MATCH_WIDTH",
+     "alias": "SSW"
+    },
+    {
+     "cn": "刷子.匹配线形",
+     "name": "Match Linetype",
+     "command": "YQ_MATCH_LINETYPE",
+     "alias": "SSXT"
+    },
+    {
+     "cn": "刷子.匹配竖向厚度",
+     "name": "Match Thickness",
+     "command": "YQ_MATCH_THICKNESS",
+     "alias": "SSTH"
+    }
+   ]
+  },
+  {
+   "category_cn": "【其他工具】 命令列表",
+   "category": "Other Tools",
+   "list_command": "yq_othertools",
+   "commands": [
+    {
+     "cn": "选图框批量打印",
+     "name": "Plot in Batches",
+     "command": "YQ_BATCHPLOT",
+     "alias": "BPT"
+    },
+    {
+     "cn": "编制图纸目录",
+     "name": "Drawing Catalog",
+     "command": "YQ_CATALOG",
+     "alias": "DWGL"
+    },
+    {
+     "cn": "选图框归档图纸",
+     "name": "Output DWGs in Batches",
+     "command": "YQ_OUTPUTDWGS",
+     "alias": "DWGS"
+    },
+    {
+     "cn": "排列合并图档",
+     "name": "Arrange Frames/DWGs",
+     "command": "YQ_ARRANGEDWGS",
+     "alias": "DWGA"
+    },
+    {
+     "cn": "重设图元图层/颜色",
+     "name": "Reset Layer/Color",
+     "command": "YQ_2BYLAYER",
+     "alias": "EE0"
+    },
+    {
+     "cn": "隐藏选择图元",
+     "name": "Hide Entities",
+     "command": "YQ_HIDESELECT",
+     "alias": "EEF"
+    },
+    {
+     "cn": "隐藏非选择图元",
+     "name": "Hide Unselected Ent.",
+     "command": "YQ_HIDEUNSELECT",
+     "alias": "EED"
+    },
+    {
+     "cn": "显示临时隐藏图元",
+     "name": "Display Temp. Hidden",
+     "command": "YQ_DISPLAYHIDE",
+     "alias": "EEA"
+    },
+    {
+     "cn": "强制显示全部图元",
+     "name": "Display All Entities",
+     "command": "YQ_DISPLAYALL",
+     "alias": "EEAA"
+    },
+    {
+     "cn": "快速制作一个编组",
+     "name": "Make a Group",
+     "command": "YQ_QUICKGROUP",
+     "alias": "GGN"
+    },
+    {
+     "cn": "解散一个编组",
+     "name": "Explodes a Group",
+     "command": "YQ_EXPLODEGROUP",
+     "alias": "GGX"
+    },
+    {
+     "cn": "加入一个编组",
+     "name": "Append to a Group",
+     "command": "YQ_GROUP_ADD",
+     "alias": "GGA"
+    },
+    {
+     "cn": "删除编组中图元",
+     "name": "Erase from a Group",
+     "command": "YQ_GROUP_REMOVE",
+     "alias": "GGE"
+    },
+    {
+     "cn": "从编组中分离图元",
+     "name": "Separate from a Group",
+     "command": "YQ_GROUP_SEPARATE",
+     "alias": "GGS"
+    },
+    {
+     "cn": "清除无用编组",
+     "name": "Purge Groups",
+     "command": "YQ_PURGEGROUP",
+     "alias": "GGP"
+    },
+    {
+     "cn": "切换是否使用动态",
+     "name": "Switch YQArch Dynamic",
+     "command": "YQ_SWITCH_DYNAMIC",
+     "alias": "DTYQ"
+    },
+    {
+     "cn": "画出Excel粘贴板坐标",
+     "name": "Draw from Excel Clipboard",
+     "command": "YQ_DRAWCLIPBOARD",
+     "alias": "ZTB"
+    },
+    {
+     "cn": "输出到谷歌地球",
+     "name": "Output to Google Earth",
+     "command": "YQ_ACAD2KML",
+     "alias": "A2K"
+    },
+    {
+     "cn": "源泉设计命令查找",
+     "name": "YQarch Command Finder",
+     "command": "YQ_COMMANDFINDER",
+     "alias": "ZML"
+    },
+    {
+     "cn": "重复上个源泉命令",
+     "name": "Last YQarch Command",
+     "command": "YQ_LASTYQCMD",
+     "alias": "QQ"
+    }
+   ]
+  }
+ ]
+}

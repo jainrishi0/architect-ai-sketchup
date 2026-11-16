@@ -89,7 +89,7 @@ def _spec(prog):
                 if q:
                     leaf(pre + k, q)
                     s["dress" if pre == "DR" else "bath"] = pre + k
-            if not s["dress"]:
+            if not s["dress"] and not prog.get("compact"):
                 wa = 4.0e6 if k == "M" else 3.6e6  # reviewers: a 2.4 m (1.8 m) wardrobe run with a 900 mm aisle in front
                 leaves["WR" + k] = {"name": f"{nm} wardrobe", "kind": "wardrobe", "zone": "private", "net": wa,
                                     "area": (math.sqrt(wa) + WALL) ** 2, "min": 1450, "alcove": True}
@@ -140,7 +140,7 @@ def _spec(prog):
     if build:
         # a drawn plan is ~12 % over its leaves (passages, snapped walls). Ground coverage is left to site.py's check:
         # squeezing rooms for it pushed circulation over its gate (tried at 60 % and 58 %)
-        cap = build[0] * build[1] * 0.985 / 1.24  # tried 1.12-1.24: 1.24 is the least squeeze that clears 1 m side margins
+        cap = build[0] * build[1] * 0.985 / (1.08 if LIM is LIM_COMPACT else 1.24)  # compact flats: three full-width bands waste less  # tried 1.12-1.24: 1.24 is the least squeeze that clears 1 m side margins
         fixed = sum(v["area"] for k, v in leaves.items() if k in ("STR", "LFT", "LOB"))
         rest = sum(v["area"] for k, v in leaves.items() if k not in ("STR", "LFT", "LOB"))
         if fixed + rest > cap:
@@ -213,12 +213,15 @@ ARRANGEMENTS = {"bands": "living-dining on the facade, the bedrooms behind round
                 "deep": "a narrow, deep plot: drawing room on the road, dining and kitchen behind, the bedrooms at the back, "
                         "a side passage the full depth",
                 "wing": "living-dining beside a bedroom block, entered through a short lobby off the dining end",
-                "narrow": "a narrow-front flat: living on the road, dining and kitchen behind, the suites round a lobby at the rear"}
+                "narrow": "a narrow-front flat: living on the road, dining and kitchen behind, the suites round a lobby at the rear",
+                "free": "a small-plot flat (the compact programme): rooms packed in the buildable box, the best of a seeded search of room trees"}
 
 
 def _strip(s, along, flip):
     """A suite's bath and wardrobe alcove side by side along its outer wall."""
     parts = [k for k in (s["bath"], s["dress"]) if k]
+    if not parts:
+        return s["bed"]
     if flip:
         parts = parts[::-1]
     return parts[0] if len(parts) == 1 else (along, parts)
@@ -228,6 +231,8 @@ def _suite_tree(s, outer, flip, bed_out=False):
     """Bedroom with its bath + wardrobe strip. `outer` is the side the suite's outer wall faces (W/E: strip beside,
     S/N: strip in front). bed_out: the bedroom takes the outer wall and the strip sits between it and the passage (the
     reference flats: toilet and wardrobe between bedroom and passage, the bedroom entered past the wardrobe)."""
+    if not s["bath"] and not s["dress"]:  # built-in wardrobe, common bath: the bedroom alone
+        return s["bed"]
     first = (outer in "WS") != bed_out  # the strip comes first along the split
     if outer in "WE":
         st = _strip(s, "V", flip)
@@ -247,15 +252,16 @@ def _narrow_variants(spec):
     lob_x = [k for k in spec["lob"] if k not in ("STU", "THR")]
     svc = ["KIT"] + [x for x in ("UTL", "PAN", "STF", "SWC") if x in spec["leaves"]]
     kit = svc[0] if len(svc) == 1 else ("V", svc)
-    fx = list(spec["extras"])
-    fc = ("V", ["FOY"] + fx) if fx else "FOY"
-    for u, fo, mirror, flip, bo, k_first, kv, b_first, under in itertools.product((0, 1), (0, 1), (False, True), (False, True), (False, True), (False, True),
+    stair = "STR" in spec["extras"]
+    for st, u, fo, mirror, flip, bo, k_first, kv, b_first, under in itertools.product((0, 1) if stair else (0,), (0,), (0, 1), (False, True), (False, True), (False, True), (False, True),
                                                                               (False, True), (False, True), (False, True)):
         if n == 1 and (kv or not under and b_first):
             continue
         if u and len(svc) == 1:
             continue
         k_ = "KIT" if u else kit  # u: the utility beside the kitchen in the band instead of stacked with it
+        fx = [x for x in spec["extras"] if not (st and x == "STR")]
+        fc = ("V", ["FOY"] + fx) if fx else "FOY"  # st: the stair at the back, by the bedrooms and the lobby, not stacked with the foyer
         row1 = ("H", [fc, "LIV"] if fo == 0 else ["LIV", fc])
         mid = [k_, "DIN"] if k_first else ["DIN", k_]
         if u:  # the kitchen keeps an outer wall (its window) at one end; the utility between it and the dining
@@ -272,6 +278,8 @@ def _narrow_variants(spec):
         else:
             a, b = suites[0], suites[1]
             parts = [_suite_tree(a, "W", flip, bo), "LOB", _suite_tree(b, "E", flip, bo)]
+        if st:
+            parts = parts + ["STR"]
         if b_first:
             parts = parts[::-1]
         row3 = ("H", parts)
@@ -279,14 +287,112 @@ def _narrow_variants(spec):
         tree = ("V", rows)
         yield {"tree": _list(_mirror(tree) if mirror else tree), "kind": "narrow", "plot": True, "foy": 1.0,
                "label": "foyer and living room on the road, dining and kitchen behind, the suites round a short lobby at the rear "
-                f"[{u}{fo}{int(mirror)}{int(flip)}{int(bo)}{int(k_first)}{int(kv)}{int(b_first)}{int(under)}]"}
+                f"[{st}{u}{fo}{int(mirror)}{int(flip)}{int(bo)}{int(k_first)}{int(kv)}{int(b_first)}{int(under)}]"}
+
+
+def _narrow_column_variants(spec):
+    """A narrow house with a side column (the owner's narrow-plot houses: a passage down one side wall): the foyer at the road, the stair
+    (a duplex's straight flight along the wall) and the bedroom lobby one behind another in a full-depth column; beside it the living room,
+    the dining with the kitchen, and the suite one behind another. Every main room has the road, the back or the far side wall for light."""
+    import itertools
+    suites = spec["suites"]
+    if len(suites) != 1 or set(spec["extras"]) - {"STR"} or spec["lob"]:
+        return
+    s0 = suites[0]
+    svc = ["KIT"] + [x for x in ("UTL", "PAN") if x in spec["leaves"]]
+    kit = svc[0] if len(svc) == 1 else ("V", svc)
+    stair = "STR" in spec["extras"]
+    orders = [["FOY", "STR", "LOB"], ["FOY", "LOB", "STR"]] if stair else [["FOY", "LOB"]]
+    for order, mirror, flip, bo, k_first, side_by_side, under in itertools.product(orders, (False, True), (False, True), (False, True), (False, True),
+                                                                                  (False,), (False, True)):
+        if under and not s0["bath"]:
+            continue
+        col = ("V", order)
+        if side_by_side:
+            krow = ("H", [kit, "DIN"] if k_first else ["DIN", kit])
+        else:
+            krow = ("V", [kit, "DIN"] if k_first else ["DIN", kit])
+        suite = _suite_tree(dict(s0, bath=None) if under else s0, "W" if mirror == flip else "E", flip, bo)  # strip beside the bed: a bed 4 m wide, not a strip
+        rows = ["LIV", krow, ("H", [suite, s0["bath"]]) if under else suite]
+        tree = ("H", [col, ("V", rows)])
+        yield {"tree": _list(_mirror(tree) if mirror else tree), "kind": "narrow", "plot": True, "foy": 1.0,
+               "label": "a passage column down one side (foyer, stair, bedroom lobby), the living room, dining and kitchen and the suite beside it "
+                f"[c{'|'.join(order)}{int(mirror)}{int(flip)}{int(bo)}{int(k_first)}{int(side_by_side)}{int(under)}]"}
+
+
+def _free_variants(spec, tries=20000, keep=80):
+    """The compact small-plot programme: the best `keep` of `tries` seeded random room trees (rows and columns of the rooms, a suite as a
+    bedroom with its bath), judged on the plot's width and the planner's own hard rules, so the 7.9 x 9.7 m box of a 30 x 40 ft plot is
+    packed the way a plan is: deterministic (fixed seed), and every kept tree is then sized, drawn and checked like any other variant."""
+    import random
+    rng = random.Random(7)
+    suites, L = spec["suites"], spec["leaves"]
+    rules = _rules(spec, 0)
+    bw, bd = spec["buildable"]
+    svc = ["KIT"] + [x for x in ("UTL", "PAN") if x in L]
+    base = ["FOY", "LIV", "DIN", "LOB"] + list(spec["lob"])
+
+    def units():
+        u = list(base)
+        if len(svc) > 1 and rng.random() < .7:
+            u.append((rng.choice("VH"), svc))
+        else:
+            u += svc
+        u += [_suite_tree(s, rng.choice("WESN"), rng.random() < .5, rng.random() < .5) for s in suites]
+        rng.shuffle(u)
+        return u
+
+    def gen(us, d):
+        if len(us) == 1:
+            return us[0]
+        k = rng.choice([2, 3]) if len(us) >= 3 else 2
+        cuts = sorted(rng.sample(range(1, len(us)), min(k - 1, len(us) - 1)))
+        return (d, [gen(us[a:b], "V" if d == "H" else "H") for a, b in zip([0] + cuts, cuts + [len(us)])])
+
+    def geom(tree, w):
+        A = {k: v["area"] for k, v in L.items()}
+        A.setdefault("LOB2", A["LOB"])
+        for _ in range(3):
+            tot = sum(A[k] for k in A if k in _leaves(tree))
+            W, D, out = g(w), g(tot / w), {}
+            _lay(tree, (0, 0, W, D), A, {}, out)
+            for lb in ("LOB", "LOB2"):
+                if lb in out:
+                    x0, y0, x1, y1 = out[lb]
+                    A[lb] = LOB_W * max(x1 - x0, y1 - y0, 1200)
+        return W, D, _snap(out, W, D)
+    scored, seen = [], set()
+    for _ in range(tries):
+        tree = gen(units(), rng.choice("HV"))
+        key = repr(tree)
+        if key in seen:
+            continue
+        seen.add(key)
+        for w in (bw - 100, bw - 400):
+            W, D, rects = geom(tree, w)
+            h, sc, _n = _cost(spec, rects, W, D, rules)
+            scored.append((h + (1 + (D - bd) / 1000 if D > bd else 0), sc, key, tree))
+    scored.sort(key=lambda t: t[:3])
+    done = set()
+    for h, sc, key, tree in scored:
+        if key in done:
+            continue
+        done.add(key)
+        yield {"tree": _list(tree), "kind": "free", "plot": True, "foy": 1.0, "label": f"packed in the plot's buildable box [{len(done)}]"}
+        if len(done) >= keep:
+            break
 
 
 def _variants(spec, kind):
     """Every tree of one arrangement: the suites split between the two sides, mirror and stack choices."""
     import itertools
+    if kind == "free":
+        yield from _free_variants(spec)
+        return
     if kind == "narrow":
         yield from _narrow_variants(spec)
+        if NARROW_COLUMN:
+            yield from _narrow_column_variants(spec)
         return
     suites, n = spec["suites"], len(spec["suites"])
     lob_x = [k for k in spec["lob"] if k not in ("STU", "THR")]
@@ -629,7 +735,7 @@ def _outer(r, sides, W, D):
 # rule on its first floor). The search is sensitive to such weights; those checks stay advisory until it can hold them.
 # compact flats (plan_review.compact): the office-practice widths relaxed to NBC-based ones; the module's own dict, swapped under a lock
 LIM_OFFICE = {'foy': 1200, 'living': 3600, 'bed': 2850, 'dining': 2700, 'carpet_tol': 0.10}
-LIM_COMPACT = {'foy': 1000, 'living': 2400, 'bed': 2400, 'dining': 2300, 'carpet_tol': 0.25}
+LIM_COMPACT = {'foy': 1000, 'living': 2400, 'bed': 2400, 'dining': 2300, 'carpet_tol': 0.25, 'kit': 2100}
 LIM = LIM_OFFICE
 PROP_LIMIT = {"bathroom": 2.1, "hall": 2.6, "utility": 2.4, "pantry": 2.4, "room": 2.0, "theatre": 1.6, "study": 1.7, "wardrobe": 2.4}
 
@@ -650,7 +756,7 @@ def _cost(spec, rects, W, D, rules):
     soft, L = 0.0, spec["leaves"]
     for k, r in rects.items():
         nbc = NBC_MIN.get(L.get(k, {}).get("kind"))
-        if nbc and min(r[2] - r[0], r[3] - r[1]) - WALL < nbc[1]:
+        if nbc and min(r[2] - r[0], r[3] - r[1]) - WALL < max(nbc[1], LIM.get('kit', 0) if L.get(k, {}).get('kind') == 'kitchen' else 0):
             hard += 1
             notes.append(f"{k} NBC width")
     bhk = max(1, min(4, spec["bhk"]))
@@ -1597,6 +1703,7 @@ def _spans(p):
 UPPER = {"LIV": ("{lounge}", "living", "public"), "FOY": ("Reading nook", "room", "public"), "DIN": ("Library", "study", "semi-private"),
          "KIT": ("Home office", "study", "semi-private"), "UTL": ("Laundry", "utility", "service"),
          "POO": ("Store", "pantry", "semi-private"), "STF": ("Store", "pantry", "service")}
+UPPER_COMPACT = dict(UPPER, KIT=("Store", "pantry", "semi-private"))  # compact flats: the small kitchen's floor above is a store, not a study that must reach 7.5 m2
 KEEP_FURN = ("bedroom", "wardrobe", "bathroom", "living", "theatre")
 
 
@@ -1628,7 +1735,7 @@ def _stack_upper(p, spec):
     q = p.copy()
     q.name = p.name + " - first floor"
     for r, v in p.rooms.items():
-        nk = names.get(r) or UPPER.get(r)
+        nk = names.get(r) or (UPPER_COMPACT if LIM is LIM_COMPACT else UPPER).get(r)
         if nk:
             q.rooms[r] = (nk[0].format(lounge=spec["lounge"]),) + tuple(nk[1:]) + tuple(v[3:])
     q.doors = [d for d in p.doors if "OUT" not in d[1:3]]
@@ -1642,6 +1749,8 @@ def _stack_upper(p, spec):
 
 
 PER = 6  # runners-up drawn per arrangement (plan_review.compact_options widens it to find a plan that fits a narrow plot)
+NARROW_COLUMN = False  # the side-column typology (_narrow_column_variants): built, but no brief passes the checks with it yet (2026-11-15)
+FREE = False  # plan_review.compact_options with a compact programme: the seeded packing search is offered
 NARROW = False  # plan_review.compact_options: the narrow-front arrangement is offered (never in the standard planner)
 ASPECTS = None  # plan_review.compact_options: narrower footprint proportions for a narrow plot
 PICK_FILTER = None  # plan_review.compact_options: keeps the options that fit the plot box (the plan is drawn free, then chosen by fit)
@@ -1671,9 +1780,11 @@ def _alternatives(spec, prog, per):
     for top in ARRANGEMENTS:
         if top == "narrow" and not NARROW:
             continue
+        if top == "free" and not (FREE and spec.get("buildable") and spec["floors"] == 1):  # a duplex needs its upper floor drawn too: not yet
+            continue
         drawn, labels = [], set()
         for score, hard, soft, v, tree, geom, notes in search(spec, top):
-            if (hard and not (top == "narrow" and hard <= 3.5)) or v["label"] + str(geom[:2]) in labels:  # narrow: drawn and judged by the real checks
+            if (hard and not (top in ("narrow", "free") and hard <= (4.5 if top == "free" else 3.5))) or v["label"] + str(geom[:2]) in labels:  # narrow: drawn and judged by the real checks
                 continue
             labels.add(v["label"] + str(geom[:2]))
             p, dn = draw(spec, tree, geom, name=prog.get("name") or "Plan")
@@ -1687,7 +1798,7 @@ def _alternatives(spec, prog, per):
             rep_["variant"], rep_["soft_cost"] = v["label"], round(soft)
             rep_["score"] = round(rep_["score"] + soft, 1)
             drawn.append((rep_, p))
-            if len(drawn) >= per:
+            if len(drawn) >= per if top != "free" else sum(bool(r_["gates_passed"]) for r_, _ in drawn) >= per:  # the packing search draws on until `per` pass
                 break
         drawn.sort(key=lambda t: (not t[0]["gates_passed"], t[0]["score"]))
         if drawn:

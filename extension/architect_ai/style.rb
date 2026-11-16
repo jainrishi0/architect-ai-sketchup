@@ -46,6 +46,12 @@ module ArchitectAI
       si['ShadowTime'] = Time.utc(2026, 3, 21, 10, 30) if si.keys.include?('ShadowTime')
       env = environment(model)
       set << "Environment: #{env}" if env
+      # the owner's reference look (2026-11-15) over the older settings: white, thin dark edges, soft sun, grey poche
+      if defined?(Present)
+        pset, pmiss = Present.apply_look(model, 'clean_white')
+        set |= pset
+        missing = (missing | pmiss) - set
+      end
       { 'set' => set, 'missing' => missing }
     end
 

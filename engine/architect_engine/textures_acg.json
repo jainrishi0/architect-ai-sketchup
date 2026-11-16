@@ -99,6 +99,13 @@
     2400.0,
     1200.0
    ]
+  },
+  "Metal009": {
+   "name": "Metal 009",
+   "tile_mm": [
+    600.0,
+    600.0
+   ]
   }
  },
  "files": [
@@ -479,6 +486,33 @@
    "md5": "038618ae7ba1171ea7d4ba78d9978ab9",
    "size": 347315,
    "file": "Bricks105/Bricks105_1K-JPG_Roughness.jpg"
+  },
+  {
+   "id": "Metal009",
+   "map": "diff",
+   "url": "https://ambientcg.com/get?file=Metal009_1K-JPG.zip",
+   "member": "Metal009_1K-JPG_Color.jpg",
+   "md5": "267c2344c330d7166409e5bf584f13e3",
+   "size": 616678,
+   "file": "Metal009/Metal009_1K-JPG_Color.jpg"
+  },
+  {
+   "id": "Metal009",
+   "map": "nor_gl",
+   "url": "https://ambientcg.com/get?file=Metal009_1K-JPG.zip",
+   "member": "Metal009_1K-JPG_NormalGL.jpg",
+   "md5": "848edad1c43fe795df888188247b0310",
+   "size": 814572,
+   "file": "Metal009/Metal009_1K-JPG_NormalGL.jpg"
+  },
+  {
+   "id": "Metal009",
+   "map": "rough",
+   "url": "https://ambientcg.com/get?file=Metal009_1K-JPG.zip",
+   "member": "Metal009_1K-JPG_Roughness.jpg",
+   "md5": "6077531fdbab5e034beff33866ff0a97",
+   "size": 486233,
+   "file": "Metal009/Metal009_1K-JPG_Roughness.jpg"
   }
  ]
 }

@@ -66,7 +66,16 @@ def check_load(rbz, minutes=4):
         env.pop(k, None)  # a check, not a test run
     model = Path(os.environ.get("LOCALAPPDATA", "")) / "ArchitectAI" / "starter.skp"
     args = [str(SKETCHUP), "-RubyStartup", str(ROOT / "tools" / "check_load.rb")] + ([str(model)] if model.exists() else [])
-    p = subprocess.Popen(args, env=env)
+    pid = _start_hidden(args, env) if os.name == "nt" and os.environ.get("AAI_VISIBLE") != "1" else None
+    p = None
+    if pid is None:  # no hidden desktop: a minimized window that does not take the owner's focus
+        si = None
+        if os.name == "nt":
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 7  # SW_SHOWMINNOACTIVE
+        p = subprocess.Popen(args, env=env, startupinfo=si)
+        pid = p.pid
     t = time.time()
     try:
         while time.time() - t < minutes * 60:
@@ -76,11 +85,45 @@ def check_load(rbz, minutes=4):
         else:
             return [f"the load check did not finish in {minutes} min (SketchUp may be waiting on a dialog)"]
     finally:  # only the SketchUp this check started, with the engine it launched (else that engine outlives it, serving old code)
-        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
-        p.kill()
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if p:
+            p.kill()
     fails = [ln for ln in out.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip() and ln.strip() != "done"]
     shutil.rmtree(stage, ignore_errors=True)
     return fails
+
+
+def _start_hidden(args, env):
+    """Starts args on the hidden desktop "ArchitectAI_Tests": the check SketchUp and every window it opens never show on the
+    owner's screen (same desktop as A:/SKETCHUP/FurniMaker/review/hidden_desktop.ps1). None when it cannot."""
+    import ctypes
+    import subprocess
+    from ctypes import wintypes
+
+    class SI(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR), ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR)] + \
+                   [(n, wintypes.DWORD) for n in ("dwX", "dwY", "dwXSize", "dwYSize", "dwXCountChars", "dwYCountChars", "dwFillAttribute", "dwFlags")] + \
+                   [("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD), ("lpReserved2", ctypes.c_void_p),
+                    ("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE)]
+
+    class PI(ctypes.Structure):
+        _fields_ = [("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE), ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD)]
+
+    try:
+        u32, k32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+        u32.CreateDesktopW.restype = wintypes.HANDLE
+        if not u32.CreateDesktopW("ArchitectAI_Tests", None, None, 0, 0x10000000, None):
+            return None
+        si = SI(); si.cb = ctypes.sizeof(SI); si.lpDesktop = "WinSta0\\ArchitectAI_Tests"
+        pi = PI()
+        block = ctypes.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in env.items()) + "\0")
+        cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline(args))
+        if not k32.CreateProcessW(args[0], cmd, None, None, False, 0x400, block, str(Path(args[0]).parent), ctypes.byref(si), ctypes.byref(pi)):
+            return None
+        k32.CloseHandle(pi.hThread); k32.CloseHandle(pi.hProcess)
+        return pi.dwProcessId
+    except OSError:
+        return None
 
 
 def install(rbz):

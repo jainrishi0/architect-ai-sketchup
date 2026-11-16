@@ -25,7 +25,7 @@ module ArchitectAI
 
       def running?
         pid = state[:pid] or return false
-        Process.waitpid(pid, Process::WNOHANG).nil?
+        HiddenSpawn.alive?(pid)
       rescue Errno::ECHILD, Errno::ESRCH
         false
       end
@@ -41,7 +41,8 @@ module ArchitectAI
         script = File.join(__dir__, 'blender_link_server.py')
         args = window ? [exe, '--python', script] : [exe, '-b', '--factory-startup', '--python', script]
         log = File.join(state[:workdir], 'blender_link.log')
-        state[:pid] = Process.spawn(env, *args, %i[out err] => [log, 'w'])
+        # window: Blender's own application window stays visible; the headless one (-b) gets no console window
+        state[:pid] = window ? Process.spawn(env, *args, %i[out err] => [log, 'w']) : HiddenSpawn.spawn(env, *args, %i[out err] => [log, 'w'])
         t0 = Time.now
         until Time.now - t0 > wait
           r = call('ping', {}, timeout: 2)
@@ -241,7 +242,7 @@ module ArchitectAI
         t0 = Time.now
         sleep 0.3 while running? && Time.now - t0 < grace
         forced = running?
-        Process.kill('KILL', state[:pid]) if forced
+        HiddenSpawn.kill(state[:pid]) if forced
         { 'ok' => true, 'forced' => forced, 'seconds' => (Time.now - t0).round(1) }
       end
 

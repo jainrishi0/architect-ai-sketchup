@@ -3,7 +3,7 @@ generator clamp, double doors to 1800 mm, and the new room types."""
 
 import unittest
 
-from architect_engine import cad_house, concepts, design_spec as DS
+from architect_engine import arch_treatments as AT, cad_house, concepts, design_spec as DS
 from architect_engine.furniture import fixtures as FX
 from architect_engine.furniture.catalog import tree_bounds
 
@@ -61,7 +61,8 @@ class Walls(unittest.TestCase):  # the owner's references: niche walls and timbe
         self.assertEqual(set(cad_house.PANEL_STYLES), set(DS.PANELS))
         for plain, feat in cad_house.PANEL_STYLES.values():
             for f in (plain, feat):
-                self.assertTrue(f is None or (hasattr(FX, f) and f in cad_house.PANEL_NAMES))
+                # built by arch_treatments when it knows the name, else by a fixtures function (cad_house panel dispatch)
+                self.assertTrue(f is None or ((f in AT.TREATMENTS or hasattr(FX, f)) and f in cad_house.PANEL_NAMES), f)
 
 
 class Concept(unittest.TestCase):

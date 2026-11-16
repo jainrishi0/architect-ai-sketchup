@@ -270,5 +270,39 @@ class LookupTest(unittest.TestCase):
             site.lookup({}, None)
 
 
+class PlotTest(unittest.TestCase):
+    def test_square_plot_area_front_and_setbacks(self):
+        lat0, lon0 = 19.0596, 72.8295
+        dlat, dlon = 20 / 110540.0, 15 / (111320.0 * math.cos(math.radians(lat0)))
+        pts = [[lat0, lon0], [lat0, lon0 + dlon], [lat0 + dlat, lon0 + dlon], [lat0 + dlat, lon0]]  # 15 m E-W x 20 m N-S, counter-clockwise
+        road = [{"xy": [[-50.0, -5.0], [50.0, -5.0]]}]  # a road just south of the plot
+        p = site.plot_geometry(pts, lat0, lon0, None, {"front": 3, "rear": 2, "side": 1}, road)
+        self.assertAlmostEqual(p["area_m2"], 300, delta=1)
+        self.assertAlmostEqual(p["perimeter_m"], 70, delta=0.5)
+        self.assertEqual(p["front_facing"], "S")
+        self.assertEqual(p["front_rule"], "the edge nearest a mapped road")
+        self.assertAlmostEqual(p["buildable_area_m2"], (15 - 2) * (20 - 3 - 2), delta=1)
+        roles = {e["facing"]: e["role"] for e in p["edges"]}
+        self.assertEqual(roles, {"S": "front", "N": "rear", "E": "side", "W": "side"})
+
+    def test_clockwise_plot_keeps_the_chosen_front_edge(self):
+        lat0, lon0 = 19.0, 72.8
+        d = 10 / 110540.0
+        ccw = [[lat0, lon0], [lat0, lon0 + d], [lat0 + d, lon0 + d], [lat0 + d, lon0]]
+        cw = ccw[::-1]
+        # cw edge 0 runs from the NW corner to the NE corner: the north edge
+        p = site.plot_geometry(cw, lat0, lon0, 0, None, None)
+        self.assertEqual(p["front_facing"], "N")
+        self.assertEqual(p["front_rule"], "chosen on the map")
+
+    def test_search_job_and_stale_cache(self):
+        rows = [{"display_name": "Carter Road, Bandra West, Mumbai", "lat": "19.066", "lon": "72.822", "type": "residential", "category": "highway"}]
+        with mock.patch.object(site, "_fetch", return_value=rows):
+            r = site.search_job({"query": "Carter Road"})
+        self.assertEqual(r["hits"][0]["lat"], 19.066)
+        with self.assertRaises(ValueError):
+            site.search_job({"query": " "})
+
+
 if __name__ == "__main__":
     unittest.main()

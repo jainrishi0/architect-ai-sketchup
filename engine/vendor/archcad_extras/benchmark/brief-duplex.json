@@ -1,0 +1,20 @@
+{
+  "name": "Duplex",
+  "storey_height_mm": 3000,
+  "levels": [
+    {"name": "Ground Floor", "rooms": [
+      {"name": "Living", "occupancy": "living", "area_m2": 24},
+      {"name": "Dining", "occupancy": "dining", "area_m2": 11},
+      {"name": "Kitchen", "occupancy": "kitchen", "area_m2": 9},
+      {"name": "Guest Bedroom", "occupancy": "sleeping", "area_m2": 12},
+      {"name": "Bath GF", "occupancy": "bathroom", "area_m2": 4.5}
+    ]},
+    {"name": "First Floor", "rooms": [
+      {"name": "Master Bedroom", "occupancy": "sleeping", "area_m2": 16},
+      {"name": "Bedroom 2", "occupancy": "sleeping", "area_m2": 12},
+      {"name": "Family Lounge", "occupancy": "living", "area_m2": 12},
+      {"name": "Bath FF 1", "occupancy": "bathroom", "area_m2": 4.5},
+      {"name": "Bath FF 2", "occupancy": "toilet", "area_m2": 3.5}
+    ]}
+  ]
+}
