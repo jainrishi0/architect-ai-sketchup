@@ -42,6 +42,16 @@ module ArchitectAI
 
     def self.design_ready? = File.file?(python) && File.file?(DESIGN_SCRIPT)
 
+    # TRELLIS.2 (tools/ai_models/trellis2_run.py, its own venv on A:) makes a textured model from the photo, about 6 to 7 minutes;
+    # the mesh script uses it when it is all there and falls back to TripoSR otherwise (FURNIMAKER_BACKEND=triposr forces TripoSR).
+    def self.trellis_ready?
+      root = ENV['TRELLIS2_ROOT'] || 'A:/AI_MODELS/trellis2'
+      tools = [ENV['ARCHITECT_AI_TOOLS'], File.expand_path('../../tools/ai_models', __dir__)].compact
+      ENV['FURNIMAKER_BACKEND'] != 'triposr' && tools.any? { |d| File.file?(File.join(d, 'trellis2_run.py')) } &&
+        [File.join('.venv', 'Scripts', 'python.exe'), File.join('weights', 'trellis2-4b'),
+         File.join('weights', 'dinov3', 'dinov3-vitl16-pretrain-lvd1689m', 'model.safetensors')].all? { |f| File.exist?(File.join(root, f)) }
+    end
+
     def self.route_for(kind, route)
       return route if %w[design mesh parametric].include?(route)
       return 'design' if DESIGN_KINDS.include?(kind) && design_ready?
@@ -160,6 +170,8 @@ module ArchitectAI
         m.color = Sketchup::Color.new(*rgb)
         m
       end
+      return build_textured(model, defn, data, name, verts) if data['texture']
+
       data['faces'].each_index.group_by { |i| data['face_mat'][i] }.each do |mi, idx|
         pm = Geom::PolygonMesh.new
         map = {}
@@ -177,6 +189,32 @@ module ArchitectAI
     rescue StandardError
       model.abort_operation if open_op # never an operation this method did not open
       raise
+    end
+
+    # The TRELLIS.2 result: one material carrying its texture image, each triangle placed on it by its own UVs (a seam
+    # splits a vertex's UV, so the faces are made one by one), then every edge soft and smooth.
+    def self.build_textured(model, defn, data, name, verts)
+      mat = model.materials.add("#{name} textured")
+      mat.texture = data['texture']
+      uv = data['uv']
+      skipped = 0
+      data['faces'].each do |tri|
+        pts = tri.map { |i| verts[i] }
+        next if tri.uniq.size < 3
+
+        begin
+          face = defn.entities.add_face(*pts)
+          face.position_material(mat, tri.each_with_index.flat_map { |vi, k| [pts[k], Geom::Point3d.new(uv[vi][0], uv[vi][1], 0)] }, true)
+          face.back_material = mat
+        rescue ArgumentError, TypeError, RuntimeError # a degenerate triangle is left out, never the whole model
+          skipped += 1
+        end
+      end
+      warn "FurniMaker: #{skipped} degenerate triangles left out" if skipped.positive?
+      defn.entities.grep(Sketchup::Edge).each { |e| e.soft = e.smooth = true if e.faces.size == 2 }
+      defn.set_attribute('architect_ai', 'furnimaker', JSON.generate(data['stats'] || {}))
+      model.commit_operation
+      defn
     end
 
     # ---- the design route: the photo's design built from clean parts ----
@@ -302,9 +340,19 @@ module ArchitectAI
 
         c[k] = v[1..].scan(/../).map { |x| x.to_i(16) }
       end
-      size = a['size'] ? size_mm(a['size']) : design['size'] # the photo is not read again: it may have moved
+      size = a['size'] ? size_mm(keep_sides(a['size'], design['size'])) : design['size'] # the photo is not read again: it may have moved
       fits!(design['kind'], d, size)
       design.merge('design' => d, 'colours' => c, 'size' => size)
+    end
+
+    # A new size from the window: a side sent as nil (not changed) keeps its current mm, so a width edit never moves the depth by a rounding.
+    def self.keep_sides(size, current)
+      Array(size).each_with_index.map { |v, i| v.nil? || v.to_s.strip.empty? ? current[i] : v }
+    end
+
+    def self.mesh_size(defn)
+      b = defn.bounds
+      [b.width, b.height, b.depth].map(&:to_mm)
     end
 
     # The smallest piece each design builds (checked before reading the photo and before a rebuild).
@@ -418,7 +466,7 @@ module ArchitectAI
         model = Sketchup.active_model
         return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(model)
 
-        size = size_mm(a['size'])
+        size = size_mm(keep_sides(a['size'], @last_route == 'design' ? @design['size'] : mesh_size(@last)))
         if @last_route == 'design' # rebuilt at the new size: arms, legs and rolls re-proportioned, never stretched
           make_design(id, model, edited(@design, 'size' => size), update: true, controls: false)
         else
@@ -480,11 +528,13 @@ module ArchitectAI
           next reply(id, false, "Building it in SketchUp failed: #{e.class}: #{e.message}", { 'done' => true })
         end
         s = res['stats']
-        reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['mats'].size} colours, #{size_text(size).join(' x ')}, " \
+        reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['texture'] ? 'textured (TRELLIS.2)' : "#{res['mats'].size} colours"}, #{size_text(size).join(' x ')}, " \
                         "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}. Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
-      reply(id, true, 'Working on the GPU: background off, shape from the photo, then a light SketchUp model (about a minute)…', { 'route' => 'mesh', 'done' => false })
+      wait = trellis_ready? ? 'TRELLIS.2 is making a textured model on the GPU from the photo: this takes about 6 to 7 minutes. SketchUp stays usable, and the model appears here when it is done…' :
+                              'Working on the GPU: background off, shape from the photo, then a light SketchUp model (about a minute)…'
+      reply(id, true, wait, { 'route' => 'mesh', 'done' => false })
     end
 
     # Build the current design and hand it to the place tool; a rebuild (update: the owner's new choices, colours or size)

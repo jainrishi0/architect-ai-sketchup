@@ -1698,7 +1698,13 @@ module ArchitectAI
         refused = [-> { fm.mesh_command(__FILE__, [700, 800, 850], 20_000) }, -> { fm.mesh_command(photo, [700, 800, 9000], 20_000) },
                    -> { fm.mesh_command(photo, [700, 800], 20_000) }].count { |l| (l.call && false) rescue true }
         size = [700, 800, 850]
-        res = fm.run_mesh(photo, size, 20_000)
+        old_backend = ENV['FURNIMAKER_BACKEND']
+        ENV['FURNIMAKER_BACKEND'] = 'triposr' # this check is the 2-5 colour-region TripoSR route; TRELLIS.2 (textured, 6 to 7 min) has its own journey
+        res = begin
+          fm.run_mesh(photo, size, 20_000)
+        ensure
+          ENV['FURNIMAKER_BACKEND'] = old_backend
+        end
         defn = fm.build(model, res, 'FurniMaker test armchair')
         model.entities.add_instance(defn, IDENTITY)
         b = defn.bounds

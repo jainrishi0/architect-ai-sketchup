@@ -35,22 +35,148 @@ def shim_marching_cubes():
     sys.modules['torchmcubes'] = types.SimpleNamespace(marching_cubes=marching_cubes)
 
 
-def photo_to_mesh(photo, tsr_dir, resolution=256, foreground=0.85, crop=None):
-    """TripoSR: the piece's box cut from the photo (crop: fractions x0 y0 x1 y1), background off, the piece scaled to
-    fill the frame on grey, one image to a coloured mesh (trimesh)."""
-    sys.path.insert(0, tsr_dir)
-    shim_marching_cubes()
-    import rembg
-    import torch
-    from PIL import Image
-    from tsr.system import TSR
-    from tsr.utils import remove_background, resize_foreground
+def local_cutout_model():
+    """The name of a background-removal model already on this computer (U2NET_HOME), or None. rembg's own default
+    (bria-rmbg, 1 GB) downloads itself on first use: it never may here (the owner approves every download), so a
+    model is used only when its file is already there."""
+    homes = [os.path.expanduser(h) for h in (os.environ.get('U2NET_HOME'), os.environ.get('REMBG_HOME'), '~/.rembg', '~/.u2net') if h]
+    for name in ('u2net', 'isnet-general-use', 'u2netp', 'silueta', 'bria-rmbg', 'birefnet-general'):
+        for home in homes:
+            if any(os.path.isfile(f) for f in (os.path.join(home, name + '.onnx'), os.path.join(home, 'models', name, name + '.onnx'))):
+                return name
+    return None
 
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    model = TSR.from_pretrained('stabilityai/TripoSR', config_name='config.yaml', weight_name='model.ckpt')
-    model.renderer.set_chunk_size(8192)
-    model.to(device)
-    from PIL import ImageOps
+
+def border_is_plain(rgb):
+    """True when the photo's border is mostly one colour (a studio shot): the border cut is then as good as any."""
+    from PIL import Image
+    from skimage import color
+    scale = min(1.0, 160 / max(rgb.size))
+    lab = color.rgb2lab(np.asarray(rgb.resize((max(16, round(rgb.width * scale)), max(16, round(rgb.height * scale))), Image.LANCZOS), dtype=np.float64) / 255.0)
+    h, w = lab.shape[:2]
+    m = max(2, round(0.04 * min(h, w)))
+    ring = np.zeros((h, w), bool)
+    ring[:m] = ring[-m:] = True
+    ring[:, :m] = ring[:, -m:] = True
+    return bool(np.mean(np.linalg.norm(lab - np.median(lab[ring], axis=0), axis=2)[ring] < 14) > 0.55)
+
+
+def border_cutout(rgb):
+    """No cut-out model on this computer: the piece is what differs from the photo's own border. A plain background
+    (a studio shot, a white sheet) is removed where it touches the border; a busy one (a box drawn in a room photo) is
+    split by a random walker seeded with the border (background) and the box's middle (the piece). RGB image -> RGBA."""
+    from PIL import Image, ImageFilter
+    from scipy import ndimage as ndi
+    from skimage import color, filters, segmentation
+
+    scale = min(1.0, 320 / max(rgb.size))
+    small = rgb.resize((max(16, round(rgb.width * scale)), max(16, round(rgb.height * scale))), Image.LANCZOS)
+    lab = color.rgb2lab(np.asarray(small, dtype=np.float64) / 255.0)
+    h, w = lab.shape[:2]
+    m = max(2, round(0.04 * min(h, w)))
+    ring = np.zeros((h, w), bool)
+    ring[:m] = ring[-m:] = True
+    ring[:, :m] = ring[:, -m:] = True
+    dist = np.linalg.norm(lab - np.median(lab[ring], axis=0), axis=2)
+    if np.mean(dist[ring] < 14) > 0.55: # plain background (the piece may touch the border: legs, an edge)
+        fg = dist > float(np.clip(filters.threshold_otsu(dist), 10, 28))
+        lbl, _ = ndi.label(~fg)
+        edge = np.unique(np.concatenate([lbl[0], lbl[-1], lbl[:, 0], lbl[:, -1]]))
+        fg = ~np.isin(lbl, edge[edge > 0]) # not background = the piece (holes inside it included)
+    else:
+        mid = np.zeros((h, w), bool)
+        mid[int(0.3 * h):int(0.7 * h), int(0.3 * w):int(0.7 * w)] = True
+        d_mid = np.linalg.norm(lab - np.median(lab[mid], axis=0), axis=2) # a border pixel like the middle is the piece cut by the box
+        seeds = np.zeros((h, w), np.int32)
+        seeds[ring & (d_mid > 25)] = 1
+        seeds[mid & (d_mid < 25)] = 2
+        fg = segmentation.random_walker(lab, seeds, beta=130, mode='cg_j', channel_axis=-1) == 2
+    fg = ndi.binary_fill_holes(ndi.binary_opening(fg, iterations=1))
+    lbl, n = ndi.label(fg)
+    if n > 1:
+        fg = lbl == (1 + int(np.argmax(ndi.sum(fg, lbl, range(1, n + 1)))))
+    share = float(fg.mean())
+    if not 0.03 < share < 0.97:
+        raise ValueError('the piece could not be told from its background (no cut-out model is installed): draw the box tighter round it, '
+                         'or use a photo on a plain background')
+    alpha = Image.fromarray((fg * 255).astype(np.uint8)).resize(rgb.size, Image.BILINEAR).filter(ImageFilter.GaussianBlur(max(1.0, 1.2 / scale)))
+    out = rgb.convert('RGBA')
+    out.putalpha(alpha)
+    return out
+
+
+def sam_script():
+    """tools/ai_models/sam_run.py (SAM 2.1 in its own venv on A:): ARCHITECT_AI_TOOLS, the repo's tools/ai_models, or None."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.environ.get('ARCHITECT_AI_TOOLS'), os.path.join(here, '..', '..', '..', 'tools', 'ai_models')):
+        f = d and os.path.join(d, 'sam_run.py')
+        if f and os.path.isfile(f):
+            return os.path.abspath(f)
+    return None
+
+
+def sam_cutout(rgb, boxed):
+    """SAM 2.1 mask of the piece: the whole (already cropped) photo is the drawn box, inset 3 %; with no box, a point in
+    the middle (label 1) inside a 6 % inset box. RGB -> RGBA, or raises when SAM is missing or fails."""
+    import subprocess
+    import tempfile
+    from PIL import Image, ImageFilter
+    script = sam_script()
+    if not script:
+        raise RuntimeError('sam_run.py not found')
+    w, h = rgb.size
+    k = 0.03 if boxed else 0.06
+    pr = {'name': 'piece', 'box': [k * w, k * h, (1 - k) * w, (1 - k) * h]}
+    if not boxed:
+        pr['points'] = [[w / 2, h / 2, 1]]
+    with tempfile.TemporaryDirectory(prefix='fm_sam_') as d:
+        src, pj = os.path.join(d, 'in.png'), os.path.join(d, 'p.json')
+        rgb.save(src)
+        with open(pj, 'w', encoding='utf-8') as f:
+            json.dump({'prompts': [pr]}, f)
+        flags = 0x08000000 if os.name == 'nt' else 0
+        py = os.path.join(os.path.dirname(sys.executable), 'python.exe')  # pythonw has no stdout for the tool's JSON answer
+        r = subprocess.run([py if os.path.isfile(py) else sys.executable, script, '--in', src, '--prompts', pj, '--out-dir', d], capture_output=True, text=True,
+                           timeout=300, creationflags=flags)
+        last = (r.stdout.strip().splitlines() or ['{}'])[-1]
+        try:
+            res = json.loads(last)
+        except ValueError:
+            res = {}
+        if not res.get('ok'):
+            raise RuntimeError(res.get('error') or f'sam failed (exit {r.returncode}): {(r.stderr or r.stdout)[-300:]}')
+        m = Image.open(res['masks'][0]['mask']).convert('L')
+        m.load()
+    share = float(np.asarray(m).mean() / 255)
+    if not 0.03 < share < 0.97:
+        raise RuntimeError(f'sam mask {share:.2f} of the photo')
+    out = rgb.convert('RGBA')
+    out.putalpha(m.filter(ImageFilter.GaussianBlur(1.0)))
+    return out
+
+
+def cut_out(rgb, boxed=False):
+    """The piece without its background: a local rembg model when one is installed, else border_cutout. Returns (RGBA, how)."""
+    if boxed or not border_is_plain(rgb):  # a drawn box or a busy background: SAM when it is there, else the border cut
+        try:
+            return sam_cutout(rgb, boxed), 'sam'
+        except Exception as e:
+            print(f'SAM unavailable ({type(e).__name__}: {e}); using the next cut-out')
+    name = local_cutout_model()
+    if name:
+        try:
+            import rembg
+            from tsr.utils import remove_background
+            return remove_background(rgb, rembg.new_session(name)), name
+        except Exception as e:  # a broken onnxruntime must not stop the run: the border cut still works
+            print(f'rembg {name} unusable ({type(e).__name__}: {e}); using the border cut')
+    return border_cutout(rgb), 'border'
+
+
+def prepare_image(photo, crop=None):
+    """The piece's photo ready for either backend: exif-turned, cut to the drawn box (crop: fractions x0 y0 x1 y1), its
+    background off. Returns (RGBA image, how it was cut out)."""
+    from PIL import Image, ImageOps
     src = ImageOps.exif_transpose(Image.open(photo)) # as the owner sees it (a phone photo's orientation)
     if crop:
         x0, y0, x1, y1 = crop
@@ -58,9 +184,23 @@ def photo_to_mesh(photo, tsr_dir, resolution=256, foreground=0.85, crop=None):
             raise ValueError(f'crop {crop}: fractions 0-1, left < right, top < bottom')
         src = src.crop((round(x0 * src.width), round(y0 * src.height), round(x1 * src.width), round(y1 * src.height)))
     if src.mode in ('RGBA', 'LA') and src.getextrema()[-1][0] < 250: # already cut out: keep its own transparency
-        img = src.convert('RGBA')
-    else:
-        img = remove_background(src.convert('RGB'), rembg.new_session())
+        return src.convert('RGBA'), 'photo'
+    return cut_out(src.convert('RGB'), boxed=bool(crop))
+
+
+def photo_to_mesh(img, tsr_dir, resolution=256, foreground=0.85):
+    """TripoSR: the cut-out piece scaled to fill the frame on grey, one image to a coloured mesh (trimesh)."""
+    sys.path.insert(0, tsr_dir)
+    shim_marching_cubes()
+    import torch
+    from PIL import Image
+    from tsr.system import TSR
+    from tsr.utils import resize_foreground
+
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    model = TSR.from_pretrained('stabilityai/TripoSR', config_name='config.yaml', weight_name='model.ckpt')
+    model.renderer.set_chunk_size(8192)
+    model.to(device)
     img = resize_foreground(img, foreground)
     arr = np.asarray(img).astype(np.float32) / 255.0
     arr = arr[:, :, :3] * arr[:, :, 3:4] + (1 - arr[:, :, 3:4]) * 0.5
@@ -68,6 +208,77 @@ def photo_to_mesh(photo, tsr_dir, resolution=256, foreground=0.85, crop=None):
         codes = model([Image.fromarray((arr * 255.0).astype(np.uint8))], device=device)
         mesh = model.extract_mesh(codes, True, resolution=resolution)[0]
     return mesh, device
+
+
+def trellis_script():
+    """tools/ai_models/trellis2_run.py when TRELLIS.2 is fully installed (its venv, weights and the DINOv3 files), else None."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.environ.get('TRELLIS2_ROOT', 'A:/AI_MODELS/trellis2')
+    need = [os.path.join(root, '.venv', 'Scripts', 'python.exe'), os.path.join(root, 'weights', 'trellis2-4b'),
+            os.path.join(root, 'weights', 'dinov3', 'dinov3-vitl16-pretrain-lvd1689m', 'model.safetensors')]
+    if not all(os.path.exists(f) for f in need):
+        return None
+    for d in (os.environ.get('ARCHITECT_AI_TOOLS'), os.path.join(here, '..', '..', '..', 'tools', 'ai_models')):
+        f = d and os.path.join(d, 'trellis2_run.py')
+        if f and os.path.isfile(f):
+            return os.path.abspath(f)
+    return None
+
+
+def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048):
+    """TRELLIS.2 (local, own venv on A:; about 6 to 7 minutes): the cut-out piece as a textured mesh. The cut-out is the
+    mask. Returns (trimesh mesh with UVs, texture PNG path, the tool's answer)."""
+    import subprocess
+    import trimesh
+    script = trellis_script()
+    if not script:
+        raise RuntimeError('TRELLIS.2 is not installed')
+    d = os.path.join(job, 'trellis')
+    os.makedirs(d, exist_ok=True)
+    src, mask = os.path.join(d, 'in.png'), os.path.join(d, 'mask.png')
+    img.convert('RGB').save(src)
+    img.getchannel('A').save(mask)
+    py = os.path.join(os.path.dirname(sys.executable), 'python.exe')  # pythonw has no stdout for the tool's JSON answer
+    cmd = [py if os.path.isfile(py) else sys.executable, script, '--in', src, '--mask', mask, '--out-dir', d, '--name', 'piece', '--format', 'glb',
+           '--decimate', str(int(faces)), '--texture-size', str(texture)]
+    if low_vram:
+        cmd.append('--low-vram')
+    if pipeline:
+        cmd += ['--pipeline-type', pipeline]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=3000, creationflags=0x08000000 if os.name == 'nt' else 0)
+    try:
+        res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
+    except ValueError:
+        res = {}
+    if not res.get('ok'):
+        raise RuntimeError(res.get('error') or f'TRELLIS.2 failed (exit {r.returncode}): {(r.stderr or r.stdout)[-300:]}')
+    scene = trimesh.load(res['files'][0])
+    geoms = list(scene.geometry.values()) if hasattr(scene, 'geometry') else [scene]
+    mesh = max(geoms, key=lambda g: len(g.faces))
+    tex = getattr(getattr(mesh.visual, 'material', None), 'baseColorTexture', None)
+    if tex is None or getattr(mesh.visual, 'uv', None) is None:
+        raise RuntimeError('TRELLIS.2 gave no texture')
+    tpath = os.path.join(d, 'texture.png')
+    tex.convert('RGB').save(tpath)
+    return mesh, tpath, res
+
+
+TRELLIS_TURN = 0.0  # radians about z that puts TRELLIS.2's camera side at -y (measured on a test GLB)
+
+
+def trellis_to_sketchup(mesh, size):
+    """A TRELLIS.2 GLB mesh (y up) -> SketchUp's frame (z up, front toward -y, standing on z = 0, centred) at W x D x H mm,
+    keeping its UVs. The same facing rule as to_sketchup."""
+    import trimesh
+    mesh = mesh.copy()
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))  # y up -> z up
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(TRELLIS_TURN, [0, 0, 1]))
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(facing_turn(mesh.vertices), [0, 0, 1]))
+    lo, hi = mesh.vertices.min(axis=0), mesh.vertices.max(axis=0)
+    ext = np.maximum(hi - lo, 1e-9)
+    s = np.array(size, dtype=np.float64) / ext
+    v = (mesh.vertices - [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) * s
+    return v, mesh.faces, np.asarray(mesh.visual.uv), {'scale': s.round(2).tolist(), 'raw_extent': ext.round(4).tolist()}
 
 
 def to_sketchup(mesh, size, faces, colours):
@@ -252,6 +463,8 @@ def main(argv=None):
     ap.add_argument('--colours', type=int, default=5)
     ap.add_argument('--resolution', type=int, default=256)
     ap.add_argument('--crop', type=float, nargs=4, metavar=('X0', 'Y0', 'X1', 'Y1'))
+    ap.add_argument('--backend', choices=['auto', 'trellis', 'triposr'], default=os.environ.get('FURNIMAKER_BACKEND', 'auto'))
+    ap.add_argument('--pipeline', choices=['512', '1024', '1024_cascade'], help='TRELLIS.2 pipeline (default 512 in low-VRAM mode)')
     ap.add_argument('--tsr', default=os.environ.get('FURNIMAKER_TSR', 'A:/SKETCHUP/FurniMaker/TripoSR'))
     a = ap.parse_args(argv)
     t0 = time.time()
@@ -260,11 +473,29 @@ def main(argv=None):
             raise ValueError(f'size {a.size} mm is not a furniture size (50-4000 each way)')
         if not 1000 <= a.faces <= 200000:
             raise ValueError('faces must be 1000-200000')
-        mesh, device = photo_to_mesh(a.photo, a.tsr, a.resolution, crop=a.crop)
-        raw = len(mesh.faces)
-        v, f, lab, mats, st = to_sketchup(mesh, a.size, a.faces, a.colours)
-        out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'face_mat': lab, 'mats': mats,
-               'stats': dict(st, raw_faces=raw, faces=len(f), verts=len(v), device=device, seconds=round(time.time() - t0, 1))}
+        img, how = prepare_image(a.photo, a.crop)
+        job = os.path.dirname(os.path.abspath(a.out))
+        out = None
+        if a.backend in ('auto', 'trellis') and trellis_script():
+            try:
+                print(f'TRELLIS.2: about 6 to 7 minutes ({a.pipeline or "512, low VRAM"})', flush=True)
+                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=a.pipeline in (None, '512'))
+                v, f, uv, st = trellis_to_sketchup(mesh, a.size)
+                out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
+                       'face_mat': [0] * len(f), 'mats': [],
+                       'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2',
+                                     trellis={k: res[k] for k in res if k.endswith('_s') or k in ('peak_vram_mb', 'pipeline_type', 'texture_size')},
+                                     seconds=round(time.time() - t0, 1))}
+            except Exception as e:
+                if a.backend == 'trellis':
+                    raise
+                print(f'TRELLIS.2 failed ({type(e).__name__}: {e}); using TripoSR', flush=True)
+        if out is None:
+            mesh, device = photo_to_mesh(img, a.tsr, a.resolution)
+            raw = len(mesh.faces)
+            v, f, lab, mats, st = to_sketchup(mesh, a.size, a.faces, a.colours)
+            out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'face_mat': lab, 'mats': mats,
+                   'stats': dict(st, raw_faces=raw, faces=len(f), verts=len(v), device=device, cut_out=how, backend='triposr', seconds=round(time.time() - t0, 1))}
     except Exception as e: # the extension shows the reason
         out = {'ok': False, 'error': f'{type(e).__name__}: {e}', 'stats': {'seconds': round(time.time() - t0, 1)}}
     tmp = a.out + '.part'

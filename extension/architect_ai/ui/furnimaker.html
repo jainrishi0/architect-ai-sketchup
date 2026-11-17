@@ -133,7 +133,8 @@ function fillSize() {
 const sizeOf = (ids) => ids.map((i) => $(i).value.trim());
 // the size card's text only when the owner changed it: shown sizes are rounded to the project's precision, so sending them
 // back unchanged would nudge the piece by a few mm
-const editedSize = () => { const s = sizeOf(["#sw", "#sd", "#sh"]); return FM.shown && s.every((v, i) => v === FM.shown[i]) ? null : s; };
+// only the boxes the owner changed are sent (null = keep): re-sending a rounded shown size nudged the other sides by a few mm
+const editedSize = () => { const s = sizeOf(["#sw", "#sd", "#sh"]).map((v, i) => (FM.shown && v === FM.shown[i] ? null : v)); return s.every((v) => v === null) ? null : s; };
 FM.call("state", {}, (r) => {
   $("#state").textContent = r.text;
   $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad");

@@ -33,8 +33,8 @@ It is a clean-room take on the photo-to-SketchUp loop of FurniMesh and SUAPP AIM
 
 ### The mesh route
 
-1. **Background.** The background is removed (rembg), unless the photo is already cut out.
-2. **Shape.** TripoSR turns the photo into a coloured mesh, in about 20 s on the RTX 3080 Ti.
+1. **Background.** Kept as is when the photo is already cut out (transparent PNG). With a box drawn on the photo, or a busy background, SAM 2.1 (local, `tools/ai_models/sam_run.py` in its own venv on A:; the box is the prompt, a centre point when there is no box) cuts the piece out. A plain-background photo, or SAM missing, uses `border_cutout` (the piece told from the photo's own border: plain background removed where it touches the border, a busy one split by a random walker). A local rembg model (u2net etc. in `u2net\`) is used only if its file is already there. Nothing is ever downloaded (rembg's default, bria-rmbg, 1 GB, used to start downloading by itself on the first ordinary photo and the run hung for 20 minutes). The result's stats say which cut-out was used (`cut_out`: photo, sam, border, or the model's name).
+2. **Shape.** When TRELLIS.2 is installed (`tools/ai_models/trellis2_run.py`, its own venv on A:, DINOv3 weights in place) it makes a **textured** model from the photo, with the cut-out as its mask (512 pipeline, low VRAM, about 6 to 7 minutes; the window says so): the model comes into SketchUp as one material carrying the texture image, each triangle on its own UVs. Otherwise (or if TRELLIS.2 fails, or `FURNIMAKER_BACKEND=triposr`), TripoSR turns the photo into a coloured mesh in about 20 s on the RTX 3080 Ti (then steps 3 and 4 below apply). The result stats say which: `backend`.
 3. **Clean-up.**
    - Loose crumbs are dropped.
    - The piece is turned to face the front. Its backrest or headboard goes to the rear; a piece without one has its footprint squared to the axes.
@@ -50,7 +50,7 @@ It is a clean-room take on the photo-to-SketchUp loop of FurniMesh and SUAPP AIM
 - `TripoSR\`: the source, MIT;
 - `venv\`: Python 3.12, PyTorch 2.6 with CUDA 12.4, transformers 4.46 (TripoSR's weights need 4.x), rembg, trimesh, PyMCubes, fast-simplification;
 - `hf\`: the TripoSR weights, about 1.7 GB, from Hugging Face `stabilityai/TripoSR`;
-- `u2net\`: rembg's model;
+- `u2net\`: rembg's model (not installed on 2026-11-17: see Background above);
 - `jobs\`: one folder per run, with its log;
 - `test\`: three CC0 photos from Poly Haven, for the self-test.
 
