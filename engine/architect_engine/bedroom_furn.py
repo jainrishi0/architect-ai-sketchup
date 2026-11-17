@@ -51,7 +51,7 @@ def _kit_height():
     return _KIT_H[0]
 
 
-LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "marble_white"}  # baked library picture carried over
+LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "travertine"}  # baked library picture carried over
 # Fabric finishes take the library's scanned weave, recoloured (tint) to the finish colour at its real tile size.
 TINT = {"velvet_greige": "bedding_sand", "velvet_deep": "bedding_sand", "velvet_cream": "bedding_sand", "throw_charcoal": "bedding_sand",
         "bolster_greige": "bedding_sand", "duvet_white": "fabric_weave", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave",
@@ -77,8 +77,8 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
 
 for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (212, 202, 186), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
            ("sheet_cream", "Cream Percale", "Fabric", (206, 198, 186), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
-           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (232, 226, 216), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (200, 188, 174), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
-           ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (226, 216, 198), 1.0),
+           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (232, 226, 216), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (218, 208, 192), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
+           ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (200, 190, 172), 1.0),
            ("cream_stone", "Cream Stone", "Stone", (232, 224, 208), 0.7), ("cream_lacquer", "Cream Lacquer", "Paint", (226, 216, 198), 0.35),
            ("timber_dark", "Dark Smoked Oak", "Wood", (88, 66, 50), 0.55), ("black_gloss", "Black Gloss", "Paint", (26, 24, 24), 0.2),
            ("rug_ribbed", "Loop-Pile Tweed Rug", "Fabric", (196, 190, 180), 1.0), ("rug_base", "Rug Wave Lines", "Fabric", (178, 172, 162), 1.0), ("bust_plaster", "Plaster Bust", "Stone", (234, 230, 222), 0.8)):
@@ -174,14 +174,25 @@ def _rr_pts(x0, y0, x1, y1, rf, rb, seg):
             + g.arc_points(x0 + rb, y1 - rb, rb, 90, 180, seg) + g.arc_points(x0 + rf, y0 + rf, rf, 180, 270, seg))
 
 
-def _pad(x0, y0, x1, y1, rf, rb, z0, z1, er, seg, esteps=4):
+def _two_circle_plan(c0, r0, c1, r1, n, i=0.0):
+    """Outline (n points, counter-clockwise from the +x side) of the hull of two circles, both shrunk by i: a pill whose ends differ in size."""
+    out = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        u = (math.cos(a), math.sin(a))
+        best = max(((c[0] + (r - i) * u[0]) * u[0] + (c[1] + (r - i) * u[1]) * u[1], c, r) for c, r in ((c0, r0), (c1, r1)))
+        out.append((best[1][0] + (best[2] - i) * u[0], best[1][1] + (best[2] - i) * u[1]))
+    return out
+
+
+def _pad(x0, y0, x1, y1, rf, rb, z0, z1, er, seg, esteps=4, plan=None):
     """Upholstered pad: rounded-rectangle plan (radius rf at the front corners, rb at the back) with every top and bottom edge
     radiused by er (a quarter circle in `esteps` steps). Shade it smooth."""
-    er = min(er, (z1 - z0) / 2 - 0.1, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1)
+    er = min(er, (z1 - z0) / 2 - 0.1, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1) if not plan else min(er, (z1 - z0) / 2 - 0.1)
     rf, rb = min(rf, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1), min(rb, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1)
     prof = [(er * (1 - math.sin(math.pi / 2 * k / esteps)), z0 + er * (1 - math.cos(math.pi / 2 * k / esteps))) for k in range(esteps + 1)]
     prof += [(er * (1 - math.cos(math.pi / 2 * k / esteps)), z1 - er + er * math.sin(math.pi / 2 * k / esteps)) for k in range(esteps + 1)]
-    rings = [[(*p, z) for p in _rr_pts(x0 + i, y0 + i, x1 - i, y1 - i, rf - i, rb - i, seg)] for i, z in prof]
+    rings = [[(*p, z) for p in (plan(i) if plan else _rr_pts(x0 + i, y0 + i, x1 - i, y1 - i, rf - i, rb - i, seg))] for i, z in prof]
     m = g.Mesh()
     m.poly(list(reversed(rings[0])))
     for a, b in zip(rings, rings[1:]):
@@ -294,6 +305,12 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
+BED = dict(mw=1481.0, ml=1809.5, fm_x=104.9, fm_y=196.5, fm_yb=69.1, mt=474.4, ft=274.9, rf=778.3, rb=36.0, er=40.0, mrf=233.1, mer=7.1,
+           hb_x0=-7.3, hb_x1=2491.8, hb_top=1115.1, hb_y0=8.4, hb_y1=159.1, hb_rt=169.0, ip_in=52.3, ip_zb=64.0, ip_top=987.9, ip_y0=-90.9,
+           ip_y1=29.8, ip_rt=247.9, pd=401.6, p1x=0.3, p1w=556.5, p2x=0.8, p2w=843.6, py=303.5, ph=437.9, bx=0.5, by=362.6, bl=495.6,
+           br=62.0, tw=609.1, tl=1986.8, rx=0.5, ry=393.1, rang=-26.6, ce0=0.6, ce1=0.4, fold_amp=55.0, fine=6.0)
+
+
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
     """Bed of reference 39, built from the zoomed photo: a thick rounded upholstered bumper frame (250 high, top edge radius 90, stadium foot)
     on a recessed plinth with a bronze-gold band; a crisp mattress block in a darker grey knit cover standing 150 above the frame; a thin
@@ -301,29 +318,31 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     the foot-right and falling over the foot edge; two large quilted (matelasse) pillows with pointed ears and a ruched bolster; a wide back
     pad with large rounded top corners and a proud inner pad. Origin at the foot-left corner of the frame; the head is at +y."""
     s = SEG[lod]
-    mw, ml = min(float(mw), 1500.0), min(float(ml), 1850.0)
-    X0, Y0 = 110.0, 160.0
-    BW, BD = mw + 220.0, ml + 260.0
-    mt = 400.0  # mattress top: 150 above the frame top
+    Bd = BED
+    mw, ml = min(float(mw), Bd['mw']), min(float(ml), Bd['ml'])
+    X0, Y0 = Bd['fm_x'], Bd['fm_y']
+    BW, BD = mw + 2 * Bd['fm_x'], ml + Bd['fm_y'] + Bd['fm_yb']
+    mt = Bd['mt']  # mattress top above the frame top (the fat bumper is the dominant shape at the foot and side)
+    ft = Bd['ft']
     kids = []
-    kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, 560, 60, 36, 250, 90, 4 * s, 6)], "velvet_cream", role="bed", smooth=True))
-    kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, 524, 40, 0, 38, 4, 3 * s, 1)], "bronze_gold", role="bed"))
-    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, 563, 63, 76, 112, 2, 3 * s, 1)], "bronze_gold", role="bed"))
-    kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, 562, 62, 114, 122, 2, 3 * s, 1)], "black_gloss", role="bed"))
-    kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, 120, 40, 200, mt, 14, 3 * s, 3)], "mattress_cover", role="bed", smooth=True))
+    kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, Bd['rf'], Bd['rb'], 36, ft, Bd['er'], 4 * s, 8)], "velvet_cream", role="bed", smooth=True))
+    kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, Bd['rf'] - 36, 40, 0, 38, 4, 3 * s, 1)], "bronze_gold", role="bed"))
+    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, Bd['rf'] + 3, Bd['rb'] + 3, 76, 112, 2, 3 * s, 1)], "bronze_gold", role="bed"))
+    kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, Bd['rf'] + 2, Bd['rb'] + 2, 114, 122, 2, 3 * s, 1)], "black_gloss", role="bed"))
+    kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, Bd['mrf'], 40, ft - 60, mt, Bd['mer'], 3 * s, 3)], "mattress_cover", role="bed", smooth=True))
     mp_ = [(*p_, mt - 9.0) for p_ in _rr_pts(X0 + 7, Y0 + 7, X0 + mw - 7, Y0 + ml - 7, 113, 33, 3 * s)]
     kids.append(_grp("Mattress piping", [tube(mp_ + mp_[:1], 6.0, 6)], "mattress_cover", role="bed", smooth=True))
     # headboard: wide back pad (large rounded top corners) and a proud inner pad inset 60 from its top and sides
-    bx0, bx1 = 60.0, 2460.0  # the frame is left-aligned in the 2.4 m pad; the right wing holds the bedside
-    kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, 36, 1150, BD + 10, BD + 150, 150, 30, 50, 3 * s)], "velvet_greige", role="bed", smooth=True))
-    kids.append(_grp("Headboard inner pad", [_vpad(bx0 + 60, bx1 - 60, 150, 1090, BD - 70, BD + 40, 100, 30, 34, 3 * s)], "velvet_greige", role="bed", smooth=True))
+    bx0, bx1 = Bd['hb_x0'], Bd['hb_x1']  # the frame is left-aligned in the 2.4 m pad; the right wing holds the bedside
+    kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, 36, Bd['hb_top'], BD + Bd['hb_y0'], BD + Bd['hb_y1'], Bd['hb_rt'], 30, 50, 3 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Headboard inner pad", [_vpad(bx0 + Bd['ip_in'], bx1 - Bd['ip_in'], Bd['ip_zb'], Bd['ip_top'], BD + Bd['ip_y0'], BD + Bd['ip_y1'], Bd['ip_rt'], 30, 34, 3 * s)], "velvet_greige", role="bed", smooth=True))
     kids.append(_grp("Reading light fitting", [g.frustum((bx1 - 210, BD + 12, 1120), (bx1 - 210, BD - 10, 1120), 22, 22, 12)], "black_gloss", role="bed"))
     # coverlet: thin light quilted cover folded back diagonally; it covers the head and right half and drops over the right side
     xa, xb, ya, yb = X0 - 6.0, X0 + mw + 6.0, Y0 - 6.0, Y0 + ml - 20.0
-    DD, HH = 120.0, 140.0
+    DD, HH = 120.0, 200.0
 
     def y_edge(x):
-        return Y0 + ml * (0.62 - 0.45 * (x - X0) / mw) + 55 * math.sin(x / 75 + 0.4) + 28 * math.sin(x / 33 + 1.7)
+        return Y0 + ml * (Bd['ce0'] - Bd['ce1'] * (x - X0) / mw) + 55 * math.sin(x / 75 + 0.4) + 28 * math.sin(x / 33 + 1.7)
 
     def cov(x, y):
         return _smooth((y - y_edge(x)) / 70.0 + 0.5)
@@ -332,46 +351,48 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
         ox, oy = max(xa - x, x - xb, 0.0), max(ya - y, 0.0)
         o = math.hypot(ox, oy)
         drop = HH * (1 - math.sqrt(max(0.0, 1 - min(1.0, o / DD) ** 2))) * (1 + 0.05 * math.sin((x if oy >= ox else y) / 90.0))
-        fold = 12 * math.sin(x / 160 + y / 260) + 8 * math.sin(x / 70 - y / 110 + 1.3) + 10 * math.sin(y / 380 - 0.6) * math.cos(x / 230) + _wrinkle(x, y, 3.0, 150.0)
+        fold = (12 * math.sin(x / 160 + y / 260) + 8 * math.sin(x / 70 - y / 110 + 1.3) + 10 * math.sin(y / 380 - 0.6) * math.cos(x / 230) + _wrinkle(x, y, 3.0, 150.0)
+                + 2.6 * (abs(math.sin(math.pi * (x + y) / 40.0)) + abs(math.sin(math.pi * (x - y) / 40.0))) - 2.6)  # matelasse: stitch grooves on a 28 mm diamond grid
         c = cov(x, y)
         return mt + 2 + c * (16 + fold) - drop * _smooth(c * 3)
 
     def surf(x, y):  # what a thing laid on the bed rests on
         return cover_top(x, y) if cov(x, y) > 0.03 else mt + 2.0
 
-    xs = _axis(xa, xb, int(mw / 20), DD, 8)
-    ys = _axis(ya, yb, int((yb - ya) / 20), DD, 8, 0.0)
+    q = Bd.get('q', 2.0)  # mesh coarsening divisor: 2 keeps the folds (~85k faces per bed); 1 (~290k) hung SketchUp builds
+    xs = _axis(xa, xb, max(6, int(mw / (7 * q))), DD, 10)
+    ys = _axis(ya, yb, max(6, int((yb - ya) / (7 * q))), DD, 10, 0.0)
     inc = lambda i, j: cov((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2) > 0.03  # noqa: E731
     cover = _slab_cells(xs, ys, cover_top, lambda x, y: cover_top(x, y) - 14.0, inc)
     wrap = _wrap("Bedding", [_grp("Duvet", [cover], "duvet_white", role="bed", smooth=True)], role="bed")
     kids.append(wrap)
     # pillows: two large quilted (matelasse) pillows leaning on the inner pad, the right one larger, pointed ears, small diamond relief
-    pd = 340.0
-    for k, (pcx, pw) in enumerate(((X0 + mw * 0.29, 620.0), (X0 + mw * 0.71, 700.0))):
-        px, py0 = pcx - pw / 2, Y0 + ml - 350.0
+    pd = Bd['pd']
+    for k, (pcx, pw) in enumerate(((X0 + mw * Bd['p1x'], Bd['p1w']), (X0 + mw * Bd['p2x'], Bd['p2w']))):
+        px, py0 = pcx - pw / 2, Y0 + ml - Bd['py']
 
         def pil(x, y, k=k, px=px, pw=pw, py0=py0):
             ux, t = (x - px) / pw, (y - py0) / pd
             sx = max(0.0, 1 - abs(2 * ux - 1) ** 6) ** (1 / 6)
             body = 0.82 * t + 0.18 * math.sqrt(max(0.0, 1 - (1 - t) ** 2))
             ears = 100 * (math.exp(-(ux / 0.04)) + math.exp(-((1 - ux) / 0.04))) * t ** 1.6
-            diamond = -1.8 * (abs(math.sin(math.pi * (x + y * 1.6) / 28.0)) + abs(math.sin(math.pi * (x - y * 1.6) / 28.0)))  # 28 mm diamond pitch
+            diamond = 2.8 * (abs(math.sin(math.pi * (x + y * 1.6) / 40.0)) + abs(math.sin(math.pi * (x - y * 1.6) / 40.0))) - 2.8  # matelasse: grooves on a 28 mm diamond grid
             crease = 5 * math.sin(x / 55 + k) * t + _wrinkle(x, y, 3.0, 130.0 + 20 * k)
-            return mt + 36 + (540 * body + ears) * (0.25 + 0.75 * sx) + diamond + crease
-        kids.append(_grp(f"Pillow {k + 1}", [slab(_grid(px, px + pw, int(pw / 6)), _grid(py0, py0 + pd, int(pd / 6)), pil, lambda x, y: mt + 20)],
+            return mt + 36 + (Bd['ph'] * body + ears) * (0.25 + 0.75 * sx) + diamond + crease
+        kids.append(_grp(f"Pillow {k + 1}", [slab(_grid(px, px + pw, max(8, int(pw / (4 * q)))), _grid(py0, py0 + pd, max(8, int(pd / (4 * q)))), pil, lambda x, y: mt + 20)],
                          "pillow_greige", role="bed", smooth=True))
-    bxm, bym = X0 + mw * 0.55, Y0 + ml - 400.0
-    kids.append(_grp("Bolster", [_ruched_radial(500, 62, (bxm, bym, surf(bxm, bym) + 62))], "bolster_greige", role="bed", smooth=True))
+    bxm, bym = X0 + mw * Bd['bx'], Y0 + ml - Bd['by']
+    kids.append(_grp("Bolster", [_ruched_radial(Bd['bl'], Bd['br'], (bxm, bym, surf(bxm, bym) + Bd['br']))], "bolster_greige", role="bed", smooth=True))
     # runner: dark velvet, from the top-left across the bed to the foot-right, mostly flat with long parallel folds, falling over the foot edge
-    th, tw, tl = 8.0, 800.0, 2100.0
-    cx, cy = X0 + mw * 0.50, Y0 + 430.0
-    ang = math.radians(-32)
+    th, tw, tl = 9.0, Bd['tw'], Bd['tl']  # a wide heavy runner (0.9 m)
+    cx, cy = X0 + mw * Bd['rx'], Y0 + Bd['ry']
+    ang = math.radians(Bd['rang'])
     c, sn = math.cos(ang), math.sin(ang)
 
     def tmap(u, v):
         return cx + (u - tl / 2) * c - (v - tw / 2) * sn, cy + (u - tl / 2) * sn + (v - tw / 2) * c
 
-    DT, HT = 190.0, 170.0
+    DT, HT = 190.0, 190.0
 
     def tpos(u, v):
         x, y = tmap(u, tw / 2 + (v - tw / 2) * (0.7 + 0.3 * _smooth(min(u, tl - u) / 450.0)))  # the ends taper a little
@@ -380,12 +401,12 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
         fr = ph - math.floor(ph)
         fl_ = 1 - abs(2 * fr - 1)
         cr = 0.25 * fl_ ** 2 + 0.75 * _smooth(fl_)  # rounded crests
-        lines = (0.8 + 0.4 * math.sin(u / 500.0 + 1)) * 26 * (cr - 0.4)
+        lines = (0.8 + 0.4 * math.sin(u / 500.0 + 1)) * Bd.get('fold_amp', 30.0) * (cr - 0.4)
         cxm = min(max(x, xa), xb)
         ox, oy = x - cxm, min(0.0, y - ya)
         o = math.hypot(ox, oy)
         d0 = min(o, DT)
-        fold = lines * (1 + 1.6 * d0 / DT)  # deeper folds where it falls
+        fold = lines * (1 + 2.2 * d0 / DT)  # deeper folds where it falls
         if o > DT:  # beyond the shelf the cloth hangs straight down
             k_ = DT / o
             x, y = cxm + ox * k_, ya + oy * k_
@@ -396,12 +417,12 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
             x += pl * (1 if ox > 0 else -1)
         drop = HT * (1 - math.sqrt(max(0.0, 1 - (d0 / DT) ** 2))) + max(0.0, o - DT)
         zb = surf(min(max(x, xa), xb), max(y, ya + 1)) + 12.0
-        z = zb + fold * _smooth(e / 40 + 0.2) - drop - 6 * (1 - _smooth(e / 22))
-        zmin = 262.0 if (0 <= x <= BW and 0 <= y <= BD) else 110.0
+        z = zb + fold * _smooth(e / 40 + 0.2) + Bd.get('fine', 0.0) * math.sin(v * 2 * math.pi / 46.0 + u / 260.0) * _smooth(e / 60) - drop - 6 * (1 - _smooth(e / 22))
+        zmin = ft + 12.0 if (0 <= x <= BW and 0 <= y <= BD) else 110.0
         d_ = (z - zmin) / 14.0
         return x, y, zmin + 14.0 * ((d_ + math.log1p(math.exp(-d_))) if d_ > 0 else math.log1p(math.exp(d_)))
 
-    us, vs = _grid(0, tl, 110 + 4 * s), _grid(0, tw, 56 + 2 * s)
+    us, vs = _grid(0, tl, max(30, int((110 + 4 * s) / q))), _grid(0, tw, max(16, int((56 + 2 * s) / q)))
     T = [[tpos(u, v) for v in vs] for u in us]
     tm = g.Mesh()
     for i in range(len(us) - 1):
@@ -424,17 +445,21 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
 
 
 # ---- bedside, lamp, bust ----------------------------------------------------------------------------------------
+LAMP = dict(bw=223.3, bh=209.2, ar=5.1, az=210.0, depth=282.8, sz0=334.5, sz1=625.9, sr0=339.0, sr1=193.8)
+
+
 def table_lamp_stone(lod=2, **_):
     """Cream travertine block with an arched U cut-out, black rod with two black balls, tall linen cone shade with a black finial."""
     s = SEG[lod]
-    bw, bh, ar, az = 190.0, 330.0, 80.0, 170.0  # half width, height, arch radius, arch centre height
+    L = LAMP
+    bw, bh, ar, az = L['bw'], L['bh'], L['ar'], L['az']  # half width, height, arch radius, arch centre height
     arc = [(ar * math.cos(math.radians(a)), az - ar * math.sin(math.radians(a))) for a in range(0, 181, 15)]
     prof = [(-bw, 0), (bw, 0), (bw, bh), (ar, bh)] + arc + [(-ar, bh), (-bw, bh)]
-    blk = g.translate(g.extrude(prof, 140, "XZ"), 0, -70, 0)
-    rod = g.frustum((0, 0, az - ar + 10), (0, 0, 690), 7, 7, 8)
+    blk = g.translate(g.extrude(prof, L['depth'], "XZ"), 0, -L['depth'] / 2, 0)
+    rod = g.frustum((0, 0, az - ar + 10), (0, 0, L['sz1'] - 10), 7, 7, 8)
     beads = [sphere(23, 6, (-20, 0, 300)), sphere(23, 6, (26, 0, 358))]
-    shade = g.frustum((0, 0, 440), (0, 0, 700), 255, 95, 4 * s)
-    fin = [g.frustum((0, 0, 700), (0, 0, 728), 9, 9, 6), sphere(16, 5, (0, 0, 740))]
+    shade = g.frustum((0, 0, L['sz0']), (0, 0, L['sz1']), L['sr0'], L['sr1'], 4 * s)
+    fin = [g.frustum((0, 0, L['sz1']), (0, 0, L['sz1'] + 28), 9, 9, 6), sphere(16, 5, (0, 0, L['sz1'] + 40))]
     kids = [_grp("Lamp block", [blk], "cream_stone"), _grp("Lamp beads", beads, "black_gloss", smooth=True),
             _grp("Lamp rod", [rod] + fin, "black_metal"), _grp("Lamp shade", [shade], "lampshade_linen", smooth=True)]
     n = _wrap("Stone table lamp", kids, role="light")
@@ -459,10 +484,13 @@ def _shell(r0, r1, z0, z1, a0, a1, seg):
     return _fix(m)
 
 
+DRUM = dict(r=250.0, h=429.2, lamp_dx=40.8, lamp_dy=-142.8)
+
+
 def bedside_drum(r=270, h=540, lod=2, **_):
     """Round cream drum bedside with two drawers (recessed groove between them, brass knobs), a dark glossy top and the lamp."""
     s = SEG[lod]
-    r, h = min(r, 250.0), 550.0  # SPEC_v2: 500 dia x 550 high
+    r, h = min(r, DRUM['r']), DRUM['h']  # SPEC_v2: 500 dia x 550 high
     zt = h - 40
     gz = zt * 0.5  # the gap between the two drawer fronts: a real recessed groove, plus one under the top
     prof = [(0.01, 0), (r - 30, 0), (r - 30, 22), (r - 4, 22), (r, 30), (r, gz - 5), (r - 7, gz - 5), (r - 7, gz + 4), (r, gz + 4),
@@ -475,16 +503,24 @@ def bedside_drum(r=270, h=540, lod=2, **_):
     kids = [_grp("Drum body", [body], "cream_lacquer", role="bedside", smooth=True), _grp("Drum top", [top], "black_gloss", role="bedside", smooth=True),
             _grp("Drum wrap wall", [wall], "cream_lacquer", role="bedside", smooth=True), _grp("Knobs", knobs, "brass", role="bedside", smooth=True)]
     lamp = table_lamp_stone(lod)
-    lamp["at"] = [0, 0, h]
+    lamp["at"] = [DRUM['lamp_dx'], DRUM['lamp_dy'], h]
     kids.append(lamp)
     return _wrap("Round drum bedside", kids, role="bedside")
 
 
+BUST = dict(hx=283.3, hy=102.9, h=912.1, rc=40.0, pdx=-112.7, pdy=246.6, bz=415.8, bdx=15.8, bdy=74.1, bs=0.9, ph=400.0, phx=212.9,
+            phy=225.0)
+
+
 def bust_block(lod=2, **_):
-    """Upholstered block (550 x 550 x 560, same velvet as the back pad) with a classical plaster bust on top; one cheek black."""
+    """Upholstered wing/pad (same velvet as the back pad) with a classical plaster bust standing at bz (on the bedside behind the bed's side
+    pad); one cheek black. BUST holds the dimensions, fitted to the reference photo."""
     s = SEG[lod]
-    blk = _pad(-275, -275, 275, 275, 70, 70, 0, 620, 42, 3 * s)
-    z0 = 620
+    BU = BUST
+    blk = [_pad(BU['pdx'] - BU['hx'], BU['pdy'] - BU['hy'], BU['pdx'] + BU['hx'], BU['pdy'] + BU['hy'], BU['rc'], BU['rc'], 0, BU['h'], 30, 3 * s)]
+    if BU['ph'] > 0:  # low plinth the bust stands on, in front of the pad
+        blk.append(_pad(BU['bdx'] - BU['phx'], BU['bdy'] - BU['phy'], BU['bdx'] + BU['phx'], BU['bdy'] + BU['phy'], 30, 30, 0, BU['ph'], 20, 3 * s))
+    z0 = BU['bz']
     sh = g.translate(g.rounded_box(290, 150, 120, 44, 3), -145, -75, z0)  # shoulders / chest plate
     neck = g.frustum((0, 0, z0 + 110), (0, 0, z0 + 200), 46, 38, 10)
     head = sphere(76, 10, (0, 0, z0 + 275), sy=1.1, sz=1.22)
@@ -493,24 +529,34 @@ def bust_block(lod=2, **_):
     curls = [sphere(25, 5, (math.cos(a_) * 66, math.sin(a_) * 62 + 8, z0 + 330 + 8 * math.cos(3 * a_))) for a_ in [math.radians(t) for t in range(0, 360, 36)]]
     curls += [sphere(26, 5, (0, 6, z0 + 356)), sphere(24, 5, (-30, -22, z0 + 350)), sphere(24, 5, (30, -22, z0 + 350))]
     patch = g.translate(sphere(30, 6).transformed(lambda p_: (p_[0] * 1.5, p_[1] * 0.5, p_[2] * 2.7)), 38, -78, z0 + 275)  # the black half of the face
-    kids = [_grp("Bust block", [blk], "velvet_greige", role="bedside", smooth=True),
-            _grp("Bust", [m_.transformed(lambda p_: (p_[0] * 1.25, p_[1] * 1.25, z0 + (p_[2] - z0) * 1.25)) for m_ in [sh, neck, head, nose, brow] + curls], "bust_plaster", role="decor", smooth=True),
-            _grp("Bust shadow patch", [_fix(patch.transformed(lambda p_: (p_[0] * 1.25, p_[1] * 1.25, z0 + (p_[2] - z0) * 1.25)))], "black_gloss", role="decor", smooth=True)]
+    T = lambda p_: (BU['bdx'] + p_[0] * BU['bs'], BU['bdy'] + p_[1] * BU['bs'], z0 + (p_[2] - z0) * BU['bs'])  # noqa: E731
+    kids = [_grp("Bust block", blk, "velvet_greige", role="bedside", smooth=True),
+            _grp("Bust", [m_.transformed(T) for m_ in [sh, neck, head, nose, brow] + curls], "bust_plaster", role="decor", smooth=True),
+            _grp("Bust shadow patch", [_fix(patch.transformed(T))], "black_gloss", role="decor", smooth=True)]
     return _wrap("Bust on upholstered block", kids, role="bedside")
 
 
 # ---- bench ----------------------------------------------------------------------------------------------------------
-def bench_oval(lod=2, length=1300, depth=560, **_):
-    """Oatmeal boucle bench: a pill-shaped seat (430 high), a separate round cushion (380 dia, 80 thick) on the left end, a big
-    bolster across the right end, a dark timber slab leg (left) and one polished bronze sphere foot (right)."""
+BENCH = dict(rl=177.2, rr=249.5, cyl=332.8, cyr=268.1, length=1005.9, depth=632.9, zs=253.2, seat_h=160.8, er=102.2, cush_x=159.4,
+             cush_w=228.4, cush_d=300.6, cush_t=114.2, bol_r=76.0, bol_dx=194.2, bol_z=20.0, bol_len_trim=30.0, sph_r=125.9, sph_dx=256.7,
+             leg_x0=186.5, leg_x1=187.2, leg_y=275.0, leg_yb=88.6)
+
+
+def bench_oval(lod=2, length=1300, depth=560, **kw):
+    """Oatmeal boucle bench: a pill-shaped seat, a separate round cushion on the left end, a big bolster across the right end, a dark
+    timber slab leg (left) and one polished bronze sphere foot (right). Dimensions come from BENCH (fitted to the reference photo)."""
     s = SEG[lod]
-    length, depth = min(length, 1100.0), min(depth, 470.0)  # photo: bench width = 0.81 of the back-pad width at the reference camera
-    zs = 250
-    seat = _pad(0, 0, length, depth, depth / 2, depth / 2, zs, zs + 180, 66, 3 * s)
-    cush = _pad(90, depth / 2 - 170, 430, depth / 2 + 170, 170, 170, zs + 182, zs + 262, 30, 3 * s)
-    bolster = _capsule(depth - 2 * 66 - 30, 66, 4 * s, (length - 160, depth / 2, zs + 180 + 60), "y")
-    sphere_f = sphere(125, 12, (length - 190, depth / 2, 125))
-    leg = g.box(130, 90, 0, 195, depth - 90, zs + 8)
+    B = {**BENCH, **kw}
+    length, depth = min(length, B["length"]), min(depth, B["depth"])
+    zs, sh, er = B["zs"], B["seat_h"], B["er"]
+    seat = _pad(0, 0, length, depth, depth / 2, depth / 2, zs, zs + sh, er, 3 * s,
+                plan=lambda i: _two_circle_plan((B['rl'], B['cyl']), B['rl'], (length - B['rr'], B['cyr']), B['rr'], 24 * s, i))
+    cx = B["cush_x"] + B["cush_w"] / 2
+    cush = _pad(cx - B["cush_w"] / 2, depth / 2 - B["cush_d"] / 2, cx + B["cush_w"] / 2, depth / 2 + B["cush_d"] / 2, B["cush_d"] / 2, B["cush_d"] / 2,
+                zs + sh + 2, zs + sh + 2 + B["cush_t"], 30, 3 * s)
+    bolster = _capsule(depth - 2 * er - B["bol_len_trim"], B["bol_r"], 4 * s, (length - B["bol_dx"], depth / 2, zs + sh + B["bol_z"]), "y")
+    sphere_f = sphere(B["sph_r"], 12, (length - B["sph_dx"], depth / 2, B["sph_r"]))
+    leg = g.box(B["leg_x0"], B["leg_y"], 0, B["leg_x1"], depth - B.get("leg_yb", B["leg_y"]), zs + 8)
     kids = [_grp("Bench seat", [seat], "boucle_oat", role="bench", smooth=True), _grp("Seat cushion", [cush], "bench_pad", role="bench", smooth=True),
             _grp("Bolster arm", [bolster], "boucle_oat", role="bench", smooth=True),
             _grp("Sphere foot", [sphere_f], "bronze_sphere", role="bench", smooth=True), _grp("Timber leg", [leg], "timber_dark", role="bench")]

@@ -333,6 +333,7 @@ KINDS = {
     "furniture.variations": _furniture_variations,
     "cad.inventory": _cad_inventory,
     "knowledge.query": _knowledge,
+    "interior.review": _direct(lambda d: __import__("architect_engine.interior_review", fromlist=["review_room"]).review_room(d)),  # archtmpl ceiling / lighting / millwork checks
     "architecture.room": _direct(lambda d: _room(d)),
     "openings.gallery": _direct(lambda d: _gallery()),
     "architecture.demo": _direct(demo.demo_room),

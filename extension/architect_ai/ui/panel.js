@@ -3603,7 +3603,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const QUAL = { fast: "Fast (viewport look)", draft: "Draft", standard: "Standard", high: "High", ultra: "Ultra" };
       const RESL = { "720p": "720p", "1080p": "1080p (Full HD)", "1440p": "2K (1440p)", "2160p": "4K (2160p)", "4320p": "8K (4320p)", "2k": "2K", "4k": "4K", "8k": "8K", "16k": "16K", "18k": "18K" };
       const LIGHT = { warm_evening: "Warm evening (rooms: lamps, coves, soft daylight)", day: "Day", golden_hour: "Golden hour", dusk: "Dusk", night: "Night", overcast: "Overcast", site_sun: "Site sun (this model's)" };
-      const R = { caps: null, cams: null, gal: [], type: "photo", s: { quality: "standard", engine: "auto", resolution: "1080p", aspect: "16:9", fps: 30, duration: "", lighting: "day", dof: "soft", camera: "current", top_mode: "plan" },
+      const R = { caps: null, cams: null, gal: [], type: "photo", s: { quality: "standard", final_quality: false, engine: "auto", resolution: "1080p", aspect: "16:9", fps: 30, duration: "", lighting: "day", dof: "soft", camera: "current", top_mode: "plan" },
                   rooms: null, est: null, job: null, timer: null, fails: 0, tick: 0, msg: "", camPicked: false, lightPicked: false };
       const interiorCam = () => { const rs = (R.cams && R.cams.rooms) || []; if (R.type === "walkthrough" || R.type === "tour") return true; if (/^room:/.test(R.s.camera) || R.s.camera === "auto") return true; return R.s.camera === "current" && rs.length > 0 && !(R.cams && R.cams.default_camera); }; // a room's picture is a warm evening unless the user picked a light
       rn.className = "rn";
@@ -3626,6 +3626,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const settings = () => {
         const s = R.s, t = R.type, o = { quality: s.quality, lighting: s.lighting, resolution: s.resolution };
         if (s.engine !== "auto") o.engine = s.engine;
+        if (s.final_quality && (t === "photo" || t === "top")) o.final_quality = true;
         if (t !== "panorama" && t !== "tour") o.aspect = s.aspect;
         if (t === "video" || t === "walkthrough") { o.fps = +s.fps; if (s.duration !== "" && +s.duration > 0) o.duration = +s.duration; }
         if (t === "top") o.top_mode = s.top_mode;
@@ -3678,6 +3679,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
           <label>Engine<select name="engine">${optHtml(engines, s.engine)}</select></label>
           <label>Lighting<select name="lighting">${optHtml(lt, s.lighting)}</select></label>
           ${pan ? "" : `<label>Shape<select name="aspect">${optHtml((c.aspects || ["16:9", "4:5", "4:3", "1:1", "9:16"]).map((a) => [a, a]), s.aspect)}</select></label>`}
+          ${t === "photo" || t === "top" ? `<label class="inline rn-wide"><input type="checkbox" name="final_quality"${s.final_quality ? " checked" : ""}> Final quality: at least 256 samples and extra texture detail, for very large pictures (always on from 8K up)</label>` : ""}
           ${t === "photo" ? `<label>Depth of field<select name="dof">${optHtml([["soft", "Soft background (f/5.6)"], ["strong", "Shallow (f/2.8)"], ["off", "Off, all sharp"]], s.dof)}</select></label>` : ""}
           ${t === "video" || t === "walkthrough" ? `<label>Frames per second<select name="fps">${optHtml((c.fps || [24, 25, 30, 50, 60]).map((a) => [a, a]), s.fps)}</select></label>
             <label>Length (seconds)<input type="number" name="duration" min="1" max="600" step="1" value="${esc(s.duration)}" placeholder="${t === "walkthrough" && wt && wt.default_duration_s ? "about " + Math.round(wt.default_duration_s) : "automatic"}"></label>` : ""}
@@ -3691,6 +3693,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (!e.ok) { p.className = "rn-est err"; p.textContent = e.text || "This cannot be rendered with these settings."; b.disabled = true; return; }
         p.className = "rn-est";
         const bits = [`${ENG[d.engine] || d.engine}`, `${d.width} × ${d.height}${d.megapixels ? ` (${num1(d.megapixels)} MP)` : ""}`];
+        if (d.final_quality) bits.push("final quality, " + d.samples + " samples");
         if (d.frames > 1) bits.push(`${d.frames} frames at ${d.fps} fps`);
         bits.push(`about ${d.human || secs(d.seconds)}`);
         p.innerHTML = `<b>${esc(bits.join("  ·  "))}</b>${d.memory_mb ? `<small> needs about ${Math.round(d.memory_mb)} MB of memory</small>` : ""}${d.calibrated ? "" : "<small> time is a first guess until this PC has timed a render</small>"}` +
@@ -3807,7 +3810,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         const t = e.target;
         if (!t.name || t.closest(".rn-bigform")) return;
         if (t.name === "room") { R.rooms = [...rn.querySelectorAll('input[name="room"]:checked')].map((x) => x.value); return estimate(); }
-        R.s[t.name] = t.value;
+        R.s[t.name] = t.type === "checkbox" ? t.checked : t.value;
         if (t.name === "camera") { R.camPicked = true; if (!R.lightPicked) { drawForm(); } }
         if (t.name === "lighting") R.lightPicked = true;
         if (t.name === "engine") { drawForm(); }

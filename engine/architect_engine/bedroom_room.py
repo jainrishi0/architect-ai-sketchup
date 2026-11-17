@@ -13,6 +13,18 @@ from . import bedroom_suite as BS  # registers the treatment
 RECIPE = BS.RECIPE
 
 
+# Measured against the reference photo (tools/photo_match, fitted camera): origin of each piece in the bed's own frame (x along the bed width,
+# y toward the wall), relative to the bed's origin; BED_NUDGE moves the bed itself from where the old centring put it.
+BED_NUDGE = (98.8, 139.3)
+PIECE_AT = {"bust": (-305.6, 2219.9), "drum": (2196.0, 1753.6), "bench": (18.8, -659.0)}
+BENCH_YAW = 2.40
+
+
+def _local_to_world(origin, rot_deg, lx, ly):
+    c, s = math.cos(math.radians(rot_deg)), math.sin(math.radians(rot_deg))
+    return (origin[0] + lx * c - ly * s, origin[1] + lx * s + ly * c)
+
+
 def fit_rect(poly, centre, back, w, d_front, d_back, margin=70.0, steps=24):
     """Largest rectangle (width across, d_front toward the room, d_back toward the bed wall) around `centre`, shrunk until it sits
     inside the shapely polygon `poly` with `margin`. back = unit vector toward the bed wall. Returns (w, d_front, d_back) or None."""
@@ -72,6 +84,7 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
     shift = ed / 2 - fu - (nhi0[1] - nlo0[1]) / 2
     centre = (centre[0] + back[0] * shift, centre[1] + back[1] * shift)
     nb = place(tree, centre, back, floor_z + 16)  # the bed stands on the rug
+    nb["at"] = [round(v, 2) for v in (*_local_to_world(nb["at"], nb["rot"], *BED_NUDGE), nb["at"][2])]
     bed_op.update({k: nb[k] for k in ("tree", "name", "at", "rot")})
     bed_op["name"] = "Platform bed"
     nlo, nhi = tree_bounds(tree)
@@ -95,6 +108,10 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
         if not poly.buffer(-60).contains(Pt(nc)):
             nc = wc
         no = place(tr, nc, back, floor_z)
+        pa = _local_to_world(nb["at"], nb["rot"], *PIECE_AT["bust" if toward else "drum"])
+        if poly.buffer(-60).contains(Pt(pa)):
+            no["at"] = [round(pa[0], 2), round(pa[1], 2), no["at"][2]]
+            nc = pa
         op.update({k: no[k] for k in ("tree", "name", "at", "rot")})
         op["name"] = "Bedside - bust block" if toward else "Bedside - round drum with lamp"
         if toward:
@@ -121,6 +138,10 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
     bc = (centre[0] - back[0] * (bd_ / 2 + 100 + 280) + wardrobe_dir[0] * 400.0, centre[1] - back[1] * (bd_ / 2 + 100 + 280) + wardrobe_dir[1] * 400.0)
     if poly.buffer(-300).contains(Pt(bc)):
         op = place(BF.bench_oval(lod, min(1500.0, bw_ - 350), 560), bc, back, floor_z + 1)
+        pb = _local_to_world(nb["at"], nb["rot"], *PIECE_AT["bench"])
+        if poly.buffer(-300).contains(Pt(pb)):
+            op["at"] = [round(pb[0], 2), round(pb[1], 2), op["at"][2]]
+            op["rot"] = round(op["rot"] + BENCH_YAW, 2)
         ops.append({**op, "name": "Bench - oval boucle", "tag": "AI Furniture", "_zone": zone,
                     "item": {"type": "furniture", "template": "bench_boucle", "status": "fixture"}})
     else:

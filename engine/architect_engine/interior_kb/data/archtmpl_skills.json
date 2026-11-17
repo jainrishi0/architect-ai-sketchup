@@ -1,0 +1,486 @@
+{
+ "domain": "archtmpl skills distilled for ARCHITECT AI (MIT, archtmpl registry): qualitative checks, no code numbers",
+ "version": 1,
+ "chunks": [
+  {
+   "id": "at-photo-reader",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "photo",
+    "reference",
+    "image",
+    "read",
+    "visible",
+    "inferred"
+   ],
+   "title": "photo reference read",
+   "region": "GUIDE",
+   "source": "archtmpl:photo-reader, MIT",
+   "text": "Reading a reference photo: first establish where, when and which way the camera faced. Describe plainly before interpreting. Mark every reading visible, inferred or assumed and count them. Never measure from a photograph; state what the frame excludes and what to go back for. A stain is not a leak; do not diagnose, name the check that would."
+  },
+  {
+   "id": "at-sketch-reader",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "sketch",
+    "drawing",
+    "hand drawn",
+    "concept",
+    "decided",
+    "loose",
+    "placeholder"
+   ],
+   "title": "hand sketch read",
+   "region": "GUIDE",
+   "source": "archtmpl:sketch-reader, MIT",
+   "text": "Reading a hand sketch or render: ask who drew it and what for. Sort every element into decided, loose or placeholder and name what cannot be sorted. Never scale off a sketch. A rendering's furniture, glazing pattern or planting is not a decision. Absence from the sketch is not approval; list what it does not show."
+  },
+  {
+   "id": "at-design-interior",
+   "topic": "interior",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "interior",
+    "strategy",
+    "finish",
+    "budget",
+    "cleaning",
+    "demand",
+    "fit-out"
+   ],
+   "title": "interior strategy before finishes",
+   "region": "GUIDE",
+   "source": "archtmpl:design-interior, MIT",
+   "text": "Interior strategy comes before the palette. Take the operation, not the taste: who uses each space and how hard, what happens to the surfaces (water, grease, shoes, children, pets), who cleans it and with what. Group spaces by demand, not room by room. Say where the money concentrates and what pays for it; not everything can be special. Record what the base building already fixed (walls, windows, beams, columns, levels) before proposing anything."
+  },
+  {
+   "id": "at-design-millwork",
+   "topic": "interior",
+   "rooms": [
+    "bedroom",
+    "kitchen",
+    "living"
+   ],
+   "tags": [
+    "millwork",
+    "joinery",
+    "wardrobe",
+    "cabinet",
+    "built-in",
+    "shutter",
+    "handle",
+    "backing",
+    "scribe"
+   ],
+   "title": "millwork joinery rules",
+   "region": "GUIDE",
+   "source": "archtmpl:design-millwork, MIT",
+   "text": "Joinery: ask first whether it could be loose furniture. Every junction with the building names who takes up the difference (scribe, shadow gap, filler) because walls and floors are not straight or level. Locate wall backing for anything hung. Check the unit can get into the room. A shutter must not swing into a neighbouring handle or a door. Items above everyday reach are loft or seldom-used storage. Draw the line between the drawing and the shop drawing."
+  },
+  {
+   "id": "at-design-kitchen",
+   "topic": "kitchen",
+   "rooms": [
+    "kitchen"
+   ],
+   "tags": [
+    "kitchen",
+    "extract",
+    "chimney",
+    "hood",
+    "sink",
+    "hob",
+    "panel",
+    "load",
+    "sequence",
+    "bin"
+   ],
+   "title": "kitchen sequence extract services",
+   "region": "GUIDE",
+   "source": "archtmpl:design-kitchen, MIT",
+   "text": "Kitchen: work the sequence (store, wash, prepare, cook, serve), not only the triangle. Place the extract route and its termination on the elevation before the hob; a hood must not vent onto the principal facade. Moving the hob is often cheaper than moving the duct, and moving the sink needs the waste run checked. Ask what the existing electrical panel can take for induction and ovens. Keep the bin inside the preparation run."
+  },
+  {
+   "id": "at-design-bathroom",
+   "topic": "bathroom",
+   "rooms": [
+    "bathroom"
+   ],
+   "tags": [
+    "bathroom",
+    "toilet",
+    "wc",
+    "plumbing",
+    "stack",
+    "door",
+    "swing",
+    "ventilation",
+    "waterproof",
+    "threshold"
+   ],
+   "title": "bathroom plumbing wall door wet area",
+   "region": "GUIDE",
+   "source": "archtmpl:design-bathroom, MIT",
+   "text": "Bathroom: fix the plumbing wall first; the WC places itself and the rest arranges round it. Moving the fixture is usually cheaper than moving the waste. The door swing is half the design: it must not hit the basin or WC, and someone who has fallen inside must be reachable. Name the extract route out of the building. Say where the water goes, how high waterproofing runs, where the floor falls, and whether a level shower threshold is possible over the structure. A wet room over a living room needs a different specification from one over a slab."
+  },
+  {
+   "id": "at-design-ceiling",
+   "topic": "ceiling",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "ceiling",
+    "false ceiling",
+    "beam",
+    "duct",
+    "plenum",
+    "access",
+    "drop",
+    "height",
+    "sprinkler"
+   ],
+   "title": "ceiling plenum governing crossing",
+   "region": "GUIDE",
+   "source": "archtmpl:design-ceiling, MIT",
+   "text": "Ceiling: add up what hangs below the slab in installation order (beam, duct, services, board), not as a sum. Name the governing crossing and the height it leaves; drop only that strip rather than the whole room when a service cannot move. List everything needing access (dampers, junction boxes) and check the ceiling type allows it; no damper above a hard ceiling. Ask about late arrivals (AC cassettes, emergency lights, sprinklers) before calling the ceiling coordinated. The floor build-up competes for the same height."
+  },
+  {
+   "id": "at-circulation-study",
+   "topic": "circulation",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "circulation",
+    "journey",
+    "route",
+    "crossing",
+    "guest",
+    "service",
+    "private",
+    "public",
+    "waste",
+    "laundry"
+   ],
+   "title": "journeys and crossings",
+   "region": "GUIDE",
+   "source": "archtmpl:circulation-study, MIT",
+   "text": "Circulation: name the journeys before looking at the plan, including the non-human ones (waste, groceries, laundry, deliveries). Trace each door by door, both directions. Find crossings: guest and food routes should not pass through bedrooms; a bedroom should not be reached only through another bedroom; service goods should not cross the living room. Note every route that depends on a person, key or sign. Count decisions, not corridor width. Report acceptable crossings too."
+  },
+  {
+   "id": "at-adjacency-matrix",
+   "topic": "circulation",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "adjacency",
+    "matrix",
+    "kitchen",
+    "dining",
+    "living",
+    "pooja",
+    "utility",
+    "required",
+    "prohibited"
+   ],
+   "title": "adjacency from movements",
+   "region": "GUIDE",
+   "source": "archtmpl:adjacency-matrix, MIT",
+   "text": "Adjacency: ask what travels between rooms (food, laundry, guests, noise, smell), not whether they should be close. Every required or prohibited pair carries its reason, otherwise it is only preferred. Typical home pairs: kitchen to dining (food), kitchen to utility (wet service), master bedroom to its bath and dressing, living to entrance. Prohibited: WC door into or in sight of kitchen or dining. Disputes stay disputed; do not average two people's marks. Report rooms with too many demands."
+  },
+  {
+   "id": "at-space-program",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "programme",
+    "brief",
+    "area",
+    "target",
+    "carpet",
+    "room list",
+    "schedule of areas"
+   ],
+   "title": "programme tracking",
+   "region": "GUIDE",
+   "source": "archtmpl:space-program, MIT",
+   "text": "Programme: every target area has a source; unsourced targets are recorded and counted in every report. Show the arithmetic of totals and grossing. Keep the brief's units and room names; record any translation on the row. State gaps first. Never fill a blank target from a similar project or rule of thumb. Keep a changed target's history instead of overwriting it."
+  },
+  {
+   "id": "at-plan-review",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "plan",
+    "review",
+    "dimensions",
+    "scale",
+    "door swing",
+    "level change",
+    "implication"
+   ],
+   "title": "plan read before judging",
+   "region": "GUIDE",
+   "source": "archtmpl:plan-review, MIT",
+   "text": "Plan review: ask whose plan it is and why before reading. Say plainly when there is no scale; then read it as a diagram and never measure off it. Judge missing items against the drawing's phase. Check dimension strings add up. Door swings and level changes are where most problems hide. Report implications with what would confirm them, not as faults, and keep review separate from design critique."
+  },
+  {
+   "id": "at-option-compare",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "option",
+    "compare",
+    "matrix",
+    "decision",
+    "tradeoff",
+    "weights",
+    "score"
+   ],
+   "title": "option comparison matrix",
+   "region": "GUIDE",
+   "source": "archtmpl:option-compare, MIT",
+   "text": "Option comparison: frame the decision first. Every matrix cell carries a source; unsourced cells read not provided and are counted. Use parallel wording across options. Score only with weights the owner supplied and never recommend unprompted. Quote judgments with their author. A revised comparison is a new dated round; never overwrite the earlier one."
+  },
+  {
+   "id": "at-schedule-builder",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "schedule",
+    "door schedule",
+    "window schedule",
+    "finish schedule",
+    "mark",
+    "reconcile"
+   ],
+   "title": "schedules door window finish",
+   "region": "GUIDE",
+   "source": "archtmpl:schedule-builder, MIT",
+   "text": "Schedules: settle the columns before filling any row. Never default a value; not supplied is the only alternative to a given value. Reconcile both ways: every scheduled mark is drawn and every drawn mark is scheduled. Report not-supplied counts per column, flag a column identical in every row, and treat a duplicated mark as an error."
+  },
+  {
+   "id": "at-drawing-standards-audit",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "drawing",
+    "standard",
+    "title block",
+    "sheet index",
+    "callout",
+    "reference",
+    "abbreviation"
+   ],
+   "title": "drawing set consistency",
+   "region": "GUIDE",
+   "source": "archtmpl:drawing-standards-audit, MIT",
+   "text": "Drawing audit: establish the standard first (the project's own, or internal consistency only). Check the sheet index matches the sheets and that callouts resolve in both directions, including unreferenced drawings. Check title block and issue data, symbols and abbreviations used one way. Report information that appears twice even when it agrees. Report by field and frequency, not sheet by sheet; say what could not be audited; never fix silently."
+  },
+  {
+   "id": "at-daylight-study",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "daylight",
+    "window",
+    "glazing",
+    "depth",
+    "north",
+    "orientation",
+    "sky",
+    "obstruction"
+   ],
+   "title": "daylight plan-stage arithmetic",
+   "region": "GUIDE",
+   "source": "archtmpl:daylight-study, MIT",
+   "text": "Daylight: plan-stage arithmetic, not a simulation. For each habitable room note the window head height, how deep the daylit zone is, the glazing against floor area, and what obstructs the sky (neighbours, overhangs, balconies). Print the arithmetic so it can be re-derived. Do not quote an illuminance or daylight factor from arithmetic. The percentage a code wants is code text: use the project's India rule, never memory."
+  },
+  {
+   "id": "at-shadow-study",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "shadow",
+    "sun",
+    "orientation",
+    "overhang",
+    "neighbour",
+    "massing",
+    "season",
+    "chhajja"
+   ],
+   "title": "sun and shadow massing study",
+   "region": "GUIDE",
+   "source": "archtmpl:shadow-study, MIT",
+   "text": "Shadow study: confirm latitude, date and time zone first, show the sun-position formula before the arithmetic, and distinguish clock noon from solar noon. A shadow reaching a line is a measurement; whether it is a problem is the local rule or an open question. For India check the summer sun on west glazing and the winter sun into living rooms; a chhajja or louvre is tested against the same arithmetic. Massing-stage only."
+  },
+  {
+   "id": "at-view-analysis",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "view",
+    "privacy",
+    "overlooking",
+    "window",
+    "balcony",
+    "neighbour",
+    "courtyard"
+   ],
+   "title": "views and overlooking",
+   "region": "GUIDE",
+   "source": "archtmpl:view-analysis, MIT",
+   "text": "Views and privacy: work each opening in both directions, what the room sees and what sees the room. Mark every view protected or borrowed and say what a borrowed view depends on (a neighbouring plot may be built on). A balcony overlooks more than a window on the same wall. A courtyard house overlooks itself. If privacy is resolved by planting, say it takes years. Do not quote an overlooking distance from memory."
+  },
+  {
+   "id": "at-design-critic",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "critique",
+    "review",
+    "design",
+    "axes",
+    "reason",
+    "feedback"
+   ],
+   "title": "design critique six axes",
+   "region": "GUIDE",
+   "source": "archtmpl:design-critic, MIT",
+   "text": "Design critique: every issue cites why, rooted in one axis (site and context, program, form and space, structure and construction, environment and comfort, experience), never a feeling. Do not grade what the designer did not claim. Choose the three to five issues that matter most, point to the next move and not a redesign, and ask once for site, program and concept if only an image is given."
+  },
+  {
+   "id": "at-precedent-critique",
+   "topic": "review",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "precedent",
+    "reference",
+    "lens",
+    "compare",
+    "divergence",
+    "inspiration"
+   ],
+   "title": "precedent lenses",
+   "region": "GUIDE",
+   "source": "archtmpl:precedent-critique, MIT",
+   "text": "Precedent critique: never characterise a reference from memory; only the supplied material counts. Extract three to five lenses with citations, read the scheme through each, and anchor every finding to a place in the scheme. Divergence from the precedent is a question, not a fault. Use three states: matches, differs, not visible."
+  },
+  {
+   "id": "at-lessons-learned",
+   "topic": "process",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "lesson",
+    "mistake",
+    "log",
+    "retrospective",
+    "handover"
+   ],
+   "title": "lessons log",
+   "region": "GUIDE",
+   "source": "archtmpl:lessons-learned, MIT",
+   "text": "Lessons log: capture entries verbatim with project and date, causes about process (not blame), reuse existing tags, read back whole entries at the start of the next project, and never delete. Patterns are noticed carefully, not summarised into a policy nobody stated."
+  },
+  {
+   "id": "at-interior-architect",
+   "topic": "interior",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "interior architect",
+    "finish",
+    "fire",
+    "partition",
+    "acoustic",
+    "millwork",
+    "risk",
+    "coordination"
+   ],
+   "title": "interior architect risk read",
+   "region": "GUIDE",
+   "source": "archtmpl:interior-architect, MIT",
+   "text": "Interior architect read: surface the one or two things most likely to bite, not a full audit. Look at finish class in exit routes, millwork against fire and services, partitions carried to the slab where sound or fire needs it, floor transitions at level changes, and coordination between finishes, furniture and ceiling. For India use NBC and local byelaw text supplied by the project, never recalled US or EU class names."
+  },
+  {
+   "id": "at-residential-architect",
+   "topic": "planning",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "residential",
+    "house",
+    "program",
+    "budget",
+    "site",
+    "light",
+    "public",
+    "private",
+    "service",
+    "roof"
+   ],
+   "title": "residential architect read",
+   "region": "GUIDE",
+   "source": "archtmpl:residential-architect, MIT",
+   "text": "Residential read, in order: the programme against the budget (have they ever met), the plan against site light, slope and approach, public / private / service organisation, and the roof the massing will demand. Give two or three decisions with the most leverage. Not a cost estimate, code opinion or style call."
+  },
+  {
+   "id": "at-senior-lighting-consultant",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "lighting",
+    "ambient",
+    "task",
+    "accent",
+    "layer",
+    "dimmer",
+    "control",
+    "glare",
+    "cove",
+    "downlight"
+   ],
+   "title": "layered lighting intent",
+   "region": "GUIDE",
+   "source": "archtmpl:senior-lighting-consultant, MIT",
+   "text": "Lighting: start from what the space is for and how it should feel, not an illuminance target. Layer ambient, task and accent light so each room has more than one scene. Check the architecture gives light somewhere to come from (cove, niche, soffit depth) before the ceiling is coordinated. Read daylight and electric light as one system. Group circuits and dimmers by scene; keep fittings off glare angles to TV and screens; check maintenance access to every fitting. Target lux comes from the project's India standards."
+  }
+ ]
+}

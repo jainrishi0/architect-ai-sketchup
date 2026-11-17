@@ -37,3 +37,23 @@ How the owner's bedroom photo (`A:\SKETCHUP\FurniMaker\test\bench\bedroom_ref.jp
 ## What this does not do
 
 It does not measure shape, only light and colour. The numbers mean something only when the render is taken from the photo's own viewpoint. The V-Ray look's constants are a look tuned against one photo, not photometry.
+
+
+## Measured fitting loop (tools/photo_match, 2026-11-17)
+
+
+Rule from the owner: a model built from a photo must be measured against it, not judged by eye. Use `tools/photo_match/`.
+
+## Steps
+1. Read the photo (design-reader skill), fit the camera (eye, target, true vertical fov, picture size).
+2. Trace every visible part as a pixel polygon. Painter order, back to front. Keep the photo and traces on A: (private, not in git).
+3. Expose the generator's dimensions in a dict (see `BED`, `BENCH`, `BUST`, `DRUM`, `LAMP` in `engine/architect_engine/bedroom_furn.py`), so a fit script can change them without editing code.
+4. Rasterise the generator meshes at the camera with `photo_match.render` (about 5-10 s, no SketchUp), score with `part_iou`, draw `overlay`.
+5. Fit (coordinate descent with bounds works for sizes and positions; it cannot fix a wrong shape, so look at the overlay and change the profile). Check the final geometry by forward projection of known points.
+6. Surface: compare `patch_stats` of photo and model render per surface (colour, contrast, texture pitch).
+7. Only then render in SketchUp / V-Ray for the visual proof.
+
+## Traps found
+- Back-projecting pixels near a grazing angle (floor contact far to one side) gives large errors along the view axis. Verify a guess by projecting it forward.
+- Painter-sorted triangles are noisy; use the z-buffer in `render`.
+- Score only the visible part of each traced polygon (trace `order`), and clip to the real picture area.

@@ -26,6 +26,8 @@ module ArchitectAI
     LIGHTING = %w[warm_evening day golden_hour dusk night overcast site_sun].freeze
     ENGINES = %w[viewport eevee cycles vray].freeze
     MAX_PX = 23_040 * 12_960
+    FINAL_PX = 20_000_000 # from here (8K: 4320x5400 and up) a still renders in final quality
+    FINAL_SAMPLES = 256
     PASSES = %w[depth normal object_index material_index denoise_albedo denoise_normal].freeze
     VIEWPORT_MAX = [8192, 8192].freeze # tested value is written to the caps by the test run (see docs)
     VRAY_MAX_PX = 7680 * 4320
@@ -183,11 +185,15 @@ module ArchitectAI
       post = (s['post'] || {}).transform_keys(&:to_s)
       fast = s['fast'] == true
       samples = s['samples'] ? s['samples'].to_i : (fast && video ? 8 : (video ? VIDEO_SAMPLES : STILL_SAMPLES)[q == 'fast' ? 'draft' : q])
+      # final quality (stills): at least 256 samples, a tight noise threshold and extra micro-detail on every picture finish, so a very large
+      # picture (8K to 24K) stays sharp where the 1K library maps run out; automatic from 33 MP, or asked with settings.final_quality
+      final = !video && !%w[panorama tour].include?(type) && (s['final_quality'] == true || w * h >= FINAL_PX)
+      samples = [samples, FINAL_SAMPLES].max if final && !s['samples']
       { 'type' => type, 'quality' => q, 'engine_request' => eng, 'width' => w, 'height' => h, 'fps' => video ? fps : nil,
         'duration_s' => dur, 'lighting' => light, 'camera' => cam, 'post' => post, 'samples' => samples,
         'folder' => s['folder'], 'jpeg' => s['jpeg'] == true, 'tour' => { 'rooms' => s['rooms'], 'cameras' => s['cameras'], 'start' => s['start'], 'music' => s['music'] },
         'camera_used' => nil, 'name' => s['name'], 'top_mode' => (s['top_mode'] || 'plan').to_s, 'keep_frames' => s['keep_frames'] == true,
-        'vray_minutes' => (s['vray_minutes'] || VRAY_MINUTES[q] || 2.0).to_f, 'passes' => passes, 'exr' => s['exr'] == true, 'fast' => fast, 'tile_mp' => tile_mp }
+        'vray_minutes' => (s['vray_minutes'] || VRAY_MINUTES[q] || 2.0).to_f, 'passes' => passes, 'exr' => s['exr'] == true, 'fast' => fast, 'tile_mp' => tile_mp, 'final_quality' => final }
     end
 
     # ---- engines: who can do what ---------------------------------------------------------------------------------------------
@@ -285,7 +291,7 @@ module ArchitectAI
       mp = cfg['width'] * cfg['height'] / 1e6
       data = { 'engine' => engine, 'width' => cfg['width'], 'height' => cfg['height'], 'megapixels' => mp.round(2), 'frames' => frames_of(cfg),
                'fps' => cfg['fps'], 'duration_s' => cfg['duration_s'], 'samples' => cfg['samples'], 'bands' => engine == 'cycles' || engine == 'eevee' ? bands_of(cfg) : 1,
-               'seconds' => sec.round, 'human' => human(sec), 'memory_mb' => (cfg['width'] * cfg['height'] * 6 / 1e6).round,
+               'final_quality' => cfg['final_quality'] ? true : false, 'seconds' => sec.round, 'human' => human(sec), 'memory_mb' => (cfg['width'] * cfg['height'] * 6 / 1e6).round,
                'notes' => notes, 'calibrated' => File.file?(cal_path) }
       data['warning'] = 'Estimate is long; it can be cancelled any time' if sec > 3600
       done.call(true, "#{cfg['width']}x#{cfg['height']} #{cfg['type']} with #{engine}: about #{human(sec)}", data)
@@ -1023,7 +1029,7 @@ module ArchitectAI
               'fps' => cfg['fps'], 'frames_dir' => File.join(File.dirname(j['output']), "#{File.basename(j['output'], '.*')}_frames"),
               'frames' => frames && frames.map { |f| { 'eye' => m.call(f['eye']), 'target' => m.call(f['target']), 'fov' => f['fov'], 'lens' => f['lens'], 't' => f['t'] }.compact },
               'level' => cfg['type'] == 'panorama', 'duration_s' => cfg['duration_s'], 'passes' => cfg['passes'], 'exr' => cfg['exr'] ? true : nil, 'fast' => cfg['fast'] ? true : nil,
-              'tile_mp' => cfg['tile_mp'], 'control' => File.join(j['_work'], 'control.txt'),
+              'tile_mp' => cfg['tile_mp'], 'final_quality' => cfg['final_quality'] ? true : nil, 'control' => File.join(j['_work'], 'control.txt'),
               'fixtures' => (Procedural::BlenderLink.light_rig(model) rescue nil) } # the model's own typed fixtures (mm), for lamps the Blender side does not find by name
       cams[0]['level'] = cfg['type'] == 'panorama'
       if cfg['type'] == 'photo' && cfg['camera']['source'].to_s == 'room' # the planned views of the room: Blender ray-tests them against the real geometry and takes the first that passes

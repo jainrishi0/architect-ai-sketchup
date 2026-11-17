@@ -250,7 +250,48 @@ def advisory_checks(p, entry, area_check=True):
     out.append(_adv("adv:circulation", f"circulation <= {CIRC_GOOD:.0f} % of carpet", pct <= CIRC_GOOD + 0.05, f"{pct:.1f} %",
                     "halls, lobbies and landings are above the good-practice share (code-side limit 18 %, wasteful above 20 %)",
                     "merge the lobby into the living space or shorten the passage", "circulation.share"))
+    out += circulation_routes(p, entry) + [wet_room_extract(p)]
     return out
+
+
+# ---- archtmpl circulation-study / design-kitchen / design-bathroom (MIT): routes and extract, graph only, no dimensions ------
+
+def _reach(p, entry, block):
+    """Rooms reachable from the entry room without entering a room whose kind is in `block` (the room itself is the last step)."""
+    g, kind, seen, stack = p.graph(), p.kind, {entry}, [entry]
+    while stack:
+        for v in g[stack.pop()]:
+            if v not in seen:
+                seen.add(v)
+                if kind(v) not in block:
+                    stack.append(v)
+    return seen
+
+
+def circulation_routes(p, entry):
+    """archtmpl:circulation-study + adjacency-matrix. Two journeys that should stay apart: the guest / food route (entry to living, dining,
+    kitchen) must not cross a bedroom, and no bedroom may be reachable only through another bedroom."""
+    R, kind = p.rooms, p.kind
+    if entry not in R:
+        return []
+    private = ("bedroom", "bathroom", "wardrobe")
+    reach = _reach(p, entry, private)
+    cut = [R[r][0] for r in R if kind(r) in ("living", "dining", "kitchen") and r not in reach]
+    through = [R[r][0] for r in R if kind(r) == "bedroom" and r not in _reach(p, entry, ("bedroom", "bathroom", "wardrobe")) and r != entry]
+    return [_adv("adv:public-route", "living, dining and kitchen are reached from the entrance without crossing a bedroom", not cut, "; ".join(cut) + (" only through a bedroom or bath" if cut else ""),
+                 "the guest and food route and the sleeping zone share a room, so the two journeys cross", "open the room to the entrance lobby or passage, or swap the rooms", "plan:zoning"),
+            _adv("adv:bedroom-through-bedroom", "no bedroom is reached only through another bedroom", not through, "; ".join(through) + (" reached only through another bedroom" if through else ""),
+                 "one bedroom's door opens onto another's floor, so neither is private", "give the inner bedroom a door onto the passage or lobby", "plan:zoning")]
+
+
+def wet_room_extract(p):
+    """archtmpl:design-kitchen + design-bathroom. Every kitchen and bathroom has a way out for steam, smell and extract: a window on an outer wall or a shaft."""
+    R, kind = p.rooms, p.kind
+    wet = [r for r in R if kind(r) in ("kitchen", "bathroom")]
+    has = {w[0] for w in p.windows} | {s[0] for s in p.shafts}
+    bad = [R[r][0] for r in wet if r not in has]
+    return _adv("adv:wet-room-extract", "every kitchen and bathroom has a window or a shaft for extract", not bad, "; ".join(bad),
+                "an extract fan with no route out of the building only moves steam into the roof or the passage", "put the room on an outer wall with a window, or add a ventilation shaft", "kitchen.window")
 
 
 def vastu_advice(p, facing="S"):

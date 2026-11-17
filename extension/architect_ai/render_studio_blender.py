@@ -572,16 +572,18 @@ def tint_normalise():
             buf = np.empty(w_ * h_ * 4, dtype=np.float32)
             im.pixels.foreach_get(buf)
             px = buf.reshape(-1, 4)[:: max(1, (w_ * h_) // 40000), :3]
-            _MEAN_CACHE[key] = float((px[:, 0] * 0.2126 + px[:, 1] * 0.7152 + px[:, 2] * 0.0722).mean())
-        mean = max(0.05, _MEAN_CACHE[key])
-        gain = min(3.0, 1.0 / mean)
-        if gain < 1.1:
+            _MEAN_CACHE[key] = tuple(float(px[:, c].mean()) for c in range(3))  # per channel: a library picture is rarely neutral (cotton jersey is cool), and a shared gain kept its blue
+        mr, mg, mb = (max(0.05, v) for v in _MEAN_CACHE[key])
+        lum = 0.2126 * mr + 0.7152 * mg + 0.0722 * mb
+        gains = tuple(min(3.0, lum / v / max(lum, 0.05)) for v in (mr, mg, mb))  # each channel to the picture's own grey: the picture only adds the weave, the finish is the colour
+        if max(gains) < 1.1 and min(gains) > 0.9:
             continue
+        gain = None
         src = b.inputs["Base Color"].links[0].from_socket
         mx = nt.nodes.new("ShaderNodeMix")
         mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
         mx.inputs[0].default_value = 1.0
-        mx.inputs[7].default_value = (gain, gain, gain, 1.0)
+        mx.inputs[7].default_value = (*gains, 1.0)
         nt.links.new(src, mx.inputs[6])
         nt.links.new(mx.outputs[2], b.inputs["Base Color"])
         n += 1
@@ -593,7 +595,7 @@ _MEAN_CACHE = {}
 
 # Albedo grading toward the sampled tones of the owner's picture (measured as mean RGB of the same regions in the render and in the
 # reference, SPEC_v2): the lacquer / greige wall field is a warm greige, not cream white; the throw is darker. (name regex, sRGB multiplier)
-_TONES = [(_re.compile(r"boucle|stone.?bench|teddy", _re.I), (1.0, 1.0, 1.0)),  # light oat boucle: the library tint untouched (never a lever for a zone mean)
+_TONES = [(_re.compile(r"boucle|stone.?bench|teddy", _re.I), (0.62, 0.62, 0.62)),  # oat boucle, mid oat-grey when lit (the photo bench ~150,140,128): the library tint untouched (never a lever for a zone mean)
           (_re.compile(r"gypsum|warm.?white.?paint|^ai.?white.?paint", _re.I), (0.90, 0.89, 0.88)),
           (_re.compile(r"wardrobe.?back|dark.?smoked.?oak", _re.I), (0.60, 0.60, 0.66)),
           (_re.compile(r"pale.?greige", _re.I), (1.25, 1.15, 1.05)), (_re.compile(r"greige.?velvet", _re.I), (0.82, 0.78, 0.72)), (_re.compile(r"(beige|cream).?lacquer", _re.I), (0.58, 0.55, 0.52)),
@@ -602,7 +604,7 @@ _TONES = [(_re.compile(r"boucle|stone.?bench|teddy", _re.I), (1.0, 1.0, 1.0)),  
           (_re.compile(r"duvet|percale|sheet", _re.I), (1.45, 1.42, 1.38)),
           (_re.compile(r"travertine", _re.I), (0.6, 0.58, 0.55)),
           (_re.compile(r"travesseiro|pillow", _re.I), (1.0, 1.0, 1.0)),
-          (_re.compile(r"rug|loop.?pile", _re.I), (2.5, 2.35, 2.1))]
+          (_re.compile(r"rug|loop.?pile", _re.I), (1.45, 1.35, 1.2))]
 
 
 def tone_pass():
@@ -803,6 +805,51 @@ def quilt_pass():
         nt.links.new(bp.outputs["Normal"], nrm)
         n += 1
     return n
+
+
+FINAL = bool(job.get("final_quality")) or (W * H >= 20_000_000)
+
+
+def final_detail_pass():
+    """The library maps are 1K (one picture per ~0.3-1.8 m): at 8K-18K a single texel covers several pixels and every finish goes soft.
+    Final quality: cubic filtering on every picture, and a fine procedural micro-relief (object space, ~1 mm) added to the normal of every
+    picture finish, so grain, weave and pores stay readable where the map runs out. Glass, mirrors and emitters are left alone."""
+    n = 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0:
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        imgs = [x for x in nt.nodes if x.type == "TEX_IMAGE"]
+        if b is None or not imgs:
+            continue
+        for t in imgs:
+            try:
+                t.interpolation = "Cubic"
+            except (AttributeError, TypeError):
+                pass
+        try:
+            if b.inputs["Transmission Weight"].default_value > 0.5 or b.inputs["Metallic"].default_value > 0.9 or b.inputs["Emission Strength"].default_value > 0.0:
+                continue
+        except KeyError:
+            pass
+        co = nt.nodes.new("ShaderNodeTexCoord")
+        fine = nt.nodes.new("ShaderNodeTexNoise")
+        grain = 1500.0 if _re.search(r"fabric|linen|velvet|boucle|wool|cloth|jersey|jacquard|percale|duvet|rug|knit", mat.name, _re.I) else 700.0
+        fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value, fine.inputs["Roughness"].default_value = grain, 8.0, 0.62
+        nt.links.new(co.outputs["Object"], fine.inputs["Vector"])
+        bp = nt.nodes.new("ShaderNodeBump")
+        bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = 0.35, 0.0006
+        nt.links.new(fine.outputs["Fac"], bp.inputs["Height"])
+        nrm = b.inputs["Normal"]
+        if nrm.is_linked:
+            nt.links.new(nrm.links[0].from_socket, bp.inputs["Normal"])
+        nt.links.new(bp.outputs["Normal"], nrm)
+        n += 1
+    return n
+
+
+FINAL_DETAIL = final_detail_pass() if FINAL else 0
 
 
 TEX_LAID = texture_pass()
@@ -1245,10 +1292,11 @@ def aim_sun(default=(115.0, 40.0)):
 
 PRESET = {  # meter (median display grey), white balance (kelvin of a lamp made neutral), contrast, bloom
     "day": (0.50, 7600.0, 0.14, 0.10), "site_sun": (0.50, 7600.0, 0.14, 0.10), "overcast": (0.50, 5600.0, 0.03, 0.06),
-    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.50, 2650.0, 0.45, 0.22), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
+    "golden_hour": (0.40, 7800.0, 0.10, 0.18), "warm_evening": (0.50, 3000.0, 0.45, 0.22), "dusk": (0.38, 4600.0, 0.12, 0.28), "night": (0.40, 4300.0, 0.20, 0.40),
 }
 METER, _WB, _CON, _BLOOM = PRESET.get(MODE, PRESET["day"])
 METER = float(LIGHT.get("meter", METER))
+_WB = float(LIGHT.get("wb", _WB))  # tuning aid: white balance override
 if "vignette" not in POST:
     POST["vignette"] = {"night": 0.45, "dusk": 0.35, "golden_hour": 0.25, "warm_evening": 0.14}.get(MODE, 0.12)
 METER_PCT = {"night": 82, "dusk": 70, "golden_hour": 60, "warm_evening": 55}.get(MODE, 50)  # a night room is metered on its lit parts, not its dark corners
@@ -1682,10 +1730,12 @@ if engine == "EEVEE":
         pass
 else:
     scene.render.engine = "CYCLES"
+    if bool(job.get("final_quality")) or W * H >= 20_000_000:  # final quality: at least 256 samples (a clean base for the denoiser at 8K and up)
+        job["samples"] = max(int(job["samples"]), int(job.get("final_samples") or 256))
     scene.cycles.samples = int(job["samples"])
     scene.cycles.use_denoising = bool(POST.get("denoise", True))
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.02 if job["samples"] >= 128 else 0.04
+    scene.cycles.adaptive_threshold = 0.008 if (bool(job.get("final_quality")) or W * H >= 20_000_000) else (0.02 if job["samples"] >= 128 else 0.04)
     # interiors: light tree for many lamps, OIDN (on the GPU where the build has it) with albedo and normal guides, more bounces
     for _k, _v in (("denoiser", "OPENIMAGEDENOISE"), ("denoising_use_gpu", True), ("denoising_prefilter", "ACCURATE"),
                    ("denoising_input_passes", "RGB_ALBEDO_NORMAL"), ("use_light_tree", True), ("max_bounces", 12), ("diffuse_bounces", 6),
@@ -1759,7 +1809,7 @@ def aim(cam, eye, target, two_point=False, level=False):
 
 WARM_EVENING_PIN = None  # (a fixed number could not follow a changed model: see meter_clay)
 CLAY_TARGET = 0.30
-CLAY_OFFSET = 0.12  # calibrated on the reference bedroom: clay stops + offset = the exposure that gave the owner-approved material tones
+CLAY_OFFSET = 0.7  # calibrated on the reference bedroom: clay stops + offset = the exposure that gave the owner-approved material tones
 
 
 def meter_clay(target_grey):
@@ -1976,7 +2026,41 @@ def seam_check(img, xs, ys):
     return round(worst, 2), n
 
 
+def render_region(tag):
+    """A test crop of a big picture: only the pixels of job["region"] = [x0, y0, x1, y1] (full-size frame) are rendered, in tiles that fit the
+    card, and returned in a frame of zeros the size of the picture (so post and size checks stay as they are); the writer crops it."""
+    x0, y0, x1, y1 = (int(v) for v in job["region"])
+    out = np.zeros((H, W, 3), dtype=np.uint8)
+    tile = int(job.get("region_tile") or 4096)
+    tmp = f"{job['base']}.studio_{tag}_reg.png"
+    t0 = time.time()
+    for ty in range(y0, y1, tile):
+        for tx in range(x0, x1, tile):
+            ex1, ey1 = min(tx + tile, x1), min(ty + tile, y1)
+            ex0, ey0 = max(0, tx - 48), max(0, ty - 48)
+            ex1p, ey1p = min(W, ex1 + 48), min(H, ey1 + 48)
+            scene.render.use_border, scene.render.use_crop_to_border = True, True
+            scene.render.border_min_x, scene.render.border_max_x = ex0 / W, ex1p / W
+            scene.render.border_min_y, scene.render.border_max_y = (H - ey1p) / H, (H - ey0) / H
+            scene.render.filepath = tmp
+            progress("rendering", 0, 1)
+            bpy.ops.render.render(write_still=True)
+            b = read_png(tmp)
+            h_, w_ = min(b.shape[0], ey1p - ey0), min(b.shape[1], ex1p - ex0)
+            cx0, cy0 = tx - ex0, ty - ey0
+            ww, hh = min(ex1 - tx, w_ - cx0), min(ey1 - ty, h_ - cy0)
+            out[ty:ty + hh, tx:tx + ww] = b[cy0:cy0 + hh, cx0:cx0 + ww]
+            del b
+    scene.render.use_border = False
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    result["tiles"] = {"region": [x0, y0, x1, y1], "tile": tile, "seconds": round(time.time() - t0, 1), "vram_free_mb": round(vram_free_mb())}
+    return out
+
+
 def render_tiles(tag):
+    if job.get("region"):
+        return render_region(tag)
     rows, cols, pad, tile_mp = plan_tiles()
     xs = [W * c // cols for c in range(cols + 1)]
     ys = [H * r // rows for r in range(rows + 1)]
@@ -2130,7 +2214,7 @@ def paused():
 # ---- the job ------------------------------------------------------------------------------------------------------------
 cams = job["cameras"]
 bands = int(job.get("bands", 1))
-result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "toned": TONED, "quilted": QUILTED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
+result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "final_quality": FINAL, "final_detail": FINAL_DETAIL, "toned": TONED, "quilted": QUILTED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
           "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal, "fixtures": FIX, "lamps_on": LAMPS_ON, "ceiling_cap": CEILING_CAP}, "sun_aim": SUN_AIM, "window_nd": WINDOW_ND, "fast": FAST,
           "backdrop_trees": BACKDROP, "passes": PASSES})
 def pick_hero(hero, aspect):
@@ -2442,6 +2526,10 @@ else:
     img = render_tiles("still")
     progress("post", 0, 1)
     result["post_s"] = post(img)
+    if job.get("region"):
+        rx0, ry0, rx1, ry1 = (int(v) for v in job["region"])
+        img = np.ascontiguousarray(img[ry0:ry1, rx0:rx1])
+        H, W = img.shape[0], img.shape[1]
     outp = unique_path(job["output"])
     write_png(outp, img)
     result["output"] = outp
