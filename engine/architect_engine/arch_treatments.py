@@ -349,10 +349,10 @@ def cane_panel(length, height, lod=2, material="oak", pitch=22, **_):
                  f"Cane panel {round(length)} x {round(h)} mm")
 
 
-def glass_wardrobe(length, height, lod=2, frame="black_metal", glass="clear_glass", **_):
+def glass_wardrobe(length, height, lod=2, frame="black_metal", glass="clear_glass", top=None, **_):
     """Built-in glass-fronted wardrobe wall: black-framed glass doors on a 450 mm carcass line with LED strips at the jambs
     (a built-in; loose wardrobes belong to the furniture generators)."""
-    top = min(height - 20, 2700)
+    top = min(height - 20, 2700) if top is None else top  # top: a taller carcass (the bedroom recipe's wardrobe runs to the ceiling)
     n = max(2, round(length / 600))
     w = length / n
     fr, gl, leds = [], [], []

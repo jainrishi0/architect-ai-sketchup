@@ -305,10 +305,10 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
-BED = dict(mw=1481.0, ml=1809.5, fm_x=104.9, fm_y=196.5, fm_yb=69.1, mt=474.4, ft=274.9, rf=778.3, rb=36.0, er=40.0, mrf=233.1, mer=7.1,
-           hb_x0=-7.3, hb_x1=2491.8, hb_top=1115.1, hb_y0=8.4, hb_y1=159.1, hb_rt=169.0, ip_in=52.3, ip_zb=64.0, ip_top=987.9, ip_y0=-90.9,
-           ip_y1=29.8, ip_rt=247.9, pd=401.6, p1x=0.3, p1w=556.5, p2x=0.8, p2w=843.6, py=303.5, ph=437.9, bx=0.5, by=362.6, bl=495.6,
-           br=62.0, tw=609.1, tl=1986.8, rx=0.5, ry=393.1, rang=-26.6, ce0=0.6, ce1=0.4, fold_amp=55.0, fine=6.0)
+BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=428.4, ft=213.0, rf=300.0, rb=87.4, er=64.0, mrf=200.5, mer=65.7,
+           hb_x0=-292.4, hb_x1=2615.9, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=151.6, ip_zb=28.0, ip_top=1031.4, ip_y0=-77.9,
+           ip_y1=136.4, ip_rt=309.3, pd=401.6, p1x=0.267, p1w=726.7, p2x=0.753, p2w=983.8, py=392.5, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=62.0,
+           tw=651.0, tl=2021.4, rx=0.608, ry=440.6, rang=-15.3, ce0=0.627, ce1=0.411, fold_amp=55.0, fine=6.0)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -445,7 +445,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
 
 
 # ---- bedside, lamp, bust ----------------------------------------------------------------------------------------
-LAMP = dict(bw=223.3, bh=209.2, ar=5.1, az=210.0, depth=282.8, sz0=334.5, sz1=625.9, sr0=339.0, sr1=193.8)
+LAMP = dict(bw=187.3, bh=223.6, ar=2.0, az=150.0, depth=364.4, sz0=334.5, sz1=640.3, sr0=339.0, sr1=193.8)
 
 
 def table_lamp_stone(lod=2, **_):
@@ -484,7 +484,7 @@ def _shell(r0, r1, z0, z1, a0, a1, seg):
     return _fix(m)
 
 
-DRUM = dict(r=250.0, h=429.2, lamp_dx=40.8, lamp_dy=-142.8)
+DRUM = dict(r=250.0, h=429.2, lamp_dx=76.8, lamp_dy=-157.2)
 
 
 def bedside_drum(r=270, h=540, lod=2, **_):
@@ -508,8 +508,7 @@ def bedside_drum(r=270, h=540, lod=2, **_):
     return _wrap("Round drum bedside", kids, role="bedside")
 
 
-BUST = dict(hx=283.3, hy=102.9, h=912.1, rc=40.0, pdx=-112.7, pdy=246.6, bz=415.8, bdx=15.8, bdy=74.1, bs=0.9, ph=400.0, phx=212.9,
-            phy=225.0)
+BUST = dict(hx=365.0, hy=100.0, h=1030.0, rc=40.0, pdx=60.0, pdy=0.0, bz=504.0, bdx=526.0, bdy=-346.0, bs=0.86, ph=490.0, phx=152.9, phy=225.0)
 
 
 def bust_block(lod=2, **_):
@@ -537,9 +536,9 @@ def bust_block(lod=2, **_):
 
 
 # ---- bench ----------------------------------------------------------------------------------------------------------
-BENCH = dict(rl=177.2, rr=249.5, cyl=332.8, cyr=268.1, length=1005.9, depth=632.9, zs=253.2, seat_h=160.8, er=102.2, cush_x=159.4,
-             cush_w=228.4, cush_d=300.6, cush_t=114.2, bol_r=76.0, bol_dx=194.2, bol_z=20.0, bol_len_trim=30.0, sph_r=125.9, sph_dx=256.7,
-             leg_x0=186.5, leg_x1=187.2, leg_y=275.0, leg_yb=88.6)
+BENCH = dict(rl=177.2, rr=249.5, cyl=332.8, cyr=268.1, length=1170.0, depth=575.3, zs=253.2, seat_h=100.8, er=126.2, cush_x=63.4, cush_w=286.0,
+             cush_d=315.0, cush_t=75.8, bol_r=63.0, bol_dx=196.6, bol_z=56.0, bol_len_trim=30.0, sph_r=112.9, sph_dx=269.7, leg_x0=77.0,
+             leg_x1=180.0, leg_y=215.0, leg_yb=88.6)
 
 
 def bench_oval(lod=2, length=1300, depth=560, **kw):
@@ -643,7 +642,7 @@ def _bar(p0, p1, w=14.0):
 
 
 def loop_pendant(span=1000, drop=0, lod=2, **_):
-    """Loop pendant of reference 39 (fitted to the photo at the proof camera, within about 30 px): two deep narrow U loops of 13 mm black
+    """Loop pendant of reference 39 (measured on the photo at its own level, shifted-lens camera): two deep narrow U loops of 13 mm black
     rod, four ceiling points, each loop ONE smooth curve (ceiling -> long descent -> rounded bottom -> back up; two cubic Beziers with a
     vertical start, never straight-then-flat). Two pure-white LED bars hang low in the loops and run between the arms of different
     loops: the short one nearly level, the long one diagonal, crossing near their left ends. Local frame: centre of the fixture at the
@@ -651,7 +650,7 @@ def loop_pendant(span=1000, drop=0, lod=2, **_):
     s = SEG[lod]
     k = float(span) / 1000.0
     P = lambda x, y, z: (x * k, y * k, z)
-    loops = [(P(-339, -142, 0), P(293, -213, -1130), P(590, -246, 0)), (P(-498, 333, 0), P(-122, 330, -890), P(467, 326, 0))]
+    loops = [(P(-382, -358, 0), P(84, -194, -1175), P(560, -26, 0)), (P(-567, -16, 0), P(-14, 225, -1119), P(389, 400, 0))]  # ray-cast at the measured camera: ceiling points on the ceiling plane, the rest on each loop's own vertical plane
     n = 24 * s
     curves, rods, roses = [], [], []
     for CL, B, CR in loops:
@@ -672,8 +671,8 @@ def loop_pendant(span=1000, drop=0, lod=2, **_):
         t = P(*t)
         return min(curve, key=lambda q: (q[0] - t[0]) ** 2 + (q[1] - t[1]) ** 2 + (q[2] - t[2]) ** 2)
     outer, inner = curves
-    bars = [_bar(snap(outer, (-280, -85, -780)), snap(inner, (406, 307, -780))),  # short, nearly level
-            _bar(snap(inner, (-406, 285, -700)), snap(outer, (522, -231, -700)))]  # long, diagonal
+    bars = [_bar(snap(outer, (-279, -322, -922)), snap(inner, (317, 369, -891))),  # outer loop's left arm to the inner loop's right arm, nearly level
+            _bar(snap(inner, (-465, 28, -785)), snap(outer, (482, -53, -822)))]  # inner loop's left arm to the outer loop's right arm
     kids = [_grp("Loop rods", rods, "black_metal", role="pendant", smooth=True), _grp("LED bars", bars, "led_white", role="emitter"),
             _grp("Ceiling roses", roses, "black_metal", role="pendant")]
     return _light("Loop pendant", kids, 3600, 3000, 36)

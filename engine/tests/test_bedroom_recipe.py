@@ -156,7 +156,7 @@ class RoomLevel(unittest.TestCase):
         self.assertNotIn("Table lamp", got)
         for want in ("Platform bed", "Pendant - loop", "Mirror - full height", "Bench - oval boucle"):
             self.assertIn(want, got)
-        self.assertNotIn("Glass wardrobe - side wall", got)  # never on a side wall: the wardrobe is in the bed-wall recess
+        self.assertNotIn("Glass wardrobe - side wall", got)  # never a separate side-wall piece: the wardrobe is the return wing inside the bed-wall tree
         self.assertTrue(any(n.startswith("Downlight") for n in got))
         self.assertTrue(all(not n.startswith(("Wall ", "Beam ")) for n in got), got)
         self.assertIsInstance(notes, list)

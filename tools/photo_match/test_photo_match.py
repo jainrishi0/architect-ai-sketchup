@@ -23,6 +23,10 @@ class PhotoMatch(unittest.TestCase):
         self.assertGreater(pm.part_iou(img, names, trace, {"cube": ["Cube"]}, 400, 400)["cube"][0], 0.9)
         self.assertAlmostEqual(cam.on_plane_z(200, 200 + half, 500)[1], -500, delta=15)  # bottom edge of the front face lies on y = -500
 
+    def test_level_camera_from_vanishing_points(self):
+        import level_camera
+        level_camera.selftest()  # a synthetic box room: focal, horizon row and yaw come back from the lines alone
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,11 +13,14 @@ from . import bedroom_suite as BS  # registers the treatment
 RECIPE = BS.RECIPE
 
 
-# Measured against the reference photo (tools/photo_match, fitted camera): origin of each piece in the bed's own frame (x along the bed width,
-# y toward the wall), relative to the bed's origin; BED_NUDGE moves the bed itself from where the old centring put it.
-BED_NUDGE = (98.8, 139.3)
-PIECE_AT = {"bust": (-305.6, 2219.9), "drum": (2196.0, 1753.6), "bench": (18.8, -659.0)}
-BENCH_YAW = 2.40
+# Measured on the reference photo (tools/photo_match: level shifted-lens camera from the photo's own vanishing points, MoGe-2 metric depth for the
+# scale, SAM 2.1 masks for the fit). Positions are in the bed's own frame, mm from its origin (the foot-left corner of the frame; x across the bed
+# toward the window side, y toward the bed wall).
+PIECE_AT = {"bust": (-834.0, 2337.0), "drum": (2588.4, 1918.6), "bench": (775.0, -700.0), "pendant": (1089.0, 450.0)}
+BENCH_YAW = 0.0
+GLOBES = ((-510.0, 2347.0, (1981, 1791, 1602)), (-763.0, 2347.0, (1337, 1138)))  # two strings in front of the black glass: (x, y, globe centres above the floor)
+GLOBE_R = 90.0
+RUG = (-360.0, -703.0, 2950.0, 1997.0)  # the rug's rectangle (x0, y0, x1, y1): 0.36 m past the bed frame on the wardrobe side, 0.74 m on the window side, 0.7 m past the foot
 
 
 def _local_to_world(origin, rot_deg, lx, ly):
@@ -76,15 +79,17 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
     centre, (lo, hi) = _centre(bed_op, tree_bounds)
     ew, ed = hi[0] - lo[0], hi[1] - lo[1]
     fu = furr or 0.0  # finish_room passes the furring decided for the room
-    mw = max(1400.0, min(1800.0, ew - 160))
-    ml = max(1900.0, min(2100.0, ed - 250))
-    tree = BF.platform_bed(mw, ml, lod)
+    tree = BF.platform_bed(BF.BED["mw"], BF.BED["ml"], lod)  # always the measured bed: every other piece is placed from its frame
     nlo0, nhi0 = tree_bounds(tree)
     # the old bed's back stood on the structural wall; the new bed's back stands on the panel plane (fu in front of it), whatever its depth is
     shift = ed / 2 - fu - (nhi0[1] - nlo0[1]) / 2
     centre = (centre[0] + back[0] * shift, centre[1] + back[1] * shift)
     nb = place(tree, centre, back, floor_z + 16)  # the bed stands on the rug
-    nb["at"] = [round(v, 2) for v in (*_local_to_world(nb["at"], nb["rot"], *BED_NUDGE), nb["at"][2])]
+    # the bed's FRAME, not its wider back pad, is centred on the plan bed's axis (photo: the frame's middle is the beige field's middle)
+    tlo, thi = tree_bounds(next(n for n, _ in P.walk(tree) if n["name"] == "Bed tray"))
+    nb["at"] = [round(v, 2) for v in (*_local_to_world(nb["at"], nb["rot"], (nlo0[0] + nhi0[0]) / 2 - (tlo[0] + thi[0]) / 2, 0.0), nb["at"][2])]
+    if not poly.buffer(30).contains(_foot({"tree": tree, "at": nb["at"], "rot": nb["rot"]}, tree_bounds)):
+        return ["the bed of the recipe (2.2 m frame, 2.9 m headboard) does not fit this room: the bed and bedsides of the plan are kept"]
     bed_op.update({k: nb[k] for k in ("tree", "name", "at", "rot")})
     bed_op["name"] = "Platform bed"
     nlo, nhi = tree_bounds(tree)
@@ -97,13 +102,13 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
         wc = (wc[0] - back[0] * fu, wc[1] - back[1] * fu)
         sgn = 1 if (wc[0] - centre[0]) * side[0] + (wc[1] - centre[1]) * side[1] > 0 else -1
         toward = (side[0] * sgn) * wardrobe_dir[0] + (side[1] * sgn) * wardrobe_dir[1] > 0
-        tr = BF.bust_block(lod) if toward else BF.bedside_drum(min(300, max(240, (hi2[0] - lo2[0]) / 2)), 540, lod)
+        tr = BF.bust_block(lod) if toward else BF.bedside_drum(BF.DRUM["r"], BF.DRUM["h"], lod)  # the measured drum, not the plan bedside's width
         tb = tree_bounds(tr)
         half = (tb[1][0] - tb[0][0]) / 2
         along = (wc[0] - centre[0]) * side[0] + (wc[1] - centre[1]) * side[1]
         # the drum hugs the tray (width mw + 300), 30 clear of its edge (photo: drum and lamp right beside the bed); the bust pad on the wardrobe side
         # touches the back pad's edge instead (photo: the pad wraps behind the bedsides, the bust pad stands against its left end)
-        off = (bw_ / 2 + half + 20) if toward else ((mw + 300) / 2 + half + 30)
+        off = (bw_ / 2 + half + 20) if toward else ((BF.BED["mw"] + 300) / 2 + half + 30)
         nc = (wc[0] + side[0] * (sgn * off - along), wc[1] + side[1] * (sgn * off - along))
         if not poly.buffer(-60).contains(Pt(nc)):
             nc = wc
@@ -117,11 +122,14 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
         if toward:
             bust_at = nc
     top = ceil_top - ceiling_drop
-    rc = (centre[0] - back[0] * 300, centre[1] - back[1] * 300)  # rug: 0.9 m beyond the bed on the room sides, shrunk to fit
+    here = lambda lx, ly: _local_to_world(nb["at"], nb["rot"], lx, ly)  # noqa: E731  a measured bed-frame position in the plan
+    rx0, ry0, rx1, ry1 = RUG
+    rc = here((rx0 + rx1) / 2, (ry0 + ry1) / 2)
+    half = (ry1 - ry0) / 2
     fr = None
-    for db_ in (bd_ / 2 - 300, bd_ / 2 - 500, bd_ / 2 - 700, bd_ / 2 - 900):  # the photo's rug runs well past the foot and under the bench; the back edge gives way first
-        fr = fit_rect(poly, rc, back, bw_ + 2000, bd_ / 2 + 300 + 1300, db_, steps=10)
-        if fr and fr[1] >= bd_ / 2 + 300 + 1000:
+    for db_ in (half, half - 200, half - 400, half - 600):  # the rug runs past the foot and under the bench; the back edge gives way first
+        fr = fit_rect(poly, rc, back, rx1 - rx0, half, db_, steps=10)
+        if fr and fr[1] >= half - 300:
             break
     if fr:
         ww, df, db = fr
@@ -130,39 +138,35 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
         op = place(rug, mid, back, floor_z + 1)
         ops.append({**op, "name": "Rug - ribbed oat", "tag": "AI Soft furnishings", "_zone": zone,
                     "item": {"type": "part", "category": "Soft furnishings - rug", "kind": "rug"}})
-        if (ww, df) != (bw_ + 2000, bd_ / 2 + 1600):
-            notes.append(f"rug fitted to the room: {round(ww)} mm wide")
+        if (round(ww), round(df + db)) != (round(rx1 - rx0), round(ry1 - ry0)):
+            notes.append(f"rug fitted to the room: {round(ww)} x {round(df + db)} mm")
     else:
         notes.append("rug skipped: room too tight")
-    # the photo's bench touches the foot's line (gap about 100) and stands 400 toward the wardrobe side of the bed's centre line (measured on the fitted camera)
-    bc = (centre[0] - back[0] * (bd_ / 2 + 100 + 280) + wardrobe_dir[0] * 400.0, centre[1] - back[1] * (bd_ / 2 + 100 + 280) + wardrobe_dir[1] * 400.0)
+    bench = BF.bench_oval(lod, 3000, 3000)  # its size is the measured one (BF.BENCH)
+    pb = here(*PIECE_AT["bench"])
+    blo, bhi = tree_bounds(bench)
+    bc = _local_to_world(pb, nb["rot"] + BENCH_YAW, (blo[0] + bhi[0]) / 2, (blo[1] + bhi[1]) / 2)
     if poly.buffer(-300).contains(Pt(bc)):
-        op = place(BF.bench_oval(lod, min(1500.0, bw_ - 350), 560), bc, back, floor_z + 1)
-        pb = _local_to_world(nb["at"], nb["rot"], *PIECE_AT["bench"])
-        if poly.buffer(-300).contains(Pt(pb)):
-            op["at"] = [round(pb[0], 2), round(pb[1], 2), op["at"][2]]
-            op["rot"] = round(op["rot"] + BENCH_YAW, 2)
-        ops.append({**op, "name": "Bench - oval boucle", "tag": "AI Furniture", "_zone": zone,
+        ops.append({"op": "furniture", "tree": bench, "name": "Bench - oval boucle", "at": [round(pb[0], 2), round(pb[1], 2), floor_z + 1],
+                    "rot": round(nb["rot"] + BENCH_YAW, 2), "tag": "AI Furniture", "_zone": zone,
                     "item": {"type": "furniture", "template": "bench_boucle", "status": "fixture"}})
     else:
         notes.append("bench skipped: no room at the foot of the bed")
-    # photo: the pendant's four ceiling points centre 470 toward the wardrobe side of the bed's axis and 0.31 of the bed depth in front of its middle (fitted camera)
-    pc = (centre[0] - back[0] * bd_ * 0.31 + wardrobe_dir[0] * 470.0, centre[1] - back[1] * bd_ * 0.31 + wardrobe_dir[1] * 470.0)
+    pc = here(*PIECE_AT["pendant"])  # the middle of the pendant's four ceiling points
     if not poly.buffer(-300).contains(Pt(pc)):
-        pc = (centre[0] - back[0] * bd_ * 0.31, centre[1] - back[1] * bd_ * 0.31)
-    lp = BF.loop_pendant(min(1000.0, bw_ - 200), 520, lod)  # photo: the long bar spans about half of the 1.8 m the generator defaults to, at this camera
-    ops.append({"op": "furniture", "tree": lp, "name": "Pendant - loop", "at": [round(pc[0], 1), round(pc[1], 1), round(top, 1)],
-                "rot": round(math.degrees(math.atan2(back[1], back[0])) - 90, 1), "tag": "AI Lighting & Electrical", "_zone": zone,
+        pc = centre
+    ops.append({"op": "furniture", "tree": BF.loop_pendant(1000.0, 0, lod), "name": "Pendant - loop", "at": [round(pc[0], 1), round(pc[1], 1), round(top, 1)],
+                "rot": round(nb["rot"], 1), "tag": "AI Lighting & Electrical", "_zone": zone,
                 "item": {"type": "item", "category": "Lighting - pendant", "kind": "lighting"}})
     if bust_at:
-        # photo (fitted true-60 camera): the globes hang in front of the display glass, 60 beyond the back pad's wardrobe-side edge and 110 in front of the
-        # panel plane, centres 1620 / 1489 / 1348 / 1149 / 1017 above the floor (the lowest about 1.0-1.1 m)
-        cs = tuple(max(120.0, top - (floor_z + h)) for h in (1620, 1489, 1348, 1149, 1017))
-        gx = centre[0] + wardrobe_dir[0] * (bw_ / 2 + 60.0) + back[0] * (bd_ / 2 - 110.0)
-        gy = centre[1] + wardrobe_dir[1] * (bw_ / 2 + 60.0) + back[1] * (bd_ / 2 - 110.0)
-        ops.append({"op": "furniture", "tree": BF.globe_string(cs), "name": "Pendant - opal globe string",
-                    "at": [round(gx, 1), round(gy, 1), round(top, 1)], "rot": 0,
-                    "tag": "AI Lighting & Electrical", "_zone": zone, "item": {"type": "item", "category": "Lighting - pendant", "kind": "lighting"}})
+        for gx, gy, hs in GLOBES:  # two cords of opal globes in front of the black glass, beside the bust pad
+            gp = here(gx, gy)
+            if not poly.buffer(-40).contains(Pt(gp)):
+                continue
+            cs = tuple(max(120.0, top - (floor_z + h)) for h in hs)
+            ops.append({"op": "furniture", "tree": BF.globe_string(cs, GLOBE_R), "name": "Pendant - opal globe string",
+                        "at": [round(gp[0], 1), round(gp[1], 1), round(top, 1)], "rot": 0,
+                        "tag": "AI Lighting & Electrical", "_zone": zone, "item": {"type": "item", "category": "Lighting - pendant", "kind": "lighting"}})
     return notes
 
 
@@ -268,8 +272,6 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
     drop = 0.0  # this recipe's ceiling is flat (cad_house forces it): the pendants and the downlight trims sit on the slab face
     fu = furr_for(face, a, nn)
     notes = BR_apply(ops, zone, floor_z, bed, sides, (-u[0], -u[1]), back, SP(face).buffer(0), floor_z + H, place, lod, drop, fu)
-    if not fu:
-        notes.append("wardrobe recess dropped: the room is too shallow to furr the bed wall out (the wardrobe stands flush in front of it)")
     near = _centre(bed, tree_bounds)[0] if bed else None
     gone = [o for o in ops if o.get("_zone") == zone and o["name"].startswith(("Rug ", "Track light")) and not o["name"].startswith("Rug - ribbed")]
     if gone:  # the plan's own rug and the feature wall's track light: the recipe brings its own rug, and the wall is washed by its LED reveals
@@ -300,9 +302,9 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
     wall_op = next((o for o in ops if o.get("_zone") == zone and o["name"].startswith("Feature wall")), None)
     has_w = bool(wall_op) and any(n["name"] == "Glass wardrobe with contents" for n, _ in P.walk(wall_op["tree"]))
     used_span = None
-    # no wardrobe on a side wall: the glass wardrobe lives in the recess at the left end of the bed wall (bedroom_suite.bed_wall)
+    # the glass wardrobe is the return wing at the left end of the bed wall (bedroom_suite.bed_wall), never a separate side-wall piece
     if not has_w:
-        notes.append('glass wardrobe not built: the bed wall is too short for the recess beside the bed')
+        notes.append('glass wardrobe not built: the bed wall is too short for the black glass and the wardrobe return beside the bed')
     mirror_sp = perp[0] if len(perp) >= 2 else None  # with two free side walls the mirror takes the wardrobe-end one (left, as in the reference)
     used_span = None
     mirrors = [x for x in perp if x is not used_span]
@@ -310,7 +312,15 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
     if mirrors:
         sp = mirror_sp or mirrors[0]
         m0, m1 = sp[3], sp[4]
-        Lm = m1 - m0  # the whole side wall, floor to ceiling
+        if has_w and side_of(sp) < (t0 + t1) / 2:  # the wardrobe return and its pillar stand at this end: the mirror stops at the pillar
+            keep = BS.WARD["pillar_near"] + BS.WARD["pillar_w"]
+            dn = sp[1][0] * nn[0] + sp[1][1] * nn[1]  # how fast walking the span leaves the bed wall
+            d0 = (sp[0][0] - a[0]) * nn[0] + (sp[0][1] - a[1]) * nn[1]
+            if dn > 0.5:
+                m0 = max(m0, (keep - d0) / dn)
+            elif dn < -0.5:
+                m1 = min(m1, (keep - d0) / dn)
+        Lm = max(m1 - m0, 300.0)  # the side wall up to the pillar, floor to ceiling
         put_on(sp, (m0 + m1) / 2 - Lm / 2, (m0 + m1) / 2 + Lm / 2, build("wall_mirror", Lm, H, lod), "Mirror - full height", "AI Decor",
                {"type": "part", "category": "Finish - full-height wall mirror", "kind": "finish"})
         qa = ((sp[0][0] + sp[1][0] * ((m0 + m1) / 2) + sp[2][0] * 14.0), (sp[0][1] + sp[1][1] * ((m0 + m1) / 2) + sp[2][1] * 14.0))
@@ -323,9 +333,9 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
     from shapely.geometry import Point as _Pt
     depth = max((x - a[0]) * nn[0] + (y - a[1]) * nn[1] for x, y in face)
     # two pairs of white-bezel downlights as in the photo: one over the wardrobe-side middle of the room, one nearer the bed wall on the window side
-    for fr_t, fr_d in ((0.30, 0.46), (0.82, 0.28)):
+    for fr_t, fr_d in ((0.295, 0.48), (0.806, 0.112)):  # measured: 2.95 m and 0.69 m from the bed wall
         for k in (0, 1):
-            tt, dd = t0 + fr_t * (t1 - t0) + k * 130.0, fr_d * depth - k * 55.0
+            tt, dd = t0 + fr_t * (t1 - t0) + (k - 0.5) * 120.0, fr_d * depth
             p = (a[0] + u[0] * tt + nn[0] * dd, a[1] + u[1] * tt + nn[1] * dd)
             if SP(face).buffer(0).buffer(-250).contains(_Pt(p)):
                 ops.append({"op": "furniture", "tree": AT.recessed_downlight(lod, 90), "name": "Downlight - recessed pair", "at": [round(p[0], 1), round(p[1], 1), round(top, 1)],
