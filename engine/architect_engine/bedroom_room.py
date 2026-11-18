@@ -170,7 +170,23 @@ def apply_room(ops, zone, floor_z, bed_op, side_ops, wardrobe_dir, back, poly, c
     return notes
 
 
-def wall_kw(rbeds, a, u, t0, nn=None, over=190.0, face=None):
+def keepouts(openings, quads, a, u, t0, nn, face):
+    """Doors, windows and passages of a room as keep-out rectangles (x0, x1, d0, d1) in the bed wall's frame (x along the wall from t0, d in front of
+    it): the opening grown by 150 mm, and a door by its own width on both sides (its leaf swings inside that square). Only those that touch the room."""
+    from shapely.geometry import Polygon as SP
+    room = SP(face).buffer(300)
+    out = []
+    for o, q in zip(openings, quads):
+        pg = SP(q).buffer(o["width"] if o.get("kind") == "door" else 150.0, join_style=2)
+        if not pg.intersects(room):
+            continue
+        xs = [((x - a[0]) * u[0] + (y - a[1]) * u[1]) - t0 for x, y in pg.exterior.coords]
+        ds = [((x - a[0]) * nn[0] + (y - a[1]) * nn[1]) for x, y in pg.exterior.coords]
+        out.append((min(xs), max(xs), min(ds), max(ds)))
+    return out
+
+
+def wall_kw(rbeds, a, u, t0, nn=None, over=190.0, face=None, openings=None, quads=None, notes=None):
     """Keyword arguments for the bed wall generator: where the bed (with its wider headboard) stands along the feature span."""
     best = None
     for foot in rbeds:
@@ -180,6 +196,9 @@ def wall_kw(rbeds, a, u, t0, nn=None, over=190.0, face=None):
     kw = {} if best is None else {"bed_x0": best[0] - over, "bed_x1": best[1] + over}
     if face is not None and nn is not None:
         kw["furr"] = furr_for(face, a, nn)
+        if openings:  # the return, pillar and ceiling step never stand on a door, window or swing
+            kw["keepout"] = keepouts(openings, quads, a, u, t0, nn, face)
+            kw["notes"] = notes
     return kw
 
 
@@ -256,7 +275,7 @@ def json_key(x):
     return json.dumps(x, sort_keys=True, default=str)
 
 
-def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tree_bounds, build):
+def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tree_bounds, build, wall_notes=None):
     """Called by cad_house._panelling after the bed wall of a recipe room is placed. Replaces the bed and bedsides, adds rug, bench,
     loop pendant and globe string, clears the small items the plan put on the old bedsides, and puts the full-height wall mirror on
     the free span at the wardrobe end. feature / todo: (a, u, nn, t0, t1, score) spans. Returns the notes for the report."""
@@ -271,7 +290,7 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
     sides = [o for o in mine if "bedside" in o["name"].lower() and not o["name"].startswith(("Pendant", "Wall light"))]
     drop = 0.0  # this recipe's ceiling is flat (cad_house forces it): the pendants and the downlight trims sit on the slab face
     fu = furr_for(face, a, nn)
-    notes = BR_apply(ops, zone, floor_z, bed, sides, (-u[0], -u[1]), back, SP(face).buffer(0), floor_z + H, place, lod, drop, fu)
+    notes = list(wall_notes or []) + BR_apply(ops, zone, floor_z, bed, sides, (-u[0], -u[1]), back, SP(face).buffer(0), floor_z + H, place, lod, drop, fu)
     near = _centre(bed, tree_bounds)[0] if bed else None
     gone = [o for o in ops if o.get("_zone") == zone and o["name"].startswith(("Rug ", "Track light")) and not o["name"].startswith("Rug - ribbed")]
     if gone:  # the plan's own rug and the feature wall's track light: the recipe brings its own rug, and the wall is washed by its LED reveals
@@ -301,9 +320,10 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
 
     wall_op = next((o for o in ops if o.get("_zone") == zone and o["name"].startswith("Feature wall")), None)
     has_w = bool(wall_op) and any(n["name"] == "Glass wardrobe with contents" for n, _ in P.walk(wall_op["tree"]))
+    has_p = bool(wall_op) and any(n["name"] == "Fabric pillar" for n, _ in P.walk(wall_op["tree"]))
     used_span = None
     # the glass wardrobe is the return wing at the left end of the bed wall (bedroom_suite.bed_wall), never a separate side-wall piece
-    if not has_w:
+    if not has_w and not any("wardrobe return not built" in n_ for n_ in notes):
         notes.append('glass wardrobe not built: the bed wall is too short for the black glass and the wardrobe return beside the bed')
     mirror_sp = perp[0] if len(perp) >= 2 else None  # with two free side walls the mirror takes the wardrobe-end one (left, as in the reference)
     used_span = None
@@ -312,7 +332,7 @@ def finish_room(ops, zone, floor_z, H, feature, todo, face, dec, place, lod, tre
     if mirrors:
         sp = mirror_sp or mirrors[0]
         m0, m1 = sp[3], sp[4]
-        if has_w and side_of(sp) < (t0 + t1) / 2:  # the wardrobe return and its pillar stand at this end: the mirror stops at the pillar
+        if has_p and side_of(sp) < (t0 + t1) / 2:  # the wardrobe return and its pillar stand at this end: the mirror stops at the pillar
             keep = BS.WARD["pillar_near"] + BS.WARD["pillar_w"]
             dn = sp[1][0] * nn[0] + sp[1][1] * nn[1]  # how fast walking the span leaves the bed wall
             d0 = (sp[0][0] - a[0]) * nn[0] + (sp[0][1] - a[1]) * nn[1]

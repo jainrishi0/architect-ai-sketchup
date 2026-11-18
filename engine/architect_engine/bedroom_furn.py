@@ -115,6 +115,16 @@ def _rotz(m, deg, cx=0.0, cy=0.0):
     return m.transformed(lambda p: (cx + (p[0] - cx) * c - (p[1] - cy) * s, cy + (p[0] - cx) * s + (p[1] - cy) * c, p[2]))
 
 
+def _spin(node, deg):
+    """Turn a component tree about its own vertical axis by baking the rotation into its vertices."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    for m in node["meshes"]:
+        m["v"] = [[round(v[0] * c - v[1] * s, 5), round(v[0] * s + v[1] * c, 5), v[2]] for v in m["v"]]
+    for k in node["children"]:
+        _spin(k, deg)
+    return node
+
+
 def sphere(r, seg=12, at=(0, 0, 0), sy=1.0, sz=1.0):
     prof = [(0.0, -r)] + [(r * math.sin(math.pi * k / seg), -r * math.cos(math.pi * k / seg)) for k in range(1, seg)] + [(0.0, r)]
     prof = [(a, b * sz) for a, b in prof]
@@ -305,10 +315,7 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
-BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=428.4, ft=213.0, rf=300.0, rb=87.4, er=64.0, mrf=200.5, mer=65.7,
-           hb_x0=-292.4, hb_x1=2615.9, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=151.6, ip_zb=28.0, ip_top=1031.4, ip_y0=-77.9,
-           ip_y1=136.4, ip_rt=309.3, pd=401.6, p1x=0.267, p1w=726.7, p2x=0.753, p2w=983.8, py=392.5, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=62.0,
-           tw=651.0, tl=2021.4, rx=0.608, ry=440.6, rang=-15.3, ce0=0.627, ce1=0.411, fold_amp=55.0, fine=6.0)
+BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=418.4, ft=213.0, rf=300.0, rb=87.4, er=64.0, mrf=170.5, mer=65.7, hb_x0=-292.4, hb_x1=2653.4, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=129.1, ip_zb=28.0, ip_top=1043.9, ip_y0=-77.9, ip_y1=156.4, ip_rt=309.3, pd=371.6, p1x=0.267, p1w=706.7, p2x=0.753, p2w=983.8, py=405.0, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=71.0, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=6.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -338,8 +345,8 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     kids.append(_grp("Headboard inner pad", [_vpad(bx0 + Bd['ip_in'], bx1 - Bd['ip_in'], Bd['ip_zb'], Bd['ip_top'], BD + Bd['ip_y0'], BD + Bd['ip_y1'], Bd['ip_rt'], 30, 34, 3 * s)], "velvet_greige", role="bed", smooth=True))
     kids.append(_grp("Reading light fitting", [g.frustum((bx1 - 210, BD + 12, 1120), (bx1 - 210, BD - 10, 1120), 22, 22, 12)], "black_gloss", role="bed"))
     # coverlet: thin light quilted cover folded back diagonally; it covers the head and right half and drops over the right side
-    xa, xb, ya, yb = X0 - 6.0, X0 + mw + 6.0, Y0 - 6.0, Y0 + ml - 20.0
-    DD, HH = 120.0, 200.0
+    xa, xb, ya, yb = X0 - 6.0, X0 + mw * Bd.get('cx1', 1.0) + 6.0, Y0 - 6.0, Y0 + ml - 20.0  # cx1: how far across the mattress the coverlet reaches (photo: the sheet shows beyond it)
+    DD, HH = Bd.get('dd', 120.0), Bd.get('hh', 200.0)  # the coverlet's reach past the mattress edge and how far it hangs down the frame
 
     def y_edge(x):
         return Y0 + ml * (Bd['ce0'] - Bd['ce1'] * (x - X0) / mw) + 55 * math.sin(x / 75 + 0.4) + 28 * math.sin(x / 33 + 1.7)
@@ -392,7 +399,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     def tmap(u, v):
         return cx + (u - tl / 2) * c - (v - tw / 2) * sn, cy + (u - tl / 2) * sn + (v - tw / 2) * c
 
-    DT, HT = 190.0, 190.0
+    DT, HT = Bd.get('dt', 190.0), Bd.get('ht', 190.0)  # how far the runner shelf reaches past the frame edge and how deep it falls
 
     def tpos(u, v):
         x, y = tmap(u, tw / 2 + (v - tw / 2) * (0.7 + 0.3 * _smooth(min(u, tl - u) / 450.0)))  # the ends taper a little
@@ -445,22 +452,24 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
 
 
 # ---- bedside, lamp, bust ----------------------------------------------------------------------------------------
-LAMP = dict(bw=187.3, bh=223.6, ar=2.0, az=150.0, depth=364.4, sz0=334.5, sz1=640.3, sr0=339.0, sr1=193.8)
+LAMP = dict(bw=132.0, bh=228.6, ar=67.5, az=135.75, bz=190.0, bsp=50.0, depth=324.4, sz0=324.5, sz1=646.55, sr0=257.75, sr1=116.0)
 
 
 def table_lamp_stone(lod=2, **_):
-    """Cream travertine block with an arched U cut-out, black rod with two black balls, tall linen cone shade with a black finial."""
+    """Cream travertine block with an arched U cut-out (about 40 % of its width, 60 % of its height deep), black rod with a row of three black balls, tall linen cone shade with a black finial."""
     s = SEG[lod]
     L = LAMP
     bw, bh, ar, az = L['bw'], L['bh'], L['ar'], L['az']  # half width, height, arch radius, arch centre height
     arc = [(ar * math.cos(math.radians(a)), az - ar * math.sin(math.radians(a))) for a in range(0, 181, 15)]
     prof = [(-bw, 0), (bw, 0), (bw, bh), (ar, bh)] + arc + [(-ar, bh), (-bw, bh)]
-    blk = g.translate(g.extrude(prof, L['depth'], "XZ"), 0, -L['depth'] / 2, 0)
-    rod = g.frustum((0, 0, az - ar + 10), (0, 0, L['sz1'] - 10), 7, 7, 8)
-    beads = [sphere(23, 6, (-20, 0, 300)), sphere(23, 6, (26, 0, 358))]
+    from shapely.geometry import Polygon
+    from .bedroom_suite import region_mesh  # triangulated prism: the U notch is a concave outline, a fan-triangulating consumer would fill it
+    blk = region_mesh(Polygon(prof).buffer(0), -L['depth'] / 2, L['depth'] / 2)
+    rod = g.frustum((0, 0, L['bz']), (0, 0, L['sz1'] - 10), 7, 7, 8)
+    beads = [sphere(22, 6, (k * L['bsp'], 0, L['bz'])) for k in (-1, 0, 1)]  # photo: a row of three black balls across the U, on the rod
     shade = g.frustum((0, 0, L['sz0']), (0, 0, L['sz1']), L['sr0'], L['sr1'], 4 * s)
     fin = [g.frustum((0, 0, L['sz1']), (0, 0, L['sz1'] + 28), 9, 9, 6), sphere(16, 5, (0, 0, L['sz1'] + 40))]
-    kids = [_grp("Lamp block", [blk], "cream_stone"), _grp("Lamp beads", beads, "black_gloss", smooth=True),
+    kids = [_grp("Lamp block", blk, "cream_stone"), _grp("Lamp beads", beads, "black_gloss", smooth=True),
             _grp("Lamp rod", [rod] + fin, "black_metal"), _grp("Lamp shade", [shade], "lampshade_linen", smooth=True)]
     n = _wrap("Stone table lamp", kids, role="light")
     n["light"] = {"lumens": 400, "kelvin": 2700, "watts": 6}
@@ -484,7 +493,7 @@ def _shell(r0, r1, z0, z1, a0, a1, seg):
     return _fix(m)
 
 
-DRUM = dict(r=250.0, h=429.2, lamp_dx=76.8, lamp_dy=-157.2)
+DRUM = dict(r=250.0, h=429.2, lamp_dx=-6.0, lamp_dy=-179.7, lamp_rot=10.0)  # lamp_rot: the lamp's turn (the photo shows its block face-on)
 
 
 def bedside_drum(r=270, h=540, lod=2, **_):
@@ -504,11 +513,13 @@ def bedside_drum(r=270, h=540, lod=2, **_):
             _grp("Drum wrap wall", [wall], "cream_lacquer", role="bedside", smooth=True), _grp("Knobs", knobs, "brass", role="bedside", smooth=True)]
     lamp = table_lamp_stone(lod)
     lamp["at"] = [DRUM['lamp_dx'], DRUM['lamp_dy'], h]
+    if DRUM['lamp_rot']:
+        _spin(lamp, DRUM['lamp_rot'])  # baked into the vertices (the node frame carries no rotation for the proof raster)
     kids.append(lamp)
     return _wrap("Round drum bedside", kids, role="bedside")
 
 
-BUST = dict(hx=365.0, hy=100.0, h=1030.0, rc=40.0, pdx=60.0, pdy=0.0, bz=504.0, bdx=526.0, bdy=-346.0, bs=0.86, ph=490.0, phx=152.9, phy=225.0)
+BUST = dict(hx=365.0, hy=100.0, h=1030.0, rc=40.0, pdx=60.0, pdy=0.0, bz=400.0, bdx=516.0, bdy=-346.0, bs=1.155, ph=400.0, phx=152.9, phy=225.0, shw=267.5, shx=-92.5, nr=60.0, nx=17.5, hr=86.5, hx0=-14.0, hz=1.3)
 
 
 def bust_block(lod=2, **_):
@@ -520,9 +531,9 @@ def bust_block(lod=2, **_):
     if BU['ph'] > 0:  # low plinth the bust stands on, in front of the pad
         blk.append(_pad(BU['bdx'] - BU['phx'], BU['bdy'] - BU['phy'], BU['bdx'] + BU['phx'], BU['bdy'] + BU['phy'], 30, 30, 0, BU['ph'], 20, 3 * s))
     z0 = BU['bz']
-    sh = g.translate(g.rounded_box(290, 150, 120, 44, 3), -145, -75, z0)  # shoulders / chest plate
-    neck = g.frustum((0, 0, z0 + 110), (0, 0, z0 + 200), 46, 38, 10)
-    head = sphere(76, 10, (0, 0, z0 + 275), sy=1.1, sz=1.22)
+    sh = g.translate(g.rounded_box(BU.get('shw', 290.0), 150, 120, 44, 3), BU.get('shx', -145.0), -75, z0)  # shoulders / chest plate (the photo's bust turns: the right shoulder is the longer)
+    neck = g.frustum((BU.get('nx', 0.0), 0, z0 + 110), (BU.get('nx', 0.0), 0, z0 + 200), BU.get('nr', 46.0), BU.get('nr', 46.0) * 0.83, 10)
+    head = sphere(BU.get('hr', 76.0), 10, (BU.get('hx0', 0.0), 0, z0 + 275), sy=1.1, sz=BU.get('hz', 1.22))
     nose = g.box(-9, -90, z0 + 255, 9, -68, z0 + 303)
     brow = g.translate(g.rounded_box(110, 26, 16, 7, 2), -55, -78, z0 + 308)
     curls = [sphere(25, 5, (math.cos(a_) * 66, math.sin(a_) * 62 + 8, z0 + 330 + 8 * math.cos(3 * a_))) for a_ in [math.radians(t) for t in range(0, 360, 36)]]
@@ -536,9 +547,7 @@ def bust_block(lod=2, **_):
 
 
 # ---- bench ----------------------------------------------------------------------------------------------------------
-BENCH = dict(rl=177.2, rr=249.5, cyl=332.8, cyr=268.1, length=1170.0, depth=575.3, zs=253.2, seat_h=100.8, er=126.2, cush_x=63.4, cush_w=286.0,
-             cush_d=315.0, cush_t=75.8, bol_r=63.0, bol_dx=196.6, bol_z=56.0, bol_len_trim=30.0, sph_r=112.9, sph_dx=269.7, leg_x0=77.0,
-             leg_x1=180.0, leg_y=215.0, leg_yb=88.6)
+BENCH = dict(rl=220.95, rr=205.75, cyl=301.55, cyr=268.1, length=1170.0, depth=575.3, zs=253.2, seat_h=100.8, er=133.7, cush_x=63.4, cush_w=286.0, cush_d=315.0, cush_t=75.8, bol_r=61.75, bol_dx=196.6, bol_z=56.0, bol_len_trim=30.0, sph_r=118.9, sph_dx=269.7, leg_x0=77.0, leg_x1=180.0, leg_y=215.0, leg_yb=88.6, lx=30.0)
 
 
 def bench_oval(lod=2, length=1300, depth=560, **kw):
@@ -548,8 +557,9 @@ def bench_oval(lod=2, length=1300, depth=560, **kw):
     B = {**BENCH, **kw}
     length, depth = min(length, B["length"]), min(depth, B["depth"])
     zs, sh, er = B["zs"], B["seat_h"], B["er"]
-    seat = _pad(0, 0, length, depth, depth / 2, depth / 2, zs, zs + sh, er, 3 * s,
-                plan=lambda i: _two_circle_plan((B['rl'], B['cyl']), B['rl'], (length - B['rr'], B['cyr']), B['rr'], 24 * s, i))
+    lx = B.get('lx', 0.0)  # the left lobe reaches lx further left than the cushion's end (photo)
+    seat = _pad(-lx, 0, length, depth, depth / 2, depth / 2, zs, zs + sh, er, 3 * s,
+                plan=lambda i: _two_circle_plan((B['rl'] - lx, B['cyl']), B['rl'], (length - B['rr'], B['cyr']), B['rr'], 24 * s, i))
     cx = B["cush_x"] + B["cush_w"] / 2
     cush = _pad(cx - B["cush_w"] / 2, depth / 2 - B["cush_d"] / 2, cx + B["cush_w"] / 2, depth / 2 + B["cush_d"] / 2, B["cush_d"] / 2, B["cush_d"] / 2,
                 zs + sh + 2, zs + sh + 2 + B["cush_t"], 30, 3 * s)

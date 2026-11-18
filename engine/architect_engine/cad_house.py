@@ -2747,11 +2747,12 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
             if feat == "glass_wardrobe":  # a built-in wardrobe wall: the longest free span away from the bed head, 2 m or longer
                 far = [x for x in todo if x[5] < 2e6 and x[4] - x[3] >= 1500]
                 feature = max(far, key=lambda x: x[5]) if far and abs(_area(face)) >= 9e6 else None
+            wall_notes = []  # what the recipe's bed wall left out (a door or window in the way)
             for a, u, nn, t0, t1, _sc in todo:
                 is_f = feature is not None and (a, t0) == (feature[0], feature[3])
                 make = feat if is_f else plain
                 if make:  # a style without a plain treatment (niche) leaves the other walls painted
-                    kw = BR.wall_kw(rbeds, a, u, t0, nn, face=face) if is_f and make == BR.RECIPE else {}  # the beige glass-wardrobe bedroom wants the bed's place on the wall
+                    kw = BR.wall_kw(rbeds, a, u, t0, nn, face=face, openings=s["openings"], quads=[_gap_quad(o_) for o_ in s["openings"]], notes=wall_notes) if is_f and make == BR.RECIPE else {}  # the beige glass-wardrobe bedroom wants the bed's place on the wall
                     tree = AT.build(make, t1 - t0, H, lod, **kw) if make in AT.TREATMENTS else getattr(FX, make)(t1 - t0, H, lod)
                     tm = (t0 + t1) / 2
                     lo_, hi_ = tree_bounds(tree)
@@ -2780,7 +2781,7 @@ def _panelling(ops, storeys, decided, fin, H, lod, report):
                         ops.append(top)
                         report["placed"]["track lights"] += 1
             if feat == BR.RECIPE and feature is not None:  # the rest of the room: bed, bedsides, rug, bench, pendants, wall mirror
-                report.setdefault("recipe", {})[s["name"]] = BR.finish_room(ops, (si, ri), s["z"] + fin, H, feature, todo, face, dec, place, lod, tree_bounds, AT.build)
+                report.setdefault("recipe", {})[s["name"]] = BR.finish_room(ops, (si, ri), s["z"] + fin, H, feature, todo, face, dec, place, lod, tree_bounds, AT.build, wall_notes)
             report["placed"]["wall panelling sets"] += n_sets
 
 

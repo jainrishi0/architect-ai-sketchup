@@ -162,5 +162,94 @@ class RoomLevel(unittest.TestCase):
         self.assertIsInstance(notes, list)
 
 
+class SideWallOpenings(unittest.TestCase):
+    """Owner rule: never block or move a door, window, wall, beam or column. The wardrobe return, the pillar and its ceiling step give way to them."""
+    LEN, H = 6500, 2900
+
+    def _names(self, keepout):
+        notes = []
+        t, used = BS.bed_wall(self.LEN, self.H, 2, 3500, 5600, keepout=keepout, notes=notes)
+        return used, notes
+
+    def test_no_openings_builds_everything(self):
+        used, notes = self._names([])
+        self.assertIn("glass wardrobe", used)
+        self.assertIn("pillar", used)
+        self.assertEqual(notes, [])
+
+    # for the 6500 mm wall with the bed at 3500..5600 the return's back plane is x = 1231 (a free-standing return, 460 deep) and the pillar stands at x 2368..2668
+    def test_window_inside_the_return_skips_it(self):
+        used, notes = self._names([(1100.0, 1700.0, 200.0, 1300.0)])
+        self.assertNotIn("glass wardrobe", used)
+        self.assertTrue(any("not built" in n for n in notes), notes)
+
+    def test_window_beyond_part_of_the_return_shortens_it(self):
+        used, notes = self._names([(1100.0, 1700.0, 1200.0, 2000.0)])
+        self.assertIn("glass wardrobe", used)
+        self.assertIn("pillar", used)  # the pillar is elsewhere along the wall
+        self.assertTrue(any("shortened to 1100" in n for n in notes), notes)
+
+    def test_door_swing_at_the_pillar_skips_pillar_and_step_only(self):
+        used, notes = self._names([(2300.0, 2700.0, 2400.0, 3300.0)])  # beyond the pillar's 2183 + 100 margin: clear
+        self.assertIn("pillar", used)
+        used2, notes2 = self._names([(2300.0, 2700.0, 2000.0, 3000.0)])
+        self.assertNotIn("pillar", used2)
+        self.assertIn("glass wardrobe", used2)
+        self.assertTrue(any("pillar and ceiling step not built" in n for n in notes2), notes2)
+
+    def test_keepouts_from_plan_openings(self):
+        # room 0..6500 x 0..4200, bed wall = north (u = +x, room to -y); a window in the west wall at y 3000..3900 (that is 300..1200 from the bed wall)
+        face = [(0, 0), (6500, 0), (6500, 4200), (0, 4200)]
+        a, u, nn = (0.0, 4200.0), (1.0, 0.0), (0.0, -1.0)
+        win = {"width": 900, "kind": "window"}
+        door = {"width": 900, "kind": "door"}
+        quad_w = [(-120, 3000), (0, 3000), (0, 3900), (-120, 3900)]
+        quad_d = [(6500, 100), (6620, 100), (6620, 1000), (6500, 1000)]
+        ko = BR.keepouts([win, door], [quad_w, quad_d], a, u, 100.0, nn, face)
+        self.assertEqual(len(ko), 2)
+        x0, x1, d0, d1 = ko[0]
+        self.assertLess(x0, -50)  # touches the wall plane (x = -100 in the span frame)
+        self.assertAlmostEqual(d0, 4200 - 3900 - 150, delta=2)
+        # the door's swing square reaches 900 into the room
+        self.assertLess(ko[1][0], 6400 - 100 - 900 + 300)
+
+
+class RoomNotes(unittest.TestCase):
+    def test_finish_room_keeps_pillar_free_mirror_when_pillar_skipped(self):
+        from architect_engine.cad_house import place
+        from architect_engine.furniture.catalog import generate, tree_bounds
+        from architect_engine import cad_house
+        face = [(0, 0), (6500, 0), (6500, 4200), (0, 4200)]
+        # no feature wall op in ops: has_w / has_p False -> mirror is the full free side span
+        back = (0, 1)
+        bed = place(generate("bed", {"size": "custom", "mattress_width": 1650, "mattress_length": 1910}, 2)["tree"], (3250, 3000), back, 0)
+        bed["_zone"] = (0, 0)
+        feature = ((0.0, 4200.0), (1.0, 0.0), (0.0, -1.0), 100.0, 6400.0, 1)
+        west = ((0.0, 0.0), (0.0, 1.0), (1.0, 0.0), 100.0, 4100.0, 1)
+        ops = [bed]
+        notes = BR.finish_room(ops, (0, 0), 0.0, 2900.0, feature, [feature, west], face, {"ceiling": {"type": "cove"}}, place, 2, tree_bounds, AT.build,
+                               ["glass wardrobe return not built: it would cover a door or window on the side wall (or its swing)"])
+        self.assertTrue(any("return not built" in n for n in notes))
+        self.assertFalse(any("too short" in n for n in notes))
+
+
+class PhotoMatchedPieces(unittest.TestCase):
+    def test_lamp_block_has_a_real_u_notch_and_three_balls(self):
+        from architect_engine.furniture import parts as P_
+        lamp = BF.table_lamp_stone()
+        blk = next(n for n, _ in P_.walk(lamp) if n["name"] == "Lamp block")
+        vs = [v for m in blk["meshes"] for v in m["v"]]
+        bottom = BF.LAMP["az"] - BF.LAMP["ar"]
+        self.assertTrue(any(abs(v[0]) < 6 and abs(v[2] - bottom) < 3 for v in vs), "no U bottom vertex")
+        self.assertFalse(any(abs(v[0]) < BF.LAMP["ar"] * 0.5 and bottom + 5 < v[2] < BF.LAMP["bh"] - 5 for v in vs), "the notch is filled")
+        balls = next(n for n, _ in P_.walk(lamp) if n["name"] == "Lamp beads")
+        self.assertEqual(len(balls["meshes"]), 3)
+
+    def test_bust_stands_in_front_of_its_pad_not_on_it(self):
+        BU = BF.BUST
+        self.assertLess(BU["bdy"] + BU["phy"], BU["pdy"] - BU["hy"], "the bust plinth overlaps the pad in plan")
+        self.assertLessEqual(BU["ph"], BU["bz"], "the bust must not be buried in its plinth")
+
+
 if __name__ == "__main__":
     unittest.main()

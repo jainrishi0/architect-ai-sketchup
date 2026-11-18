@@ -411,15 +411,23 @@ def furring_for(depth):
     return FURR if depth is None or depth - FURR >= MIN_FREE_DEPTH else 0.0
 
 
-def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
+def _hits(keepout, x0, x1, d0, d1, pad=100.0):
+    """Keep-out rectangles (x0, x1, d0, d1) of doors, windows and door swings, in the wall frame (x along the wall, d in front of it) that the box
+    x0..x1 / d0..d1 (grown by `pad`) overlaps."""
+    return [k for k in keepout or () if k[0] < x1 + pad and k[1] > x0 - pad and k[2] < d1 + pad and k[3] > d0 - pad]
+
+
+def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, keepout=None, notes=None, **_):
     """The whole bed wall for a free span `length`, laid out as measured on the photo (ZONE, WARD). On the wall, left to right: black glass
     cladding, the swirl, the beige lacquer field centred on the bed with the split AC, a strip, one smoked bronze mirror strip, a strip, then the
     LED wash and the curtain pocket with its drapes at the window end. The glass wardrobe is a return wing at the left end of the black glass:
     perpendicular to the bed wall, facing the bed, 1.23 m long; it backs onto the side wall when that is within reach. The pillar stands 0.98 m
     in front of the glass line of the wardrobe, 1.91 to 2.18 m from the bed wall, under a ceiling step that runs on to the bed wall. A zone that does not fit is dropped, never squeezed.
-    Returns (tree, parts_used)."""
+    `keepout` lists the doors, windows and door swings of the room in the wall frame; the return, the pillar and its ceiling step never stand on one
+    (the return is shortened, or the return / the pillar skipped, and `notes` says so). Returns (tree, parts_used)."""
     top = height
     used, kids = [], []
+    notes = notes if notes is not None else []
     Z, Wd = ZONE, WARD
     if bed_x0 is None:
         cx = length * 0.55
@@ -483,17 +491,31 @@ def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
         used.append("black glass panel")
         xb = gx0 - Wd["depth"]  # back plane of the return (the side wall when the black glass reaches it)
         wtop = round(Wd["top"] * top)
-        wd = glass_wardrobe_filled(Wd["run"], top, lod, top=wtop, z_dr=round(Wd["z_dr"] * top), rail=round(Wd["rail"] * top), shelf=round(Wd["shelf"] * top), hang_all=True)
-        _turn(wd, xb, Wd["run"])
-        kids.append(wd)
-        used.append("glass wardrobe")
-        zst = round(Wd["step"] * top)  # underside of the ceiling step: the pillar stands under it
-        pl = fabric_pillar(zst, Wd["pillar_w"], Wd["pillar_d"], wash_x=12.0)
-        _turn(pl, gx0 + Wd["pillar_out"] - Wd["pillar_d"], Wd["pillar_near"] + Wd["pillar_w"])
-        kids.append(pl)
-        used.append("pillar")
         xp = gx0 + Wd["pillar_out"]
-        kids.append(_grp("Ceiling step over the alcove", [g.box(xp - 150.0, W0 - Wd["pillar_near"] - Wd["pillar_w"], zst, xp, W0, top)], "paint_warm_white", role="ceiling"))
+        run = Wd["run"]
+        hit = _hits(keepout, xb, xb + Wd["depth"], 0.0, run)
+        if hit:  # a door, window or swing at the return: shorten it to stop short of the nearest one, or leave it out
+            run = min(k[2] for k in hit) - 100.0
+            if run >= 700.0:
+                notes.append(f"glass wardrobe return shortened to {round(run)} mm: a door or window on the side wall is in the way")
+            else:
+                run = 0.0
+                notes.append("glass wardrobe return not built: it would cover a door or window on the side wall (or its swing)")
+        if run:
+            wd = glass_wardrobe_filled(run, top, lod, top=wtop, z_dr=round(Wd["z_dr"] * top), rail=round(Wd["rail"] * top), shelf=round(Wd["shelf"] * top), hang_all=True)
+            _turn(wd, xb, run)
+            kids.append(wd)
+            used.append("glass wardrobe")
+        pn = Wd["pillar_near"] + Wd["pillar_w"]
+        if _hits(keepout, xp - Wd["pillar_d"], xp, 0.0, pn) or _hits(keepout, xp - 150.0, xp, 0.0, pn):
+            notes.append("pillar and ceiling step not built: they would clash with a door or window on the side wall (or its swing)")
+        else:
+            zst = round(Wd["step"] * top)  # underside of the ceiling step: the pillar stands under it
+            pl = fabric_pillar(zst, Wd["pillar_w"], Wd["pillar_d"], wash_x=12.0)
+            _turn(pl, gx0 + Wd["pillar_out"] - Wd["pillar_d"], Wd["pillar_near"] + Wd["pillar_w"])
+            kids.append(pl)
+            used.append("pillar")
+            kids.append(_grp("Ceiling step over the alcove", [g.box(xp - 150.0, W0 - pn, zst, xp, W0, top)], "paint_warm_white", role="ceiling"))
         for fr_ in (0.3, 0.75):  # two downlights in the ceiling in front of the wardrobe
             dl = AT.recessed_downlight(lod, 90)
             _bake(dl, gx0 + 300.0, W0 - Wd["run"] * fr_, top)
@@ -504,8 +526,8 @@ def bed_wall(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
     return _wrap("Beige bed wall", kids, role="feature wall", bom=f"Bed wall {round(length)} mm: " + ", ".join(used)), used
 
 
-def _treatment(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, **_):
-    return bed_wall(length, height, lod, bed_x0, bed_x1, furr)[0]
+def _treatment(length, height, lod=2, bed_x0=None, bed_x1=None, furr=None, keepout=None, notes=None, **_):
+    return bed_wall(length, height, lod, bed_x0, bed_x1, furr, keepout, notes)[0]
 
 
 AT.TREATMENTS[RECIPE] = (_treatment, RECIPE_LABEL + " (bed wall)", True)
