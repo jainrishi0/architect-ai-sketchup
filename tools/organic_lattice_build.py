@@ -12,23 +12,26 @@ dm = np.load(W + "moge/moge.npz")  # MoGe-2 metric depth of the photo (tools/ai_
 f_px = float(sys.argv[4]) if len(sys.argv) > 4 else 1529.2  # MoGe's own focal length; 2133 would be a 50 mm lens
 pitch = float(sys.argv[5]) if len(sys.argv) > 5 else 5.5
 cam = OL.Cam(f=f_px, pitch=pitch, z0=float(np.median(dm["depth"][mask > 0])), origin_px=(762.0, 383.0))
-depth = OL.fill_depth(dm["depth"], mask)
+depth = OL.fill_depth(dm["depth"], mask, 4.0)
 SCALE = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0  # 1.0 = MoGe's metric scale (1.67 m long); 1.44 = the owner's 2.4 m
 OUT = [OL.Outlet(243, 493, 93), OL.Outlet(394, 607, 56), OL.Outlet(765, 592, 70), OL.Outlet(880, 521, 45),
-       OL.Outlet(1105, 598, 70), OL.Outlet(1290, 518, 58), OL.Outlet(600, 520, 40, 0.30)]
+       OL.Outlet(1105, 598, 70), OL.Outlet(1290, 518, 58), OL.Outlet(603, 528, 20)]
 RODS = [(368, 297), (662, 340), (797, 148), (1127, 360)]
-p = OL.Params(voxel=float(sys.argv[1]) if len(sys.argv) > 1 else 0.0095, rmax=0.075)
+p = OL.Params(voxel=float(sys.argv[1]) if len(sys.argv) > 1 else 0.0098, rmax=0.075)
 t = time.time()
-axes, phi, cav, info, _ = OL.build_field(mask, cam, OUT, p, bounds=((-1.05, 1.05), (-0.7, 0.7), (-0.5, 0.5)), depth=depth)
-v, f = OL.mesh_from_field(axes, phi, p.voxel)
+for _try in range(4):  # the voxel grows until the mesh is within the 120k face budget
+    axes, phi, cav, info = OL.build_lattice(mask, cam, OUT, p, depth)
+    v, f = OL.mesh_from_field(axes, phi, p.voxel)
+    if len(f) <= 120000: break
+    p.voxel *= (len(f) / 112000) ** 0.5
 sil = OL.silhouette(v, f, cam)
 print("faces", len(f), "verts", len(v), "t", round(time.time() - t, 1))
 print("IoU", round(OL.iou(sil, mask), 4), "bbox m", ((v.max(0) - v.min(0)) * SCALE).round(3))
 res, summ = OL.hole_match(mask, sil)
 print(summ, [r["iou"] for r in res])
 cv2.imwrite(W + "work/sil.png", sil)
-cls = OL.classify(v, f, axes, cav, mask, cam)
-print("cls", np.bincount(cls, minlength=3))
+cls = np.zeros(len(f), np.uint8)  # all clay: the glow is the separate liners below, never a face threshold
+liner = OL.liners(info, p)
 rods = OL.rods(v, RODS, cam, p)
 shift = np.array([(v[:, 0].max() + v[:, 0].min()) / 2, (v[:, 1].max() + v[:, 1].min()) / 2, v[:, 2].min()])
 vs = (v - shift) * 1000 * SCALE
@@ -41,11 +44,25 @@ for r in rods:
 discs = []
 for o in info:
     c = (np.array(o["centre"]) - shift) * 1000 * SCALE
-    discs.append({"x": float(c[0]), "y": float(c[1]), "z": float(c[2]) + 30, "r": o["r_outer"] * 1000 * SCALE * 0.83})
+    discs.append({"x": float(c[0]), "y": float(c[1]), "zr": float(c[2]), "z": float(c[2]) + min(p.recess, 0.4 * o.get("cav_h", p.cavity_h)) * 1000 * SCALE, "r": o["r_outer"] * 1000 * SCALE * 0.66})
+
+# warm point lights along the hole walls: the mean of the vertices that frame each see-through hole lies on its tunnel axis
+hole_lights = []
+_lab, _hl = OL.holes(mask, 250)
+_u, _v, _ = cam.project(v[:, 0], v[:, 1], v[:, 2])
+_ui, _vi = np.clip(_u.astype(int), 0, cam.w - 1), np.clip(_v.astype(int), 0, cam.h - 1)
+for _h in _hl:
+    _H = (_lab == _h["id"]).astype(np.uint8)
+    _ring = (cv2.dilate(_H, np.ones((25, 25), np.uint8)) > 0) & (_H == 0)
+    _sel = _ring[_vi, _ui]
+    if _sel.sum() > 20:
+        hole_lights.append(((v[_sel].mean(0) - shift) * 1000 * SCALE).tolist())
 uv = OL.triplanar_uv(v, f, 0.5)
-data = {"verts": np.round(vs, 2).tolist(), "faces": f.tolist(), "cls": cls.tolist(), "uv": np.round(uv, 4).tolist(),
+data = {"liners": [{"verts": np.round((lv - shift) * 1000 * SCALE, 2).tolist(), "faces": lf.tolist()} for lv, lf in liner], "verts": np.round(vs, 2).tolist(), "faces": f.tolist(), "cls": cls.tolist(), "uv": np.round(uv, 4).tolist(),
         "rods": rods, "discs": discs, "eye": eye.tolist(), "target": tgt.tolist(), "up": up.tolist(),
         "hfov": 2 * np.degrees(np.arctan(cam.w / 2 / cam.f)), "w": cam.w, "h": cam.h, "shift": shift.tolist()}
+data["voxel"] = p.voxel
+data["hole_lights"] = hole_lights
 json.dump(data, open(W + "work/pkg.json", "w"), default=float)
 cv2.imwrite(W + "work/clay.png", cv2.cvtColor(OL.clay_texture(), cv2.COLOR_RGB2BGR))
 print("rods", len(rods), "discs", len(discs), "eye mm", np.round(eye))

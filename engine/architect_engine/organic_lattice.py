@@ -70,8 +70,14 @@ class Params:
     wave_amp: float = 0.30       # how far the centre surface bows in depth (m)
     bell_h: float = 0.19         # bell height above the rim (rounded cap)
     edge_pad: float = 0.014      # extra half thickness so the body reaches the mask edge (the hull trims it back)
-    blur: float = 0.6            # voxels of Gaussian blur on the field: no slivers, softer rims
+    blur: float = 0.8            # voxels of Gaussian blur on the field: no slivers, softer rims
     depth_sigma: float = 7.0
+    cap: float = 0.11            # largest branch radius (m)
+    stride: int = 6              # pixel step of the medial balls
+    slab: float = 0.04           # half thickness of the thin web that closes gaps between the balls
+    lip: float = 0.012           # rounding radius of the rim lip
+    hole_tol_px: float = 1000.0  # >= 100 switches the tunnel clip off (it cut beaks into the side views)
+    recess: float = 0.05         # diffuser height above the rim
     flare: float = 0.30
     rim_wall: float = 0.30       # rim ring width as a fraction of the rim radius
     cavity_h: float = 0.21
@@ -295,23 +301,13 @@ def clay_texture(size=1024, seed=3):
     return rgb
 
 
-def classify(verts, faces, axes, cav, mask, cam: Cam, hole_grow=9):
-    """Per-face class: 0 clay, 1 glow of an outlet hollow, 2 glow of a hole wall (the faces whose pixel lies just
-    inside a through-hole of the silhouette, where the light of a neighbouring outlet falls)."""
-    import cv2
+def classify(verts, faces, axes, cav, mask, cam: Cam):
+    """Per-face class from geometry only: 0 clay, 1 the hollow of an outlet (faces whose three corners lie inside the
+    cavity solid, so the edge of the glow is the rim crease itself). Nothing on the outer surface glows."""
     from scipy.ndimage import map_coordinates
-    c = verts[faces].mean(1)
-    gi = [(c[:, k] - axes[k][0]) / (axes[k][1] - axes[k][0]) for k in range(3)]
+    gi = [(verts[:, k] - axes[k][0]) / (axes[k][1] - axes[k][0]) for k in range(3)]
     cv = map_coordinates(cav, gi, order=1, mode="nearest")
-    cls = np.zeros(len(faces), np.uint8)
-    cls[cv < 0.006] = 1
-    lab, hl = holes(mask, 250)
-    hm = np.isin(lab, [h["id"] for h in hl]).astype(np.uint8)
-    hm = cv2.dilate(hm, np.ones((2 * hole_grow + 1,) * 2, np.uint8))
-    u, v, _ = cam.project(c[:, 0], c[:, 1], c[:, 2])
-    ui, vi = np.clip(u.astype(int), 0, cam.w - 1), np.clip(v.astype(int), 0, cam.h - 1)
-    cls[(hm[vi, ui] > 0) & (cls == 0)] = 2
-    return cls
+    return np.where((cv[faces] < 0.008).all(1), 1, 0).astype(np.uint8)
 
 
 def triplanar_uv(verts, faces, tile=0.5):
@@ -326,15 +322,155 @@ def triplanar_uv(verts, faces, tile=0.5):
 
 
 def rods(verts, anchors_px, cam: Cam, p: Params, rod_up=0.9):
-    """Vertical rods: for each anchor pixel, take the model vertices that project near it, the top one is the anchor."""
+    """Vertical rods, one fixing cap each on the surface, all ending at ONE ceiling height (top of the model + rod_up)."""
     u, v, zc = cam.project(verts[:, 0], verts[:, 1], verts[:, 2])
-    top = verts[:, 2].max()
+    ceiling = verts[:, 2].max() + rod_up
     out = []
     for au, av in anchors_px:
-        near = np.hypot(u - au, v - av) < 7
+        near = np.hypot(u - au, v - av) < 9
         if not near.any():
             continue
         cand = verts[near]
-        out.append({"x": float(cand[:, 0].mean()), "y": float(cand[:, 1].mean()), "z0": float(cand[:, 2].max()) - 0.04,
-                    "z1": float(top + rod_up)})
+        top = cand[cand[:, 2].argmax()]
+        x, y = float(top[0]), float(top[1])
+        col = verts[np.hypot(verts[:, 0] - x, verts[:, 1] - y) < 0.012]
+        out.append({"x": x, "y": y, "z0": float(col[:, 2].max()), "z1": float(ceiling)})
+    return out
+
+
+def _smax(a, b, k):
+    """Smooth max: a with b carved out of it, the edge rounded by k (the lip of a rim)."""
+    hh = np.maximum(k - np.abs(a - b), 0) / k
+    return np.maximum(a, b) + hh * hh * k * 0.25
+
+
+def medial_balls(mask, cam: Cam, depth, p: Params):
+    """A branch graph as balls: every interior pixel on a coarse grid becomes a ball of the radius the mask allows there
+    (half the local width, capped), its centre one radius behind the MoGe front surface. Dense balls make tubes: each
+    branch is round in section, the holes between them are tunnels, branches seen at another depth stay at that depth.
+    A finer grid of small balls runs along the mask edge so the body reaches it without any thin web.
+    Returns (centres (N,3) world, radii (N,))."""
+    import cv2
+    m = (mask > 0).astype(np.uint8)
+    dt = cv2.distanceTransform(m, cv2.DIST_L2, 5)
+    out_p, out_r = [], []
+    for stride, lo, hi in ((p.stride, 2.5, 1e9), (3, 2.0, 2.2 * p.stride + 6)):
+        ys, xs = np.mgrid[0:cam.h:stride, 0:cam.w:stride]
+        d = dt[ys, xs]
+        sel = (d > lo) & (d < hi)
+        u, v = xs[sel].astype(np.float64), ys[sel].astype(np.float64)
+        z = depth[ys[sel], xs[sel]].astype(np.float64)
+        r = np.minimum(d[sel] * z / cam.f, p.cap) * 0.94
+        out_p.append(np.array([cam.ray_point(a, b, c + rr) for a, b, c, rr in zip(u, v, z, r)]))
+        out_r.append(r)
+    return np.concatenate(out_p), np.concatenate(out_r)
+
+
+def build_lattice(mask, cam: Cam, outlets, p: Params, depth, bounds=((-1.05, 1.05), (-0.7, 0.7), (-0.5, 0.5))):
+    """The 3D branch lattice: medial balls (tubes) + flared bells with thick rounded lips and deep hollows, one smooth
+    field. Returns (axes, phi, cav, info)."""
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    sdf = mask_sdf(mask)
+    xs = np.arange(bounds[0][0], bounds[0][1], p.voxel, dtype=np.float32)
+    ys = np.arange(bounds[1][0], bounds[1][1], p.voxel, dtype=np.float32)
+    zs = np.arange(bounds[2][0], bounds[2][1], p.voxel, dtype=np.float32)
+    X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij")
+    u, v, zc = cam.project(X, Y, Z)
+    sd_px = map_coordinates(sdf, [v, u], order=1, mode="nearest").astype(np.float32)
+    sd_px = np.where((u >= 0) & (u <= cam.w - 1) & (v >= 0) & (v <= cam.h - 1), sd_px, -50.0)
+    pts, rad = medial_balls(mask, cam, depth, p)
+    balls = np.full(X.shape, 1e3, np.float32)
+    h = p.voxel
+    for c, r in zip(pts, rad):
+        i0 = [max(int((c[k] - r - 2 * h - ax[0]) / h), 0) for k, ax in enumerate((xs, ys, zs))]
+        i1 = [min(int((c[k] + r + 2 * h - ax[0]) / h) + 1, len(ax)) for k, ax in enumerate((xs, ys, zs))]
+        if any(a >= b for a, b in zip(i0, i1)):
+            continue
+        sl = tuple(slice(a, b) for a, b in zip(i0, i1))
+        d = np.sqrt((X[sl] - c[0]) ** 2 + (Y[sl] - c[1]) ** 2 + (Z[sl] - c[2]) ** 2) - r
+        balls[sl] = np.minimum(balls[sl], d)
+    # opening: no sliver or tendril thinner than ~4 voxels survives (a finished sculpture, no torn bits)
+    from scipy.ndimage import binary_opening, generate_binary_structure, iterate_structure
+    solid = balls < 0
+    ball3 = iterate_structure(generate_binary_structure(3, 1), 1)
+    kept = binary_opening(solid, structure=ball3)
+    body = np.where(solid & ~kept, np.float32(0.02), balls)
+    # the holes of the photo are tunnels: nothing may stand in the see-through pixels (every depth along those rays)
+    import cv2
+    lab, hl = holes(mask, 60)
+    H = np.isin(lab, [q["id"] for q in hl]).astype(np.uint8)
+    sdh = (cv2.distanceTransform(H, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - H, cv2.DIST_L2, 5)).astype(np.float32)
+    sdh_s = map_coordinates(gaussian_filter(sdh, 1.0), [v, u], order=1, mode="nearest")
+    if p.hole_tol_px < 100:
+        body = np.maximum(body, (sdh_s - p.hole_tol_px) * zc / cam.f)
+    bell = np.full_like(body, 1e3)
+    cav = np.full_like(body, 1e3)
+    cut = np.full_like(body, 1e3)
+    info = []
+    for o in outlets:
+        ry = 0.17 * o.a
+        fw = float(depth[int(max(o.v - ry - 9, 0)), int(o.u)])
+        zc_o = fw + o.a * fw / cam.f * p.ends_scale + o.depth
+        P = cam.ray_point(o.u, o.v, zc_o)
+        ro = o.a * zc_o / cam.f * p.ends_scale
+        info.append({"centre": P.tolist(), "r_outer": ro, "z_rim": float(P[2])})
+        dx, dy, zr = X - P[0], Y - P[1], Z - P[2]
+        rho = np.hypot(dx, dy)
+        t = np.clip(zr / p.bell_h, 0, 1)
+        rad_z = ro * (0.80 + 0.20 * (1 - t) ** 2.0)  # a bell: narrow neck, flaring out to the rim
+        rt = 0.6 * rad_z
+        cap = np.sqrt((rho / rad_z) ** 2 + (np.maximum(zr - (p.bell_h - rt), 0) / rt) ** 2) - 1
+        shell = np.maximum(cap * rad_z * 0.9, -zr)
+        lipr = 0.5 * p.rim_wall * ro + 0.004  # the thick rounded lip: a torus on the rim
+        torus = np.sqrt((rho - (ro - lipr * 0.9)) ** 2 + (zr - lipr * 0.1) ** 2) - lipr
+        bell = np.minimum(bell, _smin(shell, torus, 0.012))
+        rin = ro * (1 - p.rim_wall)
+        # the hollow never rises above the solid over the axis: find the top of the body above the rim (gaps up to 2 voxels)
+        ix, iy = int(round((P[0] - xs[0]) / h)), int(round((P[1] - ys[0]) / h))
+        k0 = int(round((P[2] - zs[0]) / h))
+        colphi = np.minimum(body[ix, iy, :], shell[ix, iy, :])
+        k, gap = k0, 0
+        while k + 1 < len(zs) and gap <= 2:
+            k += 1
+            gap = gap + 1 if colphi[k] > 0.002 else 0
+        ch = float(np.clip((k - gap - k0) * h - 0.02, 0.07, p.cavity_h))
+        info[-1]["cav_h"] = ch
+        base = 0.6 * ch
+        e = np.sqrt((rho / rin) ** 2 + (np.maximum(zr - base, 0) / (ch - base)) ** 2) - 1
+        cav = np.minimum(cav, np.maximum(e * rin * 0.9, -zr - 0.02))
+        cut = np.minimum(cut, np.maximum(np.maximum(rho - 1.35 * ro, zr), -zr - 0.6))
+    body = np.maximum(body, -cut)
+    hull = -(sd_px - p.hull_tol_px) * zc / cam.f
+    body = _smin(body, np.maximum(bell, hull), p.blend)  # only the bells are trimmed to the mask; the tubes already lie inside it
+    full = _smax(body, -cav, p.lip)
+    if p.blur:
+        full = gaussian_filter(full, p.blur)
+    return (xs, ys, zs), full, cav, info
+
+
+def liners(info, p: Params, seg=72, steps=14):
+    """One smooth revolved glow liner per outlet, lying 3 % inside the hollow: a separate surface with a clean circular
+    top edge, so the glow follows geometry and never a per-triangle threshold. Returns a list of (verts, faces)."""
+    out = []
+    for o in info:
+        P = np.array(o["centre"])
+        rin = o["r_outer"] * (1 - p.rim_wall) * 0.97
+        ch = o.get("cav_h", p.cavity_h)
+        base = 0.6 * ch
+        prof = [(rin, 0.016), (rin, base)]
+        for k in range(1, steps + 1):
+            t = k / steps * math.pi / 2
+            prof.append((rin * math.cos(t), base + (ch - base) * 0.97 * math.sin(t)))
+        verts = []
+        for r, z in prof:
+            for j in range(seg):
+                a = 2 * math.pi * j / seg
+                verts.append((P[0] + r * math.cos(a), P[1] + r * math.sin(a), P[2] + z))
+        faces = []
+        for i in range(len(prof) - 1):
+            for j in range(seg):
+                a, b = i * seg + j, i * seg + (j + 1) % seg
+                c, d = (i + 1) * seg + j, (i + 1) * seg + (j + 1) % seg
+                faces += [(a, b, d), (a, d, c)]
+        out.append((np.array(verts), np.array(faces)))
     return out
