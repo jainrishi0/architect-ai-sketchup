@@ -28,5 +28,19 @@ class PhotoMatch(unittest.TestCase):
         level_camera.selftest()  # a synthetic box room: focal, horizon row and yaw come back from the lines alone
 
 
+
+class ScoreGate(unittest.TestCase):
+    def test_score_gate(self):
+        import score as S
+        good = S.score({"parts": {"a": 0.95, "b": 0.93}, "zones": {"x": 2}})
+        self.assertTrue(good["verdict"] == "PASS" and good["target_met"], good)
+        one_bad = S.score({"parts": {"a": 0.97, "b": 0.97, "c": 0.80}})
+        self.assertEqual(one_bad["verdict"], "FAIL")  # one weak piece fails the room
+        self.assertTrue(one_bad["fix_first"][0].startswith("c"))
+        self.assertAlmostEqual(S.part_score(0.905), 9.0)
+        self.assertEqual(S.light_score(5), 9.0)
+
+
 if __name__ == "__main__":
     unittest.main()
+

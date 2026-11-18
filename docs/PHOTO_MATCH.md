@@ -57,3 +57,28 @@ Rule from the owner: a model built from a photo must be measured against it, not
 - Back-projecting pixels near a grazing angle (floor contact far to one side) gives large errors along the view axis. Verify a guess by projecting it forward.
 - Painter-sorted triangles are noisy; use the z-buffer in `render`.
 - Score only the visible part of each traced polygon (trace `order`), and clip to the real picture area.
+
+## Any photo to 9.5/10: the recipe that worked on bedroom 39 (2026-11-19)
+
+The owner's bar: every room or piece built from a photo scores **9.5/10 as the target and 9/10 as the minimum**, measured, never judged by eye. `py tools/photo_match/score.py metrics.json` gives the score and the verdict:
+- part IoU 0.95 scores 10 and 0.905 scores 9;
+- light |dL| 5 scores 9;
+- the overall is 70 % geometry and 30 % light;
+- the room PASSES only when the overall is at least 9 AND no part is below 8.
+
+`fix_first` lists the weakest items in order. Do not show the owner a room that FAILS without saying its score.
+
+What took bedroom 39 from "nothing same" to "way better" (furniture IoU 0.25 to 0.84, walls 0.89):
+1. **Camera first, from the lines.** Use `tools/photo_match/level_camera.py` (vanishing points give the focal length, horizon row and yaw) and MoGe-2 for metric scale. A hand-guessed camera put every piece in the wrong place. SketchUp trap: with `aspect_ratio` set, `fov` is HORIZONTAL. V-Ray reads the fov along the long side.
+2. **Walls and layout from measured 3D** (MoGe points plus SAM masks), not from a guessed plan. Read every wall zone's width at the photo's camera, and check that the side walls really are what they look like (mirror, wardrobe return, pillar).
+3. **One SAM 2.1 mask per piece**, then fit each generator's parameters by coordinate descent on that piece's IoU. Reshape profiles (U notch, bust neck, bench lobes), not only sizes. Count small things (3 balls on the lamp rod, not 2).
+4. **Check the proof tool agrees with SketchUp** (the raster must bake child rotations and triangulate concave faces) before trusting any number.
+5. **Retune light per zone** (bed, panelling, wardrobe glow, ceiling, floor) against the photo's mean colour. Change one light at a time.
+6. **Look at every piece from 6 orbit views** before showing it. A model that matches only at the photo's camera looked unfinished to the owner.
+7. **Never break structure.** The wardrobe return, pillar and side mirror keep clear of doors, windows and door swings, and say so in the recipe notes.
+
+Known limits (what still keeps rooms under 9):
+- soft cloth drapes (coverlet IoU 0.61): parametric folds cannot reach it; next is a real cloth simulation;
+- mirror walls: the SAM mask leaves out dark reflections; the renderers still need a true mirror material;
+- light balance in the AI render;
+- one photo shows only the front of a free-form object. The terracotta chandelier front scores 0.95 silhouette, but its back is designed, not measured. TRELLIS.2 gives a nicer back, but its own proportions (0.70).
