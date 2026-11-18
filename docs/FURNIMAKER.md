@@ -164,6 +164,15 @@ After a room is generated, a change touches only what is named and the room is r
 
 For a space of the project the room is analysed first and told to the owner: its doors, its **windows** (and which walls they are in), its **beams**, its floor level and clear height. The back wall is then a wall with neither a door nor a window, across from the door when there is one; pieces along a side wall go past a window, never across it, and keep clear of a door's swing. **Nothing of the structure is ever changed**: no wall, window, door or beam is moved, resized or removed (the house's own loose furniture in the space is only moved to a hidden tag).
 
+### Organic lattice: the terracotta chandelier (added 2026-11-18)
+
+A porous, rounded clay pendant with bell outlets, built as real 3D from a photo that has been read, never mapped onto the model.
+
+1. **Read** (design-reader): SAM 2.1 mask of the fitting (`tools/ai_models/sam_run.py`, box + points), rim ellipse of every outlet, rod positions, written to `SPEC.md` first.
+2. **Build:** `py tools/organic_lattice_build.py 0.014 <WORKDIR>` (WORKDIR holds `sam/chandelier.png`). `engine/architect_engine/organic_lattice.py` makes a signed-distance field in a fitted pinhole camera (50 mm lens, ~10 deg below): each branch is inflated round from the distance to the mask edge (so the mask's holes are through-holes, the silhouette equals the mask at that camera), the centre surface bows in depth, each outlet is a flared bell with a flat rim and a hollow, marching cubes + Taubin smoothing give ~60k faces. It prints the silhouette IoU against the mask and per-hole overlap.
+3. **SketchUp:** `tools/organic_lattice_skp.rb` in a hidden SketchUp (`run_wait.ps1`, env `OL_PKG`, `OL_TEX`, `OL_DIR`, `OL_NAME`, `OL_SKP`): a component with soft edges, procedural rough clay texture (`clay_texture()`, tileable, triplanar UVs), amber glow materials on outlet hollows and hole walls, diffuser discs, 4 bronze rods, the shot at the fitted camera and a flat-black silhouette pass.
+4. **Honest limit:** one photo gives the front only. Depth, the back and what lies behind the front branches are a design choice (a smooth bowing, +-0.3 m), not measured. Test: `python -m unittest tests.test_organic_lattice` in `engine/`.
+
 ### The command line
 
 The panel's **Command** bar (above every step) and the Room Generator window's prompt line take plain words: "make bedroom 3 from this photo, then the kitchen from the second photo, then quantities". The AI turns them into steps from ARCHITECT AI's own list of actions (the same list the MCP bridge offers), shows them, and runs them in order when you click Run, or at once with **Autonomous** ticked. It stops at the first step that fails.
