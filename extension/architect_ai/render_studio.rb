@@ -193,7 +193,9 @@ module ArchitectAI
         'duration_s' => dur, 'lighting' => light, 'camera' => cam, 'post' => post, 'samples' => samples,
         'folder' => s['folder'], 'jpeg' => s['jpeg'] == true, 'tour' => { 'rooms' => s['rooms'], 'cameras' => s['cameras'], 'start' => s['start'], 'music' => s['music'] },
         'camera_used' => nil, 'name' => s['name'], 'top_mode' => (s['top_mode'] || 'plan').to_s, 'keep_frames' => s['keep_frames'] == true,
-        'vray_minutes' => (s['vray_minutes'] || VRAY_MINUTES[q] || 2.0).to_f, 'passes' => passes, 'exr' => s['exr'] == true, 'fast' => fast, 'tile_mp' => tile_mp, 'final_quality' => final }
+        'vray_minutes' => (s['vray_minutes'] || VRAY_MINUTES[q] || 2.0).to_f, 'passes' => passes, 'exr' => s['exr'] == true, 'fast' => fast, 'tile_mp' => tile_mp, 'final_quality' => final,
+        # optional, off by default: 4x Real-ESRGAN (portable ncnn-vulkan) after a finished still; ignored when the tool is not installed
+        'upscale_x4' => !video && s['upscale_x4'] == true && upscale_tool }
     end
 
     # ---- engines: who can do what ---------------------------------------------------------------------------------------------
@@ -1180,7 +1182,38 @@ module ArchitectAI
         learn('eevee', per) if per.positive?
       end
       drop_work(j)
+      return upscale_x4(j) { finish_job(j) } if j['_cfg']['upscale_x4'] && File.file?(j['output'].to_s)
+
       finish_job(j)
+    end
+
+    # ---- optional "Upscale to 18K" (4x) after the final render ----------------------------------------------------------------
+    # Portable realesrgan-ncnn-vulkan (BSD-3, on A:, no Python / torch). A 4.5K render becomes 18K as <stem>_x4.png; the render itself is kept.
+    UPSCALE_DIR = (ENV['ARCHITECT_AI_NCNN'] || 'A:/AI_MODELS/realesrgan_ncnn/bin').freeze
+
+    def self.upscale_tool
+      File.file?(File.join(UPSCALE_DIR, 'realesrgan-ncnn-vulkan.exe')) && File.file?(File.join(UPSCALE_DIR, 'models', 'realesrgan-x4plus.bin'))
+    end
+
+    def self.upscale_x4(j, &after)
+      out = j['output'].sub(/\.\w+\z/, '_x4.png')
+      j['stage'] = 'upscaling x4'
+      pid = HiddenSpawn.spawn(File.join(UPSCALE_DIR, 'realesrgan-ncnn-vulkan.exe'), '-i', j['output'], '-o', out, '-n', 'realesrgan-x4plus', '-s', '4', '-f', 'png',
+                              chdir: UPSCALE_DIR, in: File::NULL, out: File::NULL, err: File::NULL, close_others: true)
+      j['_pid'] = pid
+      thr = HiddenSpawn.detach(pid)
+      timer(j, 1.0) do
+        next if thr.alive?
+
+        j['_pid'] = nil
+        if thr.value.exitstatus == 0 && File.size?(out)
+          j['output_x4'] = out
+          j['notes'] << 'Upscaled 4x with Real-ESRGAN (AI-upscaled, not rendered at that size)'
+        else
+          j['notes'] << 'Upscale to 18K failed: the render itself is unchanged'
+        end
+        after.call
+      end
     end
 
     # ---- viewport jobs ----------------------------------------------------------------------------------------------------------

@@ -861,6 +861,44 @@ SWIRL = swirl_pass()
 QUILTED = quilt_pass()
 MAT_UPGRADES = upgrade_materials()
 
+# ---- optional light/material fit (tools/photo_match/inverse_light.py, Mitsuba 3): ARCHITECT_AI_LIGHT_FIT or lighting.fit_file --------
+# {"lights": {tag: {"gain": g, "kelvin": K}}, "materials": {name: {"rgb": [r,g,b], "roughness": r, "match": regex}}}; tags are the rig's own
+# (dl, strip, globe, sconce, shade, pend, fill) or a lamp kind (spot, point, area). No file, no change.
+FIT = {}
+try:
+    _fp = os.environ.get("ARCHITECT_AI_LIGHT_FIT") or LIGHT.get("fit_file")
+    if _fp and os.path.isfile(_fp):
+        FIT = json.load(open(_fp, encoding="utf-8"))
+except (OSError, ValueError):
+    FIT = {}
+
+
+def fit_light(cls, kelvin, strength=1.0):
+    """(kelvin, strength) of a light of this class after the fit (the gain is held to 0.25-4 so a rough fit cannot wreck a rig)."""
+    f = (FIT.get("lights") or {}).get(cls)
+    if not f:
+        return kelvin, strength
+    return float(f.get("kelvin") or kelvin), strength * min(4.0, max(0.25, float(f.get("gain", 1.0))))
+
+
+def apply_fit_materials():
+    n = 0
+    for name, v in (FIT.get("materials") or {}).items():
+        rx = _re.compile(v.get("match") or _re.escape(name), _re.I)
+        for mat in bpy.data.materials:
+            b = _principled(mat.node_tree) if mat.use_nodes else None
+            if b is None or not rx.search(mat.name):
+                continue
+            if v.get("rgb"):
+                _set(b, "Base Color", (*[float(c) for c in v["rgb"]], 1))
+            if v.get("roughness") is not None:
+                _set(b, "Roughness", float(v["roughness"]))
+            n += 1
+    return n
+
+
+FIT_MATERIALS = apply_fit_materials() if FIT else 0
+
 # ---- glass: per object, a thin sheet (pane, table top, curtain) or a solid ---------------------------------------------------
 _SHEER = _re.compile(r"sheer|voile|curtain", _re.I)
 LIGHTING_DAYLIGHT = LIGHT["mode"] in ("day", "site_sun", "overcast", "golden_hour")
@@ -1067,7 +1105,13 @@ def lamp_rgb(k):
 def studio_hdri(name):
     """A CC0 studio-light panorama that ships inside Blender's own install (datafiles/studiolights/world): nothing is downloaded."""
     p = os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "studiolights", "world", name + ".exr")
-    return p if os.path.isfile(p) else None
+    if os.path.isfile(p):
+        return p
+    # else a curated Poly Haven (CC0) HDRI from the owner's library (tools/polyhaven_library.py), e.g. name "lythwood_lounge"
+    import glob
+    lib = os.environ.get("ARCHITECT_AI_MODELS_DIR", r"A:\SKETCHUP\ArchitectAI Models")
+    hits = sorted(glob.glob(os.path.join(lib, "_materials", "polyhaven", "hdri", glob.escape(name) + "_*.hdr")))
+    return hits[-1] if hits else None
 
 
 def env_node(nt, name, rot_deg=0.0):
@@ -1347,6 +1391,7 @@ def _area(o):
 
 def _emit_material(o, kelvin, strength, tag):
     """The object's emitter material copied with this emission (warm by kelvin); the original stays for the others."""
+    kelvin, strength = fit_light(tag, kelvin, strength)
     col = lamp_rgb(kelvin)
     for i, sl in enumerate(o.material_slots):
         m = sl.material
@@ -1373,6 +1418,7 @@ def _lamp(kind, loc, lm, kelvin, name, direction=None, cone_deg=None, radius=0.0
     """kind: SPOT (cone_deg, direction), POINT, AREA (size = (x, y), direction)."""
     L = bpy.data.objects.new(name, bpy.data.lights.new(name, kind))
     d = L.data
+    kelvin, lm = fit_light(kind.lower(), kelvin, lm)
     d.color = lamp_rgb(kelvin)
     if kind == "SPOT":
         omega = 2 * math.pi * (1 - math.cos(math.radians(cone_deg) / 2))

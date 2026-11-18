@@ -1,5 +1,8 @@
-"""Real-ESRGAN x4plus upscaler (BSD-3). Tiled with overlap, fp16 on CUDA, CPU fallback.
+r"""Real-ESRGAN x4plus upscaler (BSD-3). Tiled with overlap, fp16 on CUDA, CPU fallback.
 usage: upscale.py --in X|DIR --out Y|DIR (a folder in = batch) --scale 2|4 [--tile N] [--pad N] [--device auto|cuda|cpu] [--fp32]
+       [--backend auto|ncnn|torch] [--long PX]
+backend ncnn = official portable realesrgan-ncnn-vulkan (A:\AI_MODELS\realesrgan_ncnn, no torch, tiles inside the exe); auto = ncnn if installed, else torch.
+--long PX: after upscaling, Lanczos-resize so the long side is PX (e.g. 18000 for "18K"); never enlarges beyond the model output.
 Prints one JSON object (last stdout line). Exit 0 ok, 1 error."""
 import argparse, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -87,8 +90,65 @@ def upscale_array(img, model, device, half, scale, tile, pad):
     return out
 
 
+NCNN_DIR = os.environ.get("ARCHITECT_AI_NCNN", r"A:\AI_MODELS\realesrgan_ncnn\bin")
+NCNN_EXE = os.path.join(NCNN_DIR, "realesrgan-ncnn-vulkan.exe")
+
+
+def ncnn_available():
+    return os.path.isfile(NCNN_EXE) and os.path.isfile(os.path.join(NCNN_DIR, "models", "realesrgan-x4plus.bin"))
+
+
+def run_ncnn(src, dst, scale, tile):
+    """One image through the portable exe (hidden window). x4plus model; scale 2 = 4x then downscale by the caller."""
+    import subprocess
+    cmd = [NCNN_EXE, "-i", src, "-o", dst, "-n", "realesrgan-x4plus", "-s", "4", "-t", str(tile or 0), "-f", "png"]
+    r = subprocess.run(cmd, cwd=NCNN_DIR, capture_output=True, text=True, creationflags=0x08000000, timeout=3600)
+    if r.returncode != 0 or not os.path.isfile(dst):
+        raise RuntimeError("realesrgan-ncnn-vulkan failed: " + (r.stderr or r.stdout)[-300:])
+
+
+def finish_size(path, scale, long_px):
+    """Scale 2 (model gave 4x) and --long both resize with Lanczos; returns final size."""
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    im = Image.open(path)
+    w, h = im.size
+    if scale == 2:
+        w, h = w // 2, h // 2
+    if long_px and max(w, h) > long_px:
+        k = long_px / max(w, h)
+        w, h = round(w * k), round(h * k)
+    if (w, h) != im.size:
+        im = im.convert("RGB").resize((w, h), Image.LANCZOS)
+        im.save(path)
+    return [w, h]
+
+
+def main_ncnn(a):
+    import time
+    t0 = time.time()
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    jobs = [(a.inp, a.out)]
+    if os.path.isdir(a.inp):
+        jobs = [(os.path.join(a.inp, f), os.path.join(a.out, os.path.splitext(f)[0] + ".png")) for f in sorted(os.listdir(a.inp))
+                if f.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"))]
+    res = []
+    for src, dst in jobs:
+        os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+        run_ncnn(src, dst, a.scale, a.tile)
+        size = finish_size(dst, a.scale, a.long)
+        res.append({"in": src, "out": dst, "in_size": list(Image.open(src).size), "out_size": size})
+    r0 = res[0] if res else {}
+    emit({"ok": True, "tool": "upscale", "backend": "ncnn", "model": "realesrgan-x4plus (ncnn-vulkan)", "in": a.inp, "out": a.out,
+          "in_size": r0.get("in_size"), "out_size": r0.get("out_size"), "count": len(res), "results": res, "scale": a.scale,
+          "tile": a.tile, "seconds": round(time.time() - t0, 2)})
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", default="auto", choices=["auto", "ncnn", "torch"])
+    ap.add_argument("--long", type=int, default=0, help="final long side in px (e.g. 18000); 0 = keep the model output")
     ap.add_argument("--in", dest="inp", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--scale", type=int, default=4, choices=[2, 4])
@@ -98,6 +158,10 @@ def main():
     ap.add_argument("--fp32", action="store_true")
     a = ap.parse_args()
     try:
+        if a.backend == "ncnn" or (a.backend == "auto" and ncnn_available()):
+            if not ncnn_available():
+                raise RuntimeError("realesrgan-ncnn-vulkan not installed at " + NCNN_DIR)
+            return main_ncnn(a)
         import numpy as np, torch
         from PIL import Image
         Image.MAX_IMAGE_PIXELS = None

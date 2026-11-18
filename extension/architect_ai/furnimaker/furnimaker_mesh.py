@@ -173,11 +173,37 @@ def cut_out(rgb, boxed=False):
     return border_cutout(rgb), 'border'
 
 
-def prepare_image(photo, crop=None):
+def inpaint_occluder(src, occluder):
+    """Optional: LaMa (tools/ai_models/inpaint.py) paints out whatever crosses the piece (occluder: white = remove, the photo's size) so the
+    cut-out sees the piece whole. Missing tool or any failure: the photo as it is (the previous behaviour)."""
+    try:
+        import tempfile
+        from PIL import Image
+        sam = sam_script()
+        if not sam:
+            return src
+        sys.path.insert(0, os.path.dirname(sam))
+        from inpaint import inpaint_or_none
+        mk = Image.open(occluder).convert('L')
+        if mk.size != src.size:
+            mk = mk.resize(src.size)
+        with tempfile.TemporaryDirectory() as d:
+            i, m, o = (os.path.join(d, n) for n in ('i.png', 'm.png', 'o.png'))
+            src.convert('RGB').save(i); mk.save(m)
+            done = inpaint_or_none(i, m, o)
+            return Image.open(done).convert('RGB').copy() if done else src
+    except Exception as e:
+        print(f'occluder removal skipped ({type(e).__name__}: {e})')
+        return src
+
+
+def prepare_image(photo, crop=None, occluder=None):
     """The piece's photo ready for either backend: exif-turned, cut to the drawn box (crop: fractions x0 y0 x1 y1), its
     background off. Returns (RGBA image, how it was cut out)."""
     from PIL import Image, ImageOps
     src = ImageOps.exif_transpose(Image.open(photo)) # as the owner sees it (a phone photo's orientation)
+    if occluder: # on the whole photo, before the box is cut: the mask has the photo's size
+        src = inpaint_occluder(src, occluder)
     if crop:
         x0, y0, x1, y1 = crop
         if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
@@ -281,6 +307,25 @@ def trellis_to_sketchup(mesh, size):
     return v, mesh.faces, np.asarray(mesh.visual.uv), {'scale': s.round(2).tolist(), 'raw_extent': ext.round(4).tolist()}
 
 
+def open3d_decimate(mesh, faces):
+    """Optional: Open3D's quadric decimation (+ floater removal) instead of trimesh's, only when FURNIMAKER_OPEN3D=1 and open3d imports in
+    this environment (it is in the photo_match venv on A:, tools/ai_models/mesh_tools.py). Returns None otherwise, and the caller keeps trimesh."""
+    if os.environ.get('FURNIMAKER_OPEN3D') != '1':
+        return None
+    try:
+        import open3d as o3d
+        import trimesh
+        m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.asarray(mesh.vertices, np.float64)), o3d.utility.Vector3iVector(np.asarray(mesh.faces, np.int32)))
+        cl, n, _ = m.cluster_connected_triangles()
+        cl, n = np.asarray(cl), np.asarray(n)
+        m.remove_triangles_by_mask(n[cl] < 0.02 * n.max())
+        m.remove_unreferenced_vertices()
+        m = m.simplify_quadric_decimation(target_number_of_triangles=int(faces))
+        return trimesh.Trimesh(np.asarray(m.vertices), np.asarray(m.triangles), process=False)
+    except Exception:
+        return None
+
+
 def to_sketchup(mesh, size, faces, colours):
     """The raw mesh -> SketchUp's frame at the confirmed size: the largest connected piece kept, outward normals, z up and
     front toward -y, reduced to `faces` triangles, colours as `colours` materials, scaled to W x D x H mm."""
@@ -303,7 +348,7 @@ def to_sketchup(mesh, size, faces, colours):
     trimesh.smoothing.filter_taubin(mesh, lamb=0.5, nu=-0.53, iterations=12)
     src_v, src_c = mesh.vertices.copy(), np.asarray(mesh.visual.vertex_colors)[:, :3].astype(np.float64)
     if len(mesh.faces) > faces:
-        mesh = mesh.simplify_quadric_decimation(face_count=int(faces))
+        mesh = open3d_decimate(mesh, faces) or mesh.simplify_quadric_decimation(face_count=int(faces))
     # colours: each kept vertex takes its nearest original vertex's colour; faces then become a few material regions
     near = cKDTree(src_v).query(mesh.vertices)[1]
     fc = src_c[near][mesh.faces].mean(axis=1)
@@ -463,6 +508,7 @@ def main(argv=None):
     ap.add_argument('--colours', type=int, default=5)
     ap.add_argument('--resolution', type=int, default=256)
     ap.add_argument('--crop', type=float, nargs=4, metavar=('X0', 'Y0', 'X1', 'Y1'))
+    ap.add_argument('--occluder', help='mask PNG (white = remove) of something crossing the piece; LaMa paints it out first (optional)')
     ap.add_argument('--backend', choices=['auto', 'trellis', 'triposr'], default=os.environ.get('FURNIMAKER_BACKEND', 'auto'))
     ap.add_argument('--pipeline', choices=['512', '1024', '1024_cascade'], help='TRELLIS.2 pipeline (default 512 in low-VRAM mode)')
     ap.add_argument('--tsr', default=os.environ.get('FURNIMAKER_TSR', 'A:/SKETCHUP/FurniMaker/TripoSR'))
@@ -473,7 +519,7 @@ def main(argv=None):
             raise ValueError(f'size {a.size} mm is not a furniture size (50-4000 each way)')
         if not 1000 <= a.faces <= 200000:
             raise ValueError('faces must be 1000-200000')
-        img, how = prepare_image(a.photo, a.crop)
+        img, how = prepare_image(a.photo, a.crop, a.occluder)
         job = os.path.dirname(os.path.abspath(a.out))
         out = None
         if a.backend in ('auto', 'trellis') and trellis_script():

@@ -188,7 +188,27 @@ def build_field(mask, cam: Cam, outlets, p: Params, bounds=((-1.45, 1.45), (-0.7
     return (xs, ys, zs), full, cav, info, (u, v)
 
 
-def mesh_from_field(axes, phi, voxel, smooth_iters=6):
+def decimate_mesh(verts, faces, n_faces, smooth=3):
+    """Open3D quadric decimation to n_faces (+ a few Taubin passes, which round the marching-cubes stair-steps on rims), through
+    tools/ai_models/mesh_tools.py. Returns the mesh unchanged when Open3D or the tool is not there (or it is already smaller)."""
+    import importlib.util, os
+    if not n_faces or len(faces) <= n_faces:
+        return verts, faces
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "ai_models", "mesh_tools.py")
+    try:
+        spec = importlib.util.spec_from_file_location("mesh_tools", path)
+        mt = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mt)
+        run = mt.process if mt.available() else mt.process_in_venv
+        v, f = run(verts, faces, faces=int(n_faces), floaters=0, smooth=smooth)
+        return v.astype(np.float32), f.astype(np.int32)
+    except Exception as e:   # (never silent: the first OL_DECIMATE run did nothing and said nothing)
+        import sys
+        print(f"decimate_mesh: Open3D step skipped ({type(e).__name__}: {e}); mesh unchanged", file=sys.stderr)
+        return verts, faces
+
+
+def mesh_from_field(axes, phi, voxel, smooth_iters=6, decimate_faces=None):
     from skimage.measure import marching_cubes
     verts, faces, _, _ = marching_cubes(phi, 0.0, spacing=(voxel,) * 3)
     verts = verts + np.array([axes[0][0], axes[1][0], axes[2][0]])
@@ -196,6 +216,8 @@ def mesh_from_field(axes, phi, voxel, smooth_iters=6):
     faces = _largest_component(faces)
     verts, faces = _compact(verts, faces)
     verts = taubin(verts, faces, smooth_iters)
+    if decimate_faces:
+        return decimate_mesh(verts.astype(np.float32), faces.astype(np.int32), decimate_faces)
     return verts.astype(np.float32), faces.astype(np.int32)
 
 

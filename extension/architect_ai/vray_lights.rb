@@ -30,6 +30,24 @@ module ArchitectAI
 
     def self.available? = defined?(::VRay::Context) ? true : false
 
+    # Optional fit from tools/photo_match/inverse_light.py (Mitsuba 3), read when ARCHITECT_AI_LIGHT_FIT names a file:
+    # { "lights": { "strip": { "gain": 1.3, "kelvin": 2800 }, "spot": {...}, "point": {...}, "area": {...} } }. A light's class is
+    # 'strip' (Backlight strip) or its kind in lower case. No file, no change. The gain is held to 0.25-4.
+    def self.fit
+      path = ENV['ARCHITECT_AI_LIGHT_FIT'].to_s
+      return {} if path.empty? || !File.file?(path)
+
+      require 'json'
+      JSON.parse(File.read(path))['lights'] || {}
+    rescue StandardError
+      {}
+    end
+
+    def self.fit_for(fit, l)
+      f = fit[l['fitting'] == 'Backlight strip' ? 'strip' : l['kind'].to_s.downcase] || {}
+      [(f['gain'] || 1.0).to_f.clamp(0.25, 4.0), (f['kelvin'] || l['kelvin']).to_f]
+    end
+
     def self.last = (@last ||= {})
 
     # Subscribes to V-Ray once. False when V-Ray is not loaded (yet).
@@ -85,6 +103,7 @@ module ArchitectAI
 
     def self.add(r, model)
       n = 0
+      fit = self.fit
       Procedural::BlenderLink.light_rig(model).each do |l|
         next if l['fitting'].to_s.start_with?('Window') # daylight is V-Ray's own sun and sky
 
@@ -102,9 +121,10 @@ module ArchitectAI
                  x[:invisible] = 1
                end
              end
+        gain, kel = fit_for(fit, l)
         pl[:units] = 1 # lumens
-        pl[:intensity] = l['watts'].to_f * LM_PER_W * SHARE.fetch(l['fitting'], SHARE.fetch(l['kind'], 1.0)) * FIT_SCALE * gate(1)
-        pl[:color] = ::VRay::AColor.new(*kelvin(l['kelvin'].to_f), 1.0)
+        pl[:intensity] = l['watts'].to_f * LM_PER_W * SHARE.fetch(l['fitting'], SHARE.fetch(l['kind'], 1.0)) * FIT_SCALE * gate(1) * gain
+        pl[:color] = ::VRay::AColor.new(*kelvin(kel), 1.0)
         pl[:transform] = ::VRay::Transform.new(*axes(l['direction'] || [0, 0, -1]).flatten, *l['location_mm'].map { |v| v / 25.4 })
       end
       hidden = 0

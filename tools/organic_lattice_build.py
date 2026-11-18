@@ -1,5 +1,5 @@
 """One command: organic lattice pendant package from a SAM mask. usage:
-  python tools/organic_lattice_build.py VOXEL_M WORKDIR     (WORKDIR holds sam/chandelier.png; writes WORKDIR/work/pkg.json, clay.png, sil.png)
+  python tools/organic_lattice_build.py VOXEL_M WORKDIR [SCALE F_PX PITCH]    (env OL_DECIMATE=N: Open3D quadric decimation to N faces + 3 Taubin passes, rounds the rims; off by default) (WORKDIR holds sam/chandelier.png; writes WORKDIR/work/pkg.json, clay.png, sil.png)
 then run tools/organic_lattice_skp.rb in a hidden SketchUp (see docs/FURNIMAKER.md, "Organic lattice").
 The outlet rims and rod anchors below are the reading of the owner's terracotta chandelier photo (SPEC.md there)."""
 import sys, json, time, os
@@ -21,7 +21,7 @@ p = OL.Params(voxel=float(sys.argv[1]) if len(sys.argv) > 1 else 0.0098, rmax=0.
 t = time.time()
 for _try in range(4):  # the voxel grows until the mesh is within the 120k face budget
     axes, phi, cav, info = OL.build_lattice(mask, cam, OUT, p, depth)
-    v, f = OL.mesh_from_field(axes, phi, p.voxel)
+    v, f = OL.mesh_from_field(axes, phi, p.voxel, int(os.environ.get("OL_SMOOTH", 6)), decimate_faces=int(os.environ.get("OL_DECIMATE", 0)) or None)
     if len(f) <= 120000: break
     p.voxel *= (len(f) / 112000) ** 0.5
 sil = OL.silhouette(v, f, cam)
