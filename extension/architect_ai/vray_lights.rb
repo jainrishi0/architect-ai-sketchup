@@ -12,11 +12,11 @@ module ArchitectAI
     # An interior render's look, tuned against the owner's bedroom photo by measuring the same zones in both (not photometric):
     AMBIENT = 0.1   # the fill through an open side, in V-Ray's colour units
     SHARE = { 'SPOT' => 1.0, 'POINT' => 3, 'Backlight strip' => 5.7 }.freeze # each lamp's share of its lumens beside the soft lights: a pool on a wall or a mural burns out at full; a strip hidden behind a panel needs more to show in the gap at its edge
-    FILL = { front: 0.1, top: 0.8, up: 0.15 }.freeze # the soft lights (V-Ray's default units, no fall-off): from above the camera, from under the ceiling, and a shadowless one from the floor up
+    FILL = { front: 0.1, top: 0.9, up: 0.45 }.freeze # the soft lights (V-Ray's default units, no fall-off): from above the camera, from under the ceiling, and a shadowless one from the floor up
     FILL_KELVIN = 2900
     FILL_SIDE = 1800 # mm to the camera's right (negative: left)
     FRONT_BEAM = 0.5 # how straight ahead the camera-side light shines (0: every way, lighting the ceiling over the camera)
-    WASH = 0.6 # the far wall's wash
+    WASH = 0.2 # the far wall's wash
     WASH_OFF = 900 # mm in front of the far wall
     GI_SATURATION = 0.45
     EXPOSURE = -1.3 # stops against V-Ray's automatic exposure, which sets a pale room brighter than the photo shows it
@@ -119,6 +119,31 @@ module ArchitectAI
           last['painted'] = "#{e.message} | #{pl.dump.to_s.lines.grep(/opac/i).map(&:strip).join('; ')[0, 300]}"
         end
       end
+      mirrors = 0
+      seen = []
+      r.each { |pl| seen << pl.name.to_s if pl.name.to_s =~ /bronze|mirror|glass/i && seen.size < 14 }
+      last['mat_names'] = seen
+      cnt = 0
+      r.each { |_| cnt += 1 }
+      last['plugin_count'] = cnt
+      r.each do |pl| # the wall team's bronze mirror finishes (alpha 0.3 in SketchUp) are true mirrors: opaque, metal, near-zero roughness, bronze tint
+        next unless pl.name.to_s =~ %r{(warm.?bronze.?glass|smoked.?bronze.?glass|ai.?mirror|mirror.?bronze)[^/]*/(BRDFVRayMtl|VRay Mtl)\z}i && pl.name.to_s !~ /champagne|light|lit/i
+
+        begin
+          smoked = pl.name =~ /smoked/i
+          tint = smoked ? [0.62, 0.52, 0.42] : [0.85, 0.78, 0.70]
+          { opacity_source: 0, opacity: 1.0, refract: ::VRay::AColor.new(0, 0, 0, 1), metalness: 1.0, reflect_glossiness: 0.995, hilight_glossiness_lock: 1,
+            diffuse: ::VRay::AColor.new(*tint, 1.0), reflect: ::VRay::AColor.new(*tint.map { |v| [v * 1.15, 1.0].min }, 1.0) }.each do |k, v|
+            pl[k] = v
+          rescue StandardError => e
+            last["mirror #{k}"] = e.message
+          end
+          mirrors += 1
+        rescue StandardError => e
+          last['mirror'] = e.message
+        end
+      end
+      last['mirrors'] = mirrors
       if @interior # a room by its own lamps: no sun, and one flat warm colour in place of the sky as its fill
         if (sun = r['/SunLight'])
           %i[enabled intensity_multiplier].each do |k|

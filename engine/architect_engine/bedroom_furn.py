@@ -315,7 +315,7 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
-BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=418.4, ft=213.0, rf=300.0, rb=87.4, er=64.0, mrf=170.5, mer=65.7, hb_x0=-292.4, hb_x1=2653.4, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=129.1, ip_zb=28.0, ip_top=1043.9, ip_y0=-77.9, ip_y1=156.4, ip_rt=309.3, pd=371.6, p1x=0.267, p1w=706.7, p2x=0.753, p2w=983.8, py=405.0, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=71.0, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=6.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0)
+BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=418.4, ft=213.0, rf=300.0, rb=87.4, er=64.0, mrf=170.5, mer=65.7, hb_x0=-292.4, hb_x1=2653.4, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=129.1, ip_zb=28.0, ip_top=1043.9, ip_y0=-77.9, ip_y1=156.4, ip_rt=309.3, pd=371.6, p1x=0.267, p1w=706.7, p2x=0.753, p2w=983.8, py=405.0, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=71.0, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=6.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -361,6 +361,9 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
         fold = (12 * math.sin(x / 160 + y / 260) + 8 * math.sin(x / 70 - y / 110 + 1.3) + 10 * math.sin(y / 380 - 0.6) * math.cos(x / 230) + _wrinkle(x, y, 3.0, 150.0)
                 + 2.6 * (abs(math.sin(math.pi * (x + y) / 40.0)) + abs(math.sin(math.pi * (x - y) / 40.0))) - 2.6)  # matelasse: stitch grooves on a 28 mm diamond grid
         c = cov(x, y)
+        # soft goods drape: the broad folds deeper (cfold), a pooled valley line running down the bed, and the side drop hanging onto the rim
+        fold *= Bd.get('cfold', 1.0)
+        fold += Bd.get('cvalley', 0.0) * math.exp(-(((x - X0) / mw - 0.55 + 0.12 * (y - Y0) / ml) / 0.07) ** 2)
         return mt + 2 + c * (16 + fold) - drop * _smooth(c * 3)
 
     def surf(x, y):  # what a thing laid on the bed rests on
