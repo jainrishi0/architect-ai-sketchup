@@ -327,7 +327,12 @@ def rods(verts, anchors_px, cam: Cam, p: Params, rod_up=0.9):
     ceiling = verts[:, 2].max() + rod_up
     out = []
     for au, av in anchors_px:
-        near = np.hypot(u - au, v - av) < 9
+        d = np.hypot(u - au, v - av)
+        near = d < 9
+        for rad in (20, 40, 80):  # widen until a surface is found
+            if near.any():
+                break
+            near = d < rad
         if not near.any():
             continue
         cand = verts[near]

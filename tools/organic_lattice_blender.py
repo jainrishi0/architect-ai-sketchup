@@ -89,12 +89,12 @@ body = mesh_obj("Chandelier", d["verts"], d["faces"])
 body.data.materials.append(clay_mat())
 for i, l in enumerate(d.get("liners", [])):
     o = mesh_obj("Glow liner %d" % i, l["verts"], l["faces"])
-    o.data.materials.append(emit_mat("Glow liner", WARM, 6.0))
+    o.data.materials.append(emit_mat("Glow liner", WARM, 9.0))
 for i, c in enumerate(d["discs"]):
     bpy.ops.mesh.primitive_circle_add(vertices=48, radius=c["r"] * M, fill_type="NGON", location=(c["x"] * M, c["y"] * M, c["z"] * M))
     o = bpy.context.active_object
     o.name = "Diffuser %d" % i
-    o.data.materials.append(emit_mat("Diffuser", (1.0, 0.8, 0.52), 14.0))
+    o.data.materials.append(emit_mat("Diffuser", (1.0, 0.8, 0.52), 18.0))
     # a warm point light just below each diffuser lights the hollow and the bell lip
     L = bpy.data.lights.new("Outlet light %d" % i, "POINT")
     L.color = WARM
@@ -116,11 +116,20 @@ for r in d["rods"]:
     for z, h, rad in ((r["z0"] - 5, 14, 14), (r["z0"] + 9, r["z1"] - 14 - (r["z0"] + 9), 3), (r["z1"] - 14, 14, 45)):
         bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=rad * M, depth=h * M, location=(r["x"] * M, r["y"] * M, (z + h / 2) * M))
         bpy.context.active_object.data.materials.append(bronze)
+# a soft warm fill from the camera side, like the room light that lifts the clay in the photo
+KL = bpy.data.lights.new("Fill", "AREA")
+KL.color = (1.0, 0.72, 0.45)
+KL.energy = 28.0
+KL.size = 2.5
+ko = bpy.data.objects.new("Fill", KL)
+ko.location = (d["eye"][0] * M, d["eye"][1] * M + 0.4, d["eye"][2] * M + 0.5)
+ko.rotation_euler = (math.radians(95), 0, 0)
+scene.collection.objects.link(ko)
 # plaster wall behind (the photo's wall is a warm grey-brown), dark room otherwise
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 1.9, 0.6), rotation=(math.pi / 2, 0, 0))
 wall = bpy.context.active_object
 wall.scale = (9, 5, 1)
-wall.data.materials.append(plain("Plaster", (0.34, 0.25, 0.18), 1.0))
+wall.data.materials.append(plain("Plaster", (0.24, 0.17, 0.12), 1.0))
 world = bpy.data.worlds.new("W")
 world.use_nodes = True
 bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
@@ -167,6 +176,6 @@ try:
     scene.view_settings.view_transform = "Standard"
 except TypeError:
     pass
-scene.view_settings.exposure = 1.5
+scene.view_settings.exposure = 0.95
 bpy.ops.render.render(write_still=True)
 print("rendered", OUT)

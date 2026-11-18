@@ -82,8 +82,8 @@ out["depth_order_agreement"] = {"pairs": int(big.sum()), "agree": round(float((n
 OUTL = [(243, 493, 93), (394, 607, 56), (765, 592, 70), (880, 521, 45), (1105, 598, 70), (1290, 518, 58), (603, 528, 20)]
 rim = []
 for (pu, pv, pa), c, di in zip(OUTL, d["discs"], range(7)):
-    centre = np.array([c["x"], c["y"], c["zr"]]) / 1000.0 + shift  # rim centre = diffuser centre minus the recess
-    r = c["r"] / 0.66 / 1000.0
+    centre = np.array([c["x"], c["y"], c.get("zr", c["z"] - 50.0)]) / 1000.0 + shift  # rim centre = diffuser centre minus the recess
+    r = c.get("ro", c["r"] / 0.66) / 1000.0
     ang = np.linspace(0, 2 * np.pi, 90)
     ring = np.stack([centre[0] + r * np.cos(ang), centre[1] + r * np.sin(ang), np.full_like(ang, centre[2])], 1)
     ru, rv, _ = cam.project(ring[:, 0], ring[:, 1], ring[:, 2])
@@ -93,27 +93,22 @@ for (pu, pv, pa), c, di in zip(OUTL, d["discs"], range(7)):
                 "centre_err_px": round(float(np.hypot(cu - pu, cv_ - pv)), 1), "width_ratio": round(wa / pa, 2)})
 out["outlet_rims"] = rim
 
-# glow blobs, photo against a Blender render (same thresholds idea as the first pass), when a render is given
+# glow: no threshold blobs. Inside each outlet's known rim ellipse (inner 80 %) the mean colour and brightness of the render
+# against the photo; brightness ratio near 1 and a small colour difference mean the lit hollow reads the same
 if len(sys.argv) > 2 and os.path.isfile(sys.argv[2]):
     su = cv2.imread(sys.argv[2])
-
-    def blob(img, uu, v2, aa, photo):
-        x0, x1, y0, y1 = int(uu - aa - 30), int(uu + aa + 30), int(v2 - 45), int(v2 + 40)
-        roi = img[y0:y1, x0:x1].astype(int)
-        b_, g_, r_ = roi[..., 0], roi[..., 1], roi[..., 2]
-        m = ((r_ > 215) & (g_ > 150) & (b_ > 70) & (g_ > 0.66 * r_)) if photo else ((r_ > 215) & (g_ > 150) & (b_ > 70) & (g_ > 0.66 * r_))
-        m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        n, lab, st, cen = cv2.connectedComponentsWithStats(m)
-        if n < 2:
-            return None
-        i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
-        return {"cx": float(cen[i][0] + x0), "cy": float(cen[i][1] + y0), "w": int(st[i][2])}
     gl = []
-    for (pu, pv, pa) in OUTL[:6]:
-        p_, s_ = blob(ref, pu, pv, pa, True), blob(su, pu, pv, pa, False)
-        gl.append({"outlet": [pu, pv], "photo": p_, "render": s_,
-                   "centre_err_px": round(float(np.hypot(p_["cx"] - s_["cx"], p_["cy"] - s_["cy"])), 1) if p_ and s_ else None,
-                   "width_ratio": round(s_["w"] / p_["w"], 2) if p_ and s_ else None})
-    out["glow_blobs_blender"] = gl
+    for (pu, pv, pa) in OUTL:
+        if pa < 30:
+            continue
+        mk = np.zeros(ref.shape[:2], np.uint8)
+        cv2.ellipse(mk, (pu, pv), (int(pa * 0.8), max(int(0.17 * pa * 0.8), 2)), 0, 0, 360, 255, -1)
+        sel = mk > 0
+        p_, s_ = ref[sel].astype(float).mean(0), su[sel].astype(float).mean(0)  # BGR means
+        lp, ls = p_.mean(), s_.mean()
+        gl.append({"outlet": [pu, pv], "photo_rgb": [round(float(x)) for x in p_[::-1]], "render_rgb": [round(float(x)) for x in s_[::-1]],
+                   "brightness_ratio": round(float(ls / max(lp, 1)), 2),
+                   "colour_diff": round(float(np.abs(p_ / max(lp, 1) - s_ / max(ls, 1)).mean()), 3)})
+    out["glow_in_rim_ellipses"] = gl
 json.dump(out, open(W + "measure.json", "w"), indent=1)
 print(json.dumps(out, indent=1))
