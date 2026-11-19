@@ -75,13 +75,13 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
     return fid
 
 
-for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (212, 202, 186), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
+for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
            ("sheet_cream", "Cream Percale", "Fabric", (206, 198, 186), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
-           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (232, 226, 216), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (218, 208, 192), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
+           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (160, 155, 146), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (246, 236, 218), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
            ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (200, 190, 172), 1.0),
            ("cream_stone", "Cream Stone", "Stone", (232, 224, 208), 0.7), ("cream_lacquer", "Cream Lacquer", "Paint", (226, 216, 198), 0.35),
            ("timber_dark", "Dark Smoked Oak", "Wood", (88, 66, 50), 0.55), ("black_gloss", "Black Gloss", "Paint", (26, 24, 24), 0.2),
-           ("rug_ribbed", "Loop-Pile Tweed Rug", "Fabric", (196, 190, 180), 1.0), ("rug_base", "Rug Wave Lines", "Fabric", (178, 172, 162), 1.0), ("bust_plaster", "Plaster Bust", "Stone", (234, 230, 222), 0.8)):
+           ("rug_ribbed", "Loop-Pile Tweed Rug", "Fabric", (246, 240, 229), 1.0), ("rug_base", "Rug Wave Lines", "Fabric", (224, 217, 205), 1.0), ("bust_plaster", "Plaster Bust", "Stone", (234, 230, 222), 0.8)):
     _reg(*_a)
 _reg("bronze_metal", "Smoked Bronze Metal", "Metal", (92, 70, 48), 0.3, 1.0)
 _reg("bronze_gold", "Brushed Bronze Gold", "Metal", (128, 110, 74), 0.4, 1.0)
@@ -113,6 +113,46 @@ def _fix(m):
 CLOTH_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bed_cloth")
 
 
+def _load_cloth_fit():
+    fp = os.path.join(CLOTH_DIR, "fit.json")
+    try:
+        with open(fp, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:  # noqa: BLE001  no fit file: cloth stays as simulated
+        return {}
+
+
+def cloth_warp(v, p):
+    """Shape-fit of a simulated sheet to the photo's silhouette (tools/photo_match cloth fit, bedroom 39). `p` = {"a": [tx,ty,tz,sx,sy,sz,rz_deg,kx,ky], "g": [[dx,dy,dz] x n*n]}:
+    affine about the sheet centre (scale, rotate about z, shear, shift) plus a free-form n x n grid of displacements over the sheet's plan box (bilinear). None/{} = unchanged."""
+    if not p:
+        return v
+    import numpy as np
+    v = np.array(v, float)
+    c = (v.min(0) + v.max(0)) / 2
+    lo, hi = v[:, :2].min(0), v[:, :2].max(0)
+    uw = (v[:, :2] - lo) / np.maximum(hi - lo, 1e-9)
+    a = p.get("a")
+    if a:
+        tx, ty, tz, sx, sy, sz, rz, kx, ky = a
+        r = math.radians(rz)
+        d = v - c
+        x, y = d[:, 0] * sx + kx * d[:, 1], d[:, 1] * sy + ky * d[:, 0]
+        v = np.stack([c[0] + x * math.cos(r) - y * math.sin(r) + tx, c[1] + x * math.sin(r) + y * math.cos(r) + ty, c[2] + d[:, 2] * sz + tz], 1)
+    gg = p.get("g")
+    if gg:
+        n = int(round(len(gg) ** 0.5))
+        G = np.array(gg, float).reshape(n, n, 3)  # [row = y][col = x]
+        fx, fy = uw[:, 0] * (n - 1), uw[:, 1] * (n - 1)
+        i0, j0 = np.minimum(fx.astype(int), n - 2), np.minimum(fy.astype(int), n - 2)
+        tx_, ty_ = (fx - i0)[:, None], (fy - j0)[:, None]
+        v = v + (G[j0, i0] * (1 - tx_) * (1 - ty_) + G[j0, i0 + 1] * tx_ * (1 - ty_) + G[j0 + 1, i0] * (1 - tx_) * ty_ + G[j0 + 1, i0 + 1] * tx_ * ty_)
+    return v
+
+
+CLOTH_FIT = _load_cloth_fit()
+
+
 def _cloth_asset(name, th):
     """Baked Blender cloth (tools/bed_cloth_sim.py + bed_cloth_bake.py) as a thin slab Mesh, or None when the asset is absent (callers keep the parametric cloth).
     OFF with env ARCHITECT_AI_NO_CLOTH=1 (tests of the parametric path)."""
@@ -123,6 +163,7 @@ def _cloth_asset(name, th):
         import numpy as np
         z = np.load(fp)
         v, f = z["verts"].astype(float), z["faces"]
+        v = cloth_warp(v, CLOTH_FIT.get(name))
     except Exception:  # noqa: BLE001  numpy missing or unreadable file: fall back
         return None
     m = g.Mesh()
@@ -348,7 +389,7 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
-BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=418.4, ft=213.0, rf=300.0, rb=87.4, er=64.0, mrf=170.5, mer=65.7, hb_x0=-292.4, hb_x1=2653.4, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=129.1, ip_zb=28.0, ip_top=1043.9, ip_y0=-77.9, ip_y1=156.4, ip_rt=309.3, pd=371.6, p1x=0.267, p1w=706.7, p2x=0.753, p2w=983.8, py=405.0, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=71.0, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=6.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0)
+BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=418.4, ft=213.0, rf=275.0, rb=102.4, er=64.0, mrf=150.5, mer=55.7, hb_x0=-262.4, hb_x1=2653.4, hb_top=1193.6, hb_y0=127.4, hb_y1=283.1, hb_rt=143.6, ip_in=129.1, ip_zb=28.0, ip_top=1043.9, ip_y0=-77.9, ip_y1=156.4, ip_rt=309.3, pd=371.6, p1x=0.267, p1w=706.7, p2x=0.753, p2w=983.8, py=405.0, ph=437.9, bx=0.525, by=438.7, bl=658.4, br=71.0, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=6.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -366,8 +407,8 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     ft = Bd['ft']
     kids = []
     kids.append(_grp("Bed tray", [_pad(0, 0, BW, BD, Bd['rf'], Bd['rb'], 36, ft, Bd['er'], 4 * s, 8)], "velvet_cream", role="bed", smooth=True))
-    kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, Bd['rf'] - 36, 40, 0, 38, 4, 3 * s, 1)], "bronze_gold", role="bed"))
-    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, Bd['rf'] + 3, Bd['rb'] + 3, 76, 112, 2, 3 * s, 1)], "bronze_gold", role="bed"))
+    kids.append(_grp("Bed plinth", [_pad(36, 36, BW - 36, BD - 24, Bd['rf'] - 36, 40, 0, Bd.get('pl_h', 38.0), 4, 3 * s, 1)], "bronze_gold", role="bed"))
+    kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, Bd['rf'] + 3, Bd['rb'] + 3, Bd.get('bz0', 76.0), Bd.get('bz1', 112.0), 2, 3 * s, 1)], "bronze_gold", role="bed"))
     kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, Bd['rf'] + 2, Bd['rb'] + 2, 114, 122, 2, 3 * s, 1)], "black_gloss", role="bed"))
     kids.append(_grp("Mattress", [_pad(X0, Y0, X0 + mw, Y0 + ml, Bd['mrf'], 40, ft - 60, mt, Bd['mer'], 3 * s, 3)], "mattress_cover", role="bed", smooth=True))
     mp_ = [(*p_, mt - 9.0) for p_ in _rr_pts(X0 + 7, Y0 + 7, X0 + mw - 7, Y0 + ml - 7, 113, 33, 3 * s)]
@@ -375,7 +416,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     # headboard: wide back pad (large rounded top corners) and a proud inner pad inset 60 from its top and sides
     bx0, bx1 = Bd['hb_x0'], Bd['hb_x1']  # the frame is left-aligned in the 2.4 m pad; the right wing holds the bedside
     kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, 36, Bd['hb_top'], BD + Bd['hb_y0'], BD + Bd['hb_y1'], Bd['hb_rt'], 30, 50, 3 * s)], "velvet_greige", role="bed", smooth=True))
-    kids.append(_grp("Headboard inner pad", [_vpad(bx0 + Bd['ip_in'], bx1 - Bd['ip_in'], Bd['ip_zb'], Bd['ip_top'], BD + Bd['ip_y0'], BD + Bd['ip_y1'], Bd['ip_rt'], 30, 34, 3 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Headboard inner pad", [_vpad(bx0 + Bd['ip_in'], bx1 - Bd.get('ip_in_r', Bd['ip_in']), Bd['ip_zb'], Bd['ip_top'], BD + Bd['ip_y0'], BD + Bd['ip_y1'], Bd['ip_rt'], 30, 34, 3 * s)], "velvet_greige", role="bed", smooth=True))
     kids.append(_grp("Reading light fitting", [g.frustum((bx1 - 210, BD + 12, 1120), (bx1 - 210, BD - 10, 1120), 22, 22, 12)], "black_gloss", role="bed"))
     # coverlet: thin light quilted cover folded back diagonally; it covers the head and right half and drops over the right side
     xa, xb, ya, yb = X0 - 6.0, X0 + mw * Bd.get('cx1', 1.0) + 6.0, Y0 - 6.0, Y0 + ml - 20.0  # cx1: how far across the mattress the coverlet reaches (photo: the sheet shows beyond it)
@@ -558,7 +599,7 @@ def bedside_drum(r=270, h=540, lod=2, **_):
     return _wrap("Round drum bedside", kids, role="bedside")
 
 
-BUST = dict(hx=365.0, hy=100.0, h=1030.0, rc=40.0, pdx=60.0, pdy=0.0, bz=400.0, bdx=516.0, bdy=-346.0, bs=1.155, ph=400.0, phx=152.9, phy=225.0, shw=267.5, shx=-92.5, nr=60.0, nx=17.5, hr=86.5, hx0=-14.0, hz=1.3)
+BUST = dict(hx=352.5, hy=100.0, h=1030.0, rc=47.5, pdx=22.5, pdy=0.0, bz=385.0, bdx=516.0, bdy=-346.0, bs=1.155, ph=360.0, phx=152.9, phy=225.0, shw=237.5, shx=-62.5, nr=75.0, nx=17.5, hr=101.5, hx0=-19.0, hz=1.3)
 
 
 def bust_block(lod=2, **_):

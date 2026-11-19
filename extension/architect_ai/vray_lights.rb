@@ -21,7 +21,7 @@ module ArchitectAI
     GI_SATURATION = 0.45
     EXPOSURE = -1.3 # stops against V-Ray's automatic exposure, which sets a pale room brighter than the photo shows it
     TOP_BEAM = 0.08
-    GROUP = 0
+    GROUP = (ENV['ARCHITECT_AI_LIGHT_GROUP'] || 0).to_i # review tool: one light group alone (see `gate`)
     FIT_SCALE = 1 # all the fittings' lights together
     TOP_SIZE = 1500 # mm, the light under the ceiling (each side)
     TOP_FALL = 0 # 1: it dims with distance
@@ -33,15 +33,21 @@ module ArchitectAI
     # Optional fit from tools/photo_match/inverse_light.py (Mitsuba 3), read when ARCHITECT_AI_LIGHT_FIT names a file:
     # { "lights": { "strip": { "gain": 1.3, "kelvin": 2800 }, "spot": {...}, "point": {...}, "area": {...} } }. A light's class is
     # 'strip' (Backlight strip) or its kind in lower case. No file, no change. The gain is held to 0.25-4.
-    def self.fit
+    def self.fit = fit_all['lights'] || {}
+
+    # The whole fit file. Besides "lights", { "soft": { "fittings": 1.0, "front": 1.0, "top": 1.0, "up": 1.0, "wash": 1.0, "ambient": 1.0 }, "exposure": -0.2 }
+    # scale the soft lights (multipliers on the constants above) and shift the automatic exposure (stops). Fitted per photo by the group renders (GROUP).
+    def self.fit_all
       path = ENV['ARCHITECT_AI_LIGHT_FIT'].to_s
       return {} if path.empty? || !File.file?(path)
 
       require 'json'
-      JSON.parse(File.read(path))['lights'] || {}
+      JSON.parse(File.read(path))
     rescue StandardError
       {}
     end
+
+    def self.soft_gain(k) = ((fit_all['soft'] || {})[k.to_s] || 1.0).to_f
 
     def self.fit_for(fit, l)
       f = fit[l['fitting'] == 'Backlight strip' ? 'strip' : l['kind'].to_s.downcase] || {}
@@ -99,7 +105,8 @@ module ArchitectAI
     # One group of lights alone (0: all): 1 the fittings, 2 the camera-side light, 3 under the ceiling, 4 from the floor up,
     # 5 the far wall's wash, 6 the ambient fill. For fitting the look to a photo: each group rendered alone, linear, then
     # the mix of them that best matches the photo found by least squares (review tool, not used in a normal render).
-    def self.gate(n) = GROUP.zero? || GROUP == n ? 1.0 : 0.0
+    GROUP_BOOST = (ENV['ARCHITECT_AI_LIGHT_BOOST'] || { 1 => 10, 4 => 1, 5 => 30 }.fetch(GROUP, 150)).to_f # a group alone is rendered brighter (8-bit linear picture); the fit divides it out
+    def self.gate(n) = GROUP.zero? ? 1.0 : (GROUP == n ? GROUP_BOOST : 0.0)
 
     def self.add(r, model)
       n = 0
@@ -123,7 +130,7 @@ module ArchitectAI
              end
         gain, kel = fit_for(fit, l)
         pl[:units] = 1 # lumens
-        pl[:intensity] = l['watts'].to_f * LM_PER_W * SHARE.fetch(l['fitting'], SHARE.fetch(l['kind'], 1.0)) * FIT_SCALE * gate(1) * gain
+        pl[:intensity] = l['watts'].to_f * LM_PER_W * SHARE.fetch(l['fitting'], SHARE.fetch(l['kind'], 1.0)) * FIT_SCALE * soft_gain(:fittings) * gate(1) * gain
         pl[:color] = ::VRay::AColor.new(*kelvin(kel), 1.0)
         pl[:transform] = ::VRay::Transform.new(*axes(l['direction'] || [0, 0, -1]).flatten, *l['location_mm'].map { |v| v / 25.4 })
       end
@@ -198,7 +205,7 @@ module ArchitectAI
           f[:color] = ::VRay::AColor.new(*kelvin(k), 1.0)
           f[:transform] = ::VRay::Transform.new(*axes(toward).flatten, *at.to_a.map(&:to_f))
         end
-        soft.call('/ArchitectAI Fill', from, (aim - from).to_a, 2000.0, FILL[:front] * gate(2), true, FILL_KELVIN, FRONT_BEAM, 1) # the one soft light polished bronze and glass mirror, as a photographer's does
+        soft.call('/ArchitectAI Fill', from, (aim - from).to_a, 2000.0, FILL[:front] * soft_gain(:front) * gate(2), true, FILL_KELVIN, FRONT_BEAM, 1) # the one soft light polished bronze and glass mirror, as a photographer's does
         # Where the camera looks, if a ceiling is over it and a floor under: a soft light from just under the ceiling (the
         # even light of the photo, with soft shadows under the furniture), and a shadowless one from the floor up, which
         # lights the ceiling as a bright room's floor does.
@@ -206,15 +213,15 @@ module ArchitectAI
         mid = Geom::Point3d.new(mid.x, mid.y, view.eye.z)
         top, bottom = model.raytest([mid, Z_AXIS]), model.raytest([mid, Z_AXIS.reverse])
         if top && bottom
-          soft.call('/ArchitectAI Top', top[0].offset(Z_AXIS, -100.mm), [0, 0, -1], TOP_SIZE.to_f, FILL[:top] * gate(3), true, FILL_KELVIN, TOP_BEAM, 0, TOP_FALL == 1) # mostly downward: the floor, rug and bed as bright beside the walls as the photo has them
-          soft.call('/ArchitectAI Up', bottom[0].offset(Z_AXIS, 30.mm), [0, 0, 1], 1500.0, FILL[:up] * gate(4), false, FILL_KELVIN - 300) # a little warmer: a ceiling lit only by it read violet
+          soft.call('/ArchitectAI Top', top[0].offset(Z_AXIS, -100.mm), [0, 0, -1], TOP_SIZE.to_f, FILL[:top] * soft_gain(:top) * gate(3), true, FILL_KELVIN, TOP_BEAM, 0, TOP_FALL == 1) # mostly downward: the floor, rug and bed as bright beside the walls as the photo has them
+          soft.call('/ArchitectAI Up', bottom[0].offset(Z_AXIS, 30.mm), [0, 0, 1], 1500.0, FILL[:up] * soft_gain(:up) * gate(4), false, FILL_KELVIN - 300) # a little warmer: a ceiling lit only by it read violet
         end
         # The far wall washed from just under the ceiling in front of it, as the photo's back wall and mural are lit at
         # their top and fade downward: what the camera looks at reads brightest, the room around it falls off.
         if (back = model.raytest([view.eye, Geom::Vector3d.new(view.direction.x, view.direction.y, 0)])) && top
           to = Geom::Vector3d.new(view.direction.x, view.direction.y, 0).normalize
           at = Geom::Point3d.new(back[0].x, back[0].y, top[0].z).offset(to.reverse, WASH_OFF.mm).offset(Z_AXIS, -60.mm)
-          soft.call('/ArchitectAI Wash', at, [to.x, to.y, -0.8], 2200.0, WASH * gate(5), true, FILL_KELVIN - 200, 0.3)
+          soft.call('/ArchitectAI Wash', at, [to.x, to.y, -0.8], 2200.0, WASH * soft_gain(:wash) * gate(5), true, FILL_KELVIN - 200, 0.3)
           last['wash_mm'] = at.to_a.map { |v| v.to_mm.round }
         end
         if (gi = r['/SettingsGI']) # less of each surface's colour carried onto its neighbours: a red mural and a warm floor tint a pale room pink
@@ -233,7 +240,7 @@ module ArchitectAI
         end
         if (env = r['/SettingsEnvironment'])
           t = r['/ArchitectAI Ambient'] || r.create(:TexAColor, '/ArchitectAI Ambient')
-          t[:texture] = ::VRay::AColor.new(*kelvin(FILL_KELVIN).map { |v| v * AMBIENT * gate(6) }, 1.0) # the soft lights' own colour: neutral to the camera (a fixed warm white read blue on the ceiling)
+          t[:texture] = ::VRay::AColor.new(*kelvin(FILL_KELVIN).map { |v| v * AMBIENT * soft_gain(:ambient) * gate(6) }, 1.0) # the soft lights' own colour: neutral to the camera (a fixed warm white read blue on the ceiling)
           %i[gi_tex bg_tex reflect_tex refract_tex].each { |k| env[k] = t }
         end
       end
@@ -277,7 +284,7 @@ module ArchitectAI
         sc['/SettingsImageSampler'][:progressive_maxTime] = minutes.to_f
         if interior
           sc['/SettingsCamera'][:auto_exposure] = GROUP.zero? ? 1 : 0
-          sc['/SettingsCamera'][:auto_exposure_compensation] = EXPOSURE
+          sc['/SettingsCamera'][:auto_exposure_compensation] = EXPOSURE + (fit_all['exposure'] || 0).to_f
         end
         # (the sun is put out in the renderer, as the model is exported: changing it here hangs SketchUp)
       end

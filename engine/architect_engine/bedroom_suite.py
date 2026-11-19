@@ -25,7 +25,7 @@ BF._reg("pillar_piping", "Pillar Piping Cord", "Fabric", (120, 102, 84), 0.9)
 BF._reg("wardrobe_back", "Wardrobe Back Panel", "Wood", (74, 64, 56), 0.5)
 BF._reg("beige_lacquer_low", "Beige Lacquer Lower Panel", "Paint", (196, 181, 159), 0.3)
 BF._reg("bronze_glass_smoked", "Smoked Bronze Glass", "Glass", (96, 78, 64), 0.05, 0.0, alpha=0.55)
-BF._reg("wardrobe_glass", "Lit Wardrobe Bronze Glass", "Glass", (70, 58, 48), 0.05, 0.0, alpha=0.30)
+BF._reg("wardrobe_glass", "Lit Wardrobe Bronze Glass", "Glass", (70, 58, 48), 0.05, 0.0, alpha=0.7)
 BF._reg("display_glass", "Black Display Glass", "Glass", (22, 19, 17), 0.03, 0.0, alpha=0.84)
 BF._reg("drape_taupe", "Taupe Drape", "Fabric", (158, 138, 116), 0.95)
 BF._reg("display_back", "Display Column Back", "Paint", (34, 30, 28), 0.5)
@@ -37,7 +37,7 @@ FINISHES["shirt_ivory"]["color"] = [238, 234, 222]
 FINISHES["shirt_charcoal"]["color"] = [38, 38, 42]
 FINISHES["shirt_taupe"]["color"] = [128, 108, 90]
 FINISHES["smoked_glass"].update({"color": [44, 38, 34], "alpha": 0.32})
-FINISHES["smoked_glass_light"] = {"id": "smoked_glass_light", "name": "AI Light Bronze Glass", "category": "Glass", "color": [150, 138, 124], "alpha": 0.16, "roughness": 0.05, "metallic": 0}
+FINISHES["smoked_glass_light"] = {"id": "smoked_glass_light", "name": "AI Light Bronze Glass", "category": "Glass", "color": [110, 98, 86], "alpha": 0.5, "roughness": 0.05, "metallic": 0}
 BF.PBR.setdefault("smoked_glass_light", (0.05, 0.0, None, False))  # every finish has a PBR record (test_materials_pbr in any order)
 RECIPE = "beige_glass_bedroom"
 RECIPE_LABEL = "Beige glass-wardrobe bedroom"

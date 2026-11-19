@@ -20,7 +20,7 @@ PIECE_AT = {"bust": (-834.0, 2337.0), "drum": (2588.4, 1918.6), "bench": (775.0,
 BENCH_YAW = 0.0
 GLOBES = ((-510.0, 2347.0, (1981, 1791, 1602)), (-763.0, 2347.0, (1337, 1138)))  # two strings in front of the black glass: (x, y, globe centres above the floor)
 GLOBE_R = 90.0
-RUG = (-360.0, -703.0, 2950.0, 1997.0)  # the rug's rectangle (x0, y0, x1, y1): 0.36 m past the bed frame on the wardrobe side, 0.74 m on the window side, 0.7 m past the foot
+RUG = (-285.0, -703.0, 2837.5, 1734.5)  # the rug's rectangle (x0, y0, x1, y1): 0.36 m past the bed frame on the wardrobe side, 0.74 m on the window side, 0.7 m past the foot
 
 
 def _local_to_world(origin, rot_deg, lx, ly):
