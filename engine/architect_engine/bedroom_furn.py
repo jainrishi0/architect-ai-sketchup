@@ -110,6 +110,39 @@ def _fix(m):
     return m
 
 
+CLOTH_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "bed_cloth")
+
+
+def _cloth_asset(name, th):
+    """Baked Blender cloth (tools/bed_cloth_sim.py + bed_cloth_bake.py) as a thin slab Mesh, or None when the asset is absent (callers keep the parametric cloth).
+    OFF with env ARCHITECT_AI_NO_CLOTH=1 (tests of the parametric path)."""
+    fp = os.path.join(CLOTH_DIR, name + ".npz")
+    if os.environ.get("ARCHITECT_AI_NO_CLOTH") or not os.path.isfile(fp):
+        return None
+    try:
+        import numpy as np
+        z = np.load(fp)
+        v, f = z["verts"].astype(float), z["faces"]
+    except Exception:  # noqa: BLE001  numpy missing or unreadable file: fall back
+        return None
+    m = g.Mesh()
+    cnt = {}
+    a_, b_, c_ = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    if float(np.cross(b_ - a_, c_ - a_)[:, 2].sum()) < 0:  # top surface must face up
+        f = f[:, ::-1]
+    for t in f:
+        a, b, c = (tuple(v[i]) for i in t)
+        m.poly([a, b, c])
+        m.poly([(p[0], p[1], p[2] - th) for p in (c, b, a)])
+        for i, j in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            cnt[(i, j)] = 1
+    for (i, j) in cnt:
+        if (j, i) not in cnt:  # boundary edge: close the rim
+            a, b = tuple(v[i]), tuple(v[j])
+            m.poly([b, a, (a[0], a[1], a[2] - th), (b[0], b[1], b[2] - th)])
+    return _fix(m)
+
+
 def _rotz(m, deg, cx=0.0, cy=0.0):
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     return m.transformed(lambda p: (cx + (p[0] - cx) * c - (p[1] - cy) * s, cy + (p[0] - cx) * s + (p[1] - cy) * c, p[2]))
@@ -373,7 +406,9 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     xs = _axis(xa, xb, max(6, int(mw / (7 * q))), DD, 10)
     ys = _axis(ya, yb, max(6, int((yb - ya) / (7 * q))), DD, 10, 0.0)
     inc = lambda i, j: cov((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2) > 0.03  # noqa: E731
-    cover = _slab_cells(xs, ys, cover_top, lambda x, y: cover_top(x, y) - 14.0, inc)
+    cover = _cloth_asset("duvet", 14.0) if Bd.get('cloth', 1) else None
+    if cover is None:
+        cover = _slab_cells(xs, ys, cover_top, lambda x, y: cover_top(x, y) - 14.0, inc)
     wrap = _wrap("Bedding", [_grp("Duvet", [cover], "duvet_white", role="bed", smooth=True)], role="bed")
     kids.append(wrap)
     # pillows: two large quilted (matelasse) pillows leaning on the inner pad, the right one larger, pointed ears, small diamond relief
@@ -450,6 +485,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
             a, b = T[i][j], T[i][j + 1]
             q = [(a[0], a[1], a[2] - th), a, b, (b[0], b[1], b[2] - th)]
             tm.poly(q if sg > 0 else list(reversed(q)))
+    tm = (_cloth_asset("throw", th) if Bd.get('cloth', 1) else None) or tm
     kids.append(_grp("Throw", [_fix(tm)], "throw_charcoal", role="bed", smooth=True))
     return _wrap("Platform bed", kids, role="bed", bom=f"Platform bed {mw:.0f} x {ml:.0f}: bumper frame, mattress, headboard pads, coverlet, runner and pillows")
 

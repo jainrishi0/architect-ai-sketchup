@@ -1,0 +1,168 @@
+"""Real cloth for the platform bed (bedroom 39): drops a coverlet sheet and the throw onto the bed collision mesh in windowless Blender.
+usage: blender -b -P tools/bed_cloth_sim.py -- OUT_DIR [json-overrides]   -> OUT_DIR/duvet_raw.npz, throw_raw.npz (verts in mm, bed-local frame, tris)
+Then tools/bed_cloth_bake.py decimates (Open3D) into engine/architect_engine/assets/bed_cloth/*.npz that platform_bed loads."""
+import bpy, bmesh, sys, json, math, numpy as np
+argv = sys.argv[sys.argv.index("--") + 1:]
+OUT = argv[0]
+P = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, ft=213.0, mt=418.4, mer=65.7, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3,
+         ce0=0.622, ce1=0.311, dd=120.0, cx1=1.0, hb_y0=127.4,
+         cov_h=70.0, cov_shrink=0.10, cov_pin=0.0, cov_x_extra=1.0, thr_h=60.0, thr_shrink=0.0, frames=90, quality=10, cov_mass=0.25, thr_mass=0.35,
+         cov_bend=0.8, thr_bend=2.0, cov_res=24.0, thr_res=24.0)
+if len(argv) > 1:
+    P.update(json.loads(argv[1]))
+K = 0.001
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+sc.frame_start, sc.frame_end = 1, int(P["frames"])
+
+
+def mk(name, verts, faces):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(c * K for c in v) for v in verts], [], faces)
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    sc.collection.objects.link(ob)
+    return ob
+
+
+def box(name, x0, y0, z0, x1, y1, z1, bevel=0.0):
+    v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+    f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    ob = mk(name, v, f)
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.to_mesh(ob.data); bm.free()
+    if bevel:
+        m = ob.modifiers.new("b", "BEVEL")
+        m.width = bevel * K
+        m.segments = 4
+        m.limit_method = "NONE"
+    return ob
+
+
+def collide(ob, thick=0.003):
+    ob.modifiers.new("col", "COLLISION")
+    c = ob.collision
+    c.thickness_outer = thick
+    c.thickness_inner = 0.002
+    c.use_culling = False
+    c.damping = 0.5
+    c.cloth_friction = float(P.get('fric', 80.0))
+
+
+mw, ml, fx, fy = P["mw"], P["ml"], P["fm_x"], P["fm_y"]
+BW, BD = mw + 2 * fx, ml + fy + P["fm_yb"]
+ft, mt = P["ft"], P["mt"]
+for ob in (box("tray", 0, 0, 0, BW, BD, ft, 60), box("mat", fx, fy, ft - 60, fx + mw, fy + ml, mt, P["mer"] * 0.9), box("head", -300, BD + 20, 0, BW + 300, BD + 140, 1190)):
+    collide(ob)
+collide(box("floor", -3000, -3000, -60, 6000, 6000, 0))
+
+
+def sheet(name, x0, x1, y0, y1, z, res, inside=None):
+    nx, ny = int((x1 - x0) / res), int((y1 - y0) / res)
+    bm = bmesh.new()
+    vs = [[bm.verts.new(((x0 + (x1 - x0) * i / nx) * K, (y0 + (y1 - y0) * j / ny) * K, z * K)) for j in range(ny + 1)] for i in range(nx + 1)]
+    for i in range(nx):
+        for j in range(ny):
+            cx_, cy_ = x0 + (x1 - x0) * (i + .5) / nx, y0 + (y1 - y0) * (j + .5) / ny
+            if inside is None or inside(cx_, cy_):
+                bm.faces.new((vs[i][j], vs[i + 1][j], vs[i + 1][j + 1], vs[i][j + 1]))
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    sc.collection.objects.link(ob)
+    return ob
+
+
+def cloth(ob, mass, bend, shrink, pin_fn=None):
+    m = ob.modifiers.new("cloth", "CLOTH")
+    s = m.settings
+    s.quality = int(P["quality"])
+    s.mass = mass
+    s.bending_stiffness = bend
+    s.tension_stiffness = 15
+    s.compression_stiffness = 15
+    s.shear_stiffness = 15
+    s.shrink_min = shrink
+    s.air_damping = 1.0
+    m.collision_settings.use_collision = True
+    m.collision_settings.distance_min = 0.004
+    m.collision_settings.collision_quality = 4
+    m.collision_settings.use_self_collision = bool(P.get("selfcol", 1))
+    m.collision_settings.self_distance_min = 0.003
+    if pin_fn:
+        vg = ob.vertex_groups.new(name="pin")
+        for v in ob.data.vertices:
+            w = pin_fn(v.co.x / K, v.co.y / K)
+            if w > 0:
+                vg.add([v.index], w, "REPLACE")
+        s.vertex_group_mass = "pin"
+        s.pin_stiffness = 1.0
+    sc.frame_set(1)
+
+
+def baked(ob):
+    for i in range(1, sc.frame_end + 1):  # the cloth cache must be stepped frame by frame
+        sc.frame_set(i)
+        bpy.context.view_layer.update()
+        if P.get("dbg"):
+            e = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+            zs = [q.co.z / K for q in e.vertices]; print("DBG", ob.name, i, round(min(zs)), round(max(zs)), flush=True)
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    v = np.array([(p.co.x / K, p.co.y / K, p.co.z / K) for p in me.vertices], np.float32)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    f = np.array([[l.vert.index for l in t.loops] for t in bm.faces], np.int32)
+    bm.free()
+    ev.to_mesh_clear()
+    return v, f
+
+
+def freeze(ob):
+    v, f = baked(ob)
+    ob.modifiers.remove(ob.modifiers["cloth"])
+    ob.data.clear_geometry()
+    ob.data.from_pydata([tuple(c * K for c in p) for p in v], [], f.tolist())
+    ob.data.update()
+    if not P.get("nofreezecol"):
+        collide(ob)
+    return v, f
+
+
+X0, Y0 = fx, fy
+xa, xb, ya, yb = X0 - 6.0, X0 + mw * P["cx1"] + 6.0, Y0 - 6.0, Y0 + ml - 20.0
+DD = P["dd"]
+
+
+def y_edge(x):
+    return Y0 + ml * (P["ce0"] - P["ce1"] * (x - X0) / mw) + 55 * math.sin(x / 75 + 0.4) + 28 * math.sin(x / 33 + 1.7)
+
+
+ex = P["cov_x_extra"]
+ob = sheet("duvet", xa - DD * ex, xb + DD * ex, ya, yb, mt + P["cov_h"], P["cov_res"], lambda x, y: y > y_edge(x) - 40)
+for v in ob.data.vertices:  # wavy start so the cloth buckles into folds
+    x, y = v.co.x / K, v.co.y / K
+    v.co.z += (22 * math.sin(x / 210 + y / 330) + 14 * math.sin(x / 95 - y / 150 + 1.1)) * K
+cloth(ob, P["cov_mass"], P["cov_bend"], P["cov_shrink"], (lambda x, y: P["cov_pin"] if y > yb - 60 and xa < x < xb else 0.0) if P["cov_pin"] > 0 else None)
+collide(ob)  # the throw rests on the coverlet while both fall
+tw, tl = P["tw"], P["tl"]
+cx, cy = X0 + mw * P["rx"], Y0 + P["ry"]
+ang = math.radians(P["rang"])
+c, s = math.cos(ang), math.sin(ang)
+t = sheet("throw", 0, tl, 0, tw, 0, P["thr_res"])
+for v in t.data.vertices:
+    u, w = v.co.x / K, v.co.y / K
+    taper = 0.7 + 0.3 * min(1.0, min(u, tl - u) / 450.0)
+    w2 = tw / 2 + (w - tw / 2) * taper
+    x, y = cx + (u - tl / 2) * c - (w2 - tw / 2) * s, cy + (u - tl / 2) * s + (w2 - tw / 2) * c
+    z = mt + P["thr_h"] + 9 * math.sin(w / 130 * math.pi) + 10 * math.sin(u / 420)
+    v.co = (x * K, y * K, z * K)
+cloth(t, P["thr_mass"], P["thr_bend"], P["thr_shrink"], None)
+dv, df = baked(ob)
+tv, tf = baked(t)
+np.savez(OUT + "/duvet_raw.npz", verts=dv, faces=df)
+np.savez(OUT + "/throw_raw.npz", verts=tv, faces=tf)
+print("DONE", len(dv), len(df), len(tv), len(tf))
