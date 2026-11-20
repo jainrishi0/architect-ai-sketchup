@@ -42,6 +42,29 @@ class Generators(unittest.TestCase):
         for want in ("Bed tray", "Bed plinth", "Headboard back pad", "Headboard inner pad", "Duvet", "Throw", "Pillow 1", "Pillow 2", "Bolster", "Mattress"):
             self.assertIn(want, n)
 
+    def test_cloth_boundary_smoothing_trims_a_ragged_edge(self):
+        import numpy as np
+        n = 21  # a flat n x n sheet whose right edge is made ragged
+        v = np.array([[i * 10.0 + (7.0 * ((j * 7) % 3 - 1) if i == n - 1 else 0.0), j * 10.0, 0.0] for j in range(n) for i in range(n)])
+        f = np.array([t for j in range(n - 1) for i in range(n - 1) for t in ((j * n + i, j * n + i + 1, (j + 1) * n + i), (j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i))])
+        out = BF.cloth_smooth_boundary(v, f, iters=30)
+        edge = [k for k in range(len(v)) if k % n == n - 1]
+        self.assertLess(np.std(out[edge, 0]), np.std(v[edge, 0]) / 2)  # the ragged edge is smoother
+        self.assertEqual(out.shape, v.shape)
+        self.assertTrue(np.allclose(out[:, 2], 0.0))
+
+    def test_bed_profile_params_default_to_the_old_shape(self):
+        base = audit(BF.platform_bed())[0]
+        BF.BED.update(tr_lean=0.1, ip_rtr=90.0, p1rot=5.0)  # new profile params change the bed and keep it closed and outward
+        try:
+            faces, bad = audit(BF.platform_bed())
+        finally:
+            for k in ("tr_lean", "ip_rtr", "p1rot"):
+                BF.BED.pop(k)
+        self.assertEqual(bad, [])
+        self.assertGreater(faces, 20)
+        self.assertEqual(audit(BF.platform_bed())[0], base)
+
     def test_duvet_has_real_folds(self):
         bedding = next(c for c in BF.platform_bed()["children"] if c["name"] == "Bedding")  # generated fallback inside the kit wrapper
         duv = next(c for c in bedding["children"] if c["name"] == "Duvet")

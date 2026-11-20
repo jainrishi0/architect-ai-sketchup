@@ -862,7 +862,7 @@ QUILTED = quilt_pass()
 MAT_UPGRADES = upgrade_materials()
 
 # ---- optional light/material fit (tools/photo_match/inverse_light.py, Mitsuba 3): ARCHITECT_AI_LIGHT_FIT or lighting.fit_file --------
-# {"lights": {tag: {"gain": g, "kelvin": K}}, "materials": {name: {"rgb": [r,g,b], "roughness": r, "match": regex}}}; tags are the rig's own
+# {"lights": {tag: {"gain": g, "kelvin": K}}, "materials": {name: {"rgb": [r,g,b] (ignored when the colour is a picture), "mult": [r,g,b] (gain, works on pictures), "roughness": r, "match": regex}}}; tags are the rig's own
 # (dl, strip, globe, sconce, shade, pend, fill) or a lamp kind (spot, point, area). No file, no change.
 FIT = {}
 try:
@@ -891,6 +891,19 @@ def apply_fit_materials():
                 continue
             if v.get("rgb"):
                 _set(b, "Base Color", (*[float(c) for c in v["rgb"]], 1))
+            if v.get("mult"):  # a gain on the finish: its picture (a linked colour) is multiplied, a plain colour is scaled
+                m = [float(c) for c in v["mult"]]
+                inp = b.inputs["Base Color"]
+                if inp.is_linked:
+                    src = inp.links[0].from_socket
+                    mx = mat.node_tree.nodes.new("ShaderNodeMix")
+                    mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+                    mx.inputs[0].default_value = 1.0
+                    mx.inputs[7].default_value = (*m, 1.0)
+                    mat.node_tree.links.new(src, mx.inputs[6])
+                    mat.node_tree.links.new(mx.outputs[2], inp)
+                else:
+                    _set(b, "Base Color", tuple(c * k for c, k in zip(list(inp.default_value)[:3], m)) + (1.0,))
             if v.get("roughness") is not None:
                 _set(b, "Roughness", float(v["roughness"]))
             n += 1

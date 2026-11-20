@@ -153,17 +153,28 @@ module ArchitectAI
       cnt = 0
       r.each { |_| cnt += 1 }
       last['plugin_count'] = cnt
-      r.each do |pl| # the wall team's bronze mirror finishes (alpha 0.3 in SketchUp) are true mirrors: opaque, metal, near-zero roughness, bronze tint
+      r.each do |pl| # the wall team's bronze mirror finishes (alpha 0.3 in SketchUp) are true mirrors: opaque, metal, near-zero roughness, bronze tint.
+        # option_use_roughness is on in the exported Mtl: its roughness then rules and reflect_glossiness is ignored (a blurred, flat mirror), so it goes off.
         next unless pl.name.to_s =~ %r{(warm.?bronze.?glass|smoked.?bronze.?glass|ai.?mirror|mirror.?bronze)[^/]*/(BRDFVRayMtl|VRay Mtl)\z}i && pl.name.to_s !~ /champagne|light|lit/i
 
         begin
+          last['mirror_dump'] = pl.dump.to_s[0, 6000] if ENV['AAI_MIR_DUMP'] && !last['mirror_dump']
+          next if ENV['AAI_MIR'] == 'skip' # (test hook: leave the material as the exporter wrote it)
+
           smoked = pl.name =~ /smoked/i
           tint = smoked ? [0.62, 0.52, 0.42] : [0.85, 0.78, 0.70]
-          { opacity_source: 0, opacity: 1.0, refract: ::VRay::AColor.new(0, 0, 0, 1), metalness: 1.0, reflect_glossiness: 0.995, hilight_glossiness_lock: 1,
+          { opacity_source: 0, opacity: 1.0, refract: ::VRay::AColor.new(0, 0, 0, 1), metalness: 1.0, option_use_roughness: false, reflect_glossiness: 0.995, hilight_glossiness_lock: 1,
             diffuse: ::VRay::AColor.new(*tint, 1.0), reflect: ::VRay::AColor.new(*tint.map { |v| [v * 1.15, 1.0].min }, 1.0) }.each do |k, v|
             pl[k] = v
           rescue StandardError => e
             last["mirror #{k}"] = e.message
+          end
+          if ENV['AAI_MIR_JSON'] # (test hook: set these plugin parameters after the defaults, numbers or [r,g,b])
+            JSON.parse(ENV['AAI_MIR_JSON']).each do |k, v|
+              pl[k.to_sym] = v.is_a?(Array) ? ::VRay::AColor.new(*v, 1.0) : v
+            rescue StandardError => e
+              last["mirror json #{k}"] = e.message
+            end
           end
           mirrors += 1
         rescue StandardError => e
@@ -171,6 +182,10 @@ module ArchitectAI
         end
       end
       last['mirrors'] = mirrors
+      fit_materials(r)
+      if ENV['AAI_MIR_DUMP'] # (test hook)
+        %w[/SettingsOptions /SettingsRaycaster /SettingsGI /SettingsLightCache /SettingsDMCGI /SettingsEnvironment /SettingsRTEngine /SettingsImageSampler].each { |n| (last['dump ' + n] = r[n].dump.to_s[0, 5000]) if r[n] }
+      end
       if @interior # a room by its own lamps: no sun, and one flat warm colour in place of the sky as its fill
         if (sun = r['/SunLight'])
           %i[enabled intensity_multiplier].each do |k|
@@ -246,6 +261,45 @@ module ArchitectAI
       end
       last.merge!('lights' => n, 'painted_hidden' => hidden, 'interior' => @interior ? true : false)
       n
+    end
+
+    # Material gains from the fit file (a lever for a zone's brightness where the picture, not the colour, rules): { "materials": { "regex": mult | [r, g, b] } },
+    # the regex matched against the material's name. A plain diffuse colour is scaled; a textured one is wrapped in a TexAColorOp whose mult_a is the gain
+    # (a colour gain on a texture is its mean). AAI_MAT_DUMP=1 lists every V-Ray Mtl with the class of its diffuse in last['mat_probe'].
+    def self.fit_materials(r)
+      table = fit_all['materials']
+      probe = []
+      return unless table.is_a?(Hash) || ENV['AAI_MAT_DUMP']
+
+      r.each do |pl|
+        next unless pl.name.to_s =~ %r{\A/(.+)/(BRDFVRayMtl|VRay Mtl)\z}i
+
+        nm = Regexp.last_match(1)
+        begin
+          d = pl[:diffuse] # (nil for a plain colour: the plugin API does not return it, so it is read from the dump)
+          if d.nil? && (c3 = pl.dump.to_s.match(/^\s*diffuse = A?Color\(([-\d.e]+), ([-\d.e]+), ([-\d.e]+)/))
+            d = [c3[1], c3[2], c3[3]].map(&:to_f)
+          end
+          probe << [nm, d.class.to_s, d.to_s[0, 60]] if ENV['AAI_MAT_DUMP'] && probe.size < 300
+          (table || {}).each do |rx, m|
+            next unless nm =~ Regexp.new(rx, Regexp::IGNORECASE)
+
+            gains = m.is_a?(Array) ? m.map(&:to_f) : [m.to_f] * 3
+            if d.is_a?(Array)
+              pl[:diffuse] = ::VRay::AColor.new(*d.zip(gains).map { |c, k| (c * k).clamp(0.0, 1.0) }, 1.0)
+            elsif d
+              op = r.create(:TexAColorOp, "/ArchitectAI Gain #{nm}")
+              op[:color_a] = d
+              op[:mult_a] = gains.sum / 3.0
+              pl[:diffuse] = op
+            end
+            (last['materials_set'] ||= []) << nm
+          end
+        rescue StandardError => e
+          (last['materials_err'] ||= []) << "#{nm}: #{e.class} #{e.message}"[0, 200]
+        end
+      end
+      last['mat_probe'] = probe unless probe.empty?
     end
 
     # The frame buffer saved as it is shown: with V-Ray's display correction baked in. Saved without it the picture is
