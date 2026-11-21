@@ -54,8 +54,11 @@ def _kit_height():
 LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "travertine"}  # baked library picture carried over
 # Fabric finishes take the library's scanned weave, recoloured (tint) to the finish colour at its real tile size.
 TINT = {"velvet_greige": "bedding_sand", "velvet_deep": "bedding_sand", "velvet_cream": "bedding_sand", "throw_charcoal": "bedding_sand",
-        "bolster_greige": "bedding_sand", "duvet_white": "fabric_weave", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave",
+        "bolster_greige": "bedding_sand", "duvet_white": "fabric_weave", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave", "pillow_greige_r": "fabric_weave", "velvet_back": "bedding_sand",
         "boucle_oat": "fabric_boucle", "bench_pad": "fabric_boucle", "rug_ribbed": "rug_wool"}
+
+
+RAW_DIFF = {}
 
 
 def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
@@ -68,30 +71,47 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
         if fid in TINT and m["texture"].get("maps", {}).get("diff_src"):
             m["texture"]["maps"]["diff"] = m["texture"]["maps"].pop("diff_src")  # the raw scan, recoloured by the tint (not a baked picture)
             m["texture"]["tint"], m["texture"]["baked"] = True, False
+            m["fixed_colour"] = True  # the builder tells Style.grade to leave this colour alone (it was fitted to the photo)
             if fid == "rug_ribbed":  # own manifest set (textures.json "poly_wool_fine"): the same scan at half scale, a fine loop pile
                 m["texture"]["set"], m["texture"]["tile_mm"] = "poly_wool_fine", [135.1, 137.8]
+            RAW_DIFF[fid] = m["texture"]["maps"]["diff"]
+            lift = os.path.join(os.path.dirname(__file__), "assets", "bed_cloth", f"lift_{fid}.jpg")  # tools/photo_match/lift_maps.py: the scan made neutral and as light as the finish colour, so the tint is the albedo in V-Ray and Cycles alike
+            if os.path.exists(lift):
+                m["texture"]["maps"]["diff"] = lift
     FINISHES.setdefault(fid, m)
     PBR.setdefault(fid, (rough, metal, None, False))  # every finish has a PBR record (test_materials_pbr)
     return fid
 
 
-for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
+for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("velvet_back", "Back Pad Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
            ("sheet_cream", "Cream Percale", "Fabric", (206, 198, 186), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
-           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (160, 155, 146), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (246, 236, 218), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
+           ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (160, 155, 146), 1.0), ("pillow_greige_r", "Pillow Right Jacquard", "Fabric", (160, 155, 146), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (246, 236, 218), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
            ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (200, 190, 172), 1.0),
            ("cream_stone", "Cream Stone", "Stone", (232, 224, 208), 0.7), ("cream_lacquer", "Cream Lacquer", "Paint", (226, 216, 198), 0.35),
            ("timber_dark", "Dark Smoked Oak", "Wood", (88, 66, 50), 0.55), ("black_gloss", "Black Gloss", "Paint", (26, 24, 24), 0.2),
            ("rug_ribbed", "Loop-Pile Tweed Rug", "Fabric", (246, 240, 229), 1.0), ("rug_base", "Rug Wave Lines", "Fabric", (224, 217, 205), 1.0), ("bust_plaster", "Plaster Bust", "Stone", (234, 230, 222), 0.8)):
     _reg(*_a)
+def _colour_fit():
+    """Finish colours fitted to the photo (tools/photo_match/colour.py, mean CIELAB inside each part's mask). The texture keeps its weave; the colour is the tint."""
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "assets", "bed_cloth", "colour_fit.json"), encoding="utf-8") as fh:
+            for fid, rgb in json.load(fh).items():
+                if fid in FINISHES:
+                    FINISHES[fid]["color"] = [int(v) for v in rgb]
+    except (OSError, ValueError):
+        pass
+
+
 _reg("bronze_metal", "Smoked Bronze Metal", "Metal", (92, 70, 48), 0.3, 1.0)
 _reg("bronze_gold", "Brushed Bronze Gold", "Metal", (128, 110, 74), 0.4, 1.0)
-_reg("bronze_sphere", "Polished Bronze", "Metal", (156, 112, 66), 0.12, 1.0)
+_reg("bronze_sphere", "Polished Bronze", "Metal", (96, 80, 66), 0.1, 1.0)  # the photo's foot is a dark smoked chrome ball, not gold
 _reg("led_white", "LED White Emitter", "Lighting", (255, 255, 255), 0.5)
 _reg("opal_glass", "Opal Glass", "Glass", (246, 238, 220), 0.4, 0.0, 0.9)
 _reg("champagne_glass", "Champagne Glass", "Glass", (232, 208, 168), 0.35, 0.0, 0.92)
 _reg("smoked_glass", "Smoked Glass", "Glass", (34, 30, 28), 0.05, 0.0, 0.78)
 _reg("bronze_mirror", "Smoked Bronze Mirror", "Glass", (74, 58, 48), 0.04, 1.0)
 _reg("mirror_clear", "Mirror", "Glass", (190, 196, 200), 0.02, 1.0)
+_colour_fit()
 
 
 def _grp(name, meshes, mat, role="furniture", smooth=False):
@@ -443,7 +463,7 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
-BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=977.39, py=385.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=6.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=-2.29, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0)
+BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=977.39, py=385.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=14.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=-2.29, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -469,7 +489,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     kids.append(_grp("Mattress piping", [tube(mp_ + mp_[:1], 6.0, 6)], "mattress_cover", role="bed", smooth=True))
     # headboard: wide back pad (large rounded top corners) and a proud inner pad inset 60 from its top and sides
     bx0, bx1 = Bd['hb_x0'], Bd['hb_x1']  # the frame is left-aligned in the 2.4 m pad; the right wing holds the bedside
-    kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, Bd.get('hb_z0', 36.0), Bd['hb_top'], BD + Bd['hb_y0'], BD + Bd['hb_y1'], Bd['hb_rt'], Bd.get('hb_rb', 30.0), Bd.get('hb_er', 50.0), 3 * s)], "velvet_greige", role="bed", smooth=True))
+    kids.append(_grp("Headboard back pad", [_vpad(bx0, bx1, Bd.get('hb_z0', 36.0), Bd['hb_top'], BD + Bd['hb_y0'], BD + Bd['hb_y1'], Bd['hb_rt'], Bd.get('hb_rb', 30.0), Bd.get('hb_er', 50.0), 3 * s)], "velvet_back", role="bed", smooth=True))
     # the inner pad stands behind the pillows: its front face is never in front of their backs (a pad fitted to a photo's outline would otherwise poke through them)
     pil_back = max(Y0 + ml - Bd['py'] + Bd['pd'] + abs(math.sin(math.radians(Bd.get(f'p{k + 1}rot', 0.0)))) * Bd[f'p{k + 1}w'] / 2 for k in (0, 1)) + 1.0
     kids.append(_grp("Headboard inner pad", [_vpad(bx0 + Bd['ip_in'], bx1 - Bd.get('ip_in_r', Bd['ip_in']), Bd['ip_zb'], Bd['ip_top'], max(BD + Bd['ip_y0'], pil_back), BD + Bd['ip_y1'], Bd['ip_rt'], Bd.get('ip_rb', 30.0), Bd.get('ip_er', 34.0), 3 * s, r_top_r=Bd.get('ip_rtr'))], "velvet_greige", role="bed", smooth=True))
@@ -524,7 +544,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
         pm = slab(_grid(px, px + pw, max(8, int(pw / (4 * q)))), _grid(py0, py0 + pd, max(8, int(pd / (4 * q)))), pil, lambda x, y: mt + 20)
         if Bd.get(f'p{k + 1}rot', 0.0):  # a pillow turned a little in plan (the photo's left pillow slants)
             pm = _rotz(pm, Bd[f'p{k + 1}rot'], px + pw / 2, py0 + pd / 2)
-        kids.append(_grp(f"Pillow {k + 1}", [pm], "pillow_greige", role="bed", smooth=True))
+        kids.append(_grp(f"Pillow {k + 1}", [pm], "pillow_greige" if k == 0 else "pillow_greige_r", role="bed", smooth=True))
     bxm, bym = X0 + mw * Bd['bx'], Y0 + ml - Bd['by']
     kids.append(_grp("Bolster", [_ruched_radial(Bd['bl'], Bd['br'], (bxm, bym, surf(bxm, bym) + Bd['br']))], "bolster_greige", role="bed", smooth=True))
     # runner: dark velvet, from the top-left across the bed to the foot-right, mostly flat with long parallel folds, falling over the foot edge

@@ -360,14 +360,18 @@ def curtain_pocket(height, width=440, lod=2, depth=480.0, pleat=140.0, gap=64.0,
 
 
 # ---- black glass cladding beside the wardrobe -------------------------------------------------------------------------------
+BG = dict(dx0=-15.0, dx1=0.0, z0=0.0, dtop=60.0)  # fitted to the photo mask (v5 scan): offsets of the black glass cladding, mm
+
+
 def black_glass(x0, x1, top, y_front):
     """The black glass of the photo between the wardrobe return and the swirl: three full-height back-painted glass panels on a black backer,
     flush with the bed-wall panels (measured 53 mm proud). Panel widths in the measured proportions; no shelves: the bright lines in the photo
     are reflections of the pendant."""
+    x0, x1 = x0 + BG["dx0"], x1 + BG["dx1"]
     w = x1 - x0
     cuts = [x0, x0 + w * 0.398, x0 + w * 0.759, x1]
-    back = [g.box(x0, y_front + 8, 0, x1, W0, top - 10)]
-    glass = [g.box(a + 2.5, y_front, 30, b - 2.5, y_front + 8, top - 20) for a, b in zip(cuts, cuts[1:])]
+    back = [g.box(x0, y_front + 8, BG["z0"], x1, W0, top - 10 - BG["dtop"])]
+    glass = [g.box(a + 2.5, y_front, 30 + BG["z0"], b - 2.5, y_front + 8, top - 20 - BG["dtop"]) for a, b in zip(cuts, cuts[1:])]
     return _wrap("Black glass panels", [_grp("Glass backer", back, "shadow_black", role="feature wall"), _grp("Column glass", glass, "display_glass", role="glass")],
                  role="feature wall", bom=f"Black back-painted glass cladding {round(w)} mm, 3 panels")
 

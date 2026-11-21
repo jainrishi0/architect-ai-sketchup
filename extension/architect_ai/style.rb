@@ -171,6 +171,7 @@ module ArchitectAI
       GRADE.each do |name, rgb|
         m = model.materials[name]
         next unless m && m.texture
+        next if m.get_attribute(Builder::DICT, 'fixed_colour') # a finish whose colour was fitted to a photo (bedroom_furn) keeps it
 
         planks = FLOOR_PLANKS[name] && plank_file
         donor = model.materials[FLOOR_FROM[name].to_s]

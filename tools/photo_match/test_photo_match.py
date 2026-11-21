@@ -40,6 +40,33 @@ class ScoreGate(unittest.TestCase):
         self.assertAlmostEqual(S.part_score(0.905), 9.0)
         self.assertEqual(S.light_score(5), 9.0)
 
+    def test_colour_term(self):
+        import score as S
+        base = {"parts": {"a": 0.95}, "zones": {"x": 0}}
+        old = S.score(base)
+        self.assertEqual(old["overall"], 10.0)
+        self.assertNotIn("colour", old)  # no colors -> old formula
+        ok = S.score({**base, "colors": {"p": 2.0}})
+        self.assertAlmostEqual(ok["colour"], 9.0)
+        self.assertAlmostEqual(ok["overall"], 0.6 * 10 + 0.2 * 10 + 0.2 * 9, places=2)
+        bad = S.score({**base, "colors": {"pillow": 6.0, "duvet": 1.0}})  # dE 6 -> 7 < 8
+        self.assertEqual(bad["verdict"], "FAIL")
+        self.assertEqual(bad["fix_first"], ["colour:pillow 7.0"])
+        self.assertEqual(S.colour_score(20), 0.0)
+
+    def test_texture_term(self):
+        import score as S
+        base = {"parts": {"a": 0.95}, "zones": {"x": 0}, "colors": {"p": 0.0}}
+        old = S.score(base)
+        self.assertNotIn("texture", old)
+        good = S.score({**base, "texture": {"p": 0.9}})
+        self.assertEqual(good["texture"], 10.0)
+        self.assertEqual(good["overall"], 10.0)
+        bad = S.score({**base, "texture": {"p": 0.6, "q": 0.9}})  # sim 0.6 -> 2.5
+        self.assertEqual(bad["verdict"], "FAIL")
+        self.assertEqual(bad["fix_first"], ["texture:p 2.5"])
+        self.assertAlmostEqual(S.texture_score(0.86), 9.0)
+
 
 if __name__ == "__main__":
     unittest.main()

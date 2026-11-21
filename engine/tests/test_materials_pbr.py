@@ -30,7 +30,7 @@ class PbrRecordsTest(unittest.TestCase):
             else:
                 self.assertNotIn("maps", t)
         from architect_engine import bedroom_furn, bedroom_suite  # noqa: F401  (register the bedroom-39 finishes counted below)
-        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 70)  # +16 bedroom-39 finishes carry a library scan (2026-11-16: 11 fabrics are the raw scan tinted to the finish colour, 3 keep the baked picture; bedroom_furn registers them on import); 37 Poly Haven + 14 ambientCG (2026-11-09) + 3 brushed metals (2026-11-15)
+        self.assertEqual(sum("texture" in m for m in FINISHES.values()), 72)  # +18 bedroom-39 finishes (2026-11-21: +2, a second pillow cloth and the back-pad velvet, so each fitted colour has its own finish) carry a library scan (2026-11-16: 11 fabrics are the raw scan tinted to the finish colour, 3 keep the baked picture; bedroom_furn registers them on import); 37 Poly Haven + 14 ambientCG (2026-11-09) + 3 brushed metals (2026-11-15)
         self.assertEqual(FINISHES["chrome"]["metallic"], 1)
         self.assertNotIn("texture", FINISHES["white_paint"])
 

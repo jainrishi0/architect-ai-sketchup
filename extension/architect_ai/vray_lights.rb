@@ -196,7 +196,7 @@ module ArchitectAI
         end
         if (cam = r['/CameraPhysical']) # the camera balanced for warm lamps: they read near white, a little warm, not orange
           begin
-            cam[:white_balance] = ::VRay::Color.new(*kelvin(WHITE_BALANCE))
+            cam[:white_balance] = ::VRay::Color.new(*kelvin((fit_all['white_balance'] || WHITE_BALANCE).to_f.clamp(2500, 7000))) # fit file "white_balance": kelvin, higher reads warmer
             cam[:exposure] = 0 unless GROUP.zero? # a group alone: raw light, no camera exposure, so the groups add up
           rescue StandardError => e
             last['white balance'] = e.message

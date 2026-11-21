@@ -105,6 +105,7 @@ module ArchitectAI
 
       mat = model.materials[spec['name']] || model.materials.add(spec['name'])
       opencutlist(mat, spec['ocl']) if spec['ocl']
+      mat.set_attribute(DICT, 'fixed_colour', true) if spec['fixed_colour'] # the finish colour is measured against a photo: Style.grade must not replace it
       # a material is (re)built only when its record changed: textures are files, loading them per part is slow
       sig = JSON.generate(spec.slice('color', 'alpha', 'roughness', 'metallic', 'texture'))
       return mat if mat.get_attribute(DICT, 'spec') == sig

@@ -337,7 +337,7 @@ def upgrade_materials():
                 _set(b, "Sheen Tint", (0.95, 0.95, 0.95, 1))
                 done["sheen"] += 1
             if _VELVET.search(nm):  # velvet: a strong, wide sheen that brightens at the edges and in the folds
-                _set(b, "Sheen Weight", 0.9 if _re.search(r"throw|runner", nm, _re.I) else 0.55)  # soft, wide falloff (a hard sheen read as glossy streaks); the runner shows its velvet sheen
+                _set(b, "Sheen Weight", 0.22 if _re.search(r"throw|runner", nm, _re.I) else 0.55)  # soft, wide falloff (a hard sheen read as glossy streaks); the dark throw keeps a light sheen: at 0.9 its mean read L55 against the photo's L23 (v5)
                 _set(b, "Sheen Roughness", 0.55)
                 _set(b, "Sheen Tint", (1.0, 0.96, 0.9, 1))
                 _set(b, "Roughness", 0.78)
@@ -613,6 +613,9 @@ def tone_pass():
         if not mat.use_nodes or mat.users == 0:
             continue
         f = next((t for rx, t in _TONES if rx.search(mat.name)), None)
+        rec = records.get(norm(_re.sub(r"(\.\d{3}|\d+_)$", "", mat.name))) if f else None
+        if ((rec or {}).get("texture") or {}).get("tint"):  # a tinted scan carries its measured finish colour (tint_normalise makes it the albedo): no second grade on top
+            continue
         b = _principled(mat.node_tree) if f else None
         if b is None:
             continue
