@@ -1660,6 +1660,17 @@ ROOM_FILL_LM = float(LIGHT.get("room_fill_lm", 520000.0))
 
 
 FIX = build_fixtures()
+
+
+def add_fit_lights():
+    """Round 8 light lever (photo match): fit file {"bed_light": {"at": [x, y, z] mm, "dir": [..], "size_mm": [sx, sy], "lm": lumens, "kelvin": K}} adds one soft rectangle light over the
+    bed, so a dim bed zone is lifted by light, not by brightening the finishes (the colour fit then stays honest). Same key in vray_lights.rb."""
+    for i, b in enumerate(FIT.get("bed_lights") or ([FIT["bed_light"]] if FIT.get("bed_light") else [])):
+        sx, sy = (float(v) / 1000.0 for v in b.get("size_mm", [1600, 1600]))
+        _lamp("AREA", tuple(float(v) / 1000.0 for v in b["at"]), float(b["lm"]), float(b.get("kelvin", 3000)), f"FitBedLight{i}", direction=b.get("dir", [0, 0, -1]), size=(sx, sy))
+
+
+add_fit_lights()
 ROOM_FILL = room_fill()
 WARDROBE_FILL = wardrobe_fill()
 for _o in scene.objects:

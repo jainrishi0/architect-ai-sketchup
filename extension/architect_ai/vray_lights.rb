@@ -250,6 +250,11 @@ module ArchitectAI
           soft.call('/ArchitectAI Top', top[0].offset(Z_AXIS, -100.mm), [0, 0, -1], TOP_SIZE.to_f, FILL[:top] * soft_gain(:top) * gate(3), true, FILL_KELVIN, TOP_BEAM, 0, TOP_FALL == 1) # mostly downward: the floor, rug and bed as bright beside the walls as the photo has them
           soft.call('/ArchitectAI Up', bottom[0].offset(Z_AXIS, 30.mm), [0, 0, 1], 1500.0, FILL[:up] * soft_gain(:up) * gate(4), false, FILL_KELVIN - 300) # a little warmer: a ceiling lit only by it read violet
         end
+        # Round 8 light lever: fit file { "bed_light": { "at": [x, y, z] mm, "dir": [..], "half_mm": 800, "power": 1.0, "beam": 0.3, "kelvin": 2900 } }: a soft rectangle over the bed that lifts
+        # a dim bed zone by light, so the colour fit does not have to brighten the finishes (the same key adds a rectangle light in render_studio_blender.py).
+        (fit_all['bed_lights'] || [fit_all['bed_light']].compact).each_with_index do |b, i|
+          soft.call("/ArchitectAI BedFill #{i}", Geom::Point3d.new(*b['at'].map { |v| v.to_f.mm }), b['dir'] || [0, 0, -1], (b['half_mm'] || 800).to_f, b['power'].to_f, true, (b['kelvin'] || FILL_KELVIN).to_f, (b['beam'] || 0.3).to_f)
+        end
         # The far wall washed from just under the ceiling in front of it, as the photo's back wall and mural are lit at
         # their top and fade downward: what the camera looks at reads brightest, the room around it falls off.
         if (back = model.raytest([view.eye, Geom::Vector3d.new(view.direction.x, view.direction.y, 0)])) && top
@@ -267,7 +272,7 @@ module ArchitectAI
         end
         if (dn = r['/RenderChannelDenoiser']) # a short render's grain smoothed
           begin
-            dn[:enabled] = 1
+            dn[:enabled] = fit_all.key?('denoise') ? fit_all['denoise'].to_i : 1 # round 8: fit file "denoise": 0 leaves the grain (a denoised render scores about 0.1 lower on fine-weave texture; photo_match/texture.py)
           rescue StandardError => e
             last['denoiser'] = e.message
           end

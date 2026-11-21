@@ -5,9 +5,10 @@ import bpy, bmesh, sys, json, math, numpy as np
 argv = sys.argv[sys.argv.index("--") + 1:]
 OUT = argv[0]
 P = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, ft=213.0, mt=418.4, mer=65.7, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3,
-         ce0=0.622, ce1=0.311, dd=120.0, cx1=1.0, hb_y0=127.4,
-         cov_h=70.0, cov_shrink=0.10, cov_pin=0.0, cov_x_extra=1.0, thr_h=60.0, thr_shrink=0.0, frames=90, quality=10, cov_mass=0.25, thr_mass=0.35,
-         cov_bend=0.8, thr_bend=2.0, cov_res=24.0, thr_res=24.0)
+         ce0=0.622, ce1=0.311, dd=200.0, cx1=1.0, hb_y0=127.4,
+         cov_h=70.0, cov_shrink=0.0, cov_pin=0.0, cov_x_extra=1.0, thr_h=60.0, thr_shrink=0.0, frames=90, quality=10, cov_mass=0.25, thr_mass=0.35,
+         cov_bend=0.8, thr_bend=2.0, cov_res=24.0, thr_res=24.0,
+         cov_full=1, cov_round=240.0, cov_foot=200.0, cov_fold_amp=14.0, cov_fold_wl=170.0, thr_comp=1.16, thr_pleat_amp=12.0, thr_pleat_wl=92.0, thr_over=260.0)
 if len(argv) > 1:
     P.update(json.loads(argv[1]))
 K = 0.001
@@ -107,7 +108,7 @@ def baked(ob):
         bpy.context.view_layer.update()
         if P.get("dbg"):
             e = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-            zs = [q.co.z / K for q in e.vertices]; print("DBG", ob.name, i, round(min(zs)), round(max(zs)), flush=True)
+            zs = [q.co.z / K for q in e.vertices]; xs = [q.co.x / K for q in e.vertices]; print("DBG", ob.name, i, round(min(zs)), round(max(zs)), "x", round(min(xs)), round(max(xs)), flush=True)
     dg = bpy.context.evaluated_depsgraph_get()
     ev = ob.evaluated_get(dg)
     me = ev.to_mesh()
@@ -142,26 +143,43 @@ def y_edge(x):
 
 
 ex = P["cov_x_extra"]
-ob = sheet("duvet", xa - DD * ex, xb + DD * ex, ya, yb, mt + P["cov_h"], P["cov_res"], lambda x, y: y > y_edge(x) - 40)
-for v in ob.data.vertices:  # wavy start so the cloth buckles into folds
-    x, y = v.co.x / K, v.co.y / K
-    v.co.z += (22 * math.sin(x / 210 + y / 330) + 14 * math.sin(x / 95 - y / 150 + 1.1)) * K
+if P["cov_full"]:  # round 8: the duvet covers the whole mattress and hangs over the foot and both sides (no tan block showing at the foot)
+    X1, X2, Y1, Y2, RR = xa - DD * ex, xb + DD * ex, ya - P["cov_foot"], yb, P["cov_round"]
+
+    def rounded(x, y):  # corners cut to a radius: a square sheet's corners bunch into the torn flaps seen in round 7
+        cx_, cy_ = min(max(x, X1 + RR), X2 - RR), min(max(y, Y1 + RR), Y2 - RR)
+        return (x - cx_) ** 2 + (y - cy_) ** 2 <= RR * RR
+    ob = sheet("duvet", X1, X2, Y1, Y2, mt + P["cov_h"], P["cov_res"], rounded)
+    for v in ob.data.vertices:  # soft long rolls along the bed (1-D seed, not 2-D bumps: those baked into bubbles) + a slow sag
+        x, y = v.co.x / K, v.co.y / K
+        v.co.z += (P["cov_fold_amp"] * math.sin(x / P["cov_fold_wl"] * math.pi + 0.3 * math.sin(y / 400)) + 0.5 * P["cov_fold_amp"] * math.sin(x / (0.43 * P["cov_fold_wl"]) + 1.1 + y / 900)) * K
+else:
+    ob = sheet("duvet", xa - DD * ex, xb + DD * ex, ya, yb, mt + P["cov_h"], P["cov_res"], lambda x, y: y > y_edge(x) - 40)
+    for v in ob.data.vertices:  # wavy start so the cloth buckles into folds
+        x, y = v.co.x / K, v.co.y / K
+        v.co.z += (22 * math.sin(x / 210 + y / 330) + 14 * math.sin(x / 95 - y / 150 + 1.1)) * K
 cloth(ob, P["cov_mass"], P["cov_bend"], P["cov_shrink"], (lambda x, y: P["cov_pin"] if y > yb - 60 and xa < x < xb else 0.0) if P["cov_pin"] > 0 else None)
-collide(ob)  # the throw rests on the coverlet while both fall
+dv, df = freeze(ob) if P["cov_full"] else (None, None)  # the duvet settles first, then the throw falls onto the finished duvet
+if not P["cov_full"]:
+    collide(ob)  # the throw rests on the coverlet while both fall
 tw, tl = P["tw"], P["tl"]
 cx, cy = X0 + mw * P["rx"], Y0 + P["ry"]
 ang = math.radians(P["rang"])
 c, s = math.cos(ang), math.sin(ang)
-t = sheet("throw", 0, tl, 0, tw, 0, P["thr_res"])
+TC = P["thr_comp"] if P["cov_full"] else 1.0  # the throw starts gathered into parallel pleats: the longer cloth is squeezed into the same span, so the folds are real slack
+tl0 = tl * TC
+t = sheet("throw", 0, tl0, 0, tw, 0, P["thr_res"])
 for v in t.data.vertices:
     u, w = v.co.x / K, v.co.y / K
-    taper = 0.7 + 0.3 * min(1.0, min(u, tl - u) / 450.0)
+    taper = 0.7 + 0.3 * min(1.0, min(u, tl0 - u) / 450.0)
     w2 = tw / 2 + (w - tw / 2) * taper
-    x, y = cx + (u - tl / 2) * c - (w2 - tw / 2) * s, cy + (u - tl / 2) * s + (w2 - tw / 2) * c
-    z = mt + P["thr_h"] + 9 * math.sin(w / 130 * math.pi) + 10 * math.sin(u / 420)
+    uu = (u - tl0 / 2) / TC  # plan position, compressed
+    x, y = cx + uu * c - (w2 - tw / 2) * s, cy + uu * s + (w2 - tw / 2) * c
+    z = mt + P["thr_h"] + (P["thr_pleat_amp"] * math.sin(u / P["thr_pleat_wl"] * 2 * math.pi) if P["cov_full"] else 0) + 9 * math.sin(w / 130 * math.pi) + 10 * math.sin(u / 420)
     v.co = (x * K, y * K, z * K)
 cloth(t, P["thr_mass"], P["thr_bend"], P["thr_shrink"], None)
-dv, df = baked(ob)
+if dv is None:
+    dv, df = baked(ob)
 tv, tf = baked(t)
 np.savez(OUT + "/duvet_raw.npz", verts=dv, faces=df)
 np.savez(OUT + "/throw_raw.npz", verts=tv, faces=tf)

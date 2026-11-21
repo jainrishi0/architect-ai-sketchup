@@ -67,6 +67,22 @@ class ScoreGate(unittest.TestCase):
         self.assertEqual(bad["fix_first"], ["texture:p 2.5"])
         self.assertAlmostEqual(S.texture_score(0.86), 9.0)
 
+    def test_texture_denoise_sensitivity(self):
+        """Round 8 step 0: texture.similarity of an image with itself is 1; a render denoiser (bilateral / NLM) lowers it only a little, a 1 px Gaussian much more,
+        so low texture scores of a clean render are about missing weave, not about the denoiser alone. Synthetic grainy fabric, same kernels as the photo check."""
+        import cv2
+        import numpy as np
+        import texture as T
+        rng = np.random.default_rng(3)
+        g = cv2.GaussianBlur(rng.normal(128, 40, (400, 400)).astype(np.float32), (0, 0), 1.2) + rng.normal(0, 6, (400, 400))
+        img = cv2.cvtColor(np.clip(g, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+        m = np.zeros((400, 400), bool); m[50:350, 50:350] = True
+        self.assertEqual(T.similarity(img, img, m)["sim"], 1.0)
+        mild = T.similarity(img, cv2.bilateralFilter(img, 7, 25, 5), m)["sim"]
+        blur = T.similarity(img, cv2.GaussianBlur(img, (0, 0), 1.0), m)["sim"]
+        self.assertGreater(mild, blur)
+        self.assertLess(blur, 0.86)
+
 
 if __name__ == "__main__":
     unittest.main()

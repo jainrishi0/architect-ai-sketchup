@@ -54,7 +54,7 @@ def _kit_height():
 LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "travertine"}  # baked library picture carried over
 # Fabric finishes take the library's scanned weave, recoloured (tint) to the finish colour at its real tile size.
 TINT = {"velvet_greige": "fabric_green", "velvet_deep": "fabric_green", "velvet_cream": "fabric_green", "throw_charcoal": "fabric_green",
-        "bolster_greige": "bedding_sand", "duvet_white": "fabric_grey", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave", "pillow_greige_r": "fabric_weave", "velvet_back": "fabric_green",
+        "bolster_greige": "bedding_sand", "duvet_white": "fabric_grey", "duvet_skirt": "fabric_grey", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave", "pillow_greige_r": "fabric_weave", "velvet_back": "fabric_green",
         "boucle_oat": "fabric_boucle", "bench_pad": "fabric_boucle", "rug_ribbed": "rug_wool"}
 
 
@@ -84,7 +84,7 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
     return fid
 
 
-for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("velvet_back", "Back Pad Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0),
+for _a in (("velvet_deep", "Deep Greige Velvet", "Fabric", (190, 178, 160), 0.9), ("velvet_greige", "Light Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("velvet_back", "Back Pad Greige Velvet", "Fabric", (150, 142, 130), 0.9), ("duvet_white", "Quilted Light Grey Coverlet", "Fabric", (214, 210, 204), 1.0), ("mattress_cover", "Grey Knit Mattress Cover", "Fabric", (150, 146, 138), 1.0), ("duvet_skirt", "Grey Weave Duvet Skirt", "Fabric", (193, 177, 160), 1.0),
            ("sheet_cream", "Cream Percale", "Fabric", (206, 198, 186), 0.9), ("throw_charcoal", "Charcoal Velvet Throw", "Fabric", (56, 50, 46), 0.95),
            ("pillow_greige", "Grey-Beige Jacquard", "Fabric", (160, 155, 146), 1.0), ("pillow_greige_r", "Pillow Right Jacquard", "Fabric", (160, 155, 146), 1.0), ("velvet_cream", "Greige Velvet Tray", "Fabric", (246, 236, 218), 0.9), ("bolster_greige", "Greige Bolster", "Fabric", (168, 154, 136), 0.95),
            ("bench_pad", "Stone Bench Pad", "Fabric", (222, 214, 200), 1.0), ("boucle_oat", "Oat Boucle", "Fabric", (200, 190, 172), 1.0),
@@ -244,9 +244,97 @@ def _cloth_detail(v, name):
     return v
 
 
-def _cloth_asset(name, th):
+def _top_up(v, f):
+    """Triangles ordered so the sheet's top surface faces up (judged on the whole sheet: a vertical skirt alone has no up side to judge by)."""
+    import numpy as np
+    a_, b_, c_ = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    return f[:, ::-1] if float(np.cross(b_ - a_, c_ - a_)[:, 2].sum()) < 0 else f
+
+
+def _smooth_z(v, f, iters=10):
+    """Vertex heights smoothed over the mesh (uniform Laplacian), for cutting the duvet along a clean line instead of a triangle sawtooth."""
+    import numpy as np
+    n = len(v)
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    z = v[:, 2].copy()
+    deg = np.bincount(np.concatenate([e[:, 0], e[:, 1]]), minlength=n).astype(float)
+    for _ in range(iters):
+        acc = np.zeros(n)
+        np.add.at(acc, e[:, 0], z[e[:, 1]])
+        np.add.at(acc, e[:, 1], z[e[:, 0]])
+        z = 0.5 * z + 0.5 * acc / np.maximum(deg, 1)
+    return z
+
+
+def _thick_cloth(v, f, th):
+    """A simulated open sheet (verts v, triangles f) as a thin closed slab: top surface, bottom `th` lower, rim quads on every boundary edge."""
+    import numpy as np
+    m = g.Mesh()
+    cnt = {}
+    for t in f:
+        a, b, c = (tuple(v[i]) for i in t)
+        m.poly([a, b, c])
+        m.poly([(p[0], p[1], p[2] - th) for p in (c, b, a)])
+        for i, j in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            cnt[(i, j)] = 1
+    for (i, j) in cnt:
+        if (j, i) not in cnt:  # boundary edge: close the rim
+            a, b = tuple(v[i]), tuple(v[j])
+            m.poly([b, a, (a[0], a[1], a[2] - th), (b[0], b[1], b[2] - th)])
+    return _fix(m)
+
+
+_DUVET_TOP = {}
+
+
+def _height_cells(v, cell=20.0):
+    """{(i, j): highest z} of a sheet's vertices on a plan grid (cell mm): the surface a second sheet has to stay above."""
+    d = {}
+    for x, y, z in v:
+        k = (int(x // cell), int(y // cell))
+        if z > d.get(k, -1e9):
+            d[k] = z
+    return d
+
+
+def _rest_on(v, top, clear, cell=20.0, zmin=300.0):
+    """Throw vertices that lie over the duvet (z above zmin: on the bed, not hanging down its side) are kept `clear` mm above its top surface (cells within one step, so a fold edge is covered)."""
+    import numpy as np
+    out = np.array(v, float)
+    for n, (x, y, z) in enumerate(out):
+        if z < zmin:
+            continue
+        i, j = int(x // cell), int(y // cell)
+        h = max((top.get((i + a, j + b), -1e9) for a in (-1, 0, 1) for b in (-1, 0, 1)), default=-1e9)
+        if h > -1e8 and z < h + clear:
+            out[n, 2] = h + clear
+    return out
+
+
+def _manifold_split(f, low, rounds=12):
+    """Boolean per-triangle `low` made manifold on both sides of the cut: a vertex where a half's boundary edges meet more than twice (a bow-tie) hands its triangles to the other half."""
+    import numpy as np
+    low = low.copy()
+    for _ in range(rounds):
+        moved = False
+        for side in (True, False):
+            sel = f[low == side]
+            e = np.concatenate([sel[:, [0, 1]], sel[:, [1, 2]], sel[:, [2, 0]]])
+            u, cnt = np.unique(np.sort(e, 1), axis=0, return_counts=True)
+            bv = np.bincount(u[cnt == 1].ravel(), minlength=int(f.max()) + 1)
+            bad = np.flatnonzero(bv > 2)
+            if len(bad):
+                low[(low == side) & np.isin(f, bad).any(1)] = not side
+                moved = True
+        if not moved:
+            break
+    return low
+
+
+def _cloth_asset(name, th, split_z=None, split_rect=None):
     """Baked Blender cloth (tools/bed_cloth_sim.py + bed_cloth_bake.py) as a thin slab Mesh, or None when the asset is absent (callers keep the parametric cloth).
-    OFF with env ARCHITECT_AI_NO_CLOTH=1 (tests of the parametric path)."""
+    split_z: the cloth is cut into (top, skirt) slabs at that height (centroid of each triangle): the skirt is the part hanging over the mattress edge, which reads as the photo's
+    "mattress" region (the same grey weave hangs there), each half closed with its own rim. OFF with env ARCHITECT_AI_NO_CLOTH=1 (tests of the parametric path)."""
     fp = os.path.join(CLOTH_DIR, name + ".npz")
     if os.environ.get("ARCHITECT_AI_NO_CLOTH") or not os.path.isfile(fp):
         return None
@@ -259,24 +347,26 @@ def _cloth_asset(name, th):
         if sm:
             v = cloth_smooth_boundary(v, f, iters=int(sm))
         v = _cloth_detail(v, name)
+        if name == "duvet":
+            _DUVET_TOP.clear()
+            _DUVET_TOP.update(_height_cells(v))
+        elif name == "throw" and _DUVET_TOP:  # the throw rests ON the duvet: the two sheets were warped and detailed separately, so lift the throw where it dipped through
+            v = _rest_on(v, _DUVET_TOP, th + 4.0)
+        f = _top_up(v, f)
+        if split_z is not None:
+            if split_rect is not None:  # the skirt = what lies outside the mattress top in plan: a straight cut along its edge, not a contour wandering through the folds
+                cxy = v[f][:, :, :2].mean(1)
+                lo = (cxy[:, 0] < split_rect[0]) | (cxy[:, 0] > split_rect[2]) | (cxy[:, 1] < split_rect[1]) | (cxy[:, 1] > split_rect[3])
+            else:
+                lo = _smooth_z(v, f)[f].mean(1) < split_z
+            low = _manifold_split(f, lo)
+            if low.any() and (~low).any():
+                halves = (_thick_cloth(v, f[~low], th), _thick_cloth(v, f[low], th))
+                if all(g.check(h) == (True, True) for h in halves):
+                    return halves
+        return _thick_cloth(v, f, th)
     except Exception:  # noqa: BLE001  numpy missing or unreadable file: fall back
         return None
-    m = g.Mesh()
-    cnt = {}
-    a_, b_, c_ = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-    if float(np.cross(b_ - a_, c_ - a_)[:, 2].sum()) < 0:  # top surface must face up
-        f = f[:, ::-1]
-    for t in f:
-        a, b, c = (tuple(v[i]) for i in t)
-        m.poly([a, b, c])
-        m.poly([(p[0], p[1], p[2] - th) for p in (c, b, a)])
-        for i, j in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
-            cnt[(i, j)] = 1
-    for (i, j) in cnt:
-        if (j, i) not in cnt:  # boundary edge: close the rim
-            a, b = tuple(v[i]), tuple(v[j])
-            m.poly([b, a, (a[0], a[1], a[2] - th), (b[0], b[1], b[2] - th)])
-    return _fix(m)
 
 
 def _rotz(m, deg, cx=0.0, cy=0.0):
@@ -519,7 +609,8 @@ def _ruched_radial(length, r, at, nz=48, nth=72):
 
 
 BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=1027.39, py=360.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=14.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=0.71, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0, p_th=80.0, p_sag=38.0, p_rum=5.0, crinkle=3.2, tfold=16.0)
-BED.update(p_th=70.0, p_sag=30.0, pl_h=46.0, bz0=28.0, bz1=52.0, crinkle=6.5, billow=8.0, duvet_th=30.0, tfold=19.0, tfold_wl=84.0)  # round 7: lower thin bronze plinth, lofted crinkled cotton duvet, deep soft velvet runner folds
+BED.update(p_th=70.0, p_sag=30.0, pl_h=46.0, bz0=28.0, bz1=52.0, crinkle=1.6, billow=0.0, duvet_th=30.0, tfold=5.0, tfold_wl=92.0)  # round 7: lower thin bronze plinth, lofted crinkled cotton duvet, deep soft velvet runner folds
+BED.update(p1x=0.287, p2x=0.7865, py=310.0835, pd=268.7924, p1rot=14.4008, p2rot=9.71, p1w=700.0, p2w=880.0, by=435.5648, ip_in=170.1648, ip_zb=227.817, ip_y1=168.4232, ip_rt=162.7357)  # round 8: pillow POSE fit (tools: v8/psearch8.py) with the sizes p1w 700 / p2w 880 held at the MoGe metric read (point cloud of the SAM mask, 908 mm per MoGe m from the bed-wall plane); head pad ip_* / hb_* re-fitted with the pillows fixed
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -579,10 +670,14 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     xs = _axis(xa, xb, max(6, int(mw / (7 * q))), DD, 10)
     ys = _axis(ya, yb, max(6, int((yb - ya) / (7 * q))), DD, 10, 0.0)
     inc = lambda i, j: cov((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2) > 0.03  # noqa: E731
-    cover = _cloth_asset("duvet", Bd.get("duvet_th", 14.0)) if Bd.get('cloth', 1) else None
+    cover = _cloth_asset("duvet", Bd.get("duvet_th", 14.0), split_z=(mt - Bd.get('skirt_dz', 30.0)) if Bd.get('skirt', 1) else None,
+                         split_rect=(X0 + Bd.get('skirt_in', 4.0), Y0 + Bd.get('skirt_in', 4.0), X0 + mw - Bd.get('skirt_in', 4.0), 1e9)) if Bd.get('cloth', 1) else None
     if cover is None:
         cover = _slab_cells(xs, ys, cover_top, lambda x, y: cover_top(x, y) - 14.0, inc)
-    wrap = _wrap("Bedding", [_grp("Duvet", [cover], "duvet_white", role="bed", smooth=True)], role="bed")
+    skirt = None
+    if isinstance(cover, tuple):
+        cover, skirt = cover
+    wrap = _wrap("Bedding", [_grp("Duvet", [cover], "duvet_white", role="bed", smooth=True), _grp("Duvet skirt", [skirt], "duvet_skirt", role="bed", smooth=True) if skirt and skirt.f else None], role="bed")
     kids.append(wrap)
     # pillows: two large quilted (matelasse) pillows leaning on the inner pad, the right one larger, pointed ears, small diamond relief
     pd = Bd['pd']

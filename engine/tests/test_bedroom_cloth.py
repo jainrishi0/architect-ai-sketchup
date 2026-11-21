@@ -19,5 +19,28 @@ class PlumpPillow(unittest.TestCase):
         self.assertEqual(mats, {"rug_ribbed"})
 
 
+class BakedCloth(unittest.TestCase):
+    """Round 8: duvet.npz and throw.npz come from the Blender cloth sim (tools/bed_cloth_sim.py + bed_cloth_bake.py); the duvet covers the whole mattress and its skirt is its own closed slab."""
+
+    def test_assets_exist_and_duvet_covers_the_mattress(self):
+        import os
+        import numpy as np
+        for n in ("duvet", "throw"):
+            self.assertTrue(os.path.isfile(os.path.join(bf.CLOTH_DIR, n + ".npz")), n)
+        v = np.load(os.path.join(bf.CLOTH_DIR, "duvet.npz"))["verts"]
+        B = bf.BED
+        self.assertLess(v[:, 0].min(), B["fm_x"] + 30)                 # reaches the mattress' left edge and beyond (hangs over the side)
+        self.assertGreater(v[:, 0].max(), B["fm_x"] + B["mw"] - 30)
+        self.assertLess(v[:, 1].min(), B["fm_y"] + 60)                 # and the foot
+        self.assertLess(v[:, 2].min(), B["mt"] - 100)                  # skirt hangs down the mattress side
+
+    def test_skirt_split_halves_are_closed(self):
+        import architect_engine.furniture.geom as g
+        r = bf._cloth_asset("duvet", 30.0, split_z=bf.BED["mt"] - 30.0)
+        self.assertIsInstance(r, tuple)
+        for h in r:
+            self.assertEqual(g.check(h), (True, True))
+
+
 if __name__ == "__main__":
     unittest.main()
