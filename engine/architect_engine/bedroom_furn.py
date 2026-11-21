@@ -53,12 +53,13 @@ def _kit_height():
 
 LIKE = {"timber_dark": "walnut", "bust_plaster": "plaster", "cream_stone": "travertine"}  # baked library picture carried over
 # Fabric finishes take the library's scanned weave, recoloured (tint) to the finish colour at its real tile size.
-TINT = {"velvet_greige": "bedding_sand", "velvet_deep": "bedding_sand", "velvet_cream": "bedding_sand", "throw_charcoal": "bedding_sand",
-        "bolster_greige": "bedding_sand", "duvet_white": "fabric_weave", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave", "pillow_greige_r": "fabric_weave", "velvet_back": "bedding_sand",
+TINT = {"velvet_greige": "fabric_green", "velvet_deep": "fabric_green", "velvet_cream": "fabric_green", "throw_charcoal": "fabric_green",
+        "bolster_greige": "bedding_sand", "duvet_white": "fabric_grey", "mattress_cover": "bedding_sand", "sheet_cream": "bedding_sand", "pillow_greige": "fabric_weave", "pillow_greige_r": "fabric_weave", "velvet_back": "fabric_green",
         "boucle_oat": "fabric_boucle", "bench_pad": "fabric_boucle", "rug_ribbed": "rug_wool"}
 
 
 RAW_DIFF = {}
+BED_RUG_TILE = 480.0  # round 7: the scan's grain at 480 mm per tile is ~6 mm, the photo rug's visible salt-and-pepper tweed (135 mm tiles were sub-pixel at render size: felt)
 
 
 def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
@@ -73,7 +74,7 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
             m["texture"]["tint"], m["texture"]["baked"] = True, False
             m["fixed_colour"] = True  # the builder tells Style.grade to leave this colour alone (it was fitted to the photo)
             if fid == "rug_ribbed":  # own manifest set (textures.json "poly_wool_fine"): the same scan at half scale, a fine loop pile
-                m["texture"]["set"], m["texture"]["tile_mm"] = "poly_wool_fine", [135.1, 137.8]
+                m["texture"]["set"], m["texture"]["tile_mm"] = "poly_wool_fine", [BED_RUG_TILE, BED_RUG_TILE * 1.02]
             RAW_DIFF[fid] = m["texture"]["maps"]["diff"]
             lift = os.path.join(os.path.dirname(__file__), "assets", "bed_cloth", f"lift_{fid}.jpg")  # tools/photo_match/lift_maps.py: the scan made neutral and as light as the finish colour, so the tint is the albedo in V-Ray and Cycles alike
             if os.path.exists(lift):
@@ -226,17 +227,20 @@ def _cloth_detail(v, name):
     import numpy as np
     x, y = v[:, 0], v[:, 1]
     if name == "duvet":
+        # round 7: cotton crinkle, not fur. Creases (ridged waves, 34-120 mm) over soft billows (160-260 mm); heights only, the fitted silhouette holds.
         a = BED.get("crinkle", 3.2)
-        d = sum(np.sin((x * math.cos(an) + y * math.sin(an)) * 2 * math.pi / wl + ph) * w for an, wl, ph, w in
-                ((0.3, 46.0, 0.2, 1.0), (1.4, 61.0, 1.1, 0.8), (2.3, 38.0, 2.0, 0.6), (0.9, 97.0, 0.5, 1.0), (2.8, 130.0, 1.7, 1.2)))
-        v = v.copy(); v[:, 2] += a * d / 2.2
+        wv = ((0.3, 34.0, 0.2, 0.9), (1.4, 47.0, 1.1, 0.9), (2.3, 38.0, 2.0, 0.7), (0.9, 63.0, 0.5, 1.0), (2.8, 88.0, 1.7, 1.1), (1.9, 120.0, 0.9, 1.0))
+        d = 0.273 * sum(w for *_, w in wv) + sum((1.0 - 2.0 * np.abs(np.sin((x * math.cos(an) + y * math.sin(an)) * math.pi / wl + ph))) * w for an, wl, ph, w in wv)
+        bil = sum(np.sin((x * math.cos(an) + y * math.sin(an)) * 2 * math.pi / wl + ph) * w for an, wl, ph, w in ((0.6, 170.0, 0.4, 1.0), (2.0, 240.0, 1.3, 1.2), (1.2, 210.0, 2.2, 0.8)))
+        v = v.copy(); v[:, 2] += a * d / 2.4 + BED.get("billow", 0.0) * bil / 3.0
     elif name == "throw":
         a = BED.get("tfold", 7.0)
         an = math.radians(BED.get("rang", -11.3))
-        ph = (-x * math.sin(an) + y * math.cos(an)) / 95.0 + 0.35 * np.sin((x * math.cos(an) + y * math.sin(an)) / 260.0)
+        fw = BED.get("tfold_wl", 95.0)  # fold pitch across the runner (mm)
+        ph = (-x * math.sin(an) + y * math.cos(an)) / fw + 0.35 * np.sin((x * math.cos(an) + y * math.sin(an)) / 260.0)
         fr = ph - np.floor(ph)
         fold = 1 - np.abs(2 * fr - 1)
-        v = v.copy(); v[:, 2] += a * (fold ** 1.6 - 0.4) + 0.4 * a * np.sin(ph * 2 * math.pi * 2.3 + 1.0)
+        v = v.copy(); v[:, 2] += a * (fold ** 1.6 - 0.4) + 0.4 * a * np.sin(ph * 2 * math.pi * 2.3 + 1.0) + 0.25 * a * np.sin(ph * 2 * math.pi * 0.37 + x / 300.0)
     return v
 
 
@@ -515,6 +519,7 @@ def _ruched_radial(length, r, at, nz=48, nth=72):
 
 
 BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=1027.39, py=360.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=14.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=0.71, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0, p_th=80.0, p_sag=38.0, p_rum=5.0, crinkle=3.2, tfold=16.0)
+BED.update(p_th=70.0, p_sag=30.0, pl_h=46.0, bz0=28.0, bz1=52.0, crinkle=6.5, billow=8.0, duvet_th=30.0, tfold=19.0, tfold_wl=84.0)  # round 7: lower thin bronze plinth, lofted crinkled cotton duvet, deep soft velvet runner folds
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -574,7 +579,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     xs = _axis(xa, xb, max(6, int(mw / (7 * q))), DD, 10)
     ys = _axis(ya, yb, max(6, int((yb - ya) / (7 * q))), DD, 10, 0.0)
     inc = lambda i, j: cov((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2) > 0.03  # noqa: E731
-    cover = _cloth_asset("duvet", 14.0) if Bd.get('cloth', 1) else None
+    cover = _cloth_asset("duvet", Bd.get("duvet_th", 14.0)) if Bd.get('cloth', 1) else None
     if cover is None:
         cover = _slab_cells(xs, ys, cover_top, lambda x, y: cover_top(x, y) - 14.0, inc)
     wrap = _wrap("Bedding", [_grp("Duvet", [cover], "duvet_white", role="bed", smooth=True)], role="bed")
@@ -793,14 +798,14 @@ def rug_ribbed(w=3200, d=2800, lod=2, **_):
     base = _pad(0, 0, w, d, R, R, 0, 14, 4, 3 * s)
     bands = []
     # owner: subtle wavy parallel embossed lines in the pile's own colour (never contrasting outline stripes): 44 fine low ridges across the rug
-    n, x0, x1 = 44, 260.0, w - 260.0
-    nx = max(40, int((x1 - x0) / 45.0))
+    n, x0, x1 = 104, 260.0, w - 260.0  # round 7: 104 rows at ~26 mm pitch (photo: fine parallel ribs of a loop pile)
+    nx = max(20, int((x1 - x0) / 120.0))
     for i in range(n):
         yc = 300.0 + (d - 600.0) * i / (n - 1)
         m = g.Mesh()
-        zt, zl, hw = 17.5, 13.0, 10.0
+        zt, zl, hw = 18.0, 13.0, 6.5
         xs_ = [x0 + (x1 - x0) * j / nx for j in range(nx + 1)]
-        ys_ = [yc + 55 * math.sin(x / 520 + i * 0.5) + 25 * math.sin(x / 190 + i * 1.3) for x in xs_]
+        ys_ = [yc + 9 * math.sin(x / 520 + i * 0.5) + 3 * math.sin(x / 190 + i * 1.3) for x in xs_]
         for j in range(nx):
             a0, a1, b0, b1 = (xs_[j], ys_[j] - hw), (xs_[j + 1], ys_[j + 1] - hw), (xs_[j], ys_[j] + hw), (xs_[j + 1], ys_[j + 1] + hw)
             m.poly([(a0[0], a0[1], zt), (a1[0], a1[1], zt), (b1[0], b1[1], zt), (b0[0], b0[1], zt)])

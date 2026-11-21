@@ -192,6 +192,15 @@ module ArchitectAI
           last['chrome'] = e.message
         end
       end
+      r.each do |pl| # velvets (tray, headboard, throw): a soft wide sheen on the crests and at grazing angles, no mirror streaks (round 7; Cycles gets Sheen Weight in render_studio_blender)
+        next unless pl.name.to_s =~ %r{velvet[^/]*/(BRDFVRayMtl|VRay Mtl)\z}i
+
+        begin
+          { option_use_roughness: false, reflect_glossiness: 0.42, hilight_glossiness_lock: 1, reflect: ::VRay::AColor.new(0.085, 0.082, 0.078, 1.0) }.each { |k, v| pl[k] = v }
+        rescue StandardError => e
+          last['velvet sheen'] = e.message
+        end
+      end
       fit_materials(r)
       if ENV['AAI_MIR_DUMP'] # (test hook)
         %w[/SettingsOptions /SettingsRaycaster /SettingsGI /SettingsLightCache /SettingsDMCGI /SettingsEnvironment /SettingsRTEngine /SettingsImageSampler].each { |n| (last['dump ' + n] = r[n].dump.to_s[0, 5000]) if r[n] }

@@ -298,8 +298,8 @@ def glass_wardrobe_filled(length, height, lod=2, top=None, z_dr=780.0, rail=1840
             pitch = 108.0 if bw >= 780 else (bw - 450.0) / 2
             for i in range(ng):  # garments face the room, staggered in depth and across the bay so every one reads
                 L = min(1020, rail - z_dr - 150) - (i * 53 % 160)
-                gx = x0 + bw / 2 + (i - (ng - 1) / 2) * pitch
-                cl.append((tones[(0, 2, 1, 3, 2, 0)[i]], g.translate(_garment(L, i), gx, yf + 40 + i * (58 if ng == 6 else 120), rail - 14)))
+                gx = x0 + bw / 2 + (i - (ng - 1) / 2) * pitch  # round 7: grey and charcoal garments as in the photo (no ivory shirt)
+                cl.append((tones[(2, 1, 2, 3, 1, 2)[i]], g.translate(_garment(L, i), gx, yf + 40 + i * (58 if ng == 6 else 120), rail - 14)))
         if k % 2 or hang_all:  # folded stacks: a full folded bay, or (every bay hanging, as in the reference) a low pile on the drawer top and piles on the top shelf
             if not hang_all:
                 shelves.append(g.box(x0 + 18, yf, z_dr + 750, x0 + bw - 18, yb - 8, z_dr + 770))  # a second shelf in the folded bay

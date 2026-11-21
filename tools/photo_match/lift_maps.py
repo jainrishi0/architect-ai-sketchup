@@ -11,7 +11,7 @@ from architect_engine import bedroom_furn as BF
 OUT = os.path.join(os.path.dirname(BF.__file__), 'assets', 'bed_cloth')
 CONTRAST = {'poly_wool_fine': 3.2, 'curly_teddy_natural': 2.2, 'Fabric061': 1.25, 'cotton_jersey': 3.5}  # the loop pile / boucle / weave must read at render size
 # round 6 (owner: textures missing): the cotton_jersey scan has ~2 % relative contrast, so velvet / bolster / mattress / throw / tray renders were flat colour; per-finish overrides below are matched to the photo's measured high-pass std (texture.py)
-FINISH_CONTRAST = {'bolster_greige': 6.0, 'throw_charcoal': 9.0, 'mattress_cover': 5.0, 'velvet_cream': 5.0, 'velvet_greige': 2.0, 'velvet_back': 2.0, 'velvet_deep': 3.0, 'boucle_oat': 2.4, 'bench_pad': 2.4}
+FINISH_CONTRAST = {'duvet_white': 3.2, 'bolster_greige': 6.0, 'throw_charcoal': 2.4, 'mattress_cover': 5.0, 'velvet_cream': 1.6, 'velvet_greige': 1.3, 'velvet_back': 1.3, 'velvet_deep': 1.3, 'boucle_oat': 2.4, 'bench_pad': 2.4}
 
 
 def lin(v):
