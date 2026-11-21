@@ -896,6 +896,9 @@ def apply_fit_materials():
                 _set(b, "Base Color", (*[float(c) for c in v["rgb"]], 1))
             if v.get("mult"):  # a gain on the finish: its picture (a linked colour) is multiplied, a plain colour is scaled
                 m = [float(c) for c in v["mult"]]
+                if max(m) / max(min(m), 1e-3) > 2.5:  # a stale fit (round-11 velvet [0.81, 2.08, 2.18]) turned a brown velvet teal: a grade never shifts hue that far, keep the grey part only
+                    g_ = (m[0] * m[1] * m[2]) ** (1 / 3)
+                    m = [g_] * 3
                 inp = b.inputs["Base Color"]
                 if inp.is_linked:
                     src = inp.links[0].from_socket

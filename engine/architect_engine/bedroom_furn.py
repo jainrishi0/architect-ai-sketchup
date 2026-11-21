@@ -220,6 +220,26 @@ def cloth_smooth_boundary(v, f, iters=30, lam=0.5, mu=-0.53, rings=3):
     return out
 
 
+def _cloth_detail(v, name):
+    """Soft-goods detail on top of the baked sim (the fitted drape stays; owner: many small crinkles on the duvet, soft long folds with a
+    velvet sheen on the throw). Heights only, so the fitted silhouette and the IoU hold. BED crinkle / tfold are the amplitudes in mm."""
+    import numpy as np
+    x, y = v[:, 0], v[:, 1]
+    if name == "duvet":
+        a = BED.get("crinkle", 3.2)
+        d = sum(np.sin((x * math.cos(an) + y * math.sin(an)) * 2 * math.pi / wl + ph) * w for an, wl, ph, w in
+                ((0.3, 46.0, 0.2, 1.0), (1.4, 61.0, 1.1, 0.8), (2.3, 38.0, 2.0, 0.6), (0.9, 97.0, 0.5, 1.0), (2.8, 130.0, 1.7, 1.2)))
+        v = v.copy(); v[:, 2] += a * d / 2.2
+    elif name == "throw":
+        a = BED.get("tfold", 7.0)
+        an = math.radians(BED.get("rang", -11.3))
+        ph = (-x * math.sin(an) + y * math.cos(an)) / 95.0 + 0.35 * np.sin((x * math.cos(an) + y * math.sin(an)) / 260.0)
+        fr = ph - np.floor(ph)
+        fold = 1 - np.abs(2 * fr - 1)
+        v = v.copy(); v[:, 2] += a * (fold ** 1.6 - 0.4) + 0.4 * a * np.sin(ph * 2 * math.pi * 2.3 + 1.0)
+    return v
+
+
 def _cloth_asset(name, th):
     """Baked Blender cloth (tools/bed_cloth_sim.py + bed_cloth_bake.py) as a thin slab Mesh, or None when the asset is absent (callers keep the parametric cloth).
     OFF with env ARCHITECT_AI_NO_CLOTH=1 (tests of the parametric path)."""
@@ -234,6 +254,7 @@ def _cloth_asset(name, th):
         sm = (CLOTH_FIT.get(name) or {}).get("smooth")
         if sm:
             v = cloth_smooth_boundary(v, f, iters=int(sm))
+        v = _cloth_detail(v, name)
     except Exception:  # noqa: BLE001  numpy missing or unreadable file: fall back
         return None
     m = g.Mesh()
@@ -438,19 +459,49 @@ def _slab_cells(xs, ys, top, bottom, include):
     return _fix(m)
 
 
-def _ruched_radial(length, r, at, nz=36, nth=48):
+def _plump_pillow(cx, pw, y0, pd, ph, z0, k, q, Bd):
+    """An overstuffed pillow leaning on the pad (owner order: plump, thick rounded edges, sagging corners, quilted diamonds, rumples). A closed
+    slab in the pillow's own tilted frame (u across, w up the slant, n out of the face): thickness H*sqrt(1-a^4)*sqrt(1-b^4) is a flat plump
+    face with an elliptic rim; the upper corners droop; matelasse diamonds on the front face; crossed-wave rumples. Bd p_th (half thickness),
+    p_sag (corner droop), p_rum (rumple mm)."""
+    th = math.atan2(ph, pd) + math.radians(Bd.get('p_lean', 0.0))
+    ls = math.hypot(pd, ph) * Bd.get('p_ls', 1.04)
+    H = Bd.get('p_th', 92.0)
+    sag, rum = Bd.get('p_sag', 38.0), Bd.get('p_rum', 5.0)
+    st, ct = math.sin(th), math.cos(th)
+
+    def prof(u, w):
+        a, b, pe = abs(2 * u / pw), abs(2 * w / ls - 1), Bd.get('p_e', 4.0)
+        return math.sqrt(max(0.0, 1 - a ** pe)) * math.sqrt(max(0.0, 1 - b ** pe)), a, w / ls
+
+    def top(u, w):
+        e, a, t = prof(u, w)
+        dia = 2.6 * (abs(math.sin(math.pi * (u + w * 1.4) / 40.0)) + abs(math.sin(math.pi * (u - w * 1.4) / 40.0))) - 2.6
+        return H * e * (1 + 0.12 * math.sin(u / 90 + k)) + (dia + _wrinkle(u + 900 * k, w, rum, 120.0)) * min(1.0, e * 4) - sag * a ** 3 * t ** 3
+
+    def bot(u, w):
+        e, a, t = prof(u, w)
+        return -0.9 * H * e - sag * a ** 3 * t ** 3
+
+    m = slab(_grid(-pw / 2, pw / 2, max(10, int(pw / (7 * q)))), _grid(0.0, ls, max(10, int(ls / (7 * q)))), top, bot)
+    m = m.transformed(lambda p: (cx + p[0], y0 + p[1] * ct - (p[2] + H) * st, p[1] * st + (p[2] + H) * ct))
+    dz = z0 - min(v[2] for v in m.v)  # the lowest rim rests on the coverlet
+    return m.transformed(lambda p: (p[0], p[1], p[2] + dz))
+
+
+def _ruched_radial(length, r, at, nz=48, nth=72):
     """Bolster along x with radial gathers (ruching) that grow toward both ends, pinched ends, smooth middle."""
     rings = []
     for k in range(nz + 1):
         t = -1 + 2 * k / nz
         a = abs(t)
         pinch = 1.0 if a < 0.78 else max(0.2, 1 - ((a - 0.78) / 0.22) ** 1.5 * 0.8)
-        ga = 0.11 * r * _smooth((a - 0.3) / 0.65)
+        ga = 0.13 * r * _smooth((a - 0.25) / 0.7)  # radial pleats gather from the ends well into the body (owner: gathered, pleated ends)
         z = t * length / 2
         ring = []
         for q in range(nth):
             th = 2 * math.pi * q / nth
-            rr = r * pinch + ga * math.cos(14 * th + 0.4 * t)
+            rr = r * pinch * (1 + 0.035 * math.sin(2 * th + 3.1 * t) * math.sin(5 * t + 1.0)) + ga * math.cos(16 * th + 0.5 * t)  # soft body creases + pleats
             ring.append((z, rr * math.cos(th), rr * math.sin(th)))
         rings.append(ring)
     m = g.Mesh()
@@ -463,7 +514,7 @@ def _ruched_radial(length, r, at, nz=36, nth=48):
     return _fix(g.translate(m, *at))
 
 
-BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=977.39, py=385.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=14.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=-2.29, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0)
+BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=1027.39, py=360.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=14.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=0.71, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0, p_th=80.0, p_sag=38.0, p_rum=5.0, crinkle=3.2, tfold=16.0)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -541,7 +592,10 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
             diamond = 2.8 * (abs(math.sin(math.pi * (x + y * 1.6) / 40.0)) + abs(math.sin(math.pi * (x - y * 1.6) / 40.0))) - 2.8  # matelasse: grooves on a 28 mm diamond grid
             crease = 5 * math.sin(x / 55 + k) * t + _wrinkle(x, y, 3.0, 130.0 + 20 * k)
             return mt + 36 + (Bd['ph'] * body + ears) * (0.25 + 0.75 * sx) + diamond + crease
-        pm = slab(_grid(px, px + pw, max(8, int(pw / (4 * q)))), _grid(py0, py0 + pd, max(8, int(pd / (4 * q)))), pil, lambda x, y: mt + 20)
+        if Bd.get('pil_old'):
+            pm = slab(_grid(px, px + pw, max(8, int(pw / (4 * q)))), _grid(py0, py0 + pd, max(8, int(pd / (4 * q)))), pil, lambda x, y: mt + 20)
+        else:
+            pm = _plump_pillow(px + pw / 2, pw, py0, pd, Bd['ph'], mt + Bd.get('p_z0', 22.0), k, q, Bd)
         if Bd.get(f'p{k + 1}rot', 0.0):  # a pillow turned a little in plan (the photo's left pillow slants)
             pm = _rotz(pm, Bd[f'p{k + 1}rot'], px + pw / 2, py0 + pd / 2)
         kids.append(_grp(f"Pillow {k + 1}", [pm], "pillow_greige" if k == 0 else "pillow_greige_r", role="bed", smooth=True))
@@ -738,31 +792,27 @@ def rug_ribbed(w=3200, d=2800, lod=2, **_):
     R = min(420.0, w / 4, d / 4)
     base = _pad(0, 0, w, d, R, R, 0, 14, 4, 3 * s)
     bands = []
-    n = 3
+    # owner: subtle wavy parallel embossed lines in the pile's own colour (never contrasting outline stripes): 44 fine low ridges across the rug
+    n, x0, x1 = 44, 260.0, w - 260.0
+    nx = max(40, int((x1 - x0) / 45.0))
     for i in range(n):
-        o0 = 180 + i * 260
-        pts0 = _rr_pts(o0, o0, w - o0, d - o0, max(R - o0, 30), max(R - o0, 30), 3 * s)
-        k = len(pts0)
-        o1 = o0 + 60
-        pts1 = _rr_pts(o1, o1, w - o1, d - o1, max(R - o1, 30), max(R - o1, 30), 3 * s)
+        yc = 300.0 + (d - 600.0) * i / (n - 1)
         m = g.Mesh()
-        zt, zl = 17.0, 12.0
-        for j in range(k):
-            j2 = (j + 1) % k
-            wv = [110 * math.sin(q[0] / 420 + q[1] / 520 + i * 1.7) for q in (pts0[j], pts0[j2])]
-            P0 = [(pts0[jj][0] + w_ * 0.4, pts0[jj][1] + w_, 0) for jj, w_ in ((j, wv[0]), (j2, wv[1]))]
-            P1 = [(pts1[jj][0] + w_ * 0.4, pts1[jj][1] + w_, 0) for jj, w_ in ((j, wv[0]), (j2, wv[1]))]
-            a0, a1 = [(q[0], q[1], zt) for q in P0]
-            b0, b1 = [(q[0], q[1], zt) for q in P1]
-            al0, al1 = [(q[0], q[1], zl) for q in P0]
-            bl0, bl1 = [(q[0], q[1], zl) for q in P1]
-            m.poly([a0, a1, b1, b0])
-            m.poly([bl0, bl1, al1, al0])
-            m.poly([al0, al1, a1, a0])
-            m.poly([b0, b1, bl1, bl0])
-        m = _fix(m)
-        bands.append(m)
-    kids = [_grp("Rug pile", [base], "rug_ribbed", role="rug", smooth=True), _grp("Rug wave lines", bands, "rug_base", role="rug")]
+        zt, zl, hw = 17.5, 13.0, 10.0
+        xs_ = [x0 + (x1 - x0) * j / nx for j in range(nx + 1)]
+        ys_ = [yc + 55 * math.sin(x / 520 + i * 0.5) + 25 * math.sin(x / 190 + i * 1.3) for x in xs_]
+        for j in range(nx):
+            a0, a1, b0, b1 = (xs_[j], ys_[j] - hw), (xs_[j + 1], ys_[j + 1] - hw), (xs_[j], ys_[j] + hw), (xs_[j + 1], ys_[j + 1] + hw)
+            m.poly([(a0[0], a0[1], zt), (a1[0], a1[1], zt), (b1[0], b1[1], zt), (b0[0], b0[1], zt)])
+            m.poly([(a0[0], a0[1], zl), (b0[0], b0[1], zl), (b1[0], b1[1], zl), (a1[0], a1[1], zl)])
+            m.poly([(a0[0], a0[1], zl), (a1[0], a1[1], zl), (a1[0], a1[1], zt), (a0[0], a0[1], zt)])
+            m.poly([(b0[0], b0[1], zt), (b1[0], b1[1], zt), (b1[0], b1[1], zl), (b0[0], b0[1], zl)])
+        for j, sg in ((0, -1), (nx, 1)):  # end caps: every rib is a closed solid
+            a_, b_ = (xs_[j], ys_[j] - hw), (xs_[j], ys_[j] + hw)
+            q_ = [(a_[0], a_[1], zl), (b_[0], b_[1], zl), (b_[0], b_[1], zt), (a_[0], a_[1], zt)]
+            m.poly(q_ if sg > 0 else q_[::-1])
+        bands.append(_fix(m))
+    kids = [_grp("Rug pile", [base], "rug_ribbed", role="rug", smooth=True), _grp("Rug wave lines", bands, "rug_ribbed", role="rug", smooth=True)]
     return _wrap("Loop-pile rug", kids, role="rug")
 
 

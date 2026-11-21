@@ -9,7 +9,9 @@ import os, sys, numpy as np, cv2
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'engine'))
 from architect_engine import bedroom_furn as BF
 OUT = os.path.join(os.path.dirname(BF.__file__), 'assets', 'bed_cloth')
-CONTRAST = {'poly_wool_fine': 2.4, 'curly_teddy_natural': 1.5, 'Fabric061': 1.25}  # the loop pile / boucle / weave must read at render size
+CONTRAST = {'poly_wool_fine': 3.2, 'curly_teddy_natural': 2.2, 'Fabric061': 1.25, 'cotton_jersey': 3.5}  # the loop pile / boucle / weave must read at render size
+# round 6 (owner: textures missing): the cotton_jersey scan has ~2 % relative contrast, so velvet / bolster / mattress / throw / tray renders were flat colour; per-finish overrides below are matched to the photo's measured high-pass std (texture.py)
+FINISH_CONTRAST = {'bolster_greige': 6.0, 'throw_charcoal': 9.0, 'mattress_cover': 5.0, 'velvet_cream': 5.0, 'velvet_greige': 2.0, 'velvet_back': 2.0, 'velvet_deep': 3.0, 'boucle_oat': 2.4, 'bench_pad': 2.4}
 
 
 def lin(v):
@@ -46,6 +48,6 @@ if __name__ == '__main__':
     for fid, raw in BF.RAW_DIFF.items():
         st = BF.FINISHES[fid]['texture']['set']
         tgt = target_mean(BF.FINISHES[fid]['color'])
-        y = lift(cv2.imread(raw), tgt, CONTRAST.get(st, 1.0))
+        y = lift(cv2.imread(raw), tgt, FINISH_CONTRAST.get(fid, CONTRAST.get(st, 1.0)))
         cv2.imwrite(os.path.join(OUT, f'lift_{fid}.jpg'), (y * 255 + .5).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
         print(fid, 'tint', BF.FINISHES[fid]['color'], 'map mean %.3f' % y.mean(), 'std/mean %.3f' % (y.mean(2).std() / y.mean()))

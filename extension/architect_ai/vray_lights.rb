@@ -182,6 +182,16 @@ module ArchitectAI
         end
       end
       last['mirrors'] = mirrors
+      r.each do |pl| # the bench's sphere foot (finish "Polished Bronze"): a dark smoked chrome ball, a true polished metal, not a brown matte ball
+        next unless pl.name.to_s =~ %r{polished.?bronze[^/]*/(BRDFVRayMtl|VRay Mtl)\z}i
+
+        begin
+          { metalness: 1.0, option_use_roughness: false, reflect_glossiness: 0.97, hilight_glossiness_lock: 1,
+            diffuse: ::VRay::AColor.new(0.20, 0.17, 0.14, 1.0), reflect: ::VRay::AColor.new(0.72, 0.66, 0.58, 1.0) }.each { |k, v| pl[k] = v }
+        rescue StandardError => e
+          last['chrome'] = e.message
+        end
+      end
       fit_materials(r)
       if ENV['AAI_MIR_DUMP'] # (test hook)
         %w[/SettingsOptions /SettingsRaycaster /SettingsGI /SettingsLightCache /SettingsDMCGI /SettingsEnvironment /SettingsRTEngine /SettingsImageSampler].each { |n| (last['dump ' + n] = r[n].dump.to_s[0, 5000]) if r[n] }
