@@ -242,6 +242,74 @@ def cloth_smooth_boundary(v, f, iters=30, lam=0.5, mu=-0.53, rings=3):
     return out
 
 
+def cloth_smooth_all(v, f, iters=20, lam=0.5, mu=-0.53):
+    """Taubin (lam | mu) smoothing of every vertex of a simulated sheet (no shrink): takes the sim's triangle-level lumps out (round 11), so the cloth reads as soft cloth, not crumpled foil; creases are added back by _cloth_detail."""
+    import numpy as np
+    if iters <= 0:
+        return v
+    f = np.asarray(f)
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    deg = np.bincount(np.concatenate([e[:, 0], e[:, 1]]), minlength=len(v)).astype(float)
+    p = np.array(v, float)
+    for _ in range(iters):
+        for step in (lam, mu):
+            acc = np.zeros_like(p)
+            np.add.at(acc, e[:, 0], p[e[:, 1]])
+            np.add.at(acc, e[:, 1], p[e[:, 0]])
+            p = p + step * (acc / np.maximum(deg, 1)[:, None] - p)
+    return p
+
+
+def cloth_subdivide(v, f):
+    """One midpoint split of every triangle (4 per triangle, shared edge midpoints): halves the sim's edge length so creases of 40-100 mm can be shown."""
+    import numpy as np
+    v = np.asarray(v, float)
+    f = np.asarray(f)
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+    u, inv = np.unique(e, axis=0, return_inverse=True)
+    inv = inv.reshape(-1)
+    n = len(f)
+    mid = len(v) + inv
+    m01, m12, m20 = mid[:n], mid[n:2 * n], mid[2 * n:]
+    nv = np.concatenate([v, (v[u[:, 0]] + v[u[:, 1]]) / 2])
+    nf = np.concatenate([np.stack([f[:, 0], m01, m20], 1), np.stack([m01, f[:, 1], m12], 1), np.stack([m20, m12, f[:, 2]], 1), np.stack([m01, m12, m20], 1)])
+    return nv, nf
+
+
+def cloth_trim_front(v, f, x0, x1, margin=30.0, sigma=140.0, bin_=40.0, pct=3.0, zmin=300.0):
+    """Cut the sheet's ragged front hem along a smooth curve: the curve is the sheet's own front-edge profile (lowest y per x bin, gaussian-smoothed over `sigma` mm) pushed back by `margin` mm; triangles whose
+    centroid lies in front of it (inside x0..x1 only) are dropped, which takes the scallops off and leaves a gently waving hem (round 11)."""
+    import numpy as np
+    xs = v[:, 0]
+    nb = int((xs.max() - xs.min()) / bin_) + 1
+    b = ((xs - xs.min()) / bin_).astype(int)
+    prof = np.full(nb, np.nan)
+    for k in range(nb):
+        sel = (b == k) & (v[:, 2] > zmin)
+        if sel.any():
+            prof[k] = np.percentile(v[sel, 1], pct)
+    ok = ~np.isnan(prof)
+    prof = np.interp(np.arange(nb), np.flatnonzero(ok), prof[ok])
+    kx = np.arange(-int(3 * sigma / bin_), int(3 * sigma / bin_) + 1) * bin_
+    w = np.exp(-0.5 * (kx / sigma) ** 2)
+    w /= w.sum()
+    pad = np.pad(prof, len(kx) // 2, mode="edge")
+    curve = np.convolve(pad, w, mode="valid") + margin
+    c = v[f].mean(1)
+    cb = np.clip(((c[:, 0] - xs.min()) / bin_).astype(int), 0, nb - 1)
+    drop = (c[:, 1] < curve[cb]) & (c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 2] > zmin)
+    f = f[~drop]
+    for _ in range(10):  # the cut can leave pinched vertices (two fans meeting at a point): drop those triangles so the outline is a clean loop
+        e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+        u, cnt = np.unique(e, axis=0, return_counts=True)
+        bv = np.bincount(u[cnt == 1].ravel(), minlength=len(v))
+        bad = np.flatnonzero(bv > 2)
+        if not len(bad):
+            break
+        f = f[~np.isin(f, bad).any(1)]
+    return f
+
+
 def _cloth_detail(v, name):
     """Soft-goods detail on top of the baked sim (the fitted drape stays; owner: many small crinkles on the duvet, soft long folds with a
     velvet sheen on the throw). Heights only, so the fitted silhouette and the IoU hold. BED crinkle / tfold are the amplitudes in mm."""
@@ -262,6 +330,7 @@ def _cloth_detail(v, name):
         fr = ph - np.floor(ph)
         fold = 1 - np.abs(2 * fr - 1)
         v = v.copy(); v[:, 2] += a * (fold ** 1.6 - 0.4) + 0.4 * a * np.sin(ph * 2 * math.pi * 2.3 + 1.0) + 0.25 * a * np.sin(ph * 2 * math.pi * 0.37 + x / 300.0)
+        v[:, 2] += BED.get('tfine', 0.0) * (np.sin(2 * math.pi * (x * math.cos(an + 0.55) + y * math.sin(an + 0.55)) / 38.0 + 1.7 * np.sin(x / 90.0)) * (0.6 + 0.4 * np.sin(y / 130.0 + 0.9)) + 0.5 * np.sin(2 * math.pi * (x * math.cos(an - 0.45) + y * math.sin(an - 0.45)) / 52.0 + 0.8))  # round 11: fine diagonal creases (mm)
     return v
 
 
@@ -359,12 +428,33 @@ def _cloth_asset(name, th, split_z=None, split_rect=None):
     fp = os.path.join(CLOTH_DIR, name + ".npz")
     if os.environ.get("ARCHITECT_AI_NO_CLOTH") or not os.path.isfile(fp):
         return None
+    if CLOTH_CACHE is not None:  # search tools only (tools/photo_match): the same cloth is not rebuilt while only other parts' parameters move
+        key = repr((name, th, split_z, split_rect, json.dumps(CLOTH_FIT.get(name), sort_keys=True), sorted((k, v) for k, v in BED.items() if k[:2] in ("d_", "t_") or k in ("crinkle", "billow", "tfold", "tfold_wl", "tfine", "rang", "mt", "mw", "ml", "fm_x", "fm_y", "duvet_th"))))
+        if key not in CLOTH_CACHE:
+            CLOTH_CACHE.clear() if len(CLOTH_CACHE) > 6 else None
+            CLOTH_CACHE[key] = _cloth_asset_build(name, th, split_z, split_rect)
+        return CLOTH_CACHE[key]
+    return _cloth_asset_build(name, th, split_z, split_rect)
+
+
+CLOTH_CACHE = None
+
+
+def _cloth_asset_build(name, th, split_z=None, split_rect=None):
+    fp = os.path.join(CLOTH_DIR, name + ".npz")
     try:
         import numpy as np
         z = np.load(fp)
         v, f = z["verts"].astype(float), z["faces"]
         v = cloth_warp(v, CLOTH_FIT.get(name))
+        v = cloth_smooth_all(v, f, int(BED.get(name[0] + "_sm_all", 0)))
+        for _ in range(int(BED.get(name[0] + "_subdiv", 0))):
+            v, f = cloth_subdivide(v, f)
+            v = cloth_smooth_all(v, f, int(BED.get(name[0] + "_sm_sub", 2)))
+        if name == "duvet" and BED.get("d_trim", 0):
+            f = cloth_trim_front(v, f, BED.get("d_trim_x0", 200.0), BED.get("d_trim_x1", 2100.0), BED.get("d_trim", 30.0), BED.get("d_trim_s", 140.0), pct=BED.get("d_trim_pct", 3.0), zmin=BED.get("d_trim_z", 300.0))
         sm = (CLOTH_FIT.get(name) or {}).get("smooth")
+        sm = BED.get(name[0] + "_sm_bnd", sm)
         if sm:
             v = cloth_smooth_boundary(v, f, iters=int(sm))
         v = _cloth_detail(v, name)
@@ -374,6 +464,11 @@ def _cloth_asset(name, th, split_z=None, split_rect=None):
             _DUVET_TOP.update(_height_cells(v))
         elif name == "throw" and _DUVET_TOP:  # the throw rests ON the duvet: the two sheets were warped and detailed separately, so lift the throw where it dipped through
             v = _rest_on(v, _DUVET_TOP, th + 4.0)
+        if name == "throw" and BED.get("t_clamp", 1):  # round 11: where the throw lies over the bare taupe fold, keep it above the mattress top (no taupe slivers showing through the folds)
+            mw_, ml_, ins = min(BED["mw"], 1850.0), min(BED["ml"], 1900.0), BED.get("t_clamp_in", 90.0)
+            inm = (v[:, 0] > BED["fm_x"] + ins) & (v[:, 0] < BED["fm_x"] + mw_ - ins) & (v[:, 1] > BED["fm_y"] + ins) & (v[:, 1] < BED["fm_y"] + ml_ - ins)
+            v = v.copy()
+            v[inm, 2] = np.maximum(v[inm, 2], BED["mt"] + th + 3.0)
         f = _top_up(v, f)
         if split_z is not None:
             if split_rect is not None:  # the skirt = what lies outside the mattress top in plan: a straight cut along its edge, not a contour wandering through the folds
@@ -668,7 +763,7 @@ def _ruched_radial(length, r, at, nz=48, nth=72):
         ring = []
         for q in range(nth):
             th = 2 * math.pi * q / nth
-            rr = r * pinch * (1 + 0.035 * math.sin(2 * th + 3.1 * t) * math.sin(5 * t + 1.0)) + ga * math.cos(16 * th + 0.5 * t)  # soft body creases + pleats
+            rr = r * pinch * (1 + 0.035 * math.sin(2 * th + 3.1 * t) * math.sin(5 * t + 1.0)) + ga * math.cos(16 * th + 0.5 * t) + BED.get('bol_cr', 0.0) * r * (math.sin(11 * th + 2.0 * t) + 0.6 * math.sin(7 * th - 1.5 * t + 1.0)) * (0.55 + 0.45 * math.sin(3 * t + 0.7))  # soft body creases + pleats; bol_cr: lengthwise crinkle along the whole body (round 11)
             ring.append((z, rr * math.cos(th), rr * math.sin(th)))
         rings.append(ring)
     m = g.Mesh()
@@ -688,6 +783,14 @@ BED.update(p1x=0.287, p2x=0.7965, py=298.0835, pd=232.7924, ph=433.0328, p1rot=1
 BED.update(mxl=83.2, mxr=-28.5157, myf=28.604, myb=-7.9184, mrb=18.0487, mzb=60.584, mt_lean=0.0442, mrf=231.0726, mer=74.6015, mt=410.775, rf=261.4305, rb=126.4855, er=59.577, tz0=50.6694, tr_lean=-0.0127, fm_x=180.0, fm_y=220.0, fm_yb=53.9, ft=211.6875)  # round 10: mattress / tray fit through the engine (v10/mat10.py)
 BED.update(p1w=700.0, p2w=904.0, ph=428.2328, p1x=0.293, p2x=0.7905, py=302.8835, pd=227.9924, p1rot=16.8008, p2rot=16.81, p_th=43.6, p_sag=-16.8, p_z0=34.0)  # round 10: pillow pose + sizes re-fit with head_inner weighted (v10/pw10.py)
 
+BED.update(d_sm_all=10, t_sm_all=10, d_sm_bnd=60, t_sm_bnd=60, d_subdiv=1, t_subdiv=1, d_trim=10.0, d_trim_pct=3.0, crinkle=2.2, billow=5.0, tfold=14.0)  # round 11: clean soft cloth (smoothed sim, one subdivision, hem trimmed to a gentle wave, gentler creases)
+BED.update(p1w=706.48, p1x=0.2917, py=300.0, p2rot=17.026, p_th=37.6, p_z0=30.4, p_sag=8.0, p_rum=7.0, bol_cr=0.06)  # round 11: natural pillow sag (+8, was the overfit -16.8) and rumple, refit pose (v11/pw11.py); lengthwise bolster crinkle
+BED.update(mxl=75.2, mxr=-36.5157, myf=28.604, myb=-36.7184, mrb=23.0487, mzb=60.584, mt_lean=0.0442, mrf=218.2726, mer=74.6015, mt=410.775, rf=261.4305, rb=134.4855, er=65.577, tz0=50.6694, tr_lean=-0.0027, fm_x=180.0, fm_y=220.0, fm_yb=53.9, ft=211.6875)  # round 11: mattress / tray refit through the engine with the smooth cloth (v11/mat11.py)
+BED.update(crinkle=1.8, billow=3.0, tfine=1.5, mfold_b=6.0, mfold_a=3.0)  # round 11: calmer sheet, fine diagonal throw creases, soft thick duvet fold (mfold route)
+BED.update(p1w=721.48, p2w=919.0, ph=428.2328, p1x=0.2977, p2x=0.7905, py=316.0, pd=227.9924, p1rot=15.8008, p2rot=18.026, p_th=32.0, p_z0=30.4)  # round 11 final: pillow pose (SC 1.0 search v11/pw11.py); p_th held at 32 (the search wanted 25.6, flat)
+
+BED.update(p_th=46.0, p_rum=12.0, p_e=3.2)  # round 11: plumper pillows with softer crumpled edges (the search's thin 32 mm read as flat boards in the render)
+BED.update(p_th=40.0, p_rum=8.0, p_e=4.0, crinkle=2.4, tfine=2.5)  # round 11 r65 (crinkle 4.2 in r64 read as regular bubbles, 2.4 kept): pillow compromise (the plump r63 pillows cost pillow texture), the sheet's crease amplitude back up (smoothing alone cost coverlet texture), stronger fine throw creases
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
     """Bed of reference 39, built from the zoomed photo: a thick rounded upholstered bumper frame (250 high, top edge radius 90, stadium foot)
