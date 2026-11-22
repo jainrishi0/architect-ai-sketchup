@@ -301,7 +301,8 @@ def partition_spec(reading):
 # ---- from a reading to a furniture generator ----------------------------------------------------------------------------
 TEMPLATE = {"sofa": "sofa_straight", "armchair": "armchair", "bed": "bed", "bedside": "bedside", "coffee_table": "coffee_table",
             "side_table": "coffee_table", "console": "coffee_table", "dining_table": "dining_table", "dining_chair": "dining_chair",
-            "desk": "desk", "office_chair": "office_chair", "tv_unit": "tv_unit", "wardrobe": "wardrobe", "bookcase": "bookcase"}
+            "desk": "desk", "office_chair": "office_chair", "tv_unit": "tv_unit", "wardrobe": "wardrobe", "bookcase": "bookcase",
+            "dresser": "dresser", "kitchen_base": "kitchen_base", "kitchen_wall": "kitchen_wall"}  # W4: casework kinds beyond the schema enum come from from_reading
 FABRICS = {"fabric": ("Fabric",), "boucle": ("Fabric",), "velvet": ("Fabric",), "leather": ("Leather",)}
 SOLIDS = {"wood_light": ("Wood",), "wood_dark": ("Wood",), "metal_black": ("Metal",), "brass": ("Metal",), "stone": ("Stone",),
           "glass": ("Glass",), "rattan": ("Wood",)}
@@ -361,4 +362,8 @@ def furniture_spec(reading, pal=None):
             params["material_headboard"] = params["material_frame"] = main
     if frame:
         params["material_legs" if piece in ("sofa", "armchair", "coffee_table", "side_table", "dining_table", "dining_chair") else "material_frame"] = frame
-    return {"template": template, "params": params, "style": reading.get("style"), "notes": notes}
+    unknown = []
+    if template in ("wardrobe", "bookcase", "tv_unit", "dresser", "bedside", "kitchen_base", "kitchen_wall", "bed", "desk"):
+        from .furniture import from_reading as FR  # W4: sections, shutters / drawers / shelves counts, door style, finish, W / D / H
+        unknown = FR.extend(reading, template, params, notes)
+    return {"template": template, "params": params, "style": reading.get("style"), "notes": notes, "unknown": unknown}

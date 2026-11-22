@@ -30,12 +30,38 @@ module ArchitectAI
         handler = OPS[op['op']] or raise ArgumentError, "unknown operation: #{op['op'].inspect}"
         handler.call(model, op['path'] ? container(model, root, op['path'], containers) : root, into, op)
       end
+      dynamic_attributes(root, attributes) if attributes['type'].to_s == 'furniture'
       model.selection.add(selected.select(&:valid?)) if model.selection.empty? && !selected.empty?
       model.commit_operation
       root
     rescue StandardError
       model.abort_operation
       raise
+    end
+
+    # W2: a Dynamic Components dictionary on the top-level Studio piece, so SketchUp's Component Options lists its name, template, size
+    # (mm), material and door style. Labels and read-only text only (_<name>_label, _<name>_formlabel, _<name>_access = VIEW, units
+    # STRING): no formulas and no scale attributes, so nothing can rescale the geometry.
+    DC = 'dynamic_attributes'.freeze
+
+    def self.dynamic_attributes(group, attrs)
+      params = ((JSON.parse(attrs['spec'].to_s) rescue {}) || {})['params'] || {}
+      mat = params.find { |k, _| k.to_s.start_with?('material_') }&.last
+      b = group.definition.bounds # own axes: a rotated piece keeps its width / depth
+      rows = {
+        'piece_name' => ['Name', group.name], 'template' => ['Template', attrs['template'].to_s],
+        'width_mm' => ['Width (mm)', b.width.to_mm.round.to_s], 'depth_mm' => ['Depth (mm)', b.height.to_mm.round.to_s],
+        'height_mm' => ['Height (mm)', b.depth.to_mm.round.to_s],
+        'material' => ['Material', (mat.is_a?(Hash) ? mat['value'] : mat).to_s],
+        'door_style' => ['Door style', ((params['door_style'] || {})['value'] || 'overlay').to_s]
+      }
+      rows.each do |k, (label, value)|
+        group.set_attribute(DC, k, value)
+        group.set_attribute(DC, "_#{k}_label", k)
+        group.set_attribute(DC, "_#{k}_formlabel", label)
+        group.set_attribute(DC, "_#{k}_access", 'VIEW')
+        group.set_attribute(DC, "_#{k}_units", 'STRING')
+      end
     end
 
     # One undo step, the Ruby API tutorials' pattern: an error aborts it, so the undo stack is never left open.

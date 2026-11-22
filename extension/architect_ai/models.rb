@@ -188,13 +188,33 @@ module ArchitectAI
     end
 
     # A component in the model (one inserted from 3D Warehouse, say) saved into the library under `kind`.
-    def self.add_definition(defn, kind, rot: 0)
+    # meta (W2, optional): { 'spec', 'generator', 'generator_version', 'licence', 'created' } of a generated piece (library_meta): kept as
+    # attributes of the saved definition and as <file>.skp.ai.json beside it, so the piece can be rebuilt from its spec.
+    def self.add_definition(defn, kind, rot: 0, meta: nil)
       raise ArgumentError, "unknown kind #{kind}" unless KINDS.include?(kind)
 
       dest = free_name(kind, defn.name)
+      meta&.each { |k, v| defn.set_attribute('architect_ai_library', k.to_s, v.is_a?(String) ? v : JSON.generate(v)) }
       defn.save_as(dest) or raise IOError, "could not save #{dest}"
+      File.write("#{dest}.ai.json", JSON.pretty_generate(meta)) if meta
       set_rot(kind, dest, rot)
       dest
+    end
+
+    # The library record of a generated Studio piece (the group Builder.apply made): its spec, the generator (template id) and version,
+    # the licence (own-generated: the owner's own parametric output) and the date. Returns nil for a group that was not generated.
+    def self.library_meta(item)
+      spec = item.get_attribute(DICT, 'spec') or return nil
+      { 'spec' => JSON.parse(spec), 'generator' => item.get_attribute(DICT, 'template'),
+        'generator_version' => item.get_attribute(DICT, 'generator_version'), 'licence' => 'own-generated', 'created' => Time.now.strftime('%Y-%m-%d') }
+    end
+
+    # The sidecar of a library file (a hash for the engine's furniture.rebuild job), nil when the file has none.
+    def self.read_meta(path)
+      file = "#{path}.ai.json"
+      File.file?(file) ? JSON.parse(File.read(file)) : nil
+    rescue StandardError
+      nil
     end
 
     # A file name in the kind's folder made from `name`, not yet taken.

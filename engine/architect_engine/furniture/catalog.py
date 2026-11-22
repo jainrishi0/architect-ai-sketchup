@@ -7,6 +7,7 @@ from . import bed, casework, geom, sofa, table
 from .parts import walk
 from .schedule import schedule
 from .spec import Spec
+from . import GENERATOR_VERSION
 
 # template id -> (category, label, generator, fixed user defaults)
 TEMPLATES = {
@@ -77,6 +78,7 @@ def _validate(tree, lod, scale=1.0):
 L, I, C = "length", "int", "choice"
 LEGS = ["tapered_round", "tapered_square", "block", "turned", "metal_round", "none"]
 HANDLES = ["bar", "knob", "profile", "none"]
+DOORS = list(casework.DOOR_STYLES)  # W2: overlay (default), inset, shaker, glass, sliding
 FIELDS = {  # what the Studio form shows; empty fields use the style / standard / design value (shown afterwards)
     "sofa_straight": [("seats", "Seats", I, None), ("width", "Width", L, None), ("depth", "Depth", L, None),
                       ("seat_height", "Seat height", L, None), ("back_height", "Back height", L, None),
@@ -91,7 +93,8 @@ FIELDS = {  # what the Studio form shows; empty fields use the style / standard 
     "bed": [("size", "Size", C, ["single", "double", "queen", "king", "custom"]), ("mattress_width", "Mattress width (custom)", L, None),
             ("mattress_length", "Mattress length (custom)", L, None), ("bed_type", "Type", C, ["platform", "upholstered", "storage", "shelf_platform"]),
             ("headboard", "Headboard", C, ["panel", "upholstered", "curved", "wing", "shell", "cloud", "panelled", "none"]), ("headboard_height", "Headboard height", L, None)],
-    "wardrobe": [("width", "Width", L, None), ("height", "Height", L, None), ("depth", "Depth", L, None), ("handle_style", "Handles", C, HANDLES)],
+    "wardrobe": [("width", "Width", L, None), ("height", "Height", L, None), ("depth", "Depth", L, None), ("handle_style", "Handles", C, HANDLES),
+                 ("door_style", "Doors", C, DOORS)],
     "bedside": [("width", "Width", L, None), ("height", "Height", L, None), ("handle_style", "Handles", C, HANDLES)],
     "dresser": [("width", "Width", L, None), ("height", "Height", L, None), ("columns", "Drawer columns", I, None),
                 ("drawers_per_column", "Drawers per column", I, None), ("handle_style", "Handles", C, HANDLES)],
@@ -101,13 +104,14 @@ FIELDS = {  # what the Studio form shows; empty fields use the style / standard 
                      ("back", "Back", C, ["upholstered", "slats", "bolster", "tub"]), ("leg_style", "Legs", C, ["tapered_square", "tapered_round", "turned", "block"])],
     "tv_unit": [("width", "Width", L, None), ("height", "Height", L, None), ("mount_height", "Mounted at (floating)", L, None),
                 ("handle_style", "Handles", C, HANDLES)],
-    "kitchen_base": [("width", "Width", L, None), ("drawers", "Drawers (0 = shutter)", I, None), ("handle_style", "Handles", C, HANDLES)],
+    "kitchen_base": [("width", "Width", L, None), ("drawers", "Drawers (0 = shutter)", I, None), ("handle_style", "Handles", C, HANDLES),
+                     ("door_style", "Doors", C, DOORS)],
     "kitchen_wall": [("width", "Width", L, None), ("height", "Height", L, None), ("mount_height", "Mounted at", L, None),
-                     ("handle_style", "Handles", C, HANDLES)],
+                     ("handle_style", "Handles", C, HANDLES), ("door_style", "Doors", C, DOORS)],
     "desk": [("width", "Width", L, None), ("depth", "Depth", L, None), ("height", "Height", L, None), ("leg_style", "Legs", C, LEGS[:-1])],
     "office_chair": [("seat_height", "Seat height", L, None), ("height", "Height", L, None), ("leg_style", "Base", C, ["metal_round", "block", "tapered_round"])],
     "bookcase": [("width", "Width", L, None), ("height", "Height", L, None), ("depth", "Depth", L, None), ("columns", "Columns", I, None),
-                 ("handle_style", "Handles (cupboard base)", C, HANDLES)],
+                 ("handle_style", "Handles (cupboard base)", C, HANDLES), ("door_style", "Doors (cupboard base)", C, DOORS)],
     "coffee_table": [("length", "Length", L, None), ("depth", "Depth", L, None), ("height", "Height", L, None), ("leg_style", "Legs", C, LEGS[:-1])],
 }
 ALT = {"leg_style": {"tapered_round": "tapered_square", "tapered_square": "tapered_round", "block": "tapered_square",
@@ -195,4 +199,25 @@ def generate(template, params=None, lod=2, style=None, standards="india", overri
     from .joinery import joints
     return {"name": tree["name"], "template": template, "category": category, "tree": tree, "spec": spec.to_dict(),
             "schedule": schedule(tree, spec.std), "size_mm": size, "faces": faces, "parts": parts, "joinery": joints(tree),
-            "status": "prototype: awaiting visual approval"}
+            "generator_version": GENERATOR_VERSION, "status": "prototype: awaiting visual approval"}
+
+
+def library_record(result, licence="own-generated"):
+    """W2: what a library item stores beside its .skp (a JSON sidecar and attributes): the spec it was built from, the generator
+    (template id) and its version, the licence and the date. rebuild() turns it back into the identical piece."""
+    import datetime
+
+    return {"spec": result["spec"], "generator": result["template"], "generator_version": result.get("generator_version", GENERATOR_VERSION),
+            "licence": licence, "created": datetime.date.today().isoformat(), "name": result["name"], "size_mm": result["size_mm"]}
+
+
+def rebuild(record):
+    """Regenerate a saved item from its record: every resolved parameter (user, style, standard or design) is fed back as the value
+    to use, so the same generator version gives the same parts. A record from another generator version is rebuilt too; the result
+    says so in `note` (its parts may differ)."""
+    spec = record["spec"]
+    params = {k: v["value"] for k, v in spec["params"].items()}
+    r = generate(record["generator"], params, spec.get("lod", 2), spec.get("style"), "india")
+    if record.get("generator_version") != GENERATOR_VERSION:
+        r["note"] = f"saved with generator {record.get('generator_version')}, rebuilt with {GENERATOR_VERSION}: parts may differ"
+    return r

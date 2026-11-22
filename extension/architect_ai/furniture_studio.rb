@@ -60,7 +60,8 @@ module ArchitectAI
     def self.place_furniture(d, at, replacing = nil, into = nil)
       item = Builder.apply(model, [{ 'op' => 'furniture', 'tree' => d['tree'] }], name: d['name'], at: at, into: into,
                            attributes: { 'type' => 'furniture', 'template' => d['template'], 'status' => d['status'],
-                                         'spec' => JSON.generate(d['spec']), 'schedule' => JSON.generate(d['schedule']) })
+                                         'spec' => JSON.generate(d['spec']), 'schedule' => JSON.generate(d['schedule']),
+                                         'generator_version' => d['generator_version'].to_s })
       if replacing&.valid?
         Builder.operation(model, 'Replace furniture', transparent: true) { replacing.erase! } # merged: one undo step
       end
@@ -280,10 +281,74 @@ module ArchitectAI
         data = { 'item' => item.name, 'cabinets' => cabs.size, 'parts' => r[:panels].size, 'joints' => r[:joints], 'sheets' => sheets,
                  'sheets_total' => sheets.sum { |s| s['sheets'] }, 'banding' => band, 'banding_total_m' => band.sum { |b| b['m'] }.round(2),
                  'hardware' => hw, 'hardware_cost_indicative' => hw.sum { |h| h['qty'] * h['unit_price'] }.round(0), 'oversize' => r[:oversize],
-                 'dxf' => { 'dir' => r[:dxf][:dir], 'files' => r[:dxf][:files], 'read_back' => r[:dxf][:read_back] } }
+                 'dxf' => { 'dir' => r[:dxf][:dir], 'files' => r[:dxf][:files], 'read_back' => r[:dxf][:read_back] },
+                 'cost' => JSON.parse(JSON.generate(r[:cost] || {})) }
         done.call(r[:dxf][:read_back] == r[:dxf][:files],
                   "#{item.name}: #{data['parts']} panels, #{data['sheets_total']} sheets, #{data['banding_total_m']} m banding, " \
                   "#{hw.map { |h| "#{h['qty']} x #{h['item']}" }.join(', ')}; #{r[:dxf][:read_back]}/#{r[:dxf][:files]} DXF read back in #{dir}", data)
+      end
+    end
+
+    # W2: the boards of a Studio piece as the shop sheet reads them: one row per ai_part instance, its box in the piece's own axes (mm).
+    def self.shop_parts(item, fittings = [])
+      out = []
+      box_of = lambda do |x, t|
+        bb = Geom::BoundingBox.new
+        x.definition.entities.each { |e| e.vertices.each { |v| bb.add(v.position.transform(t)) } if e.respond_to?(:vertices) }
+        bb.empty? ? nil : [bb.min.to_a.map { |v| v.to_mm.round(1) }, bb.max.to_a.map { |v| v.to_mm.round(1) }]
+      end
+      walk = lambda do |ents, tr|
+        ents.each do |x|
+          next unless x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)
+
+          t = tr * x.transformation
+          hw = (JSON.parse(x.get_attribute('ai_hw', 'json').to_s) rescue nil)
+          if hw.is_a?(Hash) && %w[cup_hinge handle].include?(hw['type']) && (b = box_of.call(x, t))
+            c = b[0].zip(b[1]).map { |lo, hi| ((lo + hi) / 2.0).round(1) }
+            fittings << (hw['type'] == 'cup_hinge' ? { 'type' => 'cup_hinge', 'x' => c[0], 'y' => c[1], 'z' => c[2], 'd' => hw['d'].to_f }
+                                                   : { 'type' => 'handle', 'box' => b, 'style' => hw['style'].to_s })
+            next
+          elsif x.name.to_s =~ /(hanging )?rod/i && !x.get_attribute('ai_part', 'part') && (b = box_of.call(x, t))
+            fittings << { 'type' => 'rod', 'box' => b }
+            next
+          end
+          if x.get_attribute('ai_part', 'part')
+            bb = Geom::BoundingBox.new
+            x.definition.entities.each { |e| e.vertices.each { |v| bb.add(v.position.transform(t)) } if e.respond_to?(:vertices) }
+            bb = Geom::BoundingBox.new.tap { |b| b.add(x.bounds.min, x.bounds.max) } if bb.empty?
+            a = %w[part kind board t len wid band grain].to_h { |k| [k, x.get_attribute('ai_part', k)] }
+            out << { 'name' => a['part'].to_s, 'kind' => a['kind'].to_s, 'board' => a['board'].to_s, 't' => a['t'].to_f,
+                     'len' => a['len'].to_f, 'wid' => a['wid'].to_f, 'band' => a['band'].to_s, 'grain' => a['grain'].to_s,
+                     'box' => [bb.min.to_a.map { |v| v.to_mm.round(1) }, bb.max.to_a.map { |v| v.to_mm.round(1) }] }
+            walk.call(x.definition.entities, t) # fittings (hinge cups) can sit inside a board's group
+          else
+            walk.call(x.definition.entities, t)
+          end
+        end
+      end
+      walk.call(item.entities, Geom::Transformation.new)
+      out
+    end
+
+    # W2: the per-piece shop sheet (plan, front, side, section, exploded view, part and hardware schedules) as DXF, DWG, PDF and PNG.
+    def self.furniture_shop_sheet(args, &done)
+      item = selected_furniture(args) or return done.call(false, 'Select an ARCHITECT AI furniture item first')
+      spec = (JSON.parse(item.get_attribute(DICT, 'spec').to_s) rescue nil)
+      return done.call(false, 'Only Furniture Studio pieces have shop sheets') unless spec
+
+      fittings = []
+      parts = shop_parts(item, fittings)
+      return done.call(false, "#{item.name} has no boards to draw (casework pieces only)") if parts.empty?
+
+      dir = manufacturing_dir(item) or return done.call(false, 'No place for the sheet: save the model on a drive other than C:, or make A:\SKETCHUP')
+      hw = Procedural::Manufacturing.hardware_totals(cabinets(item).map { |c| Procedural::Manufacturing.machine(c) }).map { |n, (q, _)| { 'item' => n, 'qty' => q, 'unit' => 'nos' } }
+      data = { 'piece' => { 'name' => item.name, 'template' => item.get_attribute(DICT, 'template').to_s,
+                            'material' => spec['material'].to_s, 'door_style' => spec['door_style'] }, 'parts' => parts, 'hardware' => hw, 'fittings' => fittings }
+      Jobs.run('furniture2.shop_sheet', { 'data' => data, 'out_dir' => File.join(dir, 'shop_sheet'), 'name' => item.name }, label: 'Shop sheet') do |ok, d|
+        next done.call(false, d) unless ok
+
+        qc = d['qc'] || {}
+        done.call(qc['pass'] == true, "#{item.name}: shop sheet #{d['sheet']} at 1:#{d['scale']}, QC #{qc['pass'] ? 'passed' : 'flagged'}; #{d['pdf'] || d['dxf']}", d)
       end
     end
 

@@ -466,8 +466,31 @@
           A:\SKETCHUP\ArchitectAI_exports). Prices are indicative.</p>
         <div class="row">
           <button id="fs-manufacturing">Manufacturing</button>
+          <button id="fs-shop-sheet">Shop sheet</button>
         </div>
         <div id="fs-manufacturing-out"></div>
+        <div id="fs-shop-sheet-out"></div>
+        <h2 class="sub">Modelling tools</h2>
+        <p class="hint">Pick a tool, then click in the model; type sizes in mm in the measurements box. Also in Extensions &gt; ARCHITECT AI &gt; Modelling Tools.</p>
+        <div id="mt-list" class="row"><button id="mt-load">Show tools</button></div>
+        <div class="row"><select id="mt-recipes" aria-label="Recipe"></select><button id="mt-run">Run recipe</button><button id="mt-examples">Add example recipes</button></div>
+        <h2 class="sub">Change by words</h2>
+        <p class="hint">Type a change for the selected piece, for example: make it 2400 wide, 2 more shelves, shaker doors, walnut finish.</p>
+        <div class="row">
+          <input id="fs-nl-text" maxlength="300" placeholder="make it 2400 wide with shaker doors" aria-label="Change by words">
+          <button id="fs-nl">Apply</button>
+          <button id="fs-fit">Check fit in rooms</button>
+        </div>
+        <h2 class="sub">Site terrain and massing</h2>
+        <p class="hint">Terrain: select contour lines (each at its height), optionally a boundary face and a pad face. Massing: select the plot face.</p>
+        <div class="row">
+          <button id="st-terrain">Terrain from contours</button>
+          <label>Setback mm <input id="st-setback" size="6" value="3000"></label>
+          <label>FAR <input id="st-far" size="4" value="1.8"></label>
+          <label>Coverage % <input id="st-cov" size="4" value="60"></label>
+          <label>Height mm <input id="st-hmax" size="6" value="15000"></label>
+          <button id="st-massing">Massing on plot</button>
+        </div>
       </section>
 
       <section id="tab-render" class="tab">

@@ -594,8 +594,12 @@ module ArchitectAI
         dest = where['kind'] ? nil : free_path(where['category'], name)
         begin
           defn.name = name if where['kind'] && old != name # Models.add_definition names the file after the definition
-          dest ||= Models.add_definition(defn, where['kind'])
-          (defn.save_as(dest) or raise IOError, "could not save #{dest}") unless where['kind']
+          meta = Models.library_meta(inst) # W2: a Studio piece keeps its spec, generator, version and licence beside the file
+          dest ||= Models.add_definition(defn, where['kind'], meta: meta)
+          unless where['kind']
+            (defn.save_as(dest) or raise IOError, "could not save #{dest}")
+            File.write("#{dest}.ai.json", JSON.pretty_generate(meta)) if meta
+          end
         ensure
           defn.name = old if defn.name != old
         end

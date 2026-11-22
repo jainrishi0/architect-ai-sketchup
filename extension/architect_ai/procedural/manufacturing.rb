@@ -29,6 +29,7 @@ module ArchitectAI
                       [/\ABack\b/, 'back'], [/shutter \d\z/, 'shutter'], [/drawer \d front\z/, 'drawer_front'], [/shelf \d+\z/, 'shelf_adj']].freeze
       CARCASS = %w[side partition top bottom plinth shelf_fixed].freeze # panels that meet at cam-and-dowel joints
       SUPPORT = %w[side partition].freeze # vertical carcass panels that carry hinge plates, shelf pins and runners
+      LEAF = %w[shutter shutter_stile].freeze # door parts that take cup bores and handle holes (a framed leaf: its stiles; the rails and the infill take none)
 
       # The shared standards (hardware.json + india.json), read from the engine folder; the fallback below holds the same figures.
       def standards
@@ -40,8 +41,9 @@ module ArchitectAI
         dir = dirs.map { |d| File.join(d, 'architect_engine', 'furniture', 'standards') }.find { |d| File.exist?(File.join(d, 'hardware.json')) }
         return FALLBACK.merge('source' => 'fallback') unless dir
 
-        { 'hw' => JSON.parse(File.read(File.join(dir, 'hardware.json'))), 'boards' => JSON.parse(File.read(File.join(dir, 'india.json')))['boards'],
-          'casework' => JSON.parse(File.read(File.join(dir, 'india.json')))['casework'], 'source' => 'json' }
+        india = JSON.parse(File.read(File.join(dir, 'india.json')))
+        { 'hw' => JSON.parse(File.read(File.join(dir, 'hardware.json'))), 'boards' => india['boards'], 'casework' => india['casework'],
+          'prices' => india['prices'], 'source' => 'json' }
       rescue StandardError
         FALLBACK.merge('source' => 'fallback')
       end
@@ -58,7 +60,9 @@ module ArchitectAI
                   'handles' => { 'bar' => { 'hole_d_mm' => 5, 'unit_price' => 220 } },
                   'back_groove' => { 'width_mm' => 8, 'depth_mm' => 8 } },
         'boards' => { 'sheet_mm' => [2440, 1220], 'trim_mm' => 10, 'kerf_mm' => 4, 'edge_band_visible_mm' => 2.0, 'edge_band_hidden_mm' => 0.8 },
-        'casework' => { 'hinge_rule' => [[900, 2], [1600, 3], [2000, 4], [2400, 5], [99_999, 6]] }
+        'casework' => { 'hinge_rule' => [[900, 2], [1600, 3], [2000, 4], [2400, 5], [99_999, 6]] },
+        'prices' => { 'currency' => 'INR', 'price_basis' => 'indicative', 'sheets' => [{ 'match' => '', 'price' => 3000 }], 'banding_per_m' => { '0.8' => 6, '2.0' => 18 },
+                      'glass_per_sqm' => { 'default' => 2600 }, 'labour_pct' => 0 }
       }.freeze
 
       def hw = standards['hw']
@@ -80,6 +84,16 @@ module ArchitectAI
         return k unless k.empty?
 
         KIND_BY_NAME.find { |re, _| rec['part'].to_s =~ re }&.last
+      end
+
+      # The door part of the mover whose definition is pdef that is nearest to world point pt (x, z): the slab itself, or the stile of a
+      # framed leaf under the point: the cup bores and handle holes land on the part that carries the hinge or the handle.
+      def leaf_part(ps, pdef, pt, kinds = LEAF, name_re = nil)
+        ps.select { |p| p[:g].parent == pdef && (kinds.include?(p[:kind]) || (name_re && p[:name] =~ name_re)) }.min_by do |p|
+          dx = [p[:min][0] - pt[0], pt[0] - p[:max][0], 0].max
+          dz = [p[:min][2] - pt[2], pt[2] - p[:max][2], 0].max
+          dx * dx + dz * dz
+        end
       end
 
       # The world bounding box of a group or instance whose definition is seen through transformation tr: [min, max] in mm.
@@ -166,7 +180,7 @@ module ArchitectAI
         cc = cab.bounds.center.to_a.map(&:to_mm)
         dr = ->(p, pt, d, depth, why, **tag) { p[:ops] << { kind: :drill, at: at(p, pt), d: d, depth: depth, why: why, face: tag.delete(:face) || side_of(p, pt, cc), **tag } }
         fit = fittings(cab)
-        found = { hinges: 0, handles: 0, runners: 0 }
+        found = { hinges: 0, handles: 0, runners: 0, track_m: 0.0, rollers: 0, glass_clips: 0, glass: [] }
         cup = hw['hinges']['cup']
         # hinge cups on the doors, where the model's hinges are, and the mounting plates on the side beside them. A hinge is an `ai_hw`
         # record (engine A, a child of the door's mover) or a group named 'Cup hinge' with a 'Cup' child (engine B).
@@ -182,7 +196,7 @@ module ArchitectAI
           else
             next
           end
-          door = ps.find { |p| p[:g].parent == pdef && p[:kind] == 'shutter' } or next
+          door = leaf_part(ps, pdef, c) or next # a framed leaf: its stile under the cup; a sliding leaf has no hinge, so no cup
           found[:hinges] += 1
           hid = "#{cab.name} #{x.persistent_id}" # ties the mounting-plate holes to their cup
           dr.call(door, c, d, depth, 'hinge cup', id: hid)
@@ -195,7 +209,7 @@ module ArchitectAI
         # handle holes through the doors and drawer fronts: engine A's handle records list its holes; engine B's bar handle has stand-offs
         fit.each do |x, tr, pdef|
           rec = hw_record(x)
-          front = ps.find { |p| p[:g].parent == pdef && (%w[shutter drawer_front].include?(p[:kind]) || p[:name] =~ /drawer \d front\z/) } or next
+          front = leaf_part(ps, pdef, tr.origin.to_a.map(&:to_mm), LEAF + ['drawer_front'], /drawer \d front\z/) or next
           if rec && rec['type'] == 'handle'
             found[:handles] += 1
             rec['holes'].each { |h| dr.call(front, pt_mm(tr, h), rec['d'] || hw['handles'].values.first['hole_d_mm'], front[:size][2], 'handle', face: 'THRU') }
@@ -205,6 +219,21 @@ module ArchitectAI
               dr.call(front, wc(tr * s.transformation, s), hw['handles']['bar']['hole_d_mm'], front[:size][2], 'handle', face: 'THRU')
             end
           end
+        end
+        # sliding track sets (metres of top + bottom track, one roller set per leaf), glass clips and the glass panes (area by thickness)
+        fit.each do |x, _, _|
+          rec = hw_record(x) or next
+          if rec['type'] == 'track'
+            found[:track_m] += rec['length_mm'].to_f / 1000.0
+            found[:rollers] += rec['leaves'].to_i
+          elsif rec['type'] == 'glass_clip'
+            found[:glass_clips] += 1
+          end
+        end
+        Casework.parts(cab, cab.transformation).each do |g, _|
+          next unless g.get_attribute(Casework::PART, 'kind').to_s == 'glass'
+
+          found[:glass] << [g.get_attribute(Casework::PART, 't').to_f, g.get_attribute(Casework::PART, 'len').to_f * g.get_attribute(Casework::PART, 'wid').to_f / 1_000_000.0]
         end
         # shelf pins: two each end of every adjustable shelf, System 32: 37 from the carcass front, the rear row on the 32 grid
         sp32 = hw['shelf_pins']['system32']
@@ -397,14 +426,45 @@ module ArchitectAI
           'Dowel 8 x 30 mm (carcass joints)' => [n.call('dowel'), hw['dowels']['wood']['unit_price']],
           'Shelf support pin' => [n.call('shelf pin'), hw['shelf_pins']['system32']['unit_price']],
           'Handle' => [results.sum { |r| r[:handles] }, hw['handles'].values.first['unit_price']],
-          'Telescopic runner (one side)' => [results.sum { |r| r[:runners] }, hw['slides']['telescopic']['unit_price'] / 2.0]
+          'Telescopic runner (one side)' => [results.sum { |r| r[:runners] }, hw['slides']['telescopic']['unit_price'] / 2.0],
+          'Sliding door track set, top + bottom (per m)' => [results.sum { |r| r[:track_m] }.round(3), hw.dig('sliding', 'track', 'unit_price') || 0],
+          'Sliding door roller set (one per leaf)' => [results.sum { |r| r[:rollers] }, hw.dig('sliding', 'roller', 'unit_price') || 0],
+          'Glass retaining clip' => [results.sum { |r| r[:glass_clips] }, hw.dig('glass', 'clip', 'unit_price') || 0]
         }
         list.reject { |_, (q, _)| q.zero? }
       end
 
+      # The sheet price of a board at thickness t: the first row of india.json prices.sheets whose text is in the board name (and thickness).
+      def sheet_price(board, t)
+        rows = (standards['prices'] || {})['sheets'] || []
+        rows.find { |r| board.to_s.include?(r['match'].to_s) && (r['t_mm'].nil? || (r['t_mm'].to_f - t.to_f).abs < 0.01) }&.fetch('price') || 0
+      end
+
+      # INDICATIVE cost of a run in INR (prices: india.json prices + hardware.json unit prices; to confirm with suppliers): boards by the
+      # sheets the nesting used x the sheet price, edge band by metres at its thickness, glass by area, hardware by quantity, optional labour %.
+      # Returns { currency:, basis:, rows: [{ section:, item:, qty:, unit:, rate:, amount: }], materials:, hardware:, labour_pct:, labour:, total: }.
+      def costing(sheets, band_t, hardware, glass, labour_pct: nil)
+        pr = standards['prices'] || {}
+        row = ->(section, item, qty, unit, rate) { { section: section, item: item, qty: qty, unit: unit, rate: rate.to_f, amount: (qty * rate.to_f).round(2) } }
+        rows = []
+        sheets.sort_by { |(b, t), _| [b.to_s, t.to_f] }.each { |(b, t), n| rows << row.call('Boards', "#{b} #{t.to_f.round(1)} mm, sheet", n, 'sheet', sheet_price(b, t)) }
+        band_t.sort.each { |mm, m| rows << row.call('Edge banding', "Edge band #{format('%.1f', mm)} mm", m.round(2), 'm', (pr['banding_per_m'] || {})[format('%.1f', mm)] || 0) }
+        glass.group_by { |t, _| t }.sort.each do |t, g|
+          per = pr['glass_per_sqm'] || {}
+          rows << row.call('Glass', "Toughened glass #{t % 1 == 0 ? t.to_i : t} mm", g.sum { |_, a| a }.round(3), 'sq m', per[(t % 1 == 0 ? t.to_i : t).to_s] || per['default'] || 0)
+        end
+        hardware.each { |item, (q, price)| rows << row.call('Hardware', item, q, item.include?('per m') ? 'm' : 'nos', price) }
+        sub = ->(*sections) { rows.select { |r| sections.include?(r[:section]) }.sum { |r| r[:amount] }.round(2) }
+        mat, hwc = sub.call('Boards', 'Edge banding', 'Glass'), sub.call('Hardware')
+        pct = (labour_pct || pr['labour_pct'] || 0).to_f
+        lab = ((mat + hwc) * pct / 100.0).round(2)
+        { currency: pr['currency'] || 'INR', basis: pr['price_basis'] || 'indicative', rows: rows, materials: mat, hardware: hwc, labour_pct: pct, labour: lab, total: (mat + hwc + lab).round(2) }
+      end
+
       # The whole job for a set of cabinets: machine each, nest, band, count hardware and write one DXF per panel into dir (read back).
-      # Returns { panels:, cabinets:, joints:, nest:, sheets:, oversize:, banding:, banding_by_thickness:, hardware:, dxf: { dir:, files:, read_back: } }.
-      def run(cabs, dir)
+      # labour_pct: workshop labour as a percentage of materials + hardware (default india.json prices.labour_pct, 0).
+      # Returns { panels:, cabinets:, joints:, nest:, sheets:, oversize:, banding:, banding_by_thickness:, hardware:, cost:, dxf: { dir:, files:, read_back: } }.
+      def run(cabs, dir, labour_pct: nil)
         results = cabs.map { |c| machine(c) }
         ps = results.each_with_index.flat_map do |r, i|
           r[:panels].each_with_index { |p, k| p[:code] = format('%s_%02d_%03d_%s', 'C', i + 1, k + 1, p[:name].to_s.gsub(/[^A-Za-z0-9]+/, '_')[0, 40]) }
@@ -418,6 +478,7 @@ module ArchitectAI
         bad = back.reject { |p, r| r[:vertices] == 4 && (r[:outline][0] - p[:size][0]).abs < 0.02 && (r[:outline][1] - p[:size][1]).abs < 0.02 && r[:circles] == p[:ops].count { |o| o[:kind] == :drill } }
         { panels: ps, results: results, joints: results.sum { |r| r[:joints] }, nest: n[:placed], sheets: n[:sheets], oversize: n[:oversize],
           banding: banding(ps), banding_by_thickness: banding_by_thickness(ps), hardware: hardware_totals(results),
+          cost: costing(n[:sheets], banding_by_thickness(ps), hardware_totals(results), results.flat_map { |r| r[:glass] }, labour_pct: labour_pct),
           dxf: { dir: dir, files: files.size, read_back: files.size - bad.size, bad: bad.map { |p, _| p[:code] } } }
       end
 

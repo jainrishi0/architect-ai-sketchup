@@ -1,5 +1,7 @@
 require 'csv'
 require_relative 'furniture_studio'
+require_relative 'furniture_ai'
+require_relative 'site_terrain'
 
 module ArchitectAI
   # Every user-facing function. Each takes (args, &done) and calls done.(ok, message, data = nil) exactly once.
@@ -8,6 +10,41 @@ module ArchitectAI
     ROOM_KEYS = %w[width_mm depth_mm height_mm wall_mm].freeze
     DRAWINGS = ['AI Plan', 'AI Front', 'AI Right', 'AI Iso'].freeze
     @last_boq = nil
+
+    # W3: interactive modelling tools and JSON recipes (modelling_tools.rb, recipes.rb)
+    def self.modelling_tools_list(_args, &done)
+      done.call(true, "#{ModellingTools::REGISTRY.size} tools",
+                { 'tools' => ModellingTools::REGISTRY.values.map { |t| { 'id' => t[:id].to_s, 'label' => t[:label], 'workspace' => t[:workspace], 'desc' => t[:desc] } },
+                  'recipes' => (Recipes.list rescue []) })
+    end
+
+    def self.modelling_tool(args, &done)
+      ModellingTools.activate(args['tool'])
+      done.call(true, "Tool #{args['tool']} is active: pick in the viewport (type values in the measurements box)", {})
+    rescue StandardError => e
+      done.call(false, e.message)
+    end
+
+    def self.recipe_run(args, &done)
+      r = args['recipe'] ? Recipes.run(Sketchup.active_model, args['recipe']) : Recipes.run_file(args['name'].to_s)
+      done.call(r[:ok] ? true : false, r[:ok] ? "Recipe #{r[:name]}: #{r[:steps_run]} steps, one undo" : r[:error].to_s, JSON.parse(JSON.generate(r)))
+    rescue StandardError => e
+      done.call(false, e.message)
+    end
+
+    def self.recipe_list(_args, &done) = done.call(true, "#{Recipes.list.size} recipes", { 'recipes' => Recipes.list })
+
+    def self.recipe_save(args, &done)
+      done.call(true, 'saved', { 'path' => Recipes.save(args['recipe'], args['file']) })
+    rescue StandardError => e
+      done.call(false, e.message)
+    end
+
+    def self.recipe_examples(_args, &done)
+      done.call(true, 'example recipes saved', { 'paths' => Recipes.install_examples })
+    rescue StandardError => e
+      done.call(false, e.message)
+    end
 
     def self.reset
       @last_boq = nil
@@ -990,7 +1027,7 @@ module ArchitectAI
 
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
-                furniture_schedule furniture_schedule_export furniture_manufacturing import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
+                furniture_schedule furniture_schedule_export furniture_manufacturing furniture_shop_sheet furniture_nl furniture_fit terrain_from_contours site_massing_build modelling_tools_list modelling_tool recipe_run recipe_list recipe_save recipe_examples import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change

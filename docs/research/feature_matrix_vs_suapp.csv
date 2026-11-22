@@ -1,0 +1,35 @@
+feature,area,priority,original,clone,furnimesh,suapp,replica,status_class,wave,notes
+Photo to textured 3D furniture mesh,photo-to-model,must,yes,partial,yes (FurniMesh v2 cloud),yes (AIM cloud),no,requires improvement,W4,TripoSR local route only; TRELLIS not installed (Linux CUDA extensions; not attempted on this PC); FurniMesh v2 quality not matched
+Photo to EDITABLE parametric construction,photo-to-model,must,no,partial,no,no,no,requires improvement,W4,W4 from_reading maps a vision reading to 9 casework templates (fixture-tested); no live photo-to-piece run measured yet
+Real W/D/H input + non-distorting resize,parametric,must,no,partial,partial (uniform scale only),no,no,requires improvement,W1,W1: width 1800->2400 rebuilds all parts in one undo; manual edits inside a piece are still lost on regenerate
+Part separation into named components,model structure,must,yes,yes,partial (AI colour segments; paid),yes (AIM Part Mode),no,already implemented,W1,"W1 ai_part contract with kind on every board, read by both engines"
+Panels with real board thickness + material systems,construction,must,yes,partial,no,partial (furniture plug-ins),no,requires improvement,W1,"real thickness per board; one standard (India) only, boards.json not split per region"
+Hardware database (hinges slides cams dowels handles),construction,must,yes,yes,no,partial,no,already implemented,W1,"hardware.json: cups, plates, slides, cams, dowels, pins, handles, sliding track/rollers, glass clips, with drilling and prices"
+Machining: cup bores System-32 shelf pins connectors grooves,manufacturing,must,no,yes,no,no,no,already implemented,W1,Studio Manufacturing button; cups land on the hinge part (slab or stile); tested in SketchUp
+Edge banding per edge with thickness,manufacturing,must,no,yes,no,no,no,already implemented,W1,per-edge tokens with thickness; 0.0 m bug fixed
+Cut list + BOM with grain direction,manufacturing,must,yes,yes,no,yes (Bill of material plug-in),no,already implemented,W1,grain in BOM; as-built cut list equals engine schedule row for row
+Sheet nesting / panel optimisation,manufacturing,must,no,yes,no,no,no,already implemented,W1,"guillotine nesting on trimmed sheets; parts longer than a sheet are reported, not split"
+CNC output (DXF per panel; later CIX / G-code),manufacturing,should,no,partial,no,no,no,requires improvement,W1,DXF R12 per panel with read-back; CIX / G-code not done
+Hardware schedule + costing,manufacturing,should,yes,yes,no,partial (BOM with price),no,already implemented,W2,"W2 cost table: sheets, banding, glass, hardware, labour %; prices indicative INR"
+Shop drawings per piece (plan front side section exploded hardware table),documentation,must,yes,yes,no,partial (CADup views),no,already implemented,W2,"W2 sheet: plan, front, side, section, exploded, part + hardware schedules; cadkit QC pass; DWG/PDF"
+Door/front systems (inset overlay shaker glass sliding folding louvre),construction,should,yes,partial,no,partial,no,requires improvement,W2,"W2: overlay, inset, shaker, glass, sliding built and machined; folding and louvre not done"
+Dynamic Components / live attributes,SketchUp integration,should,yes,partial,no,partial,no,requires improvement,W2,"W2: read-only DC attributes (name, size, material, door style); no DC-driven resize"
+Curved panels profiles router edges mouldings,construction,should,yes,partial,no,yes (Profile Builder Curviloft RoundCorner),no,requires improvement,W3,W3: chamfer / round / ovolo edge profiles and corner rounding; curved panels and moulding sweeps not done
+Furniture library with spec + version + licence + preview,library,must,yes,yes,yes (10-19K free meshes),yes (501-plugin library; models paid),no,already implemented,W2,"W2: library saves spec, generator, version 2.0, licence own-generated; rebuild from spec tested"
+Format export SKP GLB OBJ FBX STL IFC DXF,export,should,yes,yes,yes,partial,no,already implemented,-,exchange.rb covers IFC DAE OBJ FBX STL DWG DXF 3DS GLB
+Mesh decimation + edge smoothing for SketchUp,photo-to-model,should,yes,yes,yes,partial,no,already implemented,-,FurniMaker Blender step
+AI render of viewport,visualisation,should,yes,yes,yes,yes (AIR),no,already implemented,-,built-in Cycles renderer + V-Ray path
+Interactive modelling tools (Sketchup::Tool),modelling tools,must,yes,yes,no,yes (hundreds),no,already implemented,W3,W3: 19 Sketchup::Tool tools in 4 workspaces + menu/toolbar/panel; each tested on real geometry
+Walls doors windows from CAD plan,architecture,must,yes,yes,no,yes (HouseLayout Elf MAJ Wall Makeface),no,already implemented,W3,CAD import + room generator; W3 wall and opening (with lintel) tools
+Stairs roofs columns beams,architecture,should,yes,partial,no,yes,no,requires improvement,W3,"W3 stair + gable/hip roof tools; roof is a solid mass over the bounding rectangle, not a framed shell"
+Solid check + model cleanup + repair,geometry quality,must,yes,yes,no,yes (SolidInspector CleanUp FixIt),no,already implemented,W3,W3 solid check / repair / cleanup (purge only when asked)
+Selection / transform / align / array tools,modelling tools,should,yes,yes,no,yes,no,already implemented,W3,"W3 align, distribute, mirror, array along path, smart offset"
+Terrain from contours,site,could,yes,yes,no,yes (Sandbox Contour Maker TopoShaper),no,already implemented,W5,"W5 Delaunay TIN from contours, slope, cut/fill vs pad; cone test 99.9 %"
+Room areas + zone reports,architecture,should,yes,yes,no,yes (LSS Zone),no,already implemented,W3,W3 room areas table on the model
+Sun study,analysis,should,yes,yes,no,yes (Sunlight Elf),no,already implemented,-,site/climate page sun path
+Recipe automation (one-undo scripted operations),automation,should,no,yes,no,no,partial (method only),already implemented,W3,"W3 JSON recipes, validated, one undo, abort on first error"
+Natural-language design commands,AI,must,yes,yes,no,yes (AIT copilot),no,already implemented,W4,"W4 words on a Studio piece (sizes, counts, door style, finish); tested in SketchUp"
+Room-aware furniture fit + clearance / ergonomic checks,AI,should,no,partial,no,no,no,requires improvement,W4,W4 fit rules engine-tested; SketchUp run had no room to check against
+Accuracy score vs photo,photo-to-model,should,no,yes,no,no,no,original feature,-,tools/photo_match/score.py (neither competitor measures fidelity)
+Local private processing,privacy,must,no,yes,no (cloud; 5-year storage),no (cloud credits),no,original feature,-,everything runs on the owner's PC
+Site massing (setbacks FAR coverage height),site,could,yes,yes,no,partial (massing plug-ins),no,original feature,W5,envelope + per-floor blocks with achieved FAR / coverage

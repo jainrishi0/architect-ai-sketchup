@@ -82,6 +82,18 @@ def _furniture(params, job):
                     params.get("standards", "india"), params.get("overrides"))
 
 
+def _shop_sheet(params, job):
+    """W2: per-piece shop drawing sheet. params: {data | template + params, out_dir, name?, sheet_no?} -> {dxf, dwg, pdf, png, sheet, scale, rows, qc}"""
+    from .furniture.shop_sheet import shop_sheet
+
+    job.report(0.1, "drawing the shop sheet")
+    data = params.get("data") or {"template": params.get("template"), "params": params.get("params")}
+    out = params.get("out_dir")
+    if not out:
+        raise ValueError("out_dir is required")
+    return shop_sheet(data, out, params.get("name"), params.get("sheet_no", "SH-01"))
+
+
 def _furniture_brief(params, job):
     """AI8: furniture from a text brief: the read brief, questions, assumptions and up to three built alternatives,
     each with its schedule, joinery and an exploded view."""
@@ -125,12 +137,64 @@ def _furniture_catalog():
     return catalog()
 
 
+def _furniture_rebuild(params, job):
+    """W2: a saved library item's record (params['record']: spec, generator, generator_version, licence) rebuilt into the same piece."""
+    from .furniture.catalog import rebuild
+
+    job.report(0.1, "rebuilding from the saved spec")
+    return rebuild(params["record"])
+
+
 def _furniture_variations(params, job):
     from .furniture.catalog import variations
 
     job.report(0.1, "designing variations")
     return {"variations": variations(params.get("template"), params.get("params"), params.get("lod", 2), params.get("style"),
                                      int(params.get("count", 3)))}
+
+
+def _w4_nl(d):
+    """W4: a typed command on a Studio piece -> the new params, what changed, what was not understood."""
+    from .furniture import nl
+
+    return nl.apply(d.get("spec") or d.get("params") or {}, d.get("template"), str(d.get("text") or ""))
+
+
+def _w4_fit(d):
+    """W4: clearance / ergonomic checks of pieces in a room, or (place=true) a wall position for one piece."""
+    from .furniture import fit
+
+    if not isinstance(d.get("room"), dict):
+        raise ValueError("room is required: {polygon, doors, windows}")
+    if d.get("place"):
+        return fit.place(d["room"], d["place"], d.get("wall"), d.get("pieces") or ())
+    return fit.check(d["room"], d.get("pieces") or [])
+
+
+def _w4_reading(d):
+    """W4: a vision reading of a casework piece -> template, parameters and the sizes still needed."""
+    from .furniture import from_reading
+
+    if not isinstance(d.get("reading"), dict):
+        raise ValueError("reading is required: the dict the vision step returned")
+    return from_reading.from_reading(d["reading"], d.get("palette"), d.get("dims"))
+
+
+def _w5_terrain(d):
+    from . import site_terrain
+
+    return site_terrain.terrain(d.get("contours"), d.get("boundary"), d.get("max_spacing_mm", 2000), d.get("pad"), d.get("level"))
+
+
+def _w5_massing(d):
+    from . import site_massing
+
+    return site_massing.massing(d.get("plot"), d.get("setbacks"), d.get("far"), d.get("coverage_pct"), d.get("height_limit_mm"),
+                                d.get("floor_height_mm", 3000), d.get("front_edge", 0), d.get("max_floors"), d.get("partial_top", True))
+
+
+DIRECT.update({"/v1/furniture2/nl": _w4_nl, "/v1/furniture2/fit": _w4_fit, "/v1/furniture2/from_reading": _w4_reading,
+               "/v1/site/terrain": _w5_terrain, "/v1/site/massing": _w5_massing})
 
 
 def _house(params, job):
@@ -327,10 +391,14 @@ KINDS = {
     "design.plan": lambda params, job: __import__("architect_engine.design_plan", fromlist=["job"]).job(params, job.report),  # AI4 NL: plan only
     "furniture.generate": _furniture,
     "furniture.brief": _furniture_brief,
+    "furniture2.shop_sheet": _shop_sheet,
     "documents.export": _documents,
     "project.pipeline": _pipeline,
     "system.health": _direct(lambda d: __import__("architect_engine.health", fromlist=["run"]).run()),
     "furniture.variations": _furniture_variations,
+    "furniture.nl": _direct(_w4_nl), "furniture.fit": _direct(_w4_fit), "furniture.from_reading": _direct(_w4_reading),  # W4 (also direct POST routes)
+    "site.terrain": _direct(_w5_terrain), "site.massing": _direct(_w5_massing),  # W5 (also direct POST routes)
+    "furniture.rebuild": _furniture_rebuild,
     "cad.inventory": _cad_inventory,
     "knowledge.query": _knowledge,
     "interior.review": _direct(lambda d: __import__("architect_engine.interior_review", fromlist=["review_room"]).review_room(d)),  # archtmpl ceiling / lighting / millwork checks

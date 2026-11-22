@@ -54,5 +54,19 @@
     "knob": {"item": "Handle (knob)", "hole_d_mm": 5, "unit_price": 90, "price_basis": "indicative"},
     "profile": {"item": "Handle (profile)", "hole_d_mm": 5, "unit_price": 260, "price_basis": "indicative"}
   },
+  "sliding": {
+    "track": {
+      "item": "Sliding door track set, top + bottom (per metre)", "top_h_mm": 20, "bottom_h_mm": 10, "unit": "m",
+      "unit_price": 900, "price_basis": "indicative"
+    },
+    "roller": {
+      "item": "Sliding door roller set (one per leaf)", "unit_price": 450, "price_basis": "indicative"
+    }
+  },
+  "glass": {
+    "clip": {
+      "item": "Glass retaining clip", "per_pane": 4, "unit_price": 40, "price_basis": "indicative"
+    }
+  },
   "back_groove": {"width_mm": 8, "depth_mm": 8}
 }

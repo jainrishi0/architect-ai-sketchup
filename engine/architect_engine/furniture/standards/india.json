@@ -15,7 +15,12 @@
   "casework": {
     "plinth_mm": 100, "plinth_setback_mm": 50, "shutter_gap_mm": 3, "shutter_max_width_mm": 600,
     "shelf_front_setback_mm": 20, "drawer_height_mm": 180, "drawer_clearance_mm": 13,
-    "hanging_rod_mm": 25, "hanging_rod_from_top_mm": 80, "hinge_rule": [[900, 2], [1600, 3], [2000, 4], [2400, 5], [99999, 6]]
+    "hanging_rod_mm": 25, "hanging_rod_from_top_mm": 80, "hinge_rule": [[900, 2], [1600, 3], [2000, 4], [2400, 5], [99999, 6]],
+    "door_styles": {
+      "inset_reveal_mm": 2, "frame_w_mm": 60, "glass_frame_w_mm": 45, "panel_t_mm": 6, "panel_recess_mm": 6, "groove_depth_mm": 6,
+      "glass_t_mm": 5, "glass_recess_mm": 4, "slide_overlap_mm": 30, "slide_max_leaf_mm": 1000, "slide_layer_gap_mm": 3,
+      "top_track_h_mm": 20, "bottom_track_h_mm": 10, "glass_clip_mm": 10
+    }
   },
   "wardrobe": { "height_mm": 2100, "depth_mm": 600 },
   "dresser": { "height_mm": 760, "depth_mm": 450 },
@@ -47,5 +52,23 @@
                 "frame_face_mm": 40, "frame_depth_mm": 70, "glass_mm": 5 },
     "keep_clear": { "window_depth_mm": 300 }
   },
-  "upholstery": { "fabric_wastage": 0.2, "foam_note": "seat 32-40 density, back 23-28 density (typical; confirm)" }
+  "upholstery": { "fabric_wastage": 0.2, "foam_note": "seat 32-40 density, back 23-28 density (typical; confirm)" },
+  "prices": {
+    "note": "INDICATIVE INR list prices for costing a job (not a quotation): confirm with the supplier before ordering. A sheet is one 2440 x 1220 mm board; the first matching row wins.",
+    "price_basis": "indicative", "currency": "INR",
+    "sheets": [
+      {"match": "Plywood with 1 mm decorative laminate", "t_mm": 18, "price": 3400},
+      {"match": "Plywood with 1 mm decorative laminate", "t_mm": 6, "price": 2000},
+      {"match": "Plywood (BWR grade) with 0.8 mm laminate liner", "t_mm": 18, "price": 3000},
+      {"match": "HDHMR", "price": 2800},
+      {"match": "Plywood", "t_mm": 8, "price": 1500},
+      {"match": "Plywood", "t_mm": 25, "price": 4200},
+      {"match": "Plywood", "price": 3000},
+      {"match": "", "price": 3000}
+    ],
+    "banding_per_m": {"0.8": 6, "2.0": 18},
+    "glass_per_sqm": {"5": 2200, "default": 2600},
+    "labour_pct": 0,
+    "labour_note": "Workshop labour and installation as a percentage of materials + hardware: left at 0 here, pass labour_pct to Manufacturing.run (25 to 35 is typical for modular joinery)."
+  }
 }

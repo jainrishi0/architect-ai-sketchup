@@ -182,6 +182,12 @@ const App = {
     }
     if (action === "furniture_schedule" && res.ok) Studio.showSchedule(res.data.rows);
     if (action === "furniture_manufacturing" && res.ok) Studio.showManufacturing(res.data);
+    if (action === "furniture_shop_sheet" && res.data) Studio.showShopSheet(res.data);
+    if (action === "modelling_tools_list" && res.ok) {
+      $("#mt-list").innerHTML = res.data.tools.map((t) => `<button data-mt="${esc(t.id)}" title="${esc(t.workspace + ": " + t.desc)}">${esc(t.label)}</button>`).join("");
+      $("#mt-recipes").innerHTML = (res.data.recipes || []).map((r) => { const n = typeof r === "string" ? r : r.name; return `<option>${esc(n)}</option>`; }).join("");
+    }
+    if (action === "recipe_examples" && res.ok) mtLoad();
     if (action === "house_qa" && res.ok) showQa(res.data);
   },
 };
@@ -899,7 +905,15 @@ const Studio = {
       `${d.banding_total_m} m edge banding. DXF: ${d.dxf.read_back} of ${d.dxf.files} read back, in <code>${esc(d.dxf.dir)}</code></p>${warn}` +
       table(["Board", "Thickness", "Sheets"], d.sheets.map((s) => [s.board, s.t, s.sheets])) +
       table(["Edge band", "Metres"], d.banding.map((b) => [`${b.mm} mm`, b.m])) +
-      table(["Hardware", "Qty", "Unit price (indicative)"], d.hardware.map((h) => [h.item, h.qty, h.unit_price]));
+      table(["Hardware", "Qty", "Unit price (indicative)"], d.hardware.map((h) => [h.item, h.qty, h.unit_price])) +
+      (d.cost && d.cost.rows ? table(["Cost item", "Qty", "Unit", "Rate", "Amount"], d.cost.rows.map((c) => [c.item, c.qty, c.unit, c.rate, c.amount]))
+        + `<p><strong>Total (indicative ${esc(d.cost.currency || "")}): ${esc(d.cost.total)}</strong></p>` : "");
+  },
+
+  showShopSheet(d) {
+    const qc = d.qc || {};
+    $("#fs-shop-sheet-out").innerHTML = `<p>Sheet ${esc(d.sheet)} at 1:${esc(d.scale)}, QC ${qc.pass ? "passed" : "flagged"}. ` +
+      `<code>${esc(d.pdf || d.dxf || "")}</code></p>`;
   },
 
   async run(button, action, args) {
@@ -927,6 +941,17 @@ $("#fs-load").addEventListener("click", async () => {
 });
 $("#fs-schedule").addEventListener("click", (e) => App.run(e.target, "furniture_schedule"));
 $("#fs-manufacturing").addEventListener("click", (e) => App.run(e.target, "furniture_manufacturing", { entity: Studio.last }));
+$("#fs-shop-sheet").addEventListener("click", (e) => App.run(e.target, "furniture_shop_sheet", { entity: Studio.last }));
+$("#fs-nl").addEventListener("click", (e) => App.run(e.target, "furniture_nl", { entity: Studio.last, text: $("#fs-nl-text").value }));
+const mtLoad = () => App.run($("#mt-run"), "modelling_tools_list", {});
+$("#mt-load").addEventListener("click", mtLoad);
+$("#mt-run").addEventListener("click", (e) => App.run(e.target, "recipe_run", { name: $("#mt-recipes").value }));
+$("#mt-examples").addEventListener("click", (e) => App.run(e.target, "recipe_examples", {}));
+$("#mt-list").addEventListener("click", (e) => { const id = e.target.dataset.mt; if (id) App.run(e.target, "modelling_tool", { tool: id }); });
+$("#fs-fit").addEventListener("click", (e) => App.run(e.target, "furniture_fit", {}));
+$("#st-terrain").addEventListener("click", (e) => App.run(e.target, "terrain_from_contours", {}));
+$("#st-massing").addEventListener("click", (e) => App.run(e.target, "site_massing_build", { setback: $("#st-setback").value, far: $("#st-far").value,
+  coverage_pct: $("#st-cov").value, height_limit: $("#st-hmax").value }));
 $("#fs-schedule-export").addEventListener("click", (e) => App.run(e.target, "furniture_schedule_export"));
 
 // Tells Ruby what the page actually rendered (used by the in-SketchUp self-test).

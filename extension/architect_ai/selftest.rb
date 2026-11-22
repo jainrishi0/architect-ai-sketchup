@@ -3027,8 +3027,137 @@ module ArchitectAI
     # (naming the last finished step) and the run moves on; a late nxt from the stalled step is ignored.
     STEP_LIMIT_S = (ENV['ARCHITECT_AI_STEP_LIMIT'] || 300).to_i
 
+    # W2: door systems, costing, shop sheet, library record and DC attributes on real Studio pieces
+    def self.w2_steps
+      st = {}
+      build = lambda do |name, style, &verify|
+        ->(nxt) do
+          Actions::PUBLIC['design_furniture'].call('template' => 'wardrobe', 'params' => { 'width' => '1800 mm', 'sections' => W1_SECTIONS, 'door_style' => style }, 'lod' => 2) do |ok, text, d|
+            safely(name, nxt) do
+              raise text unless ok
+
+              item = Actions.selected_furniture('entity' => d['entity'])
+              st[style] = item
+              Actions::PUBLIC['furniture_manufacturing'].call('entity' => item.entityID) do |ok2, text2, m|
+                safely("#{name}_manufacturing", nxt) do
+                  raise text2 unless ok2
+
+                  problems = verify.call(item, m)
+                  check(name, problems.empty?, "#{problems.join('; ')} | cost total #{m.dig('cost', 'total')} #{m.dig('cost', 'currency')}, " \
+                                               "#{m['parts']} panels, hardware #{m['hardware'].map { |h| "#{h['qty']} x #{h['item']}" }.join(', ')}")
+                  nxt.call
+                end
+              end
+            end
+          end
+        end
+      end
+      kinds = ->(item) { Actions.shop_parts(item).map { |p| p['kind'] }.tally }
+      [
+        build.call('w2_shaker_wardrobe', 'shaker') do |item, m|
+          k = kinds.call(item)
+          dc = item.attribute_dictionary('dynamic_attributes')
+          p = []
+          p << "no shaker stiles/rails/panels #{k}" unless k['shutter_stile'].to_i.positive? && k['shutter_rail'].to_i.positive? && k['shutter_panel'].to_i.positive?
+          p << 'no hinges machined' unless m['hardware'].any? { |h| h['item'].start_with?('Concealed') && h['qty'].positive? }
+          p << 'no cost rows' unless m.dig('cost', 'rows').to_a.size >= 3 && m.dig('cost', 'total').to_f.positive?
+          p << 'no DC attributes' unless dc && dc['door_style'].to_s == 'shaker' && dc['width_mm'].to_s.include?('1800')
+          p << 'no generator version' if item.get_attribute(DICT, 'generator_version').to_s.empty?
+          p
+        end,
+        build.call('w2_sliding_wardrobe', 'sliding') do |_item, m|
+          p = []
+          p << 'sliding doors got hinges' if m['hardware'].any? { |h| h['item'].start_with?('Concealed') }
+          p << 'no sliding track' unless m['hardware'].any? { |h| h['item'].start_with?('Sliding door track') }
+          p
+        end,
+        build.call('w2_glass_wardrobe', 'glass') do |item, m|
+          p = []
+          p << 'no glass parts' unless kinds.call(item)['glass'].to_i.positive?
+          p << 'no glass cost' unless m.dig('cost', 'rows').to_a.any? { |r| r['section'] == 'Glass' }
+          p
+        end,
+        ->(nxt) do
+          model.selection.clear
+          model.selection.add(st['shaker'])
+          Actions::PUBLIC['furniture_shop_sheet'].call('entity' => st['shaker'].entityID) do |ok, text, d|
+            safely('w2_shop_sheet', nxt) do
+              files = d.is_a?(Hash) ? [d['dxf'], d['pdf'], d['png']].compact : []
+              check('w2_shop_sheet', ok && files.size >= 2 && files.all? { |f| File.exist?(f) } && !files.first.upcase.start_with?('C:'), "#{text} #{files.inspect}")
+              nxt.call
+            end
+          end
+        end,
+        sync('w2_library_record') do
+          meta = Models.library_meta(st['shaker'])
+          [meta.is_a?(Hash) && !meta['generator_version'].to_s.empty? && meta['spec'] && meta['licence'].to_s != '', "library record: #{meta.to_a.map { |k, v| "#{k}=#{v.to_s[0, 40]}" }.join(', ')}"]
+        end
+      ]
+    end
+
+    # W4 + W5: words on a Studio piece, room fit check, terrain from contours, site massing
+    def self.w45_steps
+      st = {}
+      [
+        ->(nxt) do
+          Actions::PUBLIC['design_furniture'].call('template' => 'wardrobe', 'params' => { 'width' => '1800 mm' }, 'lod' => 1) do |ok, text, d|
+            safely('w4_nl_command', nxt) do
+              raise text unless ok
+
+              Actions::PUBLIC['furniture_nl'].call('entity' => d['entity'], 'text' => 'make it 2400 wide with shaker doors') do |ok2, text2, d2|
+                safely('w4_nl_command', nxt) do
+                  item = ok2 && Actions.selected_furniture('entity' => d2['entity'])
+                  p = item ? JSON.parse(item.get_attribute(DICT, 'spec'))['params'] : {}
+                  w = p.dig('width', 'value').to_f
+                  ds = p['door_style'].is_a?(Hash) ? p['door_style']['value'] : p['door_style']
+                  check('w4_nl_command', ok2 && (w - 2400).abs < 1 && ds.to_s == 'shaker', "#{text2} | width #{w}, door_style #{ds.inspect}")
+                  nxt.call
+                end
+              end
+            end
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['furniture_fit'].call({}) do |ok, text, _d|
+            safely('w4_fit_check', nxt) do
+              check('w4_fit_check', ok || text.to_s =~ /room/i, "fit check ran: #{text.to_s[0, 300]}")
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          ents = model.active_entities
+          origin = Geom::Point3d.new(60_000.mm, 0, 0)
+          [[0, 10_000], [1000, 6667], [2000, 3333], [2900, 333]].each do |z, r|
+            ents.add_circle(origin.offset(Z_AXIS, z.mm), Z_AXIS, r.mm, 48)
+          end
+          model.selection.clear
+          ents.grep(Sketchup::Edge).each { |e| model.selection.add(e) if e.start.position.distance(origin) > 0 && e.start.position.x > 49_000.mm }
+          Actions::PUBLIC['terrain_from_contours'].call('max_spacing' => '1500') do |ok, text, d|
+            safely('w5_terrain', nxt) do
+              g = ok && model.entities.find { |e| e.entityID == d['entity'] }
+              faces = g ? g.entities.grep(Sketchup::Face).size : 0
+              check('w5_terrain', ok && faces > 100 && d['z_max'].to_f > 2800, "#{text} | faces #{faces}")
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          plot = [[0, -60_000], [20_000, -60_000], [20_000, -30_000], [0, -30_000]]
+          Actions::PUBLIC['site_massing_build'].call('plot' => plot, 'setback' => '3000', 'far' => '1.2', 'coverage_pct' => '60', 'height_limit' => '15000') do |ok, text, d|
+            safely('w5_massing', nxt) do
+              check('w5_massing', ok && d['floors'].to_i >= 2, "#{text} | floors #{d && d['floors']}, FAR #{d && d['far_achieved']}")
+              nxt.call
+            end
+          end
+        end
+      ]
+    end
+
     def self.default_steps
       return [->(_nxt) {}, sync('after_stall') { [true, 'runner continued after the stalled step'] }] if ENV['ARCHITECT_AI_INJECT_STALL']
+
+      return [sync('waves_units_mm') { set_units('mm'); [true, 'project units mm'] }] + w1_steps + w2_steps + (defined?(SelfTestW3) ? SelfTestW3.steps : []) + (respond_to?(:w45_steps) ? w45_steps : []) if ENV['ARCHITECT_AI_WAVES']
 
       return oneclick_steps if ENV['ARCHITECT_AI_ONECLICK']
 

@@ -17,7 +17,7 @@ from . import geom as g
 _BOARD_STD = json.loads((Path(__file__).parent / "standards" / "india.json").read_text(encoding="utf-8"))["boards"]
 BAND_VISIBLE_MM, BAND_HIDDEN_MM = _BOARD_STD["edge_band_visible_mm"], _BOARD_STD["edge_band_hidden_mm"]
 KINDS = ("side", "partition", "top", "bottom", "plinth", "back", "shelf_fixed", "shelf_adj", "shutter", "drawer_front", "drawer_side",
-         "drawer_back", "drawer_bottom", "drawer_box_front")
+         "drawer_back", "drawer_bottom", "drawer_box_front", "shutter_stile", "shutter_rail", "shutter_panel", "glass")
 
 SEGMENTS = {1: 1, 2: 3, 3: 5}  # rounded-edge segments per LOD
 ROUND_SEG = {1: 8, 2: 12, 3: 20}  # segments for round legs, rods, handles

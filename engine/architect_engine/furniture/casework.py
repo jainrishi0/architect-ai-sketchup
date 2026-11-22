@@ -11,6 +11,22 @@ from . import parts as P
 from .finishes import FINISHES, resolve
 
 SECTION_TYPES = ("hanging", "hanging_drawers", "shelves", "drawers", "open")
+DOOR_STYLES = ("overlay", "inset", "shaker", "glass", "sliding")  # W2: overlay = the flush slab (default)
+
+
+def _door_style(spec, shutters, external_drawers):
+    """The door style of a cabinet. Only a style the owner asked for is recorded on the spec (overlay specs stay as they were);
+    fronts that are drawers, or no fronts, are always overlay."""
+    if not shutters or external_drawers or spec.user.get("door_style") is None:  # (library pieces keep their own door_style values)
+        return "overlay"
+    return spec.choice("door_style", DOOR_STYLES)
+
+
+def _front_offset(std, ds):
+    """Depth in front of the carcass taken by the doors: one shutter thickness (overlay, shaker, glass), none for an inset door
+    (it sits in the opening), two leaf layers for a sliding door."""
+    st = std["boards"]["shutter_mm"]
+    return {"inset": 0.0, "sliding": 2 * st + std["casework"]["door_styles"]["slide_layer_gap_mm"]}.get(ds, st)
 
 
 def _hinges(height, rule):
@@ -111,7 +127,11 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
     front = front_mat or resolve(spec, "shutter", "laminate_oak")
     metal = resolve(spec, "hardware", "brass")
     has_front = shutters or external_drawers
+    ds = _door_style(spec, shutters, external_drawers)
+    dsc = c["door_styles"]
     y0 = st if has_front else 0  # carcass starts behind the fronts
+    if ds != "overlay":
+        y0 = _front_offset({"boards": {"shutter_mm": st}, "casework": c}, ds)
     Dc = D - y0
     pz = c["plinth_mm"] if plinth else 0
     kids, boards = [], []
@@ -209,48 +229,70 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
 
     _backs(add, spec, b, W, H, D, t, bt, pz, inner, fixed)
 
-    if shutters:
+    if shutters and ds == "sliding":
+        _sliding(kids, spec, c, dsc, spans, sections, fm, metal, handle_style, handle_len, lod, H, pz, st, y0, gap)
+    elif shutters:
         rule = c["hinge_rule"]
         sh_h = H - pz - gap
         for i, (sx0, sx1) in enumerate(spans):
             if sections[i]["type"] == "open":
                 continue
             span = sx1 - sx0
-            n = int(sections[i].get("shutters") or max(1, math.ceil(span / c["shutter_max_width_mm"])))  # AI8: as briefed
+            if ds == "inset":  # the leaves stand in the opening between the sides / partitions, a reveal all round
+                rv = dsc["inset_reveal_mm"]
+                ox0, ox1 = inner[i]
+                n = int(sections[i].get("shutters") or max(1, math.ceil((ox1 - ox0) / c["shutter_max_width_mm"])))
+            else:
+                n = int(sections[i].get("shutters") or max(1, math.ceil(span / c["shutter_max_width_mm"])))  # AI8: as briefed
             lw = span / n
             for k in range(n):
                 lx = sx0 + k * lw + gap / 2
-                leaf = P.board(f"S{i + 1} shutter {k + 1}", (lw - gap, st, sh_h), (lx, 0, pz + gap / 2), fm, 1, ("x", "x", "z", "z"), kind="shutter")
+                if ds == "inset":
+                    leaf_w = (ox1 - ox0 - (n + 1) * rv) / n
+                    leaf_x, leaf_z, leaf_h = ox0 + rv + k * (leaf_w + rv), zb + rv, (zt - zb) - 2 * rv
+                    edge_r = leaf_x + leaf_w
+                else:
+                    leaf_x, leaf_w, leaf_z, leaf_h = lx, lw - gap, pz + gap / 2, sh_h
+                    edge_r = lx + lw - gap
                 hinge_left = (k % 2 == 0) if n > 1 else True
-                count = _hinges(sh_h, rule)
+                if ds in ("overlay", "inset"):
+                    parts = [P.board(f"S{i + 1} shutter {k + 1}", (leaf_w, st, leaf_h), (leaf_x, 0, leaf_z), fm, 1, ("x", "x", "z", "z"), kind="shutter")]
+                    carrier = parts[0]
+                else:
+                    parts, carrier = _frame_leaf(ds, f"S{i + 1} shutter {k + 1}", (leaf_x, leaf_z, leaf_w, leaf_h), st, fm, dsc, hinge_left)
+                count = _hinges(leaf_h, rule)
                 # hinge on the side / partition face behind the hinge edge; none exists behind a middle leaf
                 face = inner[i][0] if hinge_left and k == 0 else inner[i][1] if not hinge_left and k == n - 1 else None
                 done_n, cups = 0, []
                 if face is not None and lod >= 2:
-                    zs = _hinge_spots(kids, face, hinge_left, y0, pz + gap / 2, sh_h, count)
+                    py = y0 + (st if ds == "inset" else 0)  # an inset leaf fills the front of the opening: the plate sits behind it
+                    zs = _hinge_spots(kids, face, hinge_left, py, leaf_z, leaf_h, count)
                     if zs:
                         hx = face if hinge_left else face - 12
                         kids.append(P.node(f"S{i + 1} shutter {k + 1} hinges", [(g.box(0, 0, z, 12, 50, z + 45), False) for z in zs],
-                                           at=(hx, y0, 0), role="hardware", material=FINISHES["chrome"],
+                                           at=(hx, py, 0), role="hardware", material=FINISHES["chrome"],
                                            k=P.key("hinges", [round(z, 2) for z in zs])))
                         done_n = len(zs)
-                        cups = [_cup_hinge(f"Cup hinge 35 mm - S{i + 1} leaf {k + 1}.{j + 1}", lx if hinge_left else lx + lw - gap, hinge_left, z, st, lod, metal)
+                        cups = [_cup_hinge(f"Cup hinge 35 mm - S{i + 1} leaf {k + 1}.{j + 1}", leaf_x if hinge_left else edge_r, hinge_left, z, st, lod, metal)
                                 for j, z in enumerate(zs)]
                 if done_n:
-                    leaf["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", done_n, modelled=True))
+                    carrier["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", done_n, modelled=True))
                 if count - done_n:
-                    leaf["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", count - done_n,
-                                                  note="not modelled" + ("" if face is not None else "; no carcass panel behind this hinge edge (confirm)")))
-                moving = [leaf, *cups]
+                    carrier["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", count - done_n,
+                                                     note="not modelled" + ("" if face is not None else "; no carcass panel behind this hinge edge (confirm)")))
+                moving = [*parts, *cups]
+                if ds == "glass":
+                    moving += _glass_clips(f"S{i + 1} shutter {k + 1}", (leaf_x, leaf_z, leaf_w, leaf_h), st, dsc)
                 if handle_style != "none":
-                    hl = handle_len or (min(600, sh_h * 0.3) if sh_h > 1200 else 160)
-                    hx = lx + (lw - gap) - 45 if hinge_left else lx + 45
-                    hz = pz + min(1050 - hl / 2, sh_h - hl - 80) if sh_h > 1200 else pz + sh_h - hl - 60
+                    hl = handle_len or (min(600, leaf_h * 0.3) if leaf_h > 1200 else 160)
+                    hx = leaf_x + leaf_w - 45 if hinge_left else leaf_x + 45
+                    hz = pz + min(1050 - hl / 2, leaf_h - hl - 80) if leaf_h > 1200 else pz + leaf_h - hl - 60
                     moving.append(P.handle(handle_style, hl, lod, metal, (hx, 0, max(pz + 40, hz))))
                 # Q6: the shutter and its handle turn together on the hinge edge, outwards, to 95 degrees
-                ax = lx if hinge_left else lx + lw - gap
+                ax = leaf_x if hinge_left else edge_r
+                az = (pz, pz + sh_h) if ds == "overlay" else (leaf_z, leaf_z + leaf_h)
                 mover = P.node(f"S{i + 1} shutter {k + 1} (opening)", children=moving, role="shutter")
-                mover["motion"] = {"type": "hinge", "axis": [[ax, 0, pz], [ax, 0, pz + sh_h]], "min": 0, "max": -95 if hinge_left else 95, "unit": "deg"}
+                mover["motion"] = {"type": "hinge", "axis": [[ax, 0, az[0]], [ax, 0, az[1]]], "min": 0, "max": -95 if hinge_left else 95, "unit": "deg"}
                 kids.append(mover)
     # cam-locks and dowels are counted once, from the joints in the finished tree (joinery.joints; catalog.generate adds them)
     kids.append(P.node("Carcass fittings", role="hardware"))
@@ -258,6 +300,75 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
         kids[-1]["bom"].append(P.hardware("Adjustable cabinet leg", 4 if W <= 1200 else 6, basis="estimate", note="not modelled; the plinth is modelled"))
     spec.assume("Carcass joinery: cam-lock fittings and dowels, back panel in a 8 mm groove (typical; confirm)")
     return P.node(name, children=kids, at=(0, 0, z0), role="cabinet")
+
+
+def _frame_leaf(ds, name, box, st, fm, dsc, hinge_left):
+    """A framed door leaf as real boards: 2 stiles (full height), 2 rails between them and the infill. shaker: a recessed 6 mm
+    panel; glass: a toughened pane. The infill runs groove_depth into the frame all round (the groove or rebate it sits in), so
+    stiles + rails + the visible opening add up to the leaf. Returns (parts, the stile that carries the hinge cups)."""
+    x, z, w, h = box
+    shaker = ds == "shaker"
+    S = dsc["frame_w_mm"] if shaker else dsc["glass_frame_w_mm"]
+    gd = dsc["groove_depth_mm"]
+    sl = P.board(f"{name} stile L", (S, st, h), (x, 0, z), fm, 1, ("x", "x", "z", "z"), kind="shutter_stile")
+    sr = P.board(f"{name} stile R", (S, st, h), (x + w - S, 0, z), fm, 1, ("x", "x", "z", "z"), kind="shutter_stile")
+    rb = P.board(f"{name} rail bottom", (w - 2 * S, st, S), (x + S, 0, z), fm, 1, ("x", "x"), kind="shutter_rail")
+    rt = P.board(f"{name} rail top", (w - 2 * S, st, S), (x + S, 0, z + h - S), fm, 1, ("x", "x"), kind="shutter_rail")
+    ow, oh = w - 2 * S, h - 2 * S  # the visible opening
+    if shaker:
+        pt = dsc["panel_t_mm"]
+        fill = P.board(f"{name} panel", (ow + 2 * gd, pt, oh + 2 * gd), (x + S - gd, dsc["panel_recess_mm"], z + S - gd), fm, 1, kind="shutter_panel")
+    else:
+        gt = dsc["glass_t_mm"]
+        fill = P.board(f"{name} glass", (ow + 2 * gd, gt, oh + 2 * gd), (x + S - gd, dsc["glass_recess_mm"], z + S - gd),
+                       {**FINISHES["clear_glass"], "bom": f"Toughened glass {gt:g} mm, clear"}, 1, kind="glass", grain="-")
+    return [sl, sr, rb, rt, fill], (sl if hinge_left else sr)
+
+
+def _glass_clips(name, box, st, dsc):
+    """Four retaining clips behind the pane, one in each corner of the opening (real small blocks, hardware.json glass clip)."""
+    x, z, w, h = box
+    S, c, y = dsc["glass_frame_w_mm"], dsc["glass_clip_mm"], dsc["glass_recess_mm"] + dsc["glass_t_mm"]
+    out = []
+    for j, (cx, cz) in enumerate([(x + S, z + S), (x + w - S - c, z + S), (x + S, z + h - S - c), (x + w - S - c, z + h - S - c)]):
+        out.append(P.node(f"{name} glass clip {j + 1}", [(g.box(0, 0, 0, c, 7, c), False)], at=(cx, y, cz), role="hardware",
+                          material=FINISHES["chrome"], k=P.key("glass_clip", c), hw={"type": "glass_clip"},
+                          bom=[P.hardware(HWD.HW["glass"]["clip"]["item"], 1, modelled=True)]))
+    return out
+
+
+def _sliding(kids, spec, c, dsc, spans, sections, fm, metal, handle_style, handle_len, lod, H, pz, st, fz, gap):
+    """Sliding doors on offset tracks: 2 or more slab leaves in alternate layers (front, rear), overlapping 30 mm, in surface track
+    sets (top + bottom) in front of the carcass. No hinges: each leaf slides toward the middle; fz = depth of the two leaf layers."""
+    ov, lg = dsc["slide_overlap_mm"], dsc["slide_layer_gap_mm"]
+    tb, tt = dsc["bottom_track_h_mm"], dsc["top_track_h_mm"]
+    leaf_z, leaf_h = pz + tb, H - pz - tb - tt
+    tr = HWD.HW["sliding"]
+    for i, (sx0, sx1) in enumerate(spans):
+        if sections[i]["type"] == "open":
+            continue
+        xa, xb = sx0 + gap / 2, sx1 - gap / 2
+        n = max(2, int(sections[i].get("shutters") or math.ceil((xb - xa + ov) / dsc["slide_max_leaf_mm"])))
+        lw = (xb - xa + (n - 1) * ov) / n  # n leaves, each overlapping the next by ov, cover exactly xa..xb
+        for k in range(n):
+            lx, ly = xa + k * (lw - ov), (k % 2) * (st + lg)
+            leaf = P.board(f"S{i + 1} sliding leaf {k + 1}", (lw, st, leaf_h), (lx, ly, leaf_z), fm, 1, ("x", "x", "z", "z"), kind="shutter")
+            moving = [leaf]
+            if handle_style != "none":
+                hl = handle_len or (min(600, leaf_h * 0.3) if leaf_h > 1200 else 160)
+                hx = lx + lw - 45 if k % 2 == 0 else lx + 45
+                hz = pz + min(1050 - hl / 2, leaf_h - hl - 80) if leaf_h > 1200 else pz + leaf_h - hl - 60
+                moving.append(P.handle(handle_style, hl, lod, metal, (hx, ly, max(pz + 40, hz))))
+            mover = P.node(f"S{i + 1} sliding leaf {k + 1} (opening)", children=moving, role="shutter")
+            mover["motion"] = {"type": "slide", "dir": [1 if k < n / 2 else -1, 0, 0], "min": 0, "max": round(lw - ov, 1), "unit": "mm"}
+            kids.append(mover)
+        span = sx1 - sx0
+        top, bot = g.box(0, 0, H - tt, span, fz, H), g.box(0, 0, pz, span, fz, pz + tb)
+        kids.append(P.node(f"S{i + 1} sliding track set", [(top, False), (bot, False)], at=(sx0, 0, 0), role="hardware", material=FINISHES["chrome"],
+                           k=P.key("track", round(span, 2), fz, H - pz, tt, tb), hw={"type": "track", "length_mm": round(span, 1), "leaves": n},
+                           bom=[P.hardware(f"{tr['track']['item'].replace(' (per metre)', '')} {round(span)} mm", 1, modelled=True),
+                                P.hardware(tr["roller"]["item"], n, note="not modelled")]))
+    spec.assume("Sliding doors run in surface-mounted top and bottom track sets fixed to the carcass front edges (assumed; confirm the system)")
 
 
 def _drawer(name, x, w, z, dh, y0, depth, std, lod, cm, fm, metal, external, handle_style, span):
@@ -391,7 +502,7 @@ def bookcase(spec, std, lod):
     hu = H - hb
     n_sh = max(1, int((hu - (0 if doors else 150)) // 330) - 1)
     # on a cupboard base the open part stands back by the shutter thickness, flush with the base carcass
-    st = std["boards"]["shutter_mm"] if doors else 0.0
+    st = _front_offset(std, _door_style(spec, True, False)) if doors else 0.0
     up = cabinet(spec, std, lod, W, hu, D - st, sections=[{"type": "shelves", "shelves": n_sh}] * cols, shutters=False, plinth=not doors,
                  carcass_mat=carcass, name="Open shelves", z0=hb)
     up["at"][1] = st

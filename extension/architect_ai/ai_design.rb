@@ -431,7 +431,11 @@ module ArchitectAI
       FileUtils.mkdir_p(dir)
       file = File.join(dir, "ai5_#{kind}_#{Time.now.strftime('%Y%m%d_%H%M%S')}.skp")
       defn = item.respond_to?(:definition) ? item.definition : nil
-      defn&.save_as(file) ? file : nil
+      return nil unless defn&.save_as(file)
+
+      meta = Models.library_meta(item) # W2: spec, generator + version and licence beside the model, to rebuild it later
+      File.write("#{file}.ai.json", JSON.pretty_generate(meta)) if meta
+      file
     rescue StandardError => e
       warn "ARCHITECT AI save to library: #{e.message}"
       nil
