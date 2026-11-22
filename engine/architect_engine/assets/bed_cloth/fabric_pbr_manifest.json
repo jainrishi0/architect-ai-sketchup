@@ -1,0 +1,135 @@
+{
+ "note": "Textures live on A:\\SKETCHUP\\FurniMaker\u0007ssets\fabric_pbr\\polyhaven (not committed). Only the derived lift_/bump_ jpgs in this folder are in the repo. Downloaded 2026-11-22 via the public API api.polyhaven.com, host dl.polyhaven.org, md5 checked against the API, images only.",
+ "licence_all": "CC0 1.0 (https://polyhaven.com/license)",
+ "ambientcg": {
+  "Fabric061": "CC0 1.0, https://ambientcg.com/a/Fabric061 (already in assets/textures; its NormalGL is the pillows bump source)"
+ },
+ "sets": [
+  {
+   "name": "rough_linen",
+   "page": "https://polyhaven.com/a/rough_linen",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "duvet / skirt (linen weave)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_linen/rough_linen_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_linen/rough_linen_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_linen/rough_linen_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "waffle_pique_cotton",
+   "page": "https://polyhaven.com/a/waffle_pique_cotton",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "downloaded, candidate duvet quilt (not wired)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/waffle_pique_cotton/waffle_pique_cotton_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/waffle_pique_cotton/waffle_pique_cotton_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/waffle_pique_cotton/waffle_pique_cotton_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "velour_velvet",
+   "page": "https://polyhaven.com/a/velour_velvet",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "throw, runner, headboard, tray (velvet)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/velour_velvet/velour_velvet_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/velour_velvet/velour_velvet_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/velour_velvet/velour_velvet_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "wool_boucle",
+   "page": "https://polyhaven.com/a/wool_boucle",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "downloaded, candidate for headboard/bench boucle (not wired)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wool_boucle/wool_boucle_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wool_boucle/wool_boucle_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wool_boucle/wool_boucle_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "poly_wool_herringbone",
+   "page": "https://polyhaven.com/a/poly_wool_herringbone",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "rug (wool weave)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/poly_wool_herringbone/poly_wool_herringbone_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/poly_wool_herringbone/poly_wool_herringbone_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/poly_wool_herringbone/poly_wool_herringbone_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "ribbed_corduroy",
+   "page": "https://polyhaven.com/a/ribbed_corduroy",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "downloaded, candidate (not wired)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ribbed_corduroy/ribbed_corduroy_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ribbed_corduroy/ribbed_corduroy_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ribbed_corduroy/ribbed_corduroy_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "terry_cloth",
+   "page": "https://polyhaven.com/a/terry_cloth",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "downloaded, candidate (not wired)",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/terry_cloth/terry_cloth_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/terry_cloth/terry_cloth_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/terry_cloth/terry_cloth_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "curly_teddy_natural",
+   "page": "https://polyhaven.com/a/curly_teddy_natural",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "bench pad, boucle",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/curly_teddy_natural/curly_teddy_natural_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/curly_teddy_natural/curly_teddy_natural_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/curly_teddy_natural/curly_teddy_natural_rough_2k.jpg"
+   }
+  },
+  {
+   "name": "cotton_jersey",
+   "page": "https://polyhaven.com/a/cotton_jersey",
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "used_for": "bolster, mattress cover",
+   "files": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cotton_jersey/cotton_jersey_diff_2k.jpg",
+    "nor": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cotton_jersey/cotton_jersey_nor_gl_2k.jpg",
+    "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cotton_jersey/cotton_jersey_rough_2k.jpg"
+   }
+  }
+ ]
+}

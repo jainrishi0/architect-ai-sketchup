@@ -8,7 +8,7 @@ P = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, ft=213.0, mt=
          ce0=0.622, ce1=0.311, dd=200.0, cx1=1.0, hb_y0=127.4,
          cov_h=70.0, cov_shrink=0.0, cov_pin=0.0, cov_x_extra=1.0, thr_h=60.0, thr_shrink=0.0, frames=90, quality=10, cov_mass=0.25, thr_mass=0.35,
          cov_bend=0.8, thr_bend=2.0, cov_res=24.0, thr_res=24.0,
-         cov_full=1, cov_round=240.0, cov_foot=200.0, cov_fold_amp=14.0, cov_fold_wl=170.0, thr_comp=1.16, thr_pleat_amp=12.0, thr_pleat_wl=92.0, thr_over=260.0)
+         cov_full=1, cov_round=240.0, cov_foot=200.0, cov_fold_amp=14.0, cov_fold_wl=170.0, thr_comp=1.16, thr_pleat_amp=12.0, thr_pleat_wl=92.0, thr_over=260.0, cov_dist=4.0, cov_selfd=3.0, thr_dist=4.0, smooth_hem=1)
 if len(argv) > 1:
     P.update(json.loads(argv[1]))
 K = 0.001
@@ -75,7 +75,45 @@ def sheet(name, x0, x1, y0, y1, z, res, inside=None):
     return ob
 
 
-def cloth(ob, mass, bend, shrink, pin_fn=None):
+def rr_ray(dx, dy, a, b, R):
+    """distance from the centre to the rounded rectangle (half sizes a, b, corner radius R) along unit direction (dx, dy)"""
+    t = min(a / abs(dx) if abs(dx) > 1e-9 else 1e9, b / abs(dy) if abs(dy) > 1e-9 else 1e9)
+    hx, hy = abs(t * dx), abs(t * dy)
+    if hx > a - R and hy > b - R:
+        cx_, cy_ = a - R, b - R
+        dc = abs(dx) * cx_ + abs(dy) * cy_
+        t = dc + math.sqrt(max(dc * dc - cx_ * cx_ - cy_ * cy_ + R * R, 0.0))
+    return t
+
+
+def sheet_rr(name, x0, x1, y0, y1, z, res, R):
+    """a full rectangular grid pulled onto a rounded rectangle along rays from its centre: a smooth hem, not the stair-stepped edge a cell mask leaves"""
+    nx, ny = int((x1 - x0) / res), int((y1 - y0) / res)
+    cx0, cy0, a, b = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    bm = bmesh.new()
+    vs = []
+    for i in range(nx + 1):
+        row = []
+        for j in range(ny + 1):
+            px, py = x0 + (x1 - x0) * i / nx - cx0, y0 + (y1 - y0) * j / ny - cy0
+            r = math.hypot(px, py)
+            if r > 1e-6:
+                k = rr_ray(px / r, py / r, a, b, R) / rr_ray(px / r, py / r, a, b, 0.0)
+                px, py = px * k, py * k
+            row.append(bm.verts.new(((cx0 + px) * K, (cy0 + py) * K, z * K)))
+        vs.append(row)
+    for i in range(nx):
+        for j in range(ny):
+            bm.faces.new((vs[i][j], vs[i + 1][j], vs[i + 1][j + 1], vs[i][j + 1]))
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    sc.collection.objects.link(ob)
+    return ob
+
+
+def cloth(ob, mass, bend, shrink, pin_fn=None, dist=None, selfd=None):
     m = ob.modifiers.new("cloth", "CLOTH")
     s = m.settings
     s.quality = int(P["quality"])
@@ -87,10 +125,10 @@ def cloth(ob, mass, bend, shrink, pin_fn=None):
     s.shrink_min = shrink
     s.air_damping = 1.0
     m.collision_settings.use_collision = True
-    m.collision_settings.distance_min = 0.004
+    m.collision_settings.distance_min = (dist if dist is not None else 4.0) * K
     m.collision_settings.collision_quality = 4
     m.collision_settings.use_self_collision = bool(P.get("selfcol", 1))
-    m.collision_settings.self_distance_min = 0.003
+    m.collision_settings.self_distance_min = (selfd if selfd is not None else 3.0) * K
     if pin_fn:
         vg = ob.vertex_groups.new(name="pin")
         for v in ob.data.vertices:
@@ -149,7 +187,7 @@ if P["cov_full"]:  # round 8: the duvet covers the whole mattress and hangs over
     def rounded(x, y):  # corners cut to a radius: a square sheet's corners bunch into the torn flaps seen in round 7
         cx_, cy_ = min(max(x, X1 + RR), X2 - RR), min(max(y, Y1 + RR), Y2 - RR)
         return (x - cx_) ** 2 + (y - cy_) ** 2 <= RR * RR
-    ob = sheet("duvet", X1, X2, Y1, Y2, mt + P["cov_h"], P["cov_res"], rounded)
+    ob = sheet_rr("duvet", X1, X2, Y1, Y2, mt + P["cov_h"], P["cov_res"], RR) if P["smooth_hem"] else sheet("duvet", X1, X2, Y1, Y2, mt + P["cov_h"], P["cov_res"], rounded)
     for v in ob.data.vertices:  # soft long rolls along the bed (1-D seed, not 2-D bumps: those baked into bubbles) + a slow sag
         x, y = v.co.x / K, v.co.y / K
         v.co.z += (P["cov_fold_amp"] * math.sin(x / P["cov_fold_wl"] * math.pi + 0.3 * math.sin(y / 400)) + 0.5 * P["cov_fold_amp"] * math.sin(x / (0.43 * P["cov_fold_wl"]) + 1.1 + y / 900)) * K
@@ -158,7 +196,7 @@ else:
     for v in ob.data.vertices:  # wavy start so the cloth buckles into folds
         x, y = v.co.x / K, v.co.y / K
         v.co.z += (22 * math.sin(x / 210 + y / 330) + 14 * math.sin(x / 95 - y / 150 + 1.1)) * K
-cloth(ob, P["cov_mass"], P["cov_bend"], P["cov_shrink"], (lambda x, y: P["cov_pin"] if y > yb - 60 and xa < x < xb else 0.0) if P["cov_pin"] > 0 else None)
+cloth(ob, P["cov_mass"], P["cov_bend"], P["cov_shrink"], (lambda x, y: P["cov_pin"] if y > yb - 60 and xa < x < xb else 0.0) if P["cov_pin"] > 0 else None, P["cov_dist"], P["cov_selfd"])
 dv, df = freeze(ob) if P["cov_full"] else (None, None)  # the duvet settles first, then the throw falls onto the finished duvet
 if not P["cov_full"]:
     collide(ob)  # the throw rests on the coverlet while both fall
@@ -177,7 +215,7 @@ for v in t.data.vertices:
     x, y = cx + uu * c - (w2 - tw / 2) * s, cy + uu * s + (w2 - tw / 2) * c
     z = mt + P["thr_h"] + (P["thr_pleat_amp"] * math.sin(u / P["thr_pleat_wl"] * 2 * math.pi) if P["cov_full"] else 0) + 9 * math.sin(w / 130 * math.pi) + 10 * math.sin(u / 420)
     v.co = (x * K, y * K, z * K)
-cloth(t, P["thr_mass"], P["thr_bend"], P["thr_shrink"], None)
+cloth(t, P["thr_mass"], P["thr_bend"], P["thr_shrink"], None, P["thr_dist"], P["cov_selfd"])
 if dv is None:
     dv, df = baked(ob)
 tv, tf = baked(t)

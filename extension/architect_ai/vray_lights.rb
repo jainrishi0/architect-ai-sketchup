@@ -201,6 +201,7 @@ module ArchitectAI
           last['velvet sheen'] = e.message
         end
       end
+      fabric_bump(r)
       fit_materials(r)
       if ENV['AAI_MIR_DUMP'] # (test hook)
         %w[/SettingsOptions /SettingsRaycaster /SettingsGI /SettingsLightCache /SettingsDMCGI /SettingsEnvironment /SettingsRTEngine /SettingsImageSampler].each { |n| (last['dump ' + n] = r[n].dump.to_s[0, 5000]) if r[n] }
@@ -285,6 +286,32 @@ module ArchitectAI
       end
       last.merge!('lights' => n, 'painted_hidden' => hidden, 'interior' => @interior ? true : false)
       n
+    end
+
+    # Round 9: the bed fabrics' picture (the lift map: the scan's weave) also drives the bump, so V-Ray shows the same relief Cycles gets from the scan's height.
+    # Fit file "bump": amount (default 0.3, 0 = off). Only materials whose diffuse is a plugin (a picture); a plain colour has no relief to give.
+    FABRIC_RX = /coverlet|duvet|velvet|throw|jacquard|bolster|mattress|boucle|bench.?pad|tweed.?rug|knit/i.freeze
+    def self.fabric_bump(r)
+      amt = (fit_all['bump'] || 0.3).to_f
+      return if amt <= 0
+
+      r.each do |pl|
+        next unless pl.name.to_s =~ %r{\A/(.+)/(BRDFVRayMtl|VRay Mtl)\z}i
+
+        nm = Regexp.last_match(1)
+        next unless nm =~ FABRIC_RX
+
+        begin
+          d = pl[:diffuse]
+          next if d.nil? || d.is_a?(Array) || d.is_a?(Numeric)
+
+          pl[:bump_map] = d
+          pl[:bump_amount] = nm =~ /velvet|throw/i ? amt * 0.3 : amt # velvet is smooth: its weave must not read as fur
+          (last['bump_set'] ||= []) << nm
+        rescue StandardError => e
+          (last['bump_err'] ||= []) << "#{nm}: #{e.class} #{e.message}"[0, 160]
+        end
+      end
     end
 
     # Material gains from the fit file (a lever for a zone's brightness where the picture, not the colour, rules): { "materials": { "regex": mult | [r, g, b] } },

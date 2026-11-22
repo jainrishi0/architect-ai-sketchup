@@ -864,6 +864,53 @@ SWIRL = swirl_pass()
 QUILTED = quilt_pass()
 MAT_UPGRADES = upgrade_materials()
 
+# Round 9: bed fabrics get the REAL height of their scan (the CC0 normal map integrated to a height picture by tools/photo_match/lift_maps.py: bump_<finish>.jpg,
+# same tiling as the lift map) in place of the colour picture as the bump source. Same UV vector as the diffuse picture. No file: nothing changes.
+_BUMP_DIR = next((d for d in (os.environ.get("ARCHITECT_AI_BUMP_DIR", ""),
+                              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(os.environ.get("ARCHITECT_AI_DEV_DIR") or job["cycles_script"]))), "engine", "architect_engine", "assets", "bed_cloth"),
+                              os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(job["cycles_script"])))), "engine", "architect_engine", "assets", "bed_cloth"))
+                  if d and os.path.isdir(d)), None)
+_BUMP_OF = [(r"skirt", "duvet_skirt"), (r"coverlet|duvet", "duvet_white"), (r"throw", "throw_charcoal"), (r"deep.?greige", "velvet_deep"), (r"back.?pad", "velvet_back"), (r"tray", "velvet_cream"),
+            (r"greige.?velvet", "velvet_greige"), (r"mattress", "mattress_cover"), (r"bolster", "bolster_greige"), (r"jacquard.*right|right.*jacquard", "pillow_greige_r"),
+            (r"jacquard", "pillow_greige"), (r"bench.?pad", "bench_pad"), (r"boucle", "boucle_oat")]
+
+
+def fabric_height_pass():
+    n = 0
+    if not _BUMP_DIR:
+        return 0
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat.users == 0:
+            continue
+        fid = next((f for rx, f in _BUMP_OF if _re.search(rx, mat.name, _re.I)), None)
+        p = os.path.join(_BUMP_DIR, f"bump_{fid}.jpg") if fid else None
+        if not p or not os.path.isfile(p):
+            continue
+        nt = mat.node_tree
+        b = _principled(nt)
+        tx = next((x for x in nt.nodes if x.type == "TEX_IMAGE" and x.image and not x.image.colorspace_settings.is_data), None)
+        if b is None or tx is None:
+            continue
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(p, check_existing=True)
+        t.image.colorspace_settings.is_data = True
+        if tx.inputs["Vector"].is_linked:
+            nt.links.new(tx.inputs["Vector"].links[0].from_socket, t.inputs["Vector"])
+        bn = b.inputs["Normal"].links[0].from_node if b.inputs["Normal"].is_linked else None
+        while bn is not None and bn.type != "BUMP":
+            bn = bn.inputs["Normal"].links[0].from_node if bn.inputs.get("Normal") is not None and bn.inputs["Normal"].is_linked else None
+        if bn is None:
+            bn = nt.nodes.new("ShaderNodeBump")
+            bn.inputs["Strength"].default_value, bn.inputs["Distance"].default_value = 0.8, 0.003
+            nt.links.new(bn.outputs["Normal"], b.inputs["Normal"])
+        nt.links.new(t.outputs["Color"], bn.inputs["Height"])
+        bn.inputs["Distance"].default_value = float(os.environ.get("AAI_BUMP_DIST", "0.012"))  # the height maps are normalised to +-3 sigma: a real relief of a few mm
+        n += 1
+    return n
+
+
+FAB_HEIGHT = fabric_height_pass()
+
 # ---- optional light/material fit (tools/photo_match/inverse_light.py, Mitsuba 3): ARCHITECT_AI_LIGHT_FIT or lighting.fit_file --------
 # {"lights": {tag: {"gain": g, "kelvin": K}}, "materials": {name: {"rgb": [r,g,b] (ignored when the colour is a picture), "mult": [r,g,b] (gain, works on pictures), "roughness": r, "match": regex}}}; tags are the rig's own
 # (dl, strip, globe, sconce, shade, pend, fill) or a lamp kind (spot, point, area). No file, no change.
@@ -2290,7 +2337,7 @@ def paused():
 # ---- the job ------------------------------------------------------------------------------------------------------------
 cams = job["cameras"]
 bands = int(job.get("bands", 1))
-result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "final_quality": FINAL, "final_detail": FINAL_DETAIL, "toned": TONED, "quilted": QUILTED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
+result.update({"device": device, "engine": scene.render.engine, "engine_name": "ARCHITECT AI Render", "materials": MAT_UPGRADES, "textures_laid": TEX_LAID, "plank_floors": PLANK_FLOORS, "hidden_reflections": _HIDDEN_REFL[:12], "n_hidden_reflections": len(_HIDDEN_REFL), "mirrors_fixed": MIRRORS_FIXED, "final_quality": FINAL, "final_detail": FINAL_DETAIL, "toned": TONED, "quilted": QUILTED, "room_fill": ROOM_FILL, "room_fill_lm": ROOM_FILL_LM, "scale": SCALE, "gain": GAIN, "swirl": SWIRL, "tint_norm": TINT_NORM, "fab_height": FAB_HEIGHT, "fab_dir": str(_BUMP_DIR), "fab_names": [m.name for m in bpy.data.materials if m.users and any(t.type == "TEX_IMAGE" for t in m.node_tree.nodes)][:40] if False else [(m.name, [t.image.name for t in m.node_tree.nodes if t.type == "TEX_IMAGE" and t.image]) for m in bpy.data.materials if m.users and m.use_nodes and _re.search(r"bolster|coverlet|throw|velvet", m.name, _re.I)], "wardrobe_fill": WARDROBE_FILL, "rugs": RUGS, "plank_dir": _PLANK_DIR, "samples": job["samples"], "bands": bands,
           "lights": {"spots": n_spot, "bulbs": n_bulb, "portals": n_portal, "fixtures": FIX, "lamps_on": LAMPS_ON, "ceiling_cap": CEILING_CAP}, "sun_aim": SUN_AIM, "window_nd": WINDOW_ND, "fast": FAST,
           "backdrop_trees": BACKDROP, "passes": PASSES})
 def pick_hero(hero, aspect):

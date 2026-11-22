@@ -79,6 +79,9 @@ def _reg(fid, name, cat, rgb, rough=0.6, metal=0.0, alpha=None):
             lift = os.path.join(os.path.dirname(__file__), "assets", "bed_cloth", f"lift_{fid}.jpg")  # tools/photo_match/lift_maps.py: the scan made neutral and as light as the finish colour, so the tint is the albedo in V-Ray and Cycles alike
             if os.path.exists(lift):
                 m["texture"]["maps"]["diff"] = lift
+            bump = os.path.join(os.path.dirname(__file__), "assets", "bed_cloth", f"bump_{fid}.jpg")  # round 9: height integrated from the scan's own CC0 normal map (lift_maps.py)
+            if os.path.exists(bump):
+                m["texture"]["maps"]["bump"] = bump
     FINISHES.setdefault(fid, m)
     PBR.setdefault(fid, (rough, metal, None, False))  # every finish has a PBR record (test_materials_pbr)
     return fid
@@ -170,6 +173,24 @@ def cloth_warp(v, p):
             tx_, ty_ = (fx - i0)[:, None], (fy - j0)[:, None]
             v = v + (G[j0, i0] * (1 - tx_) * (1 - ty_) + G[j0, i0 + 1] * tx_ * (1 - ty_) + G[j0 + 1, i0] * (1 - tx_) * ty_ + G[j0 + 1, i0 + 1] * tx_ * ty_)
     return v
+
+
+def cloth_post(v, p):
+    """Final smooth shape correction of a detailed sheet: key "p" of its fit = n x n grid of [dx,dy,dz] mm over the sheet's plan box (bilinear), found by tools searching the photo-camera silhouette IoU
+    (round 10). Applied after the folds are added, so the outline moves without touching the fold relief. None/{} = unchanged."""
+    gg = (p or {}).get("p")
+    if not gg:
+        return v
+    import numpy as np
+    v = np.array(v, float)
+    lo, hi = v[:, :2].min(0), v[:, :2].max(0)
+    uw = (v[:, :2] - lo) / np.maximum(hi - lo, 1e-9)
+    n = int(round(len(gg) ** 0.5))
+    G = np.array(gg, float).reshape(n, n, 3)
+    fx, fy = uw[:, 0] * (n - 1), uw[:, 1] * (n - 1)
+    i0, j0 = np.minimum(fx.astype(int), n - 2), np.minimum(fy.astype(int), n - 2)
+    tx_, ty_ = (fx - i0)[:, None], (fy - j0)[:, None]
+    return v + (G[j0, i0] * (1 - tx_) * (1 - ty_) + G[j0, i0 + 1] * tx_ * (1 - ty_) + G[j0 + 1, i0] * (1 - tx_) * ty_ + G[j0 + 1, i0 + 1] * tx_ * ty_)
 
 
 CLOTH_FIT = _load_cloth_fit()
@@ -347,6 +368,7 @@ def _cloth_asset(name, th, split_z=None, split_rect=None):
         if sm:
             v = cloth_smooth_boundary(v, f, iters=int(sm))
         v = _cloth_detail(v, name)
+        v = cloth_post(v, CLOTH_FIT.get(name))
         if name == "duvet":
             _DUVET_TOP.clear()
             _DUVET_TOP.update(_height_cells(v))
@@ -456,9 +478,10 @@ def _two_circle_plan(c0, r0, c1, r1, n, i=0.0):
     return out
 
 
-def _pad(x0, y0, x1, y1, rf, rb, z0, z1, er, seg, esteps=4, plan=None, lean=0.0, rl=None):
+def _pad(x0, y0, x1, y1, rf, rb, z0, z1, er, seg, esteps=4, plan=None, lean=0.0, rl=None, wall=0, sub=None, soft=None):
     """Upholstered pad: rounded-rectangle plan (radius rf at the front corners, rb at the back) with every top and bottom edge
-    radiused by er (a quarter circle in `esteps` steps). `lean` insets the plan by lean mm per mm of height (walls leaning in). Shade it smooth."""
+    radiused by er (a quarter circle in `esteps` steps). `lean` insets the plan by lean mm per mm of height (walls leaning in). Shade it smooth.
+    wall: extra rings up the straight wall, sub: plan edges split to at most that many mm, soft(x, y, z, nx, ny) -> outward offset mm (soft cloth folds; round 10 taupe duvet fold)."""
     er = min(er, (z1 - z0) / 2 - 0.1, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1) if not plan else min(er, (z1 - z0) / 2 - 0.1)
     rf, rb = min(rf, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1), min(rb, (x1 - x0) / 2 - 1, (y1 - y0) / 2 - 1)
     prof = [(er * (1 - math.sin(math.pi / 2 * k / esteps)), z0 + er * (1 - math.cos(math.pi / 2 * k / esteps))) for k in range(esteps + 1)]
@@ -466,6 +489,38 @@ def _pad(x0, y0, x1, y1, rf, rb, z0, z1, er, seg, esteps=4, plan=None, lean=0.0,
     rings = [[(*p, z) for p in (plan(i + lean * (z - z0)) if plan else _rr_pts(x0 + i + lean * (z - z0), y0 + i + lean * (z - z0), x1 - i - lean * (z - z0), y1 - i - lean * (z - z0),
                                                                                   rf - i - lean * (z - z0), rb - i - lean * (z - z0), seg,
                                                                                   None if rl is None else rl[0] - i - lean * (z - z0), None if rl is None else rl[1] - i - lean * (z - z0)))] for i, z in prof]
+    if wall:
+        k0 = esteps  # last bottom-edge ring / first top-edge ring: the wall runs between them
+        z_a, z_b = rings[k0][0][2], rings[k0 + 1][0][2]
+        extra = []
+        for j in range(1, wall + 1):
+            t = j / (wall + 1)
+            extra.append([(pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, z_a + (z_b - z_a) * t) for pa, pb in zip(rings[k0], rings[k0 + 1])])
+        rings = rings[:k0 + 1] + extra + rings[k0 + 1:]
+    if sub:
+        cnt = []
+        r0 = rings[0]
+        for k in range(len(r0)):
+            cnt.append(max(1, int(math.ceil(math.hypot(r0[(k + 1) % len(r0)][0] - r0[k][0], r0[(k + 1) % len(r0)][1] - r0[k][1]) / sub))))
+        rings = [[(pa[0] + (r[(k + 1) % len(r)][0] - pa[0]) * u / cnt[k], pa[1] + (r[(k + 1) % len(r)][1] - pa[1]) * u / cnt[k], pa[2] + (r[(k + 1) % len(r)][2] - pa[2]) * u / cnt[k])
+                  for k, pa in enumerate(r) for u in range(cnt[k])] for r in rings]
+    if soft:
+        out = []
+        for r in rings:
+            n = len(r)
+            cx, cy = sum(p[0] for p in r) / n, sum(p[1] for p in r) / n
+            o = []
+            for k, p in enumerate(r):
+                a_, b_ = r[(k - 1) % n], r[(k + 1) % n]
+                tx, ty = b_[0] - a_[0], b_[1] - a_[1]
+                ln = math.hypot(tx, ty) or 1.0
+                nx, ny = ty / ln, -tx / ln
+                if nx * (p[0] - cx) + ny * (p[1] - cy) < 0:
+                    nx, ny = -nx, -ny
+                d = soft(p[0], p[1], p[2], nx, ny)
+                o.append((p[0] + nx * d, p[1] + ny * d, p[2]))
+            out.append(o)
+        rings = out
     m = g.Mesh()
     m.poly(list(reversed(rings[0])))
     for a, b in zip(rings, rings[1:]):
@@ -474,6 +529,24 @@ def _pad(x0, y0, x1, y1, rf, rb, z0, z1, er, seg, esteps=4, plan=None, lean=0.0,
             m.poly([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]])
     m.poly(rings[-1])
     return _fix(m)
+
+
+def _soft_fold(zb, zt, bulge, amp):
+    """Outward offset (mm) that makes a pad wall read as thick soft cloth: a pillowy bulge at mid height plus long, slightly slanted pleats (photo 39: the taupe duvet fold at the foot). Zero at the bottom and top
+    edges, so the outline of the pad barely moves."""
+    def f(x, y, z, nx, ny):
+        t = min(1.0, max(0.0, (z - zb) / (zt - zb)))
+        w = math.sin(math.pi * t)
+        pl = (math.sin((x * 0.83 + y * 0.56) / 230.0 + z / 150.0 + 0.4) + 0.7 * math.sin((x * 0.31 - y * 0.95) / 170.0 + z / 110.0 + 2.1) + 0.45 * math.sin((x * 0.6 + y * 0.8) / 95.0 - z / 90.0 + 4.0)) / 2.15
+        return bulge * w + amp * w * pl
+    return f
+
+
+def _mfold(Bd, zb, zt):
+    """_pad keywords for the mattress' soft fold relief (BED mfold_b bulge, mfold_a pleat amplitude in mm; 0 = the crisp block of rounds 1-9)."""
+    if not (Bd.get("mfold_b", 0.0) or Bd.get("mfold_a", 0.0)):
+        return {}
+    return dict(wall=int(Bd.get("mwall", 10)), sub=Bd.get("msub", 45.0), soft=_soft_fold(zb, zt, Bd.get("mfold_b", 0.0), Bd.get("mfold_a", 0.0)))
 
 
 def _vpad(x0, x1, zb, zt, y0, y1, r_top, r_bot, er, seg, r_top_r=None):
@@ -609,8 +682,11 @@ def _ruched_radial(length, r, at, nz=48, nth=72):
 
 
 BED = dict(mw=1850.0, ml=1900.0, fm_x=180.0, fm_y=220.0, fm_yb=53.9, mt=410.775, ft=211.6875, rf=253.4305, rb=118.4855, er=59.577, mrf=241.9526, mer=74.6015, hb_x0=-262.4, hb_x1=2653.4, hb_top=1203.4388, hb_y0=127.4, hb_y1=283.1, hb_rt=189.4611, ip_in=182.6648, ip_zb=240.317, ip_top=1040.1238, ip_y0=-126.5388, ip_y1=188.4232, ip_rt=202.7357, pd=368.7924, p1x=0.2683, p1w=708.9878, p2x=0.7535, p2w=1027.39, py=360.0835, ph=433.0328, bx=0.5147, by=410.5648, bl=666.3101, br=71.6459, tw=691.0, tl=2121.4, rx=0.623, ry=420.6, rang=-11.3, ce0=0.622, ce1=0.311, fold_amp=60.0, fine=14.0, cfold=1.0, cvalley=0.0, cx1=1.0, dt=190.0, ht=330.0, hh=320.0, dd=90.0, ip_er=45.9783, pl_in=4.4916, pl_ib=66.7329, pl_rfd=68.4533, tz0=50.6694, tr_lean=-0.0127, pl_h=83.7506, mxl=80.0, mxr=-4.5157, myf=28.604, myb=8.0816, mrb=13.0487, mzb=68.584, mt_lean=0.0242, p_se=6.4117, p_ear=139.84, p_ew=0.0604, p2rot=0.71, p1rot=5.4008, ip_rtr=126.5968, ip_in_r=351.7442, hb_er=50.2863, hb_rb=42.4387, ip_rb=40.1617, hb_z0=650.0, p_th=80.0, p_sag=38.0, p_rum=5.0, crinkle=3.2, tfold=16.0)
-BED.update(p_th=70.0, p_sag=30.0, pl_h=46.0, bz0=28.0, bz1=52.0, crinkle=1.6, billow=0.0, duvet_th=30.0, tfold=5.0, tfold_wl=92.0)  # round 7: lower thin bronze plinth, lofted crinkled cotton duvet, deep soft velvet runner folds
+BED.update(p_th=70.0, p_sag=30.0, pl_h=46.0, bz0=28.0, bz1=52.0, crinkle=6.5, billow=8.0, duvet_th=30.0, tfold=19.0, tfold_wl=84.0, skirt=0)  # round 7: lower thin bronze plinth, lofted crinkled cotton duvet, deep soft velvet runner folds
 BED.update(p1x=0.287, p2x=0.7865, py=310.0835, pd=268.7924, p1rot=14.4008, p2rot=9.71, p1w=700.0, p2w=880.0, by=435.5648, ip_in=170.1648, ip_zb=227.817, ip_y1=168.4232, ip_rt=162.7357)  # round 8: pillow POSE fit (tools: v8/psearch8.py) with the sizes p1w 700 / p2w 880 held at the MoGe metric read (point cloud of the SAM mask, 908 mm per MoGe m from the bed-wall plane); head pad ip_* / hb_* re-fitted with the pillows fixed
+BED.update(p1x=0.287, p2x=0.7965, py=298.0835, pd=232.7924, ph=433.0328, p1rot=17.4008, p2rot=14.21, p_th=46.0, p_sag=12.0, p_ls=1.04, p_lean=0.0, p_z0=22.0, ip_in=170.1648, ip_zb=227.817, ip_y1=176.4232, ip_rt=162.7357)  # round 10: pillow pose + head-pad fit through the engine (v10/pil10.py), sizes p1w 700 / p2w 880 held
+BED.update(mxl=83.2, mxr=-28.5157, myf=28.604, myb=-7.9184, mrb=18.0487, mzb=60.584, mt_lean=0.0442, mrf=231.0726, mer=74.6015, mt=410.775, rf=261.4305, rb=126.4855, er=59.577, tz0=50.6694, tr_lean=-0.0127, fm_x=180.0, fm_y=220.0, fm_yb=53.9, ft=211.6875)  # round 10: mattress / tray fit through the engine (v10/mat10.py)
+BED.update(p1w=700.0, p2w=904.0, ph=428.2328, p1x=0.293, p2x=0.7905, py=302.8835, pd=227.9924, p1rot=16.8008, p2rot=16.81, p_th=43.6, p_sag=-16.8, p_z0=34.0)  # round 10: pillow pose + sizes re-fit with head_inner weighted (v10/pw10.py)
 
 
 def platform_bed(mw=1800, ml=2000, lod=2, **_):
@@ -631,7 +707,7 @@ def platform_bed(mw=1800, ml=2000, lod=2, **_):
     kids.append(_grp("Bed plinth", [_pad(Bd.get('pl_in', 36.0), Bd.get('pl_in', 36.0), BW - Bd.get('pl_in', 36.0), BD - Bd.get('pl_ib', 24.0), Bd['rf'] - Bd.get('pl_in', 36.0) + Bd.get('pl_rfd', 0.0), 40, 0, Bd.get('pl_h', 38.0), 4, 3 * s, 1)], "bronze_gold", role="bed"))
     kids.append(_grp("Bronze band", [_pad(-3, -3, BW + 3, BD + 3, Bd['rf'] + 3, Bd['rb'] + 3, Bd.get('bz0', 76.0), Bd.get('bz1', 112.0), 2, 3 * s, 1)], "bronze_gold", role="bed"))
     kids.append(_grp("Shadow line", [_pad(-2, -2, BW + 2, BD + 2, Bd['rf'] + 2, Bd['rb'] + 2, 114, 122, 2, 3 * s, 1)], "black_gloss", role="bed"))
-    kids.append(_grp("Mattress", [_pad(X0 - Bd.get('mxl', 0.0), Y0 - Bd.get('myf', 0.0), X0 + mw + Bd.get('mxr', 0.0), Y0 + ml + Bd.get('myb', 0.0), Bd['mrf'], Bd.get('mrb', 40.0), ft - Bd.get('mzb', 60.0), mt, Bd['mer'], 3 * s, 3, lean=Bd.get('mt_lean', 0.0))], "mattress_cover", role="bed", smooth=True))
+    kids.append(_grp("Mattress", [_pad(X0 - Bd.get('mxl', 0.0), Y0 - Bd.get('myf', 0.0), X0 + mw + Bd.get('mxr', 0.0), Y0 + ml + Bd.get('myb', 0.0), Bd['mrf'], Bd.get('mrb', 40.0), ft - Bd.get('mzb', 60.0), mt, Bd['mer'], 3 * s, 3, lean=Bd.get('mt_lean', 0.0), **_mfold(Bd, ft - Bd.get('mzb', 60.0), mt))], "mattress_cover", role="bed", smooth=True))
     mp_ = [(*p_, mt - 9.0) for p_ in _rr_pts(X0 + 7, Y0 + 7, X0 + mw - 7, Y0 + ml - 7, 113, 33, 3 * s)]
     kids.append(_grp("Mattress piping", [tube(mp_ + mp_[:1], 6.0, 6)], "mattress_cover", role="bed", smooth=True))
     # headboard: wide back pad (large rounded top corners) and a proud inner pad inset 60 from its top and sides

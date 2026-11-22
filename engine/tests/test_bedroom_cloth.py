@@ -20,18 +20,20 @@ class PlumpPillow(unittest.TestCase):
 
 
 class BakedCloth(unittest.TestCase):
-    """Round 8: duvet.npz and throw.npz come from the Blender cloth sim (tools/bed_cloth_sim.py + bed_cloth_bake.py); the duvet covers the whole mattress and its skirt is its own closed slab."""
+    """Duvet.npz and throw.npz come from the Blender cloth sim (tools/bed_cloth_sim.py + bed_cloth_bake.py). Round 10 (photo 39): the white sheet is only the upper part of the bed,
+    the foot half is the thick taupe duvet fold (the 'mattress' region), so the baked duvet must NOT reach the foot."""
 
-    def test_assets_exist_and_duvet_covers_the_mattress(self):
+    def test_assets_exist_and_duvet_is_the_upper_sheet(self):
         import os
         import numpy as np
         for n in ("duvet", "throw"):
             self.assertTrue(os.path.isfile(os.path.join(bf.CLOTH_DIR, n + ".npz")), n)
         v = np.load(os.path.join(bf.CLOTH_DIR, "duvet.npz"))["verts"]
         B = bf.BED
-        self.assertLess(v[:, 0].min(), B["fm_x"] + 30)                 # reaches the mattress' left edge and beyond (hangs over the side)
+        self.assertLess(v[:, 0].min(), B["fm_x"] + 30)                 # spans the mattress width (hangs over the left side)
         self.assertGreater(v[:, 0].max(), B["fm_x"] + B["mw"] - 30)
-        self.assertLess(v[:, 1].min(), B["fm_y"] + 60)                 # and the foot
+        self.assertGreater(v[:, 1].min(), B["fm_y"] + 300)             # the foot of the bed stays the taupe fold, not white sheet
+        self.assertGreater(v[:, 1].max(), B["fm_y"] + B["ml"] - 200)   # and the sheet reaches the pillows at the head
         self.assertLess(v[:, 2].min(), B["mt"] - 100)                  # skirt hangs down the mattress side
 
     def test_skirt_split_halves_are_closed(self):
