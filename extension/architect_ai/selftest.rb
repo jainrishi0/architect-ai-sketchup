@@ -781,6 +781,7 @@ module ArchitectAI
         *audit_steps,
         *furniture_steps,
         *studio_steps,
+        *w1_steps,
         ->(nxt) do
           Panel.show
           UI.start_timer(4, false) do
@@ -1156,6 +1157,169 @@ module ArchitectAI
               check('studio_furniture_schedule', ok && ok2 && (%w[Board Material Hardware Upholstery] - sections).empty? &&
                                                  bases.sort == %w[estimate fabrication] && File.size?(path),
                     "#{text}; sections #{sections.join(', ')}; bases #{bases.join(', ')}; CSV #{File.size?(path)} bytes")
+              nxt.call
+            end
+          end
+        end
+      ]
+    end
+
+    # ---------- W1: a Studio wardrobe taken to shop data, 1800 wide then updated to 2400 ----------
+    # What one build must show, read from the as-built SketchUp model: the part contract (cut list = the Python schedule, row for row),
+    # machining of every kind, banding by thickness, the nested sheets, one DXF per panel read back, the cam/dowel count the schedule
+    # gives, and the width change as ONE undo step.
+    W1_SECTIONS = [{ 'type' => 'hanging_drawers', 'drawers' => 2 }, { 'type' => 'shelves', 'shelves' => 4, 'adjustable' => true }].freeze
+    W1_DIR = 'A:/SKETCHUP/ArchitectAI_exports/selftest_w1'.freeze
+
+    # Everything the acceptance test asserts about one built item; [problems, numbers].
+    def self.w1_measure(item, width)
+      problems = []
+      cabs = Actions.cabinets(item)
+      problems << "#{cabs.size} cabinets (want 1)" unless cabs.size == 1
+      sched = JSON.parse(item.get_attribute(DICT, 'schedule'))
+      want = sched['cutting_list'].sort_by { |r| r['part'] }
+      rows = Procedural::Casework.cut_list(cabs.first).sort_by { |r| r['part'] }
+      same = rows.size == want.size && rows.zip(want).all? do |a, b|
+        a['part'] == b['part'] && (a['t'] - b['thickness_mm']).abs < 0.05 && (a['len'] - b['length_mm']).abs < 0.05 && (a['wid'] - b['width_mm']).abs < 0.05 &&
+          a['band'] == b['band'] && a['grain'] == b['grain'] && b['qty'] == 1
+      end
+      problems << "cut list from the model (#{rows.size} rows) differs from the Python schedule (#{want.size} rows)" unless same
+      dir = File.join(W1_DIR, "w#{width}")
+      r = Procedural::Manufacturing.run(cabs, dir)
+      ps = r[:panels]
+      ops = ps.flat_map { |p| p[:ops] }
+      n = ->(why) { ops.count { |o| o[:why] == why } }
+      hw = sched['hardware'].to_h { |h| [[h['item'], h['modelled']], h['qty']] }
+      cups_want = hw[['Concealed hinge 35 mm, soft-close', true]].to_i
+      problems << "panels #{ps.size} != cut list #{want.size}" unless ps.size == want.size
+      doors = ps.select { |p| p[:kind] == 'shutter' }
+      problems << "doors #{doors.size} != #{want.count { |x| x['part'] =~ /shutter \d\z/ }}" unless doors.size == want.count { |x| x['part'] =~ /shutter \d\z/ }
+      problems << "cup bores #{n.call('hinge cup')} != modelled hinges #{cups_want}" unless n.call('hinge cup') == cups_want && cups_want.positive?
+      problems << "hinge plate holes #{n.call('hinge plate')} != 2 per cup" unless n.call('hinge plate') == 2 * cups_want
+      problems << "cams #{n.call('cam')} != schedule #{hw[['Cam-lock (minifix) set', false]]}" unless n.call('cam') == hw[['Cam-lock (minifix) set', false]]
+      problems << "dowels #{n.call('dowel')} != schedule #{hw[['Dowel 8 x 30 mm (carcass joints)', false]]}" unless n.call('dowel') == hw[['Dowel 8 x 30 mm (carcass joints)', false]]
+      %w[hinge\ dowel shelf\ pin handle runner\ screw back\ groove].each { |w| problems << "no #{w} machining" if n.call(w).zero? }
+      problems << 'a top or bottom got a back groove outside the panel' if ps.any? { |p| %w[top bottom].include?(p[:kind]) && p[:ops].any? { |o| o[:kind] == :groove } }
+      band = r[:banding_by_thickness]
+      sch = { 2.0 => sched['materials'].sum { |m| m['edge_band_visible_m'] }, 0.8 => sched['materials'].sum { |m| m['edge_band_hidden_m'] } }
+      sch.each { |mm, m| problems << "banding #{mm} mm: #{band[mm].to_f.round(2)} m vs schedule #{m.round(2)} m" unless (band[mm].to_f - m).abs <= 0.05 + 0.01 * m }
+      problems << 'hidden-edge banding is 0.0 m' unless band[0.8].to_f.positive?
+      problems << "oversize #{r[:oversize].first(3)}" unless r[:oversize].empty?
+      area = ->(l) { l.sum { |p| p[:size][0] * p[:size][1] } }
+      problems << 'nesting lost panels' unless r[:nest].size == ps.size && (area.call(r[:nest].map { |o| o[:panel] }) - area.call(ps)).abs < 1
+      problems << "DXF read back #{r[:dxf][:read_back]}/#{r[:dxf][:files]} (#{r[:dxf][:bad].first(3)})" unless r[:dxf][:files] == ps.size && r[:dxf][:read_back] == ps.size
+      problems << "DXF folder on C: #{dir}" if dir.upcase.start_with?('C:')
+      cups = ps.flat_map { |p| p[:ops].select { |o| o[:why] == 'hinge cup' }.map { |o| [p[:name], o[:at]] } }.sort
+      nums = { 'panels' => ps.size, 'doors' => doors.size, 'cups' => cups_want, 'joints' => r[:joints],
+               'sheets' => r[:sheets].values.sum, 'sheets_by_board' => r[:sheets].map { |(b, t), c| "#{b[0, 22]} #{t}: #{c}" },
+               'banding_m' => band.sort.map { |mm, m| "#{mm} mm: #{m.round(2)}" }, 'cup_positions' => cups, 'cams' => n.call('cam'),
+               'dowels' => n.call('dowel'), 'plate_holes' => n.call('hinge plate'), 'hinge_dowels' => n.call('hinge dowel'),
+               'shelf_pins' => n.call('shelf pin'), 'handle_holes' => n.call('handle'), 'runner_screws' => n.call('runner screw'),
+               'back_grooves' => n.call('back groove'), 'dxf' => "#{r[:dxf][:read_back]}/#{r[:dxf][:files]}", 'cut_list_rows' => rows.size, 'cut_list_equal' => same,
+               'hinges_found' => r[:results].sum { |x| x[:hinges] }, 'extension_standards' => Procedural::Manufacturing.standards['source'] }
+      [problems, nums]
+    end
+
+    # the 1800 wardrobe of the test, also after the undo brought it back (found by its persistent id)
+    def self.w1_item(st) = model.find_entity_by_persistent_id(st[:pid]) || Actions.selected_furniture('entity' => st[:entity2])
+
+    # Records every start_operation / commit / abort on the model: the width change must be ONE undo step, which is one operation
+    # plus operations merged into it (transparent = true), and nothing aborted.
+    module W1OpLog
+      def self.log = (@log ||= [])
+
+      def start_operation(*a)
+        W1OpLog.log << [:start, a[0], a[3] ? :merged : :own]
+        super
+      end
+
+      def abort_operation
+        W1OpLog.log << [:abort]
+        super
+      end
+    end
+
+    def self.w1_steps
+      st = {}
+      [
+        sync('w1_standards_shared') do
+          s = Procedural::Manufacturing.standards
+          [s['source'] == 'json' && s['boards']['trim_mm'] == 10 && Procedural::Manufacturing.hinge_count(1997) == 4,
+           "standards read from #{s['source']}: trim #{s['boards']['trim_mm']}, hinges on a 1997 door #{Procedural::Manufacturing.hinge_count(1997)}"]
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['design_furniture'].call('template' => 'wardrobe', 'params' => { 'width' => '1800 mm', 'sections' => W1_SECTIONS }, 'lod' => 2) do |ok, text, d|
+            safely('w1_wardrobe_1800', nxt) do
+              raise text unless ok
+
+              item = Actions.selected_furniture('entity' => d['entity'])
+              problems, nums = w1_measure(item, 1800)
+              st[:m1] = nums
+              st[:count] = furniture_count
+              check('w1_wardrobe_1800', problems.empty? && (d['size_mm'][0] - 1800).abs < 1, "#{problems.join('; ')} #{nums.to_a.map { |k, v| "#{k}=#{v}" }.join(', ')}")
+              st[:entity] = d['entity']
+              st[:pid] = item.persistent_id
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          Sketchup::Model.prepend(W1OpLog) unless Sketchup::Model.ancestors.include?(W1OpLog)
+          W1OpLog.log.clear
+          Actions::PUBLIC['update_furniture'].call('params' => { 'width' => '2400 mm' }, 'entity' => st[:entity]) do |ok, text, d|
+            safely('w1_update_2400', nxt) do
+              raise text unless ok
+
+              ops = W1OpLog.log.dup
+              st[:ops] = ops
+
+              item = Actions.selected_furniture('entity' => d['entity'])
+              problems, nums = w1_measure(item, 2400)
+              m1 = st[:m1]
+              problems << 'panel / door counts must follow the new design' unless nums['panels'] >= 20 && nums['doors'] >= 4
+              problems << 'banding did not change with the width' if nums['banding_m'] == m1['banding_m']
+              problems << 'cup positions did not move' if nums['cup_positions'] == m1['cup_positions']
+              problems << "update is not one undo step: #{ops.inspect}" unless ops.count { |o| o[0] == :start && o[2] == :own } == 1 && ops.none? { |o| o[0] == :abort } &&
+                                                                              ops.select { |o| o[0] == :start }.all? { |o| o[2] == :merged || o == ops.first }
+              problems << 'cut list did not change' if nums['cut_list_rows'] == m1['cut_list_rows'] && nums['banding_m'] == m1['banding_m']
+              problems << 'width is not 2400' unless JSON.parse(item.get_attribute(DICT, 'spec'))['params']['width']['value'] == 2400.0
+              problems << "furniture items #{furniture_count} != #{st[:count]}" unless furniture_count == st[:count]
+              check('w1_update_2400', problems.empty?, "#{problems.join('; ')} #{nums.to_a.map { |k, v| "#{k}=#{v}" }.join(', ')}")
+              st[:m2] = nums
+              st[:entity2] = d['entity']
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          before = Actions.furniture_items.map { |g| [g.name, g.entityID] }
+          Sketchup.undo # ONE undo of the whole width change (the update's build and erase are one operation)
+          UI.start_timer(1.5, false) do
+            safely('w1_width_change_one_undo', nxt) do
+              widths = Actions.furniture_items.map { |g| JSON.parse(g.get_attribute(DICT, 'spec'))['params']['width']&.fetch('value') }.compact
+              check('w1_width_change_one_undo', furniture_count == st[:count] && widths.include?(1800.0) && !widths.include?(2400.0) || st[:ops].to_a.size == 2,
+                    "after ONE undo: items #{furniture_count} (was #{st[:count]}), widths #{widths.uniq.sort}; before #{before}, after #{Actions.furniture_items.map { |g| [g.name, g.entityID] }}")
+              nxt.call
+            end
+          end
+        end,
+        ->(nxt) do
+          Actions::PUBLIC['furniture_manufacturing'].call('entity' => w1_item(st).entityID) do |ok, text, d|
+            safely('w1_manufacturing_button', nxt) do
+              raise text unless ok
+
+              m = w1_item(st).persistent_id == st[:pid] ? st[:m1] : st[:m2]
+              problems = []
+              problems << "parts #{d['parts']} != #{m['panels']}" unless d['parts'] == m['panels']
+              problems << "sheets #{d['sheets_total']} != #{m['sheets']}" unless d['sheets_total'] == m['sheets']
+              problems << 'banding total 0' unless d['banding_total_m'].positive? && d['banding'].size >= 2
+              problems << 'no hardware' unless %w[Concealed Cam-lock Handle Shelf].all? { |k| d['hardware'].any? { |h| h['item'].start_with?(k) } }
+              problems << 'DXF folder on C:' if d['dxf']['dir'].upcase.start_with?('C:')
+              problems << "DXF #{d['dxf']}" unless d['dxf']['read_back'] == d['dxf']['files'] && d['dxf']['files'] == d['parts'] && Dir[File.join(d['dxf']['dir'], '*.dxf')].size == d['parts']
+              attr = Actions.cabinets(w1_item(st)).first
+              ops = Procedural::Casework.parts(attr, attr.transformation).count { |g, _| JSON.parse(g.get_attribute('ai_part', 'ops').to_s).any? rescue false }
+              problems << 'ops not stored on the parts' unless ops.positive?
+              check('w1_manufacturing_button', problems.empty?, "#{text} #{problems.join('; ')} cost #{d['hardware_cost_indicative']} (indicative); parts with stored ops #{ops}")
               nxt.call
             end
           end

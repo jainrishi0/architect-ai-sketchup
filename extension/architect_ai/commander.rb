@@ -157,6 +157,7 @@ module ArchitectAI
         'ar_export' => ['Export the model for AR / VR viewing (a .glb or .usdz file next to the project) and open its folder', false, o('format' => e('glb', 'usdz'))],
         'furniture_schedule' => ['Furniture schedule of every ARCHITECT AI furniture piece in the model: items, sizes, boards, hardware, upholstery totals (read-only)', false, o],
         'furniture_schedule_export' => ['Save the last furniture schedule as a CSV file (a Save dialog opens); run furniture_schedule first', false, o],
+        'furniture_manufacturing' => ['Shop data of the selected furniture piece: machining (hinge cups, plate holes, shelf pins, cams, dowels, grooves, handle holes, runner screws), nesting on sheets, edge banding metres per thickness, hardware counts and one DXF per panel (folder beside the model or under A:\SKETCHUP\ArchitectAI_exports; never C:)', false, o],
         'apply_material' => ['Apply one material to the selected faces, groups or components: material {name, color [r, g, b] 0-255, alpha 0-1 optional}, e.g. walnut brown [92, 64, 51]', true,
                              o({ 'material' => o({ 'name' => t, 'color' => { 'type' => 'array', 'items' => n }, 'alpha' => n }, %w[name color]) }, ['material'])],
         'layers_toggle' => ['Hide or show one building layer (roof, walls, structure, openings, finishes, ceilings, furniture, decor, lighting, landscape): visible true shows, false hides; storey or room_id optional', true,

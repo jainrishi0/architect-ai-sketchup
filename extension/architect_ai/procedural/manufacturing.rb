@@ -1,4 +1,4 @@
-# Architect AI Procedural Design Engine - furniture manufacturing (P5 / P6; benchmark F).
+# Architect AI Procedural Design Engine - furniture manufacturing (P5 / P6; benchmark F; W1 for Studio pieces).
 # From a casework cabinet in the model to shop data: every board part as a flat panel (its length, width and
 # thickness axes found from its measured box), the machining on each panel worked out from the assembly as built -
 # hinge cup bores where the model's hinges are, mounting-plate holes on the side beside them, shelf-pin holes under
@@ -6,6 +6,14 @@
 # 2440 x 1220 boards (kerf, trim, grain kept), edge banding and hardware totals, and one DXF per panel (outline, drill
 # layers named by diameter and depth, grooves, edge bores) that is read back. System 32 figures: 37 from the front
 # edge, 32 pitch; cup 35 x 13; minifix cam 15 at 34, bolt 5; dowel 8.
+#
+# Two builders feed it. Engine B (procedural/casework.rb) names its parts and hardware groups; engine A (the Furniture Studio,
+# Python furniture/*.py built by builder.rb) writes the shared `ai_part` contract on every board instance (part, kind, board, t,
+# len, wid, band, band_t, grain) and an `ai_hw` record on every fitting (hinge cup, handle holes, runner boxes). machine() matches
+# on `kind`; the name patterns stay as the fallback for B's parts. Drilling figures, sheet size, trim and kerf are read from the
+# shared JSON (engine/architect_engine/furniture/standards: hardware.json, india.json); the constants below are only the fallback.
+require 'json'
+
 module ArchitectAI
   module Procedural
     module Manufacturing
@@ -15,27 +23,89 @@ module ArchitectAI
       SHEETS = { 'HDHMR' => [2440.0, 1830.0] }.freeze # 6 mm backs come 8 x 6 ft: a wardrobe back fits whole
       KERF = 4.0
       TRIM = 10.0
-      BOARD = /plywood|HDHMR|MDF|laminate/i # parts that are cut from sheets (not runners, glass or aluminium)
+      BOARD = /plywood|HDHMR|MDF|laminate|particle|solid wood|veneer/i # parts that are cut from sheets (not runners, glass or aluminium)
+      # the part kind of a part with no `kind` in its record (engine B's names)
+      KIND_BY_NAME = [[/\ASide( |\z)/, 'side'], [/\APartition/, 'partition'], [/\ATop\z/, 'top'], [/\ABottom\z/, 'bottom'], [/\APlinth/, 'plinth'],
+                      [/\ABack\b/, 'back'], [/shutter \d\z/, 'shutter'], [/drawer \d front\z/, 'drawer_front'], [/shelf \d+\z/, 'shelf_adj']].freeze
+      CARCASS = %w[side partition top bottom plinth shelf_fixed].freeze # panels that meet at cam-and-dowel joints
+      SUPPORT = %w[side partition].freeze # vertical carcass panels that carry hinge plates, shelf pins and runners
+
+      # The shared standards (hardware.json + india.json), read from the engine folder; the fallback below holds the same figures.
+      def standards
+        @standards ||= load_standards
+      end
+
+      def load_standards
+        dirs = [(ArchitectAI::Engine.config || {})['engine_dir'], File.expand_path('../../../engine', __dir__)].compact
+        dir = dirs.map { |d| File.join(d, 'architect_engine', 'furniture', 'standards') }.find { |d| File.exist?(File.join(d, 'hardware.json')) }
+        return FALLBACK.merge('source' => 'fallback') unless dir
+
+        { 'hw' => JSON.parse(File.read(File.join(dir, 'hardware.json'))), 'boards' => JSON.parse(File.read(File.join(dir, 'india.json')))['boards'],
+          'casework' => JSON.parse(File.read(File.join(dir, 'india.json')))['casework'], 'source' => 'json' }
+      rescue StandardError
+        FALLBACK.merge('source' => 'fallback')
+      end
+
+      FALLBACK = {
+        'hw' => { 'hinges' => { 'cup' => { 'cup_d_mm' => 35, 'cup_depth_mm' => 13, 'cup_edge_mm' => 22.0, 'unit_price' => 55,
+                                           'cup_dowel' => { 'd_mm' => 8, 'depth_mm' => 10, 'pitch_mm' => 45, 'behind_cup_mm' => 9.5 },
+                                           'plate' => { 'holes' => { 'd_mm' => 5, 'depth_mm' => 13, 'pitch_mm' => 32, 'front_mm' => 37 } } } },
+                  'slides' => { 'telescopic' => { 'unit_price' => 650, 'screws' => { 'd_mm' => 4, 'depth_mm' => 11, 'first_mm' => 37, 'pitch_mm' => 224, 'count' => 3 } } },
+                  'cams' => { 'minifix' => { 'cam_d_mm' => 15, 'cam_depth_mm' => 13, 'cam_from_end_mm' => 34, 'bolt_edge' => { 'd_mm' => 8, 'depth_mm' => 34 },
+                                             'bolt_face' => { 'd_mm' => 5, 'depth_mm' => 11 }, 'inset_mm' => 37, 'pitch_mm' => 400, 'min_per_joint' => 2, 'unit_price' => 18 } },
+                  'dowels' => { 'wood' => { 'd_mm' => 8, 'edge_depth_mm' => 25, 'face_depth_mm' => 12, 'joint_min_length_mm' => 300, 'unit_price' => 2 } },
+                  'shelf_pins' => { 'system32' => { 'd_mm' => 5, 'depth_mm' => 13, 'pitch_mm' => 32, 'front_mm' => 37, 'below_shelf_mm' => 6, 'unit_price' => 3 } },
+                  'handles' => { 'bar' => { 'hole_d_mm' => 5, 'unit_price' => 220 } },
+                  'back_groove' => { 'width_mm' => 8, 'depth_mm' => 8 } },
+        'boards' => { 'sheet_mm' => [2440, 1220], 'trim_mm' => 10, 'kerf_mm' => 4, 'edge_band_visible_mm' => 2.0, 'edge_band_hidden_mm' => 0.8 },
+        'casework' => { 'hinge_rule' => [[900, 2], [1600, 3], [2000, 4], [2400, 5], [99_999, 6]] }
+      }.freeze
+
+      def hw = standards['hw']
+
+      def sheet_size = standards['boards']['sheet_mm'].map(&:to_f)
+
+      # How many hinges a door of this height takes: the shared rule (india.json casework.hinge_rule), read by the Python engine too.
+      def hinge_count(height_mm) = standards['casework']['hinge_rule'].find { |limit, _| height_mm <= limit }&.last || 2
+
+      # Cams and dowels for one carcass butt joint whose contact is `length` mm long: the one rule (Python: hardware.joint_fittings).
+      def joint_fittings(length)
+        c, d = hw['cams']['minifix'], hw['dowels']['wood']
+        cams = [c['min_per_joint'], (length / c['pitch_mm'].to_f).ceil].max
+        [cams, length > d['joint_min_length_mm'] ? [1, cams - 1].max : 0]
+      end
+
+      def kind_of(rec)
+        k = rec['kind'].to_s
+        return k unless k.empty?
+
+        KIND_BY_NAME.find { |re, _| rec['part'].to_s =~ re }&.last
+      end
+
+      # The world bounding box of a group or instance whose definition is seen through transformation tr: [min, max] in mm.
+      def world_box(g, tr)
+        b = Geom::BoundingBox.new
+        db = g.definition.bounds
+        8.times { |k| b.add(tr * db.corner(k)) }
+        [[b.min.x, b.min.y, b.min.z].map(&:to_mm), [b.max.x, b.max.y, b.max.z].map(&:to_mm)]
+      end
 
       # Every board part of a cabinet as a panel: the record, the world box, and the axes: L (the record's length),
       # W, T (thickness). Points map to panel coordinates [L, W] measured from the box's low corner.
       def panels(cab)
         Casework.parts(cab, cab.transformation).filter_map do |g, tr|
-          rec = %w[part board t len wid band grain].to_h { |k| [k, g.get_attribute(Casework::PART, k)] }
+          rec = %w[part kind board t len wid band grain].to_h { |k| [k, g.get_attribute(Casework::PART, k)] }
           next unless rec['board'].to_s =~ BOARD
 
-          b = Geom::BoundingBox.new
-          db = g.definition.bounds
-          8.times { |k| b.add(tr * db.corner(k)) }
-          mn = [b.min.x, b.min.y, b.min.z].map(&:to_mm)
-          mx = [b.max.x, b.max.y, b.max.z].map(&:to_mm)
+          rec['band_t'] = (JSON.parse(g.get_attribute(Casework::PART, 'band_t').to_s) rescue {}) || {}
+          mn, mx = world_box(g, tr)
           ext = mx.zip(mn).map { |a, c| a - c }
           ta = (0..2).min_by { |i| (ext[i] - rec['t'].to_f).abs }
           rest = [0, 1, 2] - [ta]
           # length axis: the one matching the record's length; on a tie (a square panel) the vertical one, then x
           la = rest.min_by { |i| [((ext[i] - rec['len'].to_f).abs / 0.5).round, i == 2 ? 0 : 1, i] }
           wa = (rest - [la]).first
-          { g: g, rec: rec, name: rec['part'], min: mn, max: mx, axes: [la, wa, ta], size: [ext[la], ext[wa], ext[ta]], ops: [] }
+          { g: g, rec: rec, name: rec['part'], kind: kind_of(rec), min: mn, max: mx, axes: [la, wa, ta], size: [ext[la], ext[wa], ext[ta]], ops: [] }
         end
       end
 
@@ -45,7 +115,7 @@ module ArchitectAI
 
       # The vertical carcass panel (side or partition) nearest to world point pt across x, covering it in y and z.
       def support(ps, pt)
-        ps.select { |p| p[:name] =~ /\A(Side [LR]|Partition)/ && p[:min][2] <= pt[2] && p[:max][2] >= pt[2] && p[:min][1] <= pt[1] + 1 && p[:max][1] >= pt[1] - 1 }
+        ps.select { |p| SUPPORT.include?(p[:kind]) && p[:min][2] <= pt[2] && p[:max][2] >= pt[2] && p[:min][1] <= pt[1] + 1 && p[:max][1] >= pt[1] - 1 }
           .min_by { |p| ((p[:min][0] + p[:max][0]) / 2 - pt[0]).abs }
       end
 
@@ -60,64 +130,123 @@ module ArchitectAI
         inner[ta] > c ? 'B' : 'A'
       end
 
+      # Every non-board group or instance under the cabinet (movers, hinges, handles, runners, rods): [entity, world transformation,
+      # the definition that holds it]. Board parts are panels() and are not entered.
+      def fittings(cab)
+        out = []
+        walk = lambda do |inst, tr|
+          inst.definition.entities.each do |x|
+            next unless x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)
+            next if x.get_attribute(Casework::PART, 'part')
+
+            t = tr * x.transformation
+            out << [x, t, inst.definition]
+            walk.call(x, t)
+          end
+        end
+        walk.call(cab, cab.transformation)
+        out
+      end
+
+      def hw_record(x)
+        json = x.get_attribute('ai_hw', 'json')
+        json ? JSON.parse(json) : nil
+      rescue StandardError
+        nil
+      end
+
+      def pt_mm(tr, p) = (tr * Geom::Point3d.new(p[0].mm, p[1].mm, p[2].mm)).to_a.map(&:to_mm)
+
       # Work out the machining of a cabinet's panels from the cabinet as built (an unrotated cabinet: doors face -y,
-      # depth along y). Every op says its face: A / B, THRU or EDGE. Returns the panels with their ops and the joints.
+      # depth along y). Every op says its face: A / B, THRU or EDGE. Returns the panels with their ops, the joints and the
+      # fittings found: { panels:, joints:, hinges:, handles:, runners: } (runners: one per runner box).
       def machine(cab)
         ps = panels(cab)
-        by = ->(re) { ps.select { |p| p[:name] =~ re } }
+        by = ->(*kinds) { ps.select { |p| kinds.include?(p[:kind]) } }
         cc = cab.bounds.center.to_a.map(&:to_mm)
         dr = ->(p, pt, d, depth, why, **tag) { p[:ops] << { kind: :drill, at: at(p, pt), d: d, depth: depth, why: why, face: tag.delete(:face) || side_of(p, pt, cc), **tag } }
-        comps = cab.definition.entities.grep(Sketchup::ComponentInstance)
-        # hinge cups on the doors, where the model's hinges are, and the mounting plates on the side beside them
-        comps.each do |comp|
-          tr = cab.transformation * comp.transformation
-          door = ps.find { |p| p[:g].parent == comp.definition && p[:name] =~ /shutter \d\z/ } or next
-          comp.definition.entities.grep(Sketchup::Group).select { |h| h.name =~ /\ACup hinge/ }.each do |h|
-            cup = h.entities.grep(Sketchup::Group).find { |x| x.name == 'Cup' }
-            c = wc(tr * h.transformation * cup.transformation, cup)
-            hid = "#{cab.name} #{h.persistent_id}" # ties the mounting-plate holes to their cup
-            dr.call(door, c, 35, 13, 'hinge cup', id: hid)
-            [-22.5, 22.5].each { |dz| dr.call(door, [c[0] + (door[:min][0] + door[:max][0] < 2 * c[0] ? -9.5 : 9.5), c[1], c[2] + dz], 8, 10, 'hinge dowel') }
-            side = support(ps, [c[0], door[:max][1] + 40, c[2]])
-            [-16, 16].each { |dz| dr.call(side, [c[0], side[:min][1] + 37, c[2] + dz], 5, 13, 'hinge plate', pair: hid) } if side
+        fit = fittings(cab)
+        found = { hinges: 0, handles: 0, runners: 0 }
+        cup = hw['hinges']['cup']
+        # hinge cups on the doors, where the model's hinges are, and the mounting plates on the side beside them. A hinge is an `ai_hw`
+        # record (engine A, a child of the door's mover) or a group named 'Cup hinge' with a 'Cup' child (engine B).
+        fit.each do |x, tr, pdef|
+          rec = hw_record(x)
+          if rec && rec['type'] == 'cup_hinge'
+            c = tr.origin.to_a.map(&:to_mm)
+            d, depth = rec['d'] || cup['cup_d_mm'], rec['depth'] || cup['cup_depth_mm']
+          elsif x.name =~ /\ACup hinge/ && x.is_a?(Sketchup::Group)
+            cg = x.entities.grep(Sketchup::Group).find { |y| y.name == 'Cup' } or next
+            c = wc(tr * cg.transformation, cg)
+            d, depth = cup['cup_d_mm'], cup['cup_depth_mm']
+          else
+            next
           end
+          door = ps.find { |p| p[:g].parent == pdef && p[:kind] == 'shutter' } or next
+          found[:hinges] += 1
+          hid = "#{cab.name} #{x.persistent_id}" # ties the mounting-plate holes to their cup
+          dr.call(door, c, d, depth, 'hinge cup', id: hid)
+          dw = cup['cup_dowel']
+          [-1, 1].each { |s| dr.call(door, [c[0] + (door[:min][0] + door[:max][0] < 2 * c[0] ? -dw['behind_cup_mm'] : dw['behind_cup_mm']), c[1], c[2] + s * dw['pitch_mm'] / 2.0], dw['d_mm'], dw['depth_mm'], 'hinge dowel') }
+          side = support(ps, [c[0], door[:max][1] + 40, c[2]])
+          ph = cup['plate']['holes']
+          [-1, 1].each { |s| dr.call(side, [c[0], side[:min][1] + ph['front_mm'], c[2] + s * ph['pitch_mm'] / 2.0], ph['d_mm'], ph['depth_mm'], 'hinge plate', pair: hid) } if side
         end
-        # handle holes through the doors and drawer fronts, at the handle stand-offs
-        comps.each do |comp|
-          tr = cab.transformation * comp.transformation
-          front = ps.find { |p| p[:g].parent == comp.definition && p[:name] =~ /(shutter \d|drawer \d front)\z/ } or next
-          comp.definition.entities.grep(Sketchup::Group).select { |x| x.name == 'Bar handle' }.each do |hg|
-            hg.entities.grep(Sketchup::Group).select { |x| x.name == 'Stand-off' }.each do |s|
-              dr.call(front, wc(tr * hg.transformation * s.transformation, s), 5, front[:size][2], 'handle', face: 'THRU')
+        # handle holes through the doors and drawer fronts: engine A's handle records list its holes; engine B's bar handle has stand-offs
+        fit.each do |x, tr, pdef|
+          rec = hw_record(x)
+          front = ps.find { |p| p[:g].parent == pdef && (%w[shutter drawer_front].include?(p[:kind]) || p[:name] =~ /drawer \d front\z/) } or next
+          if rec && rec['type'] == 'handle'
+            found[:handles] += 1
+            rec['holes'].each { |h| dr.call(front, pt_mm(tr, h), rec['d'] || hw['handles'].values.first['hole_d_mm'], front[:size][2], 'handle', face: 'THRU') }
+          elsif x.is_a?(Sketchup::Group) && x.name == 'Bar handle'
+            found[:handles] += 1
+            x.entities.grep(Sketchup::Group).select { |s| s.name == 'Stand-off' }.each do |s|
+              dr.call(front, wc(tr * s.transformation, s), hw['handles']['bar']['hole_d_mm'], front[:size][2], 'handle', face: 'THRU')
             end
           end
         end
-        # shelf pins: two each end of every shelf, System 32: 37 from the carcass front, the rear row on the 32 grid
-        by.call(/shelf \d+\z/).each do |sh|
-          z = sh[:min][2] - 6
+        # shelf pins: two each end of every adjustable shelf, System 32: 37 from the carcass front, the rear row on the 32 grid
+        sp32 = hw['shelf_pins']['system32']
+        by.call('shelf_adj').each do |sh|
+          z = sh[:min][2] - sp32['below_shelf_mm']
           [sh[:min][0] - 2, sh[:max][0] + 2].each do |x|
             sp = support(ps, [x, sh[:min][1] + 40, z]) or next
-            front = sp[:min][1] + 37
-            rear = front + 32 * ((sh[:max][1] - 37 - front) / 32).floor
-            [front, rear].each { |y| dr.call(sp, [x, y, z], 5, 13, 'shelf pin') }
+            front = sp[:min][1] + sp32['front_mm']
+            rear = front + sp32['pitch_mm'] * ((sh[:max][1] - sp32['front_mm'] - front) / sp32['pitch_mm']).floor
+            [front, rear].each { |y| dr.call(sp, [x, y, z], sp32['d_mm'], sp32['depth_mm'], 'shelf pin') }
           end
         end
-        # runner screws: three per runner on the panel it is fixed to, 37 + 224 n from the runner's front
-        comps.each do |comp|
-          tr = cab.transformation * comp.transformation
-          comp.definition.entities.grep(Sketchup::Group).select { |x| x.get_attribute(Casework::PART, 'part').to_s =~ /runner/ }.each do |r|
-            b = Geom::BoundingBox.new
-            8.times { |k| b.add(tr * r.transformation * r.definition.bounds.corner(k)) }
-            y0, y1 = b.min.y.to_mm, b.max.y.to_mm
-            cx, cz = b.center.x.to_mm, b.center.z.to_mm
-            (0..2).map { |k| y0 + 37 + k * 224 }.select { |y| y < y1 - 20 }.each do |y|
-              sp = support(ps, [cx, y, cz])
-              dr.call(sp, [cx, y, cz], 4, 11, 'runner screw') if sp
-            end
+        # runner screws: three per runner on the panel it is fixed to, 37 + 224 n from the runner's front. A runner is an `ai_hw`
+        # record with its boxes (engine A) or a part named 'runner' (engine B).
+        sc = hw['slides']['telescopic']['screws']
+        boxes = []
+        fit.each do |x, tr, _|
+          rec = hw_record(x)
+          next unless rec && rec['type'] == 'runner'
+
+          rec['boxes'].each do |bx|
+            pts = (0..7).map { |k| pt_mm(tr, [bx[(k & 1).zero? ? 0 : 3], bx[(k & 2).zero? ? 1 : 4], bx[(k & 4).zero? ? 2 : 5]]) }
+            boxes << [pts.map { |q| q[1] }.min, pts.map { |q| q[1] }.max, pts.sum { |q| q[0] } / 8.0, pts.sum { |q| q[2] } / 8.0]
           end
         end
-        # cam and dowel connectors where a panel's end meets another panel's face (carcass joints only)
-        fixed = ps.select { |p| p[:name] =~ /\A(Side [LR]|Top|Bottom|Partition|Plinth)/ }
+        Casework.parts(cab, cab.transformation).each do |g, tr|
+          next unless g.get_attribute(Casework::PART, 'part').to_s =~ /runner/
+
+          mn, mx = world_box(g, tr)
+          boxes << [mn[1], mx[1], (mn[0] + mx[0]) / 2.0, (mn[2] + mx[2]) / 2.0]
+        end
+        found[:runners] = boxes.size
+        boxes.each do |y0, y1, cx, cz|
+          (0...sc['count']).map { |k| y0 + sc['first_mm'] + k * sc['pitch_mm'] }.select { |y| y < y1 - 20 }.each do |y|
+            sp = support(ps, [cx, y, cz])
+            dr.call(sp, [cx, y, cz], sc['d_mm'], sc['depth_mm'], 'runner screw') if sp
+          end
+        end
+        # cam and dowel connectors where a panel's end meets another panel's face (carcass joints only; Joinery.joints counts the same)
+        cam = hw['cams']['minifix']
+        dowel = hw['dowels']['wood']
+        fixed = ps.select { |p| CARCASS.include?(p[:kind]) }
         joints = 0
         fixed.permutation(2).each do |a, b|
           la, wa, ta_ = a[:axes]
@@ -130,9 +259,11 @@ module ArchitectAI
           end_l = face[0] # world coordinate of the touching end along a's length
           inner = end_l == a[:min][la] ? 1 : -1
           w0, w1 = a[:min][wa], a[:max][wa]
-          back = a[:name] =~ /\A(Top|Bottom)/ ? 20 : 0 # top and bottom: clear of the back groove
-          cams = w1 - w0 >= 2 * 37 + back + 40 ? [w0 + 37, w1 - 37 - back] : [(w0 + w1) / 2.0] # a narrow panel takes one cam
-          dowels = w1 - w0 > 300 ? [(cams.first + cams.last) / 2.0] : []
+          back = %w[top bottom].include?(a[:kind]) ? 20 : 0 # top and bottom: clear of the back groove
+          ncams, ndowels = joint_fittings(w1 - w0)
+          inset = [cam['inset_mm'], (w1 - w0) / 4.0].min
+          cams = (0...ncams).map { |i| w0 + inset + i * ((w1 - w0) - 2 * inset - back) / (ncams - 1).to_f }
+          dowels = cams.each_cons(2).map { |u, v| (u + v) / 2.0 }.first(ndowels)
           tmid = (a[:min][ta_] + a[:max][ta_]) / 2.0
           pt = lambda do |l, w, t|
             q = [0, 0, 0]
@@ -142,33 +273,50 @@ module ArchitectAI
             q
           end
           cams.each do |w|
-            dr.call(a, pt.call(end_l + inner * 34, w, tmid), 15, 13, 'cam')
-            a[:ops] << { kind: :edge, at: at(a, pt.call(end_l, w, tmid)), d: 8, depth: 34, why: 'cam bolt (edge)', face: 'EDGE' }
-            dr.call(b, pt.call(end_l, w, tmid), 5, 11, 'cam bolt')
+            dr.call(a, pt.call(end_l + inner * cam['cam_from_end_mm'], w, tmid), cam['cam_d_mm'], cam['cam_depth_mm'], 'cam')
+            a[:ops] << { kind: :edge, at: at(a, pt.call(end_l, w, tmid)), d: cam['bolt_edge']['d_mm'], depth: cam['bolt_edge']['depth_mm'], why: 'cam bolt (edge)', face: 'EDGE' }
+            dr.call(b, pt.call(end_l, w, tmid), cam['bolt_face']['d_mm'], cam['bolt_face']['depth_mm'], 'cam bolt')
           end
           dowels.each do |w|
-            a[:ops] << { kind: :edge, at: at(a, pt.call(end_l, w, tmid)), d: 8, depth: 25, why: 'dowel (edge)', face: 'EDGE' }
-            dr.call(b, pt.call(end_l, w, tmid), 8, 12, 'dowel')
+            a[:ops] << { kind: :edge, at: at(a, pt.call(end_l, w, tmid)), d: dowel['d_mm'], depth: dowel['edge_depth_mm'], why: 'dowel (edge)', face: 'EDGE' }
+            dr.call(b, pt.call(end_l, w, tmid), dowel['d_mm'], dowel['face_depth_mm'], 'dowel')
           end
         end
-        # back groove, 8 x 8, on the inner faces of the sides, top and bottom, centred on the back panel
-        back = ps.find { |p| p[:name] == 'Back' }
-        by.call(/\A(Side [LR]|Top|Bottom)\z/).each do |p|
+        # back groove, 8 x 8, on the inner faces of the sides, top and bottom, centred on the back panel; skipped where the groove would
+        # fall outside the panel (engine A's top and bottom stop short of the back rebate)
+        gv = hw['back_groove']
+        back = by.call('back').first
+        by.call('side', 'top', 'bottom').each do |p|
           next unless back && p[:axes][1] == 1 # the panel's width runs with the cabinet's depth
 
           w = (back[:min][1] + back[:max][1]) / 2.0 - p[:min][1]
+          next unless w.between?(0, p[:size][1])
+
           mid = [0, 1, 2].map { |i| (p[:min][i] + p[:max][i]) / 2.0 }
-          p[:ops] << { kind: :groove, from: [0.0, w.round(1)], to: [p[:size][0].round(1), w.round(1)], width: 8, depth: 8, why: 'back groove', face: side_of(p, mid, cc) }
+          p[:ops] << { kind: :groove, from: [0.0, w.round(1)], to: [p[:size][0].round(1), w.round(1)], width: gv['width_mm'], depth: gv['depth_mm'], why: 'back groove', face: side_of(p, mid, cc) }
         end
-        { panels: ps, joints: joints }
+        { panels: ps, joints: joints, **found }
+      end
+
+      # The sheet a board is cut from: its own size for the boards that come bigger (SHEETS), else the standard sheet (india.json).
+      def sheet_for(board) = SHEETS.find { |k, _| board.start_with?(k) }&.last || sheet_size
+
+      def kerf_trim = [standards['boards']['kerf_mm'].to_f, standards['boards']['trim_mm'].to_f]
+
+      # Whether a panel fits its sheet inside the trim (a part with no grain may turn).
+      def fits?(p, trim: kerf_trim[1])
+        sheet = sheet_for(p[:rec]['board'].to_s)
+        ul, uw = sheet[0] - 2 * trim, sheet[1] - 2 * trim
+        l, w = p[:size][0], p[:size][1]
+        (l <= ul && w <= uw) || (p[:rec]['grain'] != 'L' && w <= ul && l <= uw)
       end
 
       # Nest panels (L x W) on sheets: guillotine shelves, widest first; grain 'L' keeps L along the sheet's length,
-      # others may turn. kerf between parts, trim at the sheet edges. Returns [placements, sheets per board].
-      def nest(ps, kerf: KERF, trim: TRIM)
+      # others may turn. kerf between parts, trim at the sheet edges (india.json). Returns [placements, sheets per board].
+      def nest(ps, kerf: kerf_trim[0], trim: kerf_trim[1])
         out = []
-        ps.group_by { |p| [p[:rec]['board'], p[:rec]['t']] }.each do |(board, t), group|
-          sheet = SHEETS.find { |k, _| board.start_with?(k) }&.last || SHEET
+        ps.group_by { |p| [p[:rec]['board'], p[:rec]['t'].to_f] }.each do |(board, t), group|
+          sheet = sheet_for(board)
           usable = [sheet[0] - 2 * trim, sheet[1] - 2 * trim]
           sheets = []
           group.sort_by { |p| [-p[:size][1], -p[:size][0]] }.each do |p|
@@ -207,6 +355,27 @@ module ArchitectAI
         [out, counts]
       end
 
+      # Nest what fits and name what does not (a top longer than a sheet is a part to join or reorder, not a crash):
+      # { placed:, sheets: { [board, t] => n }, oversize: [panel names] }.
+      def nest_all(ps)
+        ok, big = ps.partition { |p| fits?(p) }
+        placed, sheets = nest(ok)
+        { placed: placed, sheets: sheets, oversize: big.map { |p| p[:name] } }
+      end
+
+      # Edge banding in metres by band thickness (mm): each token of a panel's band record counts its length (L) or width (W) at the
+      # thickness the record gives it (2.0 visible, 0.8 hidden; the record is from standards/india.json). Hidden edges count too.
+      def banding_by_thickness(ps)
+        ps.each_with_object(Hash.new(0.0)) do |p, h|
+          p[:rec]['band'].to_s.split.each do |tok|
+            next if tok == '-'
+
+            mm = (p[:rec]['band_t'] || {})[tok] || standards['boards']['edge_band_visible_mm']
+            h[mm.to_f] += (tok.start_with?('L') ? p[:size][0] : p[:size][1]) / 1000.0
+          end
+        end
+      end
+
       # Edge banding in metres by board, from each panel's measured length and width and its banded edges.
       def banding(ps)
         ps.each_with_object(Hash.new(0.0)) do |p, h|
@@ -215,6 +384,41 @@ module ArchitectAI
 
           h[p[:rec]['board']] += (band.count { |b| b.start_with?('L') } * p[:size][0] + band.count { |b| b.start_with?('W') } * p[:size][1]) / 1000.0
         end
+      end
+
+      # Hardware counted from the machining and the fittings found: { item => [qty, indicative unit price] } (prices: hardware.json).
+      def hardware_totals(results)
+        ops = results.flat_map { |r| r[:panels].flat_map { |p| p[:ops] } }
+        n = ->(why) { ops.count { |o| o[:why] == why } }
+        hinge = hw['hinges']['cup']
+        list = {
+          'Concealed hinge 35 mm' => [results.sum { |r| r[:hinges] }, hinge['unit_price']],
+          'Cam-lock (minifix) set' => [n.call('cam'), hw['cams']['minifix']['unit_price']],
+          'Dowel 8 x 30 mm (carcass joints)' => [n.call('dowel'), hw['dowels']['wood']['unit_price']],
+          'Shelf support pin' => [n.call('shelf pin'), hw['shelf_pins']['system32']['unit_price']],
+          'Handle' => [results.sum { |r| r[:handles] }, hw['handles'].values.first['unit_price']],
+          'Telescopic runner (one side)' => [results.sum { |r| r[:runners] }, hw['slides']['telescopic']['unit_price'] / 2.0]
+        }
+        list.reject { |_, (q, _)| q.zero? }
+      end
+
+      # The whole job for a set of cabinets: machine each, nest, band, count hardware and write one DXF per panel into dir (read back).
+      # Returns { panels:, cabinets:, joints:, nest:, sheets:, oversize:, banding:, banding_by_thickness:, hardware:, dxf: { dir:, files:, read_back: } }.
+      def run(cabs, dir)
+        results = cabs.map { |c| machine(c) }
+        ps = results.each_with_index.flat_map do |r, i|
+          r[:panels].each_with_index { |p, k| p[:code] = format('%s_%02d_%03d_%s', 'C', i + 1, k + 1, p[:name].to_s.gsub(/[^A-Za-z0-9]+/, '_')[0, 40]) }
+        end
+        n = nest_all(ps)
+        require 'fileutils'
+        FileUtils.mkdir_p(dir)
+        Dir[File.join(dir, '*.dxf')].each { |f| File.delete(f) }
+        files = ps.map { |p| dxf(p, File.join(dir, "#{p[:code]}.dxf")) }
+        back = files.zip(ps).map { |f, p| [p, read_dxf(f)] }
+        bad = back.reject { |p, r| r[:vertices] == 4 && (r[:outline][0] - p[:size][0]).abs < 0.02 && (r[:outline][1] - p[:size][1]).abs < 0.02 && r[:circles] == p[:ops].count { |o| o[:kind] == :drill } }
+        { panels: ps, results: results, joints: results.sum { |r| r[:joints] }, nest: n[:placed], sheets: n[:sheets], oversize: n[:oversize],
+          banding: banding(ps), banding_by_thickness: banding_by_thickness(ps), hardware: hardware_totals(results),
+          dxf: { dir: dir, files: files.size, read_back: files.size - bad.size, bad: bad.map { |p, _| p[:code] } } }
       end
 
       # The DXF layer of an op: the tool and depth, then the face (A / B, THRU) - the convention CAM layer mapping reads.

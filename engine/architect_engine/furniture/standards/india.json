@@ -5,7 +5,7 @@
   "boards": {
     "carcass_mm": 18, "shutter_mm": 18, "shelf_mm": 18, "back_mm": 8,
     "drawer_side_mm": 12, "drawer_bottom_mm": 6, "rail_mm": 18, "heavy_mm": 25,
-    "sheet_mm": [2440, 1220], "sheet_wastage": 0.15,
+    "sheet_mm": [2440, 1220], "sheet_wastage": 0.15, "trim_mm": 10, "kerf_mm": 4,
     "carcass_material": "Plywood (BWR grade) with 0.8 mm laminate liner",
     "shutter_material": "Plywood with 1 mm decorative laminate",
     "back_material": "Plywood",

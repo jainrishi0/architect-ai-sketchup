@@ -222,6 +222,71 @@ module ArchitectAI
                 'rows' => rows, 'items' => items.size)
     end
 
+    # W1: every role=cabinet instance of a Studio item (kitchen runs, TV units, bookcases and the library's casework all build theirs
+    # with the one cabinet builder). Manufacturing reads the inner cabinet, never the item root that a room may rotate.
+    def self.cabinets(item)
+      out = []
+      walk = lambda do |ents|
+        ents.each do |x|
+          next unless x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)
+          next if x.get_attribute('ai_part', 'part')
+
+          x.get_attribute(DICT, 'role') == 'cabinet' ? out << x : walk.call(x.definition.entities)
+        end
+      end
+      walk.call(item.entities)
+      out
+    end
+
+    # Never C:. Beside the saved model (when it is not on C:), else A:\SKETCHUP\ArchitectAI_exports.
+    def self.manufacturing_dir(item)
+      stamp = item.name.to_s.gsub(/[^A-Za-z0-9]+/, '_')[0, 40]
+      here = model.path.to_s.empty? ? nil : File.dirname(model.path)
+      base = here && !here.upcase.start_with?('C:') ? File.join(here, 'ArchitectAI_manufacturing') : 'A:/SKETCHUP/ArchitectAI_exports/manufacturing'
+      base = 'A:/SKETCHUP/ArchitectAI_exports/manufacturing' unless File.directory?(File.dirname(base)) # UNC or unreachable folder
+      return nil if base.upcase.start_with?('C:') || !File.directory?(base[0, 3])
+
+      File.join(base, "#{stamp}_#{item.persistent_id}")
+    end
+
+    # The piece's shop data: machine, nest, band and write a DXF per panel for every cabinet in it. A piece built at LOD 1 has no hinges
+    # or drawer boxes to machine: it is rebuilt at LOD 2 first (one undo step, as an update).
+    def self.furniture_manufacturing(args, &done)
+      item = selected_furniture(args) or return done.call(false, 'Select an ARCHITECT AI furniture item first')
+      raw = item.get_attribute(DICT, 'spec').to_s
+      return done.call(false, 'Only Furniture Studio pieces can be manufactured') if raw.empty?
+
+      spec = JSON.parse(raw) rescue {}
+      if spec['lod'].to_i < 2
+        return update_furniture(args.merge('lod' => 2, 'style' => spec['style'], 'entity' => item.entityID)) do |ok, text, data = nil|
+          next done.call(false, "Rebuilding at LOD 2 failed: #{text}") unless ok
+
+          furniture_manufacturing(args.merge('entity' => data && data['entity']), &done)
+        end
+      end
+      guard(done) do
+        cabs = cabinets(item)
+        next done.call(false, "#{item.name} has no cabinet to manufacture (casework pieces only)") if cabs.empty?
+
+        dir = manufacturing_dir(item) or next done.call(false, 'No place for the DXF files: save the model on a drive other than C:, or make A:\SKETCHUP')
+        r = nil
+        Builder.operation(model, 'Manufacturing data') do
+          r = Procedural::Manufacturing.run(cabs, dir)
+          r[:panels].each { |p| p[:g].set_attribute('ai_part', 'ops', JSON.generate(p[:ops])) } # the contract's `ops`, read by the shop and the CNC
+        end
+        sheets = r[:sheets].map { |(board, t), n| { 'board' => board, 't' => t, 'sheets' => n } }
+        band = r[:banding_by_thickness].sort.map { |mm, m| { 'mm' => mm, 'm' => m.round(2) } }
+        hw = r[:hardware].map { |name, (q, price)| { 'item' => name, 'qty' => q, 'unit_price' => price.to_f.round(1) } }
+        data = { 'item' => item.name, 'cabinets' => cabs.size, 'parts' => r[:panels].size, 'joints' => r[:joints], 'sheets' => sheets,
+                 'sheets_total' => sheets.sum { |s| s['sheets'] }, 'banding' => band, 'banding_total_m' => band.sum { |b| b['m'] }.round(2),
+                 'hardware' => hw, 'hardware_cost_indicative' => hw.sum { |h| h['qty'] * h['unit_price'] }.round(0), 'oversize' => r[:oversize],
+                 'dxf' => { 'dir' => r[:dxf][:dir], 'files' => r[:dxf][:files], 'read_back' => r[:dxf][:read_back] } }
+        done.call(r[:dxf][:read_back] == r[:dxf][:files],
+                  "#{item.name}: #{data['parts']} panels, #{data['sheets_total']} sheets, #{data['banding_total_m']} m banding, " \
+                  "#{hw.map { |h| "#{h['qty']} x #{h['item']}" }.join(', ')}; #{r[:dxf][:read_back]}/#{r[:dxf][:files]} DXF read back in #{dir}", data)
+      end
+    end
+
     def self.furniture_schedule_export(args, &done)
       return done.call(false, 'Calculate the furniture schedule first') unless @last_furniture_schedule
 

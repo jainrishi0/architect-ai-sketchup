@@ -175,7 +175,9 @@ module ArchitectAI
           part(ge, name, [x0, y0 - t, z0, x1, y0, z1], board: 'MR plywood + laminate', t: t, len: h, wid: w, band: 'L1 L2 W1 W2', material: mf)
         end
         hx = hinge_left ? x0 + 22 : x1 - 22
-        [z0 + 100, z1 - 100].concat(h > 1600 ? [z0 + h / 2.0] : []).each { |hz| hinge(ge, hx, y0, hz, dir: hinge_left ? -1 : 1, material: mh) }
+        # W1: how many hinges, one rule for both engines (standards india.json casework.hinge_rule), spread from 100 mm below the top to 100 mm above the bottom
+        n_h = [Manufacturing.hinge_count(h), 2].max
+        (0...n_h).map { |i| z0 + 100 + i * (h - 200) / (n_h - 1.0) }.each { |hz| hinge(ge, hx, y0, hz, dir: hinge_left ? -1 : 1, material: mh) }
         handle(ge, hinge_left ? x1 - 40 : x0 + 40, y0 - t, (z0 + z1) / 2.0, [h * 0.35, 600].min, vertical: true, material: mh)
         comp = to_comp(g, name, [hinge_left ? x0 : x1, y0 - t, z0])
         dc_hinge(comp, name, hinge_left ? -100 : 100)

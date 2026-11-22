@@ -5,8 +5,8 @@ parts' roles, and its hardware is counted from the joint's real length (basis "c
     exploded(tree, spread=0.35) -> a static tree: every part moved away from the piece's centre (for a drawing)
 
 Methods (common Indian modular-workshop practice; the workshop may differ, so each line says "confirm"):
-- carcass panel to carcass panel (sides, top, bottom, partitions, fixed shelves, plinth): cam-lock (minifix) and
-  dowels, one pair per 400 mm of joint, at least two;
+- carcass panel to carcass panel (sides, top, bottom, partitions, fixed shelves, plinth): where one panel's end meets the other's
+  face, cam-lock (minifix) and dowels by hardware.joint_fittings (at least two cams, one more per 400 mm; dowels over 300 mm);
 - adjustable shelf on a carcass side: four shelf-support pins (32 mm system), no fixing;
 - back panel: screwed to the carcass edges at 150 mm centres;
 - drawer box parts: dowelled and glued, one dowel per 150 mm;
@@ -17,6 +17,7 @@ import copy
 import math
 
 from .catalog import world_meshes
+from .hardware import joint_fittings
 
 
 def _boards(tree):
@@ -47,6 +48,25 @@ def _kind(b):
     return "other"
 
 
+def _butt(a, b, k, tol=1.0):
+    """Width (mm) of the joint when board a's end (its length axis is k) meets board b's face (b is thin along k) and a's cross-section
+    lies on b's face; else 0. The length axis of a thin board is its longer face side (vertical on a tie), as the CNC side reads it."""
+    def axes(p):
+        ext = [p["hi"][i] - p["lo"][i] for i in range(3)]
+        ta = min(range(3), key=lambda i: abs(ext[i] - p["t"]))
+        rest = [i for i in range(3) if i != ta]
+        la = max(rest, key=lambda i: (round(ext[i] / 0.5), i == 2, -i))
+        return ta, la, next(i for i in rest if i != la), ext
+
+    ta_a, la_a, wa_a, ext_a = axes(a)
+    ta_b = axes(b)[0]
+    if la_a != k or ta_b != k:
+        return 0
+    if any(a["lo"][q] < b["lo"][q] - tol or a["hi"][q] > b["hi"][q] + tol for q in range(3) if q != k):
+        return 0
+    return ext_a[wa_a]
+
+
 def joints(tree, tol=0.6):
     bs = _boards(tree)
     found, hw = [], {}
@@ -74,8 +94,12 @@ def joints(tree, tol=0.6):
             elif "drawer" in kinds and ka == kb:
                 method, h = "dowelled and glued drawer box", {"Dowel 8 x 30 mm": max(2, math.ceil(L / 150))}
             elif kinds <= {"carcass"}:
-                c = max(2, math.ceil(L / 400))
-                method, h = "cam-lock (minifix) and dowels", {"Cam-lock (minifix) set": c, "Dowel 8 x 30 mm": c}
+                end = _butt(a, b, k) or _butt(b, a, k)  # W1: only a panel's END meeting another's FACE is cammed; one rule with the CNC data
+                if end:
+                    cams, dow = joint_fittings(end)
+                    method, h = "cam-lock (minifix) and dowels", {"Cam-lock (minifix) set": cams, **({"Dowel 8 x 30 mm": dow} if dow else {})}
+                else:
+                    method, h = "panels face to face, glued and screwed", {}
             else:
                 method, h = "fixing to confirm", {}
             for item, q in h.items():

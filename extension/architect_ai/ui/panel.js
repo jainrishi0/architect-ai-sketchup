@@ -181,6 +181,7 @@ const App = {
       DesignStudio.show();
     }
     if (action === "furniture_schedule" && res.ok) Studio.showSchedule(res.data.rows);
+    if (action === "furniture_manufacturing" && res.ok) Studio.showManufacturing(res.data);
     if (action === "house_qa" && res.ok) showQa(res.data);
   },
 };
@@ -889,6 +890,18 @@ const Studio = {
     $("#fs-schedule-export").disabled = false;
   },
 
+  showManufacturing(d) {
+    const row = (cells) => `<tr>${cells.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`;
+    const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
+    const warn = d.oversize.length ? `<div class="assume"><strong>Longer than a sheet (not nested):</strong> ${esc(d.oversize.join(", "))}</div>` : "";
+    $("#fs-manufacturing-out").innerHTML =
+      `<p><strong>${esc(d.item)}</strong>: ${d.cabinets} cabinet(s), ${d.parts} panels, ${d.joints} joints, ${d.sheets_total} sheets, ` +
+      `${d.banding_total_m} m edge banding. DXF: ${d.dxf.read_back} of ${d.dxf.files} read back, in <code>${esc(d.dxf.dir)}</code></p>${warn}` +
+      table(["Board", "Thickness", "Sheets"], d.sheets.map((s) => [s.board, s.t, s.sheets])) +
+      table(["Edge band", "Metres"], d.banding.map((b) => [`${b.mm} mm`, b.m])) +
+      table(["Hardware", "Qty", "Unit price (indicative)"], d.hardware.map((h) => [h.item, h.qty, h.unit_price]));
+  },
+
   async run(button, action, args) {
     await App.run(button, action, args);
   },
@@ -913,6 +926,7 @@ $("#fs-load").addEventListener("click", async () => {
   Studio.showSpec(res.data.spec_view);
 });
 $("#fs-schedule").addEventListener("click", (e) => App.run(e.target, "furniture_schedule"));
+$("#fs-manufacturing").addEventListener("click", (e) => App.run(e.target, "furniture_manufacturing", { entity: Studio.last }));
 $("#fs-schedule-export").addEventListener("click", (e) => App.run(e.target, "furniture_schedule_export"));
 
 // Tells Ruby what the page actually rendered (used by the in-SketchUp self-test).

@@ -1,0 +1,34 @@
+feature,area,priority,original,clone,furnimesh,suapp,replica,status_class,wave,notes
+Photo to textured 3D furniture mesh,photo-to-model,must,yes,partial,yes (FurniMesh v2 cloud),yes (AIM cloud),no,requires improvement,W4,FurniMaker mesh route = TripoSR local; TRELLIS next; quality below theirs (proprietary models: licence-restricted)
+Photo to EDITABLE parametric construction,photo-to-model,must,no,partial,no,no,no,requires improvement,W4,our design route: bench + side table only (6.5 / 5.5); extend to all casework kinds via the shared kernel
+Real W/D/H input + non-distorting resize,parametric,must,yes,partial,partial (uniform scale only),no,no,requires improvement,W1,Studio regenerates and loses manual edits; need live parametric resize keeping overrides
+Part separation into named components,model structure,must,yes,partial,partial (AI colour segments; paid),yes (AIM Part Mode),no,requires improvement,W1,ours names real parts but two engines name differently
+Panels with real board thickness + material systems,construction,must,no,partial,no,partial (furniture plug-ins),no,requires improvement,W1,only standards/india.json; add multi-standard board table (ply/MDF/HDHMR/PB) as JSON
+Hardware database (hinges slides cams dowels handles),construction,must,no,partial,no,partial,no,requires new subsystem,W1,engine A draws hinges/slides as boxes; B has System-32 data; need one JSON hardware library
+Machining: cup bores System-32 shelf pins connectors grooves,manufacturing,must,no,partial,no,no,no,requires improvement,W1,exists only in Ruby engine B (manufacturing.rb machine); wire to Studio pieces via shared ai_part contract
+Edge banding per edge with thickness,manufacturing,must,no,partial,no,no,no,requires improvement,W1,bug: hidden-edge banding totals 0.0 m on test wardrobe
+Cut list + BOM with grain direction,manufacturing,must,no,partial,no,yes (Bill of material plug-in),no,requires improvement,W1,no grain in A BOM; cam-lock counted twice
+Sheet nesting / panel optimisation,manufacturing,must,no,partial,no,no,no,requires improvement,W1,A estimates area x1.15; B has guillotine nesting not wired
+CNC output (DXF per panel; later CIX / G-code),manufacturing,should,no,partial,no,no,no,requires improvement,W1,B writes DXF R12 per panel (tests only)
+Hardware schedule + costing,manufacturing,should,no,partial,no,partial (BOM with price),no,requires improvement,W2,free-text strings today; add unit prices from JSON
+Shop drawings per piece (plan front side section exploded hardware table),documentation,must,no,partial,no,partial (CADup views),no,requires new subsystem,W2,drawings.rb + LayOut exist for rooms; need per-piece sheet
+Door/front systems (inset overlay shaker glass sliding folding louvre),construction,should,no,partial,no,partial,no,requires improvement,W2,flush slab only
+Dynamic Components / live attributes,SketchUp integration,should,no,partial,no,partial,no,requires improvement,W2,B has DCs; A uses custom motion JSON
+Curved panels profiles router edges mouldings,construction,should,no,partial,no,yes (Profile Builder Curviloft RoundCorner),no,requires improvement,W3,only 1.5 mm eased edge; curved sofa/headboard
+Furniture library with spec + version + licence + preview,library,must,yes,partial,yes (10-19K free meshes),yes (501-plugin library; models paid),no,requires improvement,W2,library saves .skp only; save spec + generator version
+Format export SKP GLB OBJ FBX STL IFC DXF,export,should,yes,yes,yes,partial,no,already implemented,-,exchange.rb covers IFC DAE OBJ FBX STL DWG DXF 3DS GLB
+Mesh decimation + edge smoothing for SketchUp,photo-to-model,should,yes,yes,yes,partial,no,already implemented,-,FurniMaker Blender step
+AI render of viewport,visualisation,should,yes,yes,yes,yes (AIR),no,already implemented,-,built-in Cycles renderer + V-Ray path
+Interactive modelling tools (Sketchup::Tool),modelling tools,must,no,no,no,yes (hundreds),no,requires new subsystem,W3,none today; build ~20 high-value tools grouped in workspaces
+Walls doors windows from CAD plan,architecture,must,no,partial,no,yes (HouseLayout Elf MAJ Wall Makeface),no,requires improvement,W3,room_generator + CAD import exist; add interactive wall/opening tools
+Stairs roofs columns beams,architecture,should,no,partial,no,yes,no,requires improvement,W3,structure.rb has stair + RC frame; roofs missing
+Solid check + model cleanup + repair,geometry quality,must,no,partial,no,yes (SolidInspector CleanUp FixIt),no,requires improvement,W3,validation exists in 4 layers; unify + add repair
+Selection / transform / align / array tools,modelling tools,should,no,no,no,yes,no,missing,W3,
+Terrain from contours,site,could,no,partial,no,yes (Sandbox Contour Maker TopoShaper),no,missing,W5,site page has maps/climate only
+Room areas + zone reports,architecture,should,no,partial,no,yes (LSS Zone),no,requires improvement,W3,
+Sun study,analysis,should,no,yes,no,yes (Sunlight Elf),no,already implemented,-,site/climate page sun path
+Recipe automation (one-undo scripted operations),automation,should,no,no,no,no,partial (method only),requires new subsystem,W3,JSON recipes run by one interpreter; Replica-style recon used for research only
+Natural-language design commands,AI,must,no,partial,no,yes (AIT copilot),no,requires improvement,W4,Spatial Copilot exists; extend to furniture kernel parameters
+Room-aware furniture fit + clearance / ergonomic checks,AI,should,no,partial,no,no,no,requires improvement,W4,NKBA checks in kitchen.rb; generalise
+Accuracy score vs photo,photo-to-model,should,no,yes,no,no,no,original feature,-,tools/photo_match/score.py (neither competitor measures fidelity)
+Local private processing,privacy,must,no,yes,no (cloud; 5-year storage),no (cloud credits),no,original feature,-,everything runs on the owner's PC

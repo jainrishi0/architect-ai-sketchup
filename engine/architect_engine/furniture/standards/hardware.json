@@ -1,0 +1,58 @@
+{
+  "id": "india-hardware",
+  "note": "Fittings of Indian modular joinery: drilling patterns, clearances and unit prices. Read by the furniture engine (Python) and by Procedural::Manufacturing (Ruby). Prices are indicative INR list prices, to confirm with the supplier; drilling follows System 32 (37 mm from the front edge, 32 mm pitch).",
+  "price_basis": "indicative",
+  "currency": "INR",
+  "hinges": {
+    "cup": {
+      "item": "Concealed hinge 35 mm, soft-close",
+      "cup_d_mm": 35, "cup_depth_mm": 13, "cup_edge_mm": 22.0,
+      "cup_dowel": {"d_mm": 8, "depth_mm": 10, "pitch_mm": 45, "behind_cup_mm": 9.5},
+      "plate": {"w_mm": 12, "d_mm": 50, "h_mm": 45, "holes": {"d_mm": 5, "depth_mm": 13, "pitch_mm": 32, "front_mm": 37}},
+      "overlay": {
+        "full": {"crank_mm": 0, "door_overlap_mm": 16},
+        "half": {"crank_mm": 9.5, "door_overlap_mm": 8},
+        "inset": {"crank_mm": 18, "door_overlap_mm": 0}
+      },
+      "unit_price": 55, "price_basis": "indicative"
+    }
+  },
+  "slides": {
+    "telescopic": {
+      "item": "Telescopic runner pair {length} mm, soft-close",
+      "lengths_mm": [250, 300, 350, 400, 450, 500, 550, 600],
+      "side_clearance_mm": 13, "height_mm": 35, "load_kg": 45,
+      "screws": {"d_mm": 4, "depth_mm": 11, "first_mm": 37, "pitch_mm": 224, "count": 3},
+      "unit_price": 650, "price_basis": "indicative"
+    }
+  },
+  "cams": {
+    "minifix": {
+      "item": "Cam-lock (minifix) set",
+      "cam_d_mm": 15, "cam_depth_mm": 13, "cam_from_end_mm": 34,
+      "bolt_edge": {"d_mm": 8, "depth_mm": 34}, "bolt_face": {"d_mm": 5, "depth_mm": 11},
+      "inset_mm": 37, "pitch_mm": 400, "min_per_joint": 2,
+      "unit_price": 18, "price_basis": "indicative"
+    }
+  },
+  "dowels": {
+    "wood": {
+      "item": "Dowel 8 x 30 mm",
+      "d_mm": 8, "edge_depth_mm": 25, "face_depth_mm": 12, "joint_min_length_mm": 300,
+      "unit_price": 2, "price_basis": "indicative"
+    }
+  },
+  "shelf_pins": {
+    "system32": {
+      "item": "Shelf support pin (32 mm system)",
+      "d_mm": 5, "depth_mm": 13, "pitch_mm": 32, "front_mm": 37, "below_shelf_mm": 6, "per_shelf": 4,
+      "unit_price": 3, "price_basis": "indicative"
+    }
+  },
+  "handles": {
+    "bar": {"item": "Handle (bar)", "hole_d_mm": 5, "unit_price": 220, "price_basis": "indicative"},
+    "knob": {"item": "Handle (knob)", "hole_d_mm": 5, "unit_price": 90, "price_basis": "indicative"},
+    "profile": {"item": "Handle (profile)", "hole_d_mm": 5, "unit_price": 260, "price_basis": "indicative"}
+  },
+  "back_groove": {"width_mm": 8, "depth_mm": 8}
+}

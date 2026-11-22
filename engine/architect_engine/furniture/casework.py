@@ -6,6 +6,7 @@ import math
 
 from . import boards as BD
 from . import geom as g
+from . import hardware as HWD
 from . import parts as P
 from .finishes import FINISHES, resolve
 
@@ -43,10 +44,22 @@ def _hinge_spots(kids, face, left, y0, z0, h, count):
     return out
 
 
+def _cup_hinge(name, edge_x, hinge_left, z, st, lod, material):
+    """A real 35 mm cup, 13 mm deep, bored into the back of the shutter at the hinge edge (a child of the shutter's mover: it turns
+    with the door). z: the mounting plate's bottom (45 mm tall), the cup is centred on it. Node origin = cup centre; its record
+    carries the bore for the manufacturing data (standards/hardware.json: cup size and distance from the door edge)."""
+    c = HWD.HW["hinges"]["cup"]
+    cx = edge_x + c["cup_edge_mm"] * (1 if hinge_left else -1)
+    r, dep = c["cup_d_mm"] / 2, c["cup_depth_mm"]
+    cup = g.frustum((0, -dep, 0), (0, 0, 0), r, r, P.ROUND_SEG[lod])
+    return P.node(name, [(cup, False)], at=(cx, st, z + c["plate"]["h_mm"] / 2), role="hinge", material=material, k=P.key("cup", r, dep, lod),
+                  hw={"type": "cup_hinge", "d": float(c["cup_d_mm"]), "depth": float(dep)})
+
+
 def _backs(add, spec, b, W, H, D, t, bt, pz, inner, fixed):
     """Back panel in sheet-sized pieces. Joints land on a partition (vertical) or a fixed shelf (horizontal), where the
     two pieces share the panel edge they are screwed to; pieces are as large as one sheet allows."""
-    sheet = b["sheet_mm"]
+    sheet = [v - 2 * b.get("trim_mm", 0) for v in b["sheet_mm"]]  # usable size: the nesting keeps the trim at the sheet edges clear
     mat = {**FINISHES["ply_raw"], "bom": b["back_material"]}
     h = H - pz
 
@@ -85,7 +98,8 @@ def _backs(add, spec, b, W, H, D, t, bt, pz, inner, fixed):
     many = len(pieces) > 1
     for k, (x0, x1, z0, z1) in enumerate(pieces):
         add(P.board("Back" if not many else f"Back {k + 1} of {len(pieces)}", (x1 - x0, bt, z1 - z0), (x0, D - bt, z0), mat, 1,
-                    note="in rebate / groove" if not many else "in rebate / groove; joints screwed to the partition or shelf edge behind"))
+                    note="in rebate / groove" if not many else "in rebate / groove; joints screwed to the partition or shelf edge behind",
+                    kind="back", grain="-"))
 
 
 def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawers=False, plinth=True,
@@ -109,12 +123,12 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
         kids.append(n)
         return n
 
-    add(P.board("Side - left", (t, Dc, H), (0, y0, 0), cm, 0, ("z",)))
-    add(P.board("Side - right", (t, Dc, H), (W - t, y0, 0), cm, 0, ("z",)))
-    add(P.board("Bottom", (W - 2 * t, Dc - bt, t), (t, y0, pz), cm, 2, ("x",), ("x",)))
-    add(P.board("Top", (W - 2 * t, Dc - bt, t), (t, y0, H - t), cm, 2, ("x",), ("x",)))
+    add(P.board("Side - left", (t, Dc, H), (0, y0, 0), cm, 0, ("z",), kind="side"))
+    add(P.board("Side - right", (t, Dc, H), (W - t, y0, 0), cm, 0, ("z",), kind="side"))
+    add(P.board("Bottom", (W - 2 * t, Dc - bt, t), (t, y0, pz), cm, 2, ("x",), ("x",), kind="bottom"))
+    add(P.board("Top", (W - 2 * t, Dc - bt, t), (t, y0, H - t), cm, 2, ("x",), ("x",), kind="top"))
     if plinth:
-        add(P.board("Plinth", (W - 2 * t, t, pz), (t, y0 + c["plinth_setback_mm"], 0), cm, 1, ("x",)))
+        add(P.board("Plinth", (W - 2 * t, t, pz), (t, y0 + c["plinth_setback_mm"], 0), cm, 1, ("x",), kind="plinth"))
     horizontals = 2  # panels joined to both sides: top and bottom
 
     inner_w = W - 2 * t - (len(sections) - 1) * t
@@ -140,7 +154,7 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
         fixed.append([])
         spans.append((0 if i == 0 else x - t / 2, W if i == len(sections) - 1 else x_end + t / 2))
         if i < len(sections) - 1:
-            add(P.board(f"Partition {i + 1}", (t, Dc - bt, zt - zb), (x_end, y0, zb), cm, 0, ("z",)))
+            add(P.board(f"Partition {i + 1}", (t, Dc - bt, zt - zb), (x_end, y0, zb), cm, 0, ("z",), kind="partition"))
         level = zb
         n_dr = sec.get("drawers", 0) if kind in ("hanging_drawers", "drawers") else 0
         if kind == "drawers" and not n_dr:
@@ -149,7 +163,7 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
         dh = c["drawer_height_mm"] if kind != "drawers" or top_drawers else (zt - zb) / n_dr
         if top_drawers:
             level = zt - n_dr * dh
-            add(P.board(f"S{i + 1} divider", (w, Dc - bt, t), (x, y0, level - t), cm, 2, ("x",)))
+            add(P.board(f"S{i + 1} divider", (w, Dc - bt, t), (x, y0, level - t), cm, 2, ("x",), kind="shelf_fixed"))
             fixed[-1].append(level - t / 2)
             horizontals += 1
         for k in range(n_dr):
@@ -157,13 +171,13 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
                                 external_drawers, handle_style, spans[-1]))
             level += dh
         if n_dr and kind == "hanging_drawers":
-            add(P.board(f"S{i + 1} shelf over drawers", (w, shelf_d, t), (x, y0 + c["shelf_front_setback_mm"], level), cm, 2, ("x",)))
+            add(P.board(f"S{i + 1} shelf over drawers", (w, shelf_d, t), (x, y0 + c["shelf_front_setback_mm"], level), cm, 2, ("x",), kind="shelf_fixed"))
             fixed[-1].append(level + t / 2)
             horizontals += 1
             level += t
         if kind in ("hanging", "hanging_drawers"):
             top_shelf = zt - sec.get("top_shelf_gap", 350)
-            add(P.board(f"S{i + 1} top shelf", (w, shelf_d, t), (x, y0 + c["shelf_front_setback_mm"], top_shelf), cm, 2, ("x",)))
+            add(P.board(f"S{i + 1} top shelf", (w, shelf_d, t), (x, y0 + c["shelf_front_setback_mm"], top_shelf), cm, 2, ("x",), kind="shelf_fixed"))
             fixed[-1].append(top_shelf + t / 2)
             horizontals += 1
             rz = top_shelf - c["hanging_rod_from_top_mm"]
@@ -183,12 +197,12 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
             for k in range(n_sh):
                 if adj:  # AI8: on four support pins, 1 mm clear of each side so it lifts out; no fixing, no back joint
                     sh = P.board(f"S{i + 1} adjustable shelf {k + 1}", (w - 2, shelf_d, t), (x + 1, y0 + c["shelf_front_setback_mm"], level + step * (k + 1)),
-                                 cm, 2, ("x",), role="adjustable shelf")
+                                 cm, 2, ("x",), role="adjustable shelf", kind="shelf_adj")
                     sh["bom"].append(P.hardware("Shelf support pin (32 mm system)", 4, note="not modelled"))
                     add(sh)
                     continue
                 add(P.board(f"S{i + 1} shelf {k + 1}", (w, shelf_d, t), (x, y0 + c["shelf_front_setback_mm"], level + step * (k + 1)),
-                            cm, 2, ("x",)))
+                            cm, 2, ("x",), kind="shelf_fixed"))
                 fixed[-1].append(level + step * (k + 1) + t / 2)
                 horizontals += 1
         x = x_end + t
@@ -206,12 +220,12 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
             lw = span / n
             for k in range(n):
                 lx = sx0 + k * lw + gap / 2
-                leaf = P.board(f"S{i + 1} shutter {k + 1}", (lw - gap, st, sh_h), (lx, 0, pz + gap / 2), fm, 1, ("x", "x", "z", "z"))
+                leaf = P.board(f"S{i + 1} shutter {k + 1}", (lw - gap, st, sh_h), (lx, 0, pz + gap / 2), fm, 1, ("x", "x", "z", "z"), kind="shutter")
                 hinge_left = (k % 2 == 0) if n > 1 else True
                 count = _hinges(sh_h, rule)
                 # hinge on the side / partition face behind the hinge edge; none exists behind a middle leaf
                 face = inner[i][0] if hinge_left and k == 0 else inner[i][1] if not hinge_left and k == n - 1 else None
-                done_n = 0
+                done_n, cups = 0, []
                 if face is not None and lod >= 2:
                     zs = _hinge_spots(kids, face, hinge_left, y0, pz + gap / 2, sh_h, count)
                     if zs:
@@ -220,12 +234,14 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
                                            at=(hx, y0, 0), role="hardware", material=FINISHES["chrome"],
                                            k=P.key("hinges", [round(z, 2) for z in zs])))
                         done_n = len(zs)
+                        cups = [_cup_hinge(f"Cup hinge 35 mm - S{i + 1} leaf {k + 1}.{j + 1}", lx if hinge_left else lx + lw - gap, hinge_left, z, st, lod, metal)
+                                for j, z in enumerate(zs)]
                 if done_n:
                     leaf["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", done_n, modelled=True))
                 if count - done_n:
                     leaf["bom"].append(P.hardware("Concealed hinge 35 mm, soft-close", count - done_n,
                                                   note="not modelled" + ("" if face is not None else "; no carcass panel behind this hinge edge (confirm)")))
-                moving = [leaf]
+                moving = [leaf, *cups]
                 if handle_style != "none":
                     hl = handle_len or (min(600, sh_h * 0.3) if sh_h > 1200 else 160)
                     hx = lx + (lw - gap) - 45 if hinge_left else lx + 45
@@ -236,10 +252,8 @@ def cabinet(spec, std, lod, W, H, D, *, sections, shutters=True, external_drawer
                 mover = P.node(f"S{i + 1} shutter {k + 1} (opening)", children=moving, role="shutter")
                 mover["motion"] = {"type": "hinge", "axis": [[ax, 0, pz], [ax, 0, pz + sh_h]], "min": 0, "max": -95 if hinge_left else 95, "unit": "deg"}
                 kids.append(mover)
-    joints = horizontals + max(0, len(sections) - 1)
-    kids.append(P.node("Carcass fittings", role="hardware",
-                       bom=[P.hardware("Cam-lock (minifix) + dowel set", joints * 4, basis="estimate",
-                                       note="not modelled; 4 per panel joint; actual count depends on workshop method")]))
+    # cam-locks and dowels are counted once, from the joints in the finished tree (joinery.joints; catalog.generate adds them)
+    kids.append(P.node("Carcass fittings", role="hardware"))
     if plinth:
         kids[-1]["bom"].append(P.hardware("Adjustable cabinet leg", 4 if W <= 1200 else 6, basis="estimate", note="not modelled; the plinth is modelled"))
     spec.assume("Carcass joinery: cam-lock fittings and dowels, back panel in a 8 mm groove (typical; confirm)")
@@ -260,22 +274,23 @@ def _drawer(name, x, w, z, dh, y0, depth, std, lod, cm, fm, metal, external, han
     if external:
         fx0, fx1 = span
         out.append(P.board(f"{name} front", (fx1 - fx0 - gap, b["shutter_mm"], dh - gap), (fx0 + gap / 2, 0, z + gap / 2), fm, 1,
-                           ("x", "x", "z", "z")))
+                           ("x", "x", "z", "z"), kind="drawer_front"))
         if handle_style != "none":
             hl = min(320, (fx1 - fx0) * 0.4)
             out.append(P.handle(handle_style, hl, lod, metal, ((fx0 + fx1) / 2 - hl / 2, 0, z + dh / 2), vertical=False))
     else:
-        out.append(P.board(f"{name} front", (bw, ds, box_h), (x + clr, by - ds, z + 20), cm, 1, ("x", "x", "z", "z")))
+        out.append(P.board(f"{name} front", (bw, ds, box_h), (x + clr, by - ds, z + 20), cm, 1, ("x", "x", "z", "z"), kind="drawer_box_front"))
     if lod >= 2:  # the box is hidden at space-planning detail
-        out.append(P.board(f"{name} side L", (ds, box_d, box_h), (x + clr, by, z + 20), cm, 0, (), ("y",)))
-        out.append(P.board(f"{name} side R", (ds, box_d, box_h), (x + clr + bw - ds, by, z + 20), cm, 0, (), ("y",)))
-        out.append(P.board(f"{name} back", (bw - 2 * ds, ds, box_h - dbt), (x + clr + ds, by + box_d - ds, z + 20 + dbt), cm, 1, (), ("x",)))
-        out.append(P.board(f"{name} bottom", (bw - 2 * ds, box_d - ds, dbt), (x + clr + ds, by, z + 20), cm, 2))
+        out.append(P.board(f"{name} side L", (ds, box_d, box_h), (x + clr, by, z + 20), cm, 0, (), ("y",), kind="drawer_side"))
+        out.append(P.board(f"{name} side R", (ds, box_d, box_h), (x + clr + bw - ds, by, z + 20), cm, 0, (), ("y",), kind="drawer_side"))
+        out.append(P.board(f"{name} back", (bw - 2 * ds, ds, box_h - dbt), (x + clr + ds, by + box_d - ds, z + 20 + dbt), cm, 1, (), ("x",), kind="drawer_back"))
+        out.append(P.board(f"{name} bottom", (bw - 2 * ds, box_d - ds, dbt), (x + clr + ds, by, z + 20), cm, 2, kind="drawer_bottom", grain="-"))
         # runner pair (modelled): fills the clearance between drawer side and carcass panel on each side
         rh, rz = 35, z + 20 + max(0, (box_h - 35) / 2)
         runners = [g.box(x0, 0, 0, x0 + clr, box_d, rh) for x0 in (0, w - clr)]
         out.append(P.node(f"{name} runners", [(m, False) for m in runners], at=(x, by, rz), role="hardware", material=FINISHES["chrome"],
                           k=P.key("runners", w, clr, box_d, rh),
+                          hw={"type": "runner", "boxes": [[x0, 0.0, 0.0, x0 + clr, box_d, rh] for x0 in (0, w - clr)]},
                           bom=[P.hardware(f"Telescopic runner pair {int(box_d // 50 * 50)} mm, soft-close", 1, modelled=True)]))
     else:
         out[-1]["bom"].append(P.hardware(f"Telescopic runner pair {int(box_d // 50 * 50)} mm, soft-close", 1, note="not modelled at LOD 1"))

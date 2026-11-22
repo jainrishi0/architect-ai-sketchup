@@ -9,8 +9,15 @@ BOM lines carry `basis`: "fabrication" (exact from the model) or "estimate" (nee
 
 import hashlib
 import json
+from pathlib import Path
 
 from . import geom as g
+
+# W1: edge-band thickness (mm) from the standards file: a visible edge and a hidden one
+_BOARD_STD = json.loads((Path(__file__).parent / "standards" / "india.json").read_text(encoding="utf-8"))["boards"]
+BAND_VISIBLE_MM, BAND_HIDDEN_MM = _BOARD_STD["edge_band_visible_mm"], _BOARD_STD["edge_band_hidden_mm"]
+KINDS = ("side", "partition", "top", "bottom", "plinth", "back", "shelf_fixed", "shelf_adj", "shutter", "drawer_front", "drawer_side",
+         "drawer_back", "drawer_bottom", "drawer_box_front")
 
 SEGMENTS = {1: 1, 2: 3, 3: 5}  # rounded-edge segments per LOD
 ROUND_SEG = {1: 8, 2: 12, 3: 20}  # segments for round legs, rods, handles
@@ -27,13 +34,19 @@ def key(*parts):
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
-def node(name, meshes=(), children=(), at=(0, 0, 0), rot=0.0, tilt=0.0, role=None, material=None, k=None, bom=()):
+def node(name, meshes=(), children=(), at=(0, 0, 0), rot=0.0, tilt=0.0, role=None, material=None, k=None, bom=(), part=None, hw=None):
+    """part: the board's manufacturing record (the ai_part contract, written on the SketchUp instance by builder.rb);
+    hw: a fitting's record (hinge cup, handle holes, runner boxes), written as the ai_hw attributes of the instance."""
     out = {"name": name, "role": role or name, "at": [round(c, 3) for c in at], "rot": rot, "tilt": tilt,
            "meshes": [m.data(smooth) for m, smooth in meshes], "children": list(children), "bom": list(bom)}
     if material:
         out["material"] = material
     if k:
         out["key"] = k
+    if part:
+        out["part"] = part
+    if hw:
+        out["hw"] = hw
     return out
 
 
@@ -50,12 +63,35 @@ def walk(n, origin=(0, 0, 0)):
 AXIS = {"x": 0, "y": 1, "z": 2}
 
 
+def _axes(size, thickness_axis):
+    """(length axis, width axis) of a panel: the longer face dimension is the length; on a tie the vertical one, then x (as the
+    Ruby side reads a measured panel)."""
+    rest = [i for i in range(3) if i != thickness_axis]
+    la = max(rest, key=lambda i: (round(size[i] / 0.5), i == 2, -i))
+    return la, next(i for i in rest if i != la)
+
+
+def band_tokens(size, thickness_axis, edges_visible=(), edges_hidden=()):
+    """Edge banding in the shared 'L1 L2 W1 W2' notation (L: an edge along the length, W: along the width) and the band
+    thickness of each token: visible edges first (2.0 mm), hidden ones after (0.8 mm), thicknesses from standards/india.json."""
+    la, wa = _axes(size, thickness_axis)
+    tokens, thick = {"L": [], "W": []}, {}
+    for e, mm in [(e, BAND_VISIBLE_MM) for e in edges_visible] + [(e, BAND_HIDDEN_MM) for e in edges_hidden]:
+        letter = "L" if AXIS[e] == la else "W"
+        if len(tokens[letter]) == 2:
+            raise ValueError(f"a panel has only two {letter} edges")
+        tokens[letter].append(f"{letter}{len(tokens[letter]) + 1}")
+        thick[tokens[letter][-1]] = mm
+    return " ".join(tokens["L"] + tokens["W"]), thick
+
+
 def board(name, size, at, material, thickness_axis, edges_visible=(), edges_hidden=(), role="board", note=None,
-          bom_material=None):
+          bom_material=None, kind=None, grain="L"):
     """A sheet-material panel. size = (x, y, z) in mm; thickness_axis 0/1/2.
     material: the finish dict shown in SketchUp; bom_material: what the schedule calls the board
     (default: the finish name). edges_visible / edges_hidden: one letter per banded edge, the axis the edge
-    runs along (a side panel's front edge runs along "z"; a shelf's front edge along "x")."""
+    runs along (a side panel's front edge runs along "z"; a shelf's front edge along "x").
+    kind: the semantic kind of the part (KINDS); grain: 'L' (along the length) or '-' (none: it may turn to nest)."""
     finish = material if isinstance(material, dict) else None
     material = bom_material or ((finish.get("bom") or finish["name"]) if finish else material)
     t = size[thickness_axis]
@@ -64,14 +100,20 @@ def board(name, size, at, material, thickness_axis, edges_visible=(), edges_hidd
     for e in (*edges_visible, *edges_hidden):
         if AXIS[e] == thickness_axis:
             raise ValueError(f"{name}: an edge cannot run along the thickness")
+    if kind is not None and kind not in KINDS:
+        raise ValueError(f"{name}: part kind {kind!r} is not one of {KINDS}")
+    band, band_t = band_tokens(size, thickness_axis, edges_visible, edges_hidden)
     line = {"type": "board", "part": name, "material": material, "thickness_mm": t, "length_mm": round(length, 1),
-            "width_mm": round(width, 1), "qty": 1, "basis": "fabrication",
+            "width_mm": round(width, 1), "qty": 1, "basis": "fabrication", "band": band, "grain": grain,
             "edge_band_visible_m": round(sum(size[AXIS[e]] for e in edges_visible) / 1000, 3),
             "edge_band_hidden_m": round(sum(size[AXIS[e]] for e in edges_hidden) / 1000, 3)}
     if note:
         line["note"] = note
     m = eased(size)
-    return node(name, [(m, False)], at=at, role=role, material=finish, k=key("board", size, material, finish, EASE_MM), bom=[line])
+    # the ai_part contract (numbers as floats: the nesting groups sheets by thickness)
+    rec = {"part": name, "kind": kind or "", "board": material, "t": float(t), "len": float(round(length, 1)), "wid": float(round(width, 1)),
+           "band": band, "band_t": band_t, "grain": grain, "hw": []}
+    return node(name, [(m, False)], at=at, role=role, material=finish, k=key("board", size, material, finish, EASE_MM), bom=[line], part=rec)
 
 
 def hardware(item, qty, note=None, basis="fabrication", modelled=False):
@@ -163,6 +205,12 @@ def handle(style, length, lod, material, at, vertical=True):
                  [(g.translate(eased((length, 18, 16), 1.0), 0, -18, -8), False)]
     else:
         raise ValueError(f"handle style {style!r}")
+    # W1: where the handle is screwed through its door or drawer front (node-local mm; the front face is y = 0)
+    if style == "knob":
+        holes = [[0, 0, 0]]
+    else:
+        holes = [[0, 0, length * f] if vertical else [length * f, 0, 0] for f in (0.12, 0.88)]
     return node(f"Handle - {style}", meshes, at=at, role="handle", material=material,
                 k=key("handle", style, length, lod, vertical, EASE_MM),
-                bom=[hardware("Handle (knob)" if style == "knob" else f"Handle ({style}, {round(length)} mm)", 1, modelled=True)])
+                bom=[hardware("Handle (knob)" if style == "knob" else f"Handle ({style}, {round(length)} mm)", 1, modelled=True)],
+                hw={"type": "handle", "style": style, "holes": holes, "d": 5.0})

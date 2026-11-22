@@ -247,7 +247,24 @@ module ArchitectAI
       inst.layer = n['tag'] ? node_tag(model, n['tag']) : tag
       inst.set_attribute(DICT, 'role', n['role'].to_s)
       inst.set_attribute(DICT, 'motion', JSON.generate(n['motion'])) if n['motion'] # Q6: kinematics of a moving part
+      part_record(inst, n['part'], n['hw'])
       inst
+    end
+
+    # W1 part contract: a board's manufacturing record (the `ai_part` dictionary Procedural::Casework and Manufacturing read) and a
+    # fitting's record (`ai_hw`) go on the INSTANCE: two parts share one definition (Side left and right), their records differ.
+    # Numbers are written as floats (the nesting groups sheets by thickness: 18 and 18.0 would split them).
+    PART = 'ai_part'.freeze
+    HW = 'ai_hw'.freeze
+
+    def self.part_record(inst, part, hw)
+      if part
+        %w[part kind board band grain].each { |k| inst.set_attribute(PART, k, part[k].to_s) }
+        %w[t len wid].each { |k| inst.set_attribute(PART, k, part[k].to_f) }
+        inst.set_attribute(PART, 'band_t', JSON.generate(part['band_t'] || {}))
+        inst.set_attribute(PART, 'hw', JSON.generate(part['hw'] || []))
+      end
+      inst.set_attribute(HW, 'json', JSON.generate(hw)) if hw
     end
 
     # Architectural solid (wall with openings, column, beam, lintel, chajja): one group, its own placement,

@@ -1113,7 +1113,7 @@ module ArchitectAI
         cups = ops.select { |_, o| o[:why] == 'hinge cup' }
         n_hinges = BenchmarkFurniture.hardware(f)['Cup hinges 35, soft close']
         doors = ps.select { |p| p[:name] =~ /shutter \d\z/ }
-        want = doors.sum { |p| p[:size][0] > 1600 ? 3 : 2 } # the engine's rule: 3 hinges on a door over 1600
+        want = doors.sum { |p| [Manufacturing.hinge_count(p[:size][0]), 2].max } # W1: the one shared rule (india.json casework.hinge_rule)
         edge_ok = cups.all? { |p, o| [o[:at][1], p[:size][1] - o[:at][1]].min.between?(20.5, 23.5) }
         plates = ops.select { |_, o| o[:why] == 'hinge plate' }
         paired = cups.all? do |cp, co|
@@ -1121,7 +1121,7 @@ module ArchitectAI
           z = cp[:min][2] + co[:at][0]
           mine.size == 2 && mine.all? { |sp, o| ((sp[:min][2] + o[:at][0] - z).abs - 16).abs < 0.6 }
         end
-        check('furniture machining: a 35 cup bore at every hinge in the model (3 on doors over 1600, else 2), 20.5-23.5 from the door edge, and its 2 mounting-plate holes 16 above and below on the side beside the door',
+        check('furniture machining: a 35 cup bore at every hinge in the model (the shared hinge rule: 2 to 6 by door height), 20.5-23.5 from the door edge, and its 2 mounting-plate holes 16 above and below on the side beside the door',
               cups.size == n_hinges && n_hinges == want && edge_ok && plates.size == 2 * cups.size && paired,
               "#{cups.size} cups for #{n_hinges} hinges (#{want} by rule), edge distances #{cups.map { |p, o| [o[:at][1], p[:size][1] - o[:at][1]].min.round(1) }.uniq}, #{plates.size} plate holes, paired #{paired}")
         pins = ops.count { |_, o| o[:why] == 'shelf pin' }
