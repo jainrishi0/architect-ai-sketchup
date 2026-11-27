@@ -120,6 +120,34 @@ class Sheet:
         if len(pts) % 2 == 0:
             self.entities.append(Entity("SOLID", (pts[0], pts[-2], pts[-1]), layer))
 
+    def section_marker(self, x: float, y: float, label: str, ref: str, look: tuple[float, float] = (-1.0, 0.0),
+                       cut_to: tuple[float, float] | None = None, layer: str = "A-SECT") -> None:
+        """Standard section marker: split bubble (section letter over the sheet it is drawn on), a filled arrow
+        towards the view direction `look`, and a dash-dot cut line from the bubble to `cut_to`.
+        (cadkit review 2026-11-21: a plain 'A' circle is not a section marker.)"""
+        s = self.scale
+        r = 4.0 * s
+        self.circle(x, y, r, layer)
+        self.line(x - r, y, x + r, y, layer)
+        self.text(x, y + 0.8 * s, label, 3.0, layer, "center")
+        self.text(x, y - 2.9 * s, ref, 1.8, layer, "center")
+        lx, ly = look
+        n = math.hypot(lx, ly) or 1.0
+        lx, ly = lx / n, ly / n
+        px, py = -ly, lx
+        tip = (x + lx * 2.1 * r, y + ly * 2.1 * r)
+        b1 = (x + lx * 0.95 * r + px * 0.75 * r, y + ly * 0.95 * r + py * 0.75 * r)
+        b2 = (x + lx * 0.95 * r - px * 0.75 * r, y + ly * 0.95 * r - py * 0.75 * r)
+        self.entities.append(Entity("SOLID", (tip, b1, b2), layer))
+        self.line(*tip, *b1, layer); self.line(*b1, *b2, layer); self.line(*b2, *tip, layer)
+        if cut_to is not None:
+            dx, dy = cut_to[0] - x, cut_to[1] - y
+            d = math.hypot(dx, dy)
+            if d > r:
+                ux, uy = dx / d, dy / d
+                stub = min(d, r + 3.0 * s)    # a short cut-line stub: never through the dimension strings
+                self.dashed(x + ux * r, y + uy * r, x + ux * stub, y + uy * stub, layer, 6.0, 1.5)
+
     def fill_rect(self, x: float, y: float, width: float, height: float, material: str) -> None:
         if width > 0.5 and height > 0.5:
             self.fill([(x, y), (x + width, y), (x + width, y + height), (x, y + height)], material)
@@ -145,20 +173,46 @@ class Sheet:
         if size(value) < MIN_TEXT_MM:  # too long at the ISO minimum: the drafting abbreviations first
             short = " ".join(ROOM_ABBREV.get(w, w) for w in value.split(" "))
             if size(short) < MIN_TEXT_MM and " " in short:  # then two lines, split nearest the middle
-                words = short.split(" ")
-                cut = min(range(1, len(words)), key=lambda k: abs(len(" ".join(words[:k])) - len(" ".join(words[k:]))))
-                top, bottom = " ".join(words[:cut]), " ".join(words[cut:])
+                # fields separated by 3 spaces (title-block "REV   STATUS   DATE") split between fields, never
+                # mid-phrase (review: "PRELIMINARY - FOR / COORDINATION")
+                sep = "   " if short.count("   ") else " "
+                words = short.split(sep)
+                cut = min(range(1, len(words)), key=lambda k: abs(len(sep.join(words[:k])) - len(sep.join(words[k:]))))
+                top, bottom = sep.join(words[:cut]), sep.join(words[cut:])
                 if min(size(top), size(bottom)) >= MIN_TEXT_MM:
                     f = min(size(top), size(bottom))
-                    self.text(x, y + 0.6 * f * self.scale, top, f, layer, align)
-                    self.text(x, y - 0.8 * f * self.scale, bottom, f, layer, align)
+                    if "ROOM-TAG" in layer:
+                        # room tags grow upwards: the bottom line takes the single line's place, so the size /
+                        # area lines stacked under the name stay clear (cadkit audit: '/ DRY STORE' over the size)
+                        self.text(x, y + 1.4 * f * self.scale, top, f, layer, align)
+                        self.text(x, y, bottom, f, layer, align)
+                    else:   # everything else (title block disclaimer ...) keeps the original split about y
+                        self.text(x, y + 0.6 * f * self.scale, top, f, layer, align)
+                        self.text(x, y - 0.8 * f * self.scale, bottom, f, layer, align)
                     return
+                if "DISCLAIMER" in layer:   # narrow title cell (key plan beside it): three lines, stacked upwards
+                    n = len(words)
+                    a, b = min(((i, j) for i in range(1, n - 1) for j in range(i + 1, n)),     # most even rows
+                               key=lambda c: max(len(" ".join(words[:c[0]])), len(" ".join(words[c[0]:c[1]])), len(" ".join(words[c[1]:]))))
+                    rows = [" ".join(words[:a]), " ".join(words[a:b]), " ".join(words[b:])]
+                    f = min(size(r) for r in rows)
+                    if f >= MIN_TEXT_MM:
+                        for i, r in enumerate(rows):
+                            self.text(x, y + (2 - i) * 1.4 * f * self.scale, r, f, layer, align)
+                        return
             value = short
         fitted = size(value)
         if fitted < MIN_TEXT_MM:
-            # cannot shrink below the ISO minimum: shorten instead
-            keep = max(int(max_width / (0.95 * MIN_TEXT_MM * self.scale)) - 3, 1)
-            value, fitted = value[:keep] + "...", MIN_TEXT_MM
+            # Never cut a label short with "..." (cadkit audit 2026-11-21: "K05...", "RECEIVI..." on every sheet).
+            # A tagged item (K05, B01, D3 ...) keeps just its tag - the schedule carries the full name;
+            # anything else stays one full line at the ISO minimum (callers stack size / area lines under it,
+            # so wrapping here would collide with them).
+            tag = re.match(r"^([A-Z]{1,2}\d{1,3}[A-Z]?)\s", value)
+            if tag:
+                self.text(x, y, tag.group(1), min(size_mm, max(size(tag.group(1)), MIN_TEXT_MM)), layer, align)
+                return
+            self.text(x, y, value, MIN_TEXT_MM, layer, align)
+            return
         self.text(x, y, value, fitted, layer, align)
 
     def dashed(self, x1: float, y1: float, x2: float, y2: float, layer: str, dash_mm: float = 3.0, gap_mm: float = 1.5) -> None:
@@ -1220,6 +1274,29 @@ def _tag(sheet: Sheet, q: Rect, label: str) -> None:
 def block_members(sheet: Sheet, start: int, end: int) -> list[int]:
     """Indices of the geometry (not the text) a block group holds."""
     return [i for i in range(start, end) if sheet.entities[i].kind != "TEXT"]
+
+
+def clip_segment(x0: float, y0: float, x1: float, y1: float, holes) -> list[tuple[float, float, float, float]]:
+    """The parts of a segment outside every rectangle in `holes` (x0, y0, x1, y1): a floor pattern stops at the
+    furniture standing on it (owner, 2026-11-22: 'the flooring can't be shown in the furniture')."""
+    keep = [(0.0, 1.0)]
+    dx, dy = x1 - x0, y1 - y0
+    for hx0, hy0, hx1, hy1 in holes:
+        lo, hi = 0.0, 1.0                                   # parameter range inside this rectangle (Liang-Barsky)
+        for p, q in ((-dx, x0 - hx0), (dx, hx1 - x0), (-dy, y0 - hy0), (dy, hy1 - y0)):
+            if p == 0:
+                if q < 0:
+                    lo, hi = 1.0, 0.0
+                continue
+            t = q / p
+            if p < 0:
+                lo = max(lo, t)
+            else:
+                hi = min(hi, t)
+        if lo >= hi:
+            continue
+        keep = [part for a, b in keep for part in ((a, min(b, lo)), (max(a, hi), b)) if part[1] - part[0] > 1e-9]
+    return [(x0 + dx * a, y0 + dy * a, x0 + dx * b, y0 + dy * b) for a, b in keep]
 
 
 def _as_block(sheet: Sheet, kind: str, x: float, y: float, draw: Callable[[], None]) -> None:
@@ -4964,6 +5041,11 @@ def _finish_schedule(b: Building, page: int = 0) -> Sheet:
 # sheet set, frames and writers
 # --------------------------------------------------------------------------
 
+UNITS_NOTE = "UNITS mm"  # title-block units line; a generator that labels in feet-inches overrides it
+DRAWN_LINE = "DRAWN: ARCHCAD (GENERATED)   CHECKED: -   APPROVED: -"   # a project may set its own sign-off line
+SCALE_BAR_UNIT = "m"  # "ft" for a set dimensioned in feet-inches (bar in feet)
+
+
 def _frame(sheet: Sheet, project: str, number: str, total: int, subtitle: str = "LEVEL 01 - SYNTHETIC BENCHMARK") -> None:
     """A3 frame and title block around the content at the sheet's scale."""
     s = sheet.scale
@@ -5001,20 +5083,26 @@ def _frame(sheet: Sheet, project: str, number: str, total: int, subtitle: str = 
     sheet.fit_text(x0 + pad, ty - 16 * s, subtitle, 2.5, width[0], "A-TITLE")
     sheet.fit_text(x0 + pad, y0 + 4 * s, DISCLAIMER, 2.0, width[0], "A-DISCLAIMER")
     sheet.fit_text(cols[0] + pad, ty - 9 * s, sheet.title, 4.0, width[1], "A-TITLE")
-    sheet.fit_text(cols[0] + pad, y0 + 4 * s, f"REV {REVISION}   {ISSUE_STATUS}   DATE {date.today().isoformat()}   UNITS mm", 2.2, width[1], "A-TITLE")
-    sheet.fit_text(cols[0] + pad, y0 + 10 * s, "DRAWN: ARCHCAD (GENERATED)   CHECKED: -   APPROVED: -", 2.0, width[1], "A-TITLE")
+    sheet.fit_text(cols[0] + pad, y0 + 4 * s, f"REV {REVISION}   {ISSUE_STATUS}   DATE {date.today().isoformat()}   {UNITS_NOTE}".rstrip(), 2.2, width[1], "A-TITLE")
+    sheet.fit_text(cols[0] + pad, y0 + 10 * s, DRAWN_LINE, 2.0, width[1], "A-TITLE")
     # scale bar: two segments of a round length, at most about 30 mm on paper
-    seg = max((v for v in (0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20) if 2 * v * 1000 / s <= 30), default=0.1)
+    bar_unit = getattr(sheet, "bar_unit", SCALE_BAR_UNIT)    # a detail sheet in mm overrides the set's unit
+    unit = {"ft": 304.8, "mm": 1.0}.get(bar_unit, 1000.0)    # model mm per bar unit
+    steps = {1.0: (10, 20, 50, 100, 200, 250, 500), 304.8: (1, 2, 4, 5, 10, 20, 50)}.get(unit, (0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20))
+    seg = max((v for v in steps if 2 * v * unit / s <= 22), default=steps[0])   # bar + unit clear of the cell divider
     bx, by = cols[1] + pad, y0 + 4 * s
-    for k in range(2):
-        sheet.rect(bx + k * seg * 1000, by, seg * 1000, 1.2 * s, "A-TITLE")
+    nts = getattr(sheet, "nts", False)              # schematic (riser diagram): no scale bar, scale reads NTS
+    nobar = nts or getattr(sheet, "no_bar", False)  # "AS SHOWN" sheets carry a bar per view instead
+    for k in range(0 if nobar else 2):
+        sheet.rect(bx + k * seg * unit, by, seg * unit, 1.2 * s, "A-TITLE")
         if k == 0:
-            sheet.line(bx, by + 0.6 * s, bx + seg * 1000, by + 0.6 * s, "A-TITLE")
-    for k in range(3):
-        sheet.text(bx + k * seg * 1000, by + 2 * s, f"{k * seg:g}", 1.8, "A-TITLE", "center")
-    sheet.text(bx + 2 * seg * 1000 + 1.5 * s, by, "m", 1.8, "A-TITLE")
+            sheet.line(bx, by + 0.6 * s, bx + seg * unit, by + 0.6 * s, "A-TITLE")
+    for k in range(0 if nobar else 3):
+        sheet.text(bx + k * seg * unit, by + 2 * s, f"{k * seg:g}", 1.8, "A-TITLE", "center")
+    if not nobar:
+        sheet.text(bx + 2 * seg * unit + 1.5 * s, by, bar_unit, 1.8, "A-TITLE")
     sheet.fit_text(cols[1] + pad, ty - 9 * s, "SCALE", 2.0, width[2], "A-TITLE")
-    sheet.fit_text(cols[1] + pad, ty - 18 * s, f"1:{s} @ A3", 3.5, width[2], "A-TITLE")
+    sheet.fit_text(cols[1] + pad, ty - 18 * s, "NTS" if nts else getattr(sheet, "scale_text", f"1:{s} @ A3"), 3.5, width[2], "A-TITLE")
     sheet.fit_text(cols[2] + pad, ty - 9 * s, "SHEET", 2.0, width[3], "A-TITLE")
     sheet.fit_text(cols[2] + pad, ty - 18 * s, f"{number}/{total:02d}", 3.5, width[3], "A-TITLE")
 
@@ -5456,6 +5544,8 @@ def _dxf_entity(kind: str, layer: str, x: tuple) -> list[str]:
         out += ["10", str(x[0]), "20", str(x[1]), "30", "0", "40", str(x[2]), "50", str(x[3]), "51", str(x[4])]
     elif kind == "TEXT":
         value, align, rotation = str(x[3]).replace("\n", " "), x[4], x[5]
+        # R12 text is ASCII: write AutoCAD's own codes, never '?' (cadkit audit: '?8 GI ROD')
+        value = value.replace("Ø", "%%c").replace("⌀", "%%c").replace("°", "%%d").replace("±", "%%p")
         out += ["10", str(x[0]), "20", str(x[1]), "30", "0", "40", str(x[2]), "1", value, "7", TEXT_STYLE]
         if rotation:
             out += ["50", str(rotation)]
@@ -5514,6 +5604,7 @@ SUPERHATCH_MATERIALS: dict[str, tuple[str, str]] = {
     "marble": ("#ecebe6", "vein"), "stone": ("#d9d2c4", "vein"), "tile": ("#e1dbd0", ""), "granite": ("#55524d", "speck"),
     "glass": ("#cfe2e8", "glint"), "mirror": ("#dfe9ec", "glint"), "black": ("#2b2b2b", ""), "metal": ("#a9a9a6", ""),
     "gypsum": ("#f7f6f2", ""), "floor": ("#cdb594", "grain"), "rug": ("#bcae98", "weave"), "plant": ("#7d9a6a", ""),
+    "water": ("#2f7f95", ""), "deck": ("#8a5a3b", "grain"),
 }
 
 

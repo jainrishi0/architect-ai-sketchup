@@ -111,6 +111,8 @@ def chunks():
 def _df():
     df = {}
     for c in chunks():
+        if c.get('weight', 1.0) < 1.0:  # a broad reference must not change how rare a word is in the curated rules
+            continue
         for t in c['_tf']:
             df[t] = df.get(t, 0) + 1
     return df
@@ -190,7 +192,7 @@ def retrieve(text, room=None, k=6, max_chars=2600, min_ratio=0.45):
         elif s > 0 and room and 'all' not in c['rooms'] and room not in c['rooms']:
             s *= 0.7
         if s > 0:
-            scored.append((s, c))
+            scored.append((s * c.get('weight', 1.0), c))  # weight < 1: a broad reference ranks below the owner's curated rules
     scored.sort(key=lambda t: -t[0])
     out, used = [], 0
     seen = set(q)
@@ -199,7 +201,8 @@ def retrieve(text, room=None, k=6, max_chars=2600, min_ratio=0.45):
             break
         if used + len(c['text']) > max_chars and out:
             continue
-        out.append({'id': c['id'], 'title': c['title'], 'text': c['text'], 'source': c['source'], 'region': c['region'], 'topic': c['topic'], 'score': round(s, 2)})
+        out.append({'id': c['id'], 'title': c['title'], 'text': c['text'], 'source': c['source'], 'region': c['region'], 'topic': c['topic'],
+                    'score': round(s, 2), 'reference': c.get('weight', 1.0) < 1.0})
         used += len(c['text'])
         if len(out) == k:
             break
@@ -213,7 +216,8 @@ def retrieve(text, room=None, k=6, max_chars=2600, min_ratio=0.45):
 
 def is_weak(found):
     """True when the base has little on the question (no chunk, or a low best score): the planner may use the web."""
-    return not found or found[0]['score'] < WEAK or found[0].get('cover', 1) < 0.5
+    top = found[0] if found else None  # a broad reference that misses part of the question is not an answer
+    return not top or top['score'] < WEAK or top.get('cover', 1) < 0.5 or (top.get('reference') and top.get('cover', 1) < 0.75)
 
 
 def block(found):

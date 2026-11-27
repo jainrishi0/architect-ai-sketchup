@@ -1683,6 +1683,12 @@ def _cut_mark(sheet: Any, x: float, y: float, look: tuple[int, int], letter: str
 
 
 def _ceil_symbols(sheet: Any, x: float, y: float, kind: str) -> None:
+    """A ceiling symbol (downlight, pendant, fan, diffuser ...) as one block reference."""
+    from archcad.drawing import _as_block
+    _as_block(sheet, f"CEIL-{kind}", x, y, lambda: _ceil_symbols_geom(sheet, x, y, kind))
+
+
+def _ceil_symbols_geom(sheet: Any, x: float, y: float, kind: str) -> None:
     """The legend symbols, at a paper size."""
     s = sheet.scale
     if kind == "light":

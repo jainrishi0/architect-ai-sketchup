@@ -3,8 +3,8 @@
 Do not edit. Refresh with `python tools/import_cad_automation.py`.
 
 - Source: `C:\Users\RISHI JAIN\Documents\Codex\architectural-cad-bim-automation`
-- Source commit: `23ae5d20a1908b3f0b6258b1e2f271cecbe5599a` plus uncommitted changes as of 2026-11-16 03:24
-- Files: 154 (19 uncommitted in source, marked `*`)
+- Source commit: `1518477e98c14236e1959a66d637bf72129a8dd4` plus uncommitted changes as of 2026-11-27 14:02
+- Files: 166 (13 uncommitted in source, marked `*`)
 - Import: put `engine/vendor` on `sys.path`, then `import archcad` (zero third-party dependencies, Python 3.12).
 - Private files stay on the owner's drive and are found by path (see docs/CAD_AUTOMATION_IMPORT.md).
 
@@ -19,7 +19,8 @@ Do not edit. Refresh with `python tools/import_cad_automation.py`.
 | 9c6b4e87a1cc1dfc | archcad/boq.py |
 | 7e70071b5c45546b | archcad/building.py |
 | a1a8be0da886065b | archcad/cadlib.py |
-| 3366b3742f8a1cb0 | archcad/ceiling_design.py * |
+| 1c3f85195dc150a9 | archcad/ceiling_design.py * |
+| a23b050f9e699e52 | archcad/ceiling_details.py * |
 | 78448ff165e638e8 | archcad/city_rules.py |
 | ad97b883e98cc552 | archcad/cli.py |
 | 94e7ebdf36b4bb8b | archcad/commercial.py |
@@ -30,9 +31,9 @@ Do not edit. Refresh with `python tools/import_cad_automation.py`.
 | 4729d2906762fa67 | archcad/data/standards.json |
 | 2ec298f814e43dc0 | archcad/describe.py |
 | 3e188faabb4781a4 | archcad/design_check.py |
-| 30a21608fa89a960 | archcad/drawing.py * |
+| b28f87a7c5f0caa7 | archcad/drawing.py * |
 | 5fe42a6c84d01c51 | archcad/dxf.py |
-| 9fba993a34e1865f | archcad/feature_walls.py * |
+| 232bfe51497ace47 | archcad/feature_walls.py * |
 | ae3255c29c63d747 | archcad/fire.py |
 | 073b13dd1988baf7 | archcad/hub.py |
 | c28e3a8c57a4310d | archcad/ifc_export.py |
@@ -52,10 +53,10 @@ Do not edit. Refresh with `python tools/import_cad_automation.py`.
 | 6565c869945a5387 | archcad/services.py |
 | d88091a519f03ecf | archcad/stairs.py |
 | d140feb08e1bc279 | archcad/structure.py |
-| e997c90cbc141124 | archcad/symbols.py |
+| 1e4ad4260aab22fe | archcad/symbols.py * |
 | a3c1f1ad736a9f01 | archcad/validation.py |
 | c2af5c9776aa2762 | archcad/vastu.py |
-| a079eedae18256f3 | archcad/wardrobe_kit.py * |
+| a1ff953292a19d36 | archcad/wardrobe_kit.py * |
 | da5d897423d241e4 | archcad/windows.py |
 | 3a950eeac62564eb | archcad_extras/scripts/autocad/ingest_blocks.ps1 |
 | 7e8db812447de8e9 | archcad_extras/scripts/block_sheet.py |
@@ -79,6 +80,7 @@ Do not edit. Refresh with `python tools/import_cad_automation.py`.
 | 265d1f18b3e962b9 | archcad_extras/tests/test_drawing.py |
 | 6d971e0ee686c052 | archcad_extras/tests/test_dxf.py |
 | f6477a2cc571ca52 | archcad_extras/tests/test_fire_boq_lighting.py |
+| 28aa55bf3e1ef276 | archcad_extras/tests/test_fit_text.py * |
 | 5f97f73f4f9f8669 | archcad_extras/tests/test_gaps.py |
 | 2e836cb9d091c95e | archcad_extras/tests/test_ifc.py |
 | cf2cbcd37c8594ad | archcad_extras/tests/test_intake.py |
@@ -109,16 +111,26 @@ Do not edit. Refresh with `python tools/import_cad_automation.py`.
 | 3078df1de5c51e3f | archcad_extras/benchmark/two-bedroom-apartment/apartment.json |
 | e0a7d2e343136b33 | archcad_extras/tools/build_rules.py |
 | aa1175ed73f02c77 | archcad_extras/tools/sync_knowledge.py |
-| 5a1e9bd1f81189ed | archcad_extras/projects/sidca-2027/_pv.py * |
-| ccaf614da0285c9f | archcad_extras/projects/sidca-2027/concept.py * |
-| 8c0d7941ef2bdd1e | archcad_extras/projects/sidca-2027/details.py * |
-| 07bd5d44a538c365 | archcad_extras/projects/sidca-2027/details_bar.py * |
-| 3e5d27d680dd9be2 | archcad_extras/projects/sidca-2027/details_bed.py * |
-| db81b96abd795ee4 | archcad_extras/projects/sidca-2027/details_kit.py * |
-| 96ce98d4217a5bf9 | archcad_extras/projects/sidca-2027/head_tmp.txt * |
-| 79b743249fb7488b | archcad_extras/projects/sidca-2027/layout.py * |
-| 5aef925a222c02b4 | archcad_extras/projects/sidca-2027/rcp.py * |
-| 919a0dec0a9dcea7 | archcad_extras/projects/sidca-2027/sections.py * |
+| 4a924a36de9c2cfc | archcad_extras/projects/sidca-2027/boards.py |
+| d16975f8627c6088 | archcad_extras/projects/sidca-2027/concept.py |
+| 6dc56c414ca2bf36 | archcad_extras/projects/sidca-2027/details.py |
+| d09b61ea49de3f4b | archcad_extras/projects/sidca-2027/details_bar.py |
+| 7d67aa13ed83e7c4 | archcad_extras/projects/sidca-2027/details_bed.py |
+| a2a3baee47accb9d | archcad_extras/projects/sidca-2027/details_kit.py |
+| 4d04dba024693acf | archcad_extras/projects/sidca-2027/layout.py |
+| bfc8b1ab319d8e54 | archcad_extras/projects/sidca-2027/rcp.py |
+| 5aef925a222c02b4 | archcad_extras/projects/sidca-2027/rcp_backup_v1.txt * |
+| 9bbd2f0a2eaad6fd | archcad_extras/projects/sidca-2027/render3d.py |
+| 3b94c6eeb5bc5ee8 | archcad_extras/projects/sidca-2027/sections.py |
+| ca589bc3e7b8fe5b | archcad_extras/projects/sidca-2027/shell3d/build_ops.py |
+| ebfb46ab1c561583 | archcad_extras/projects/sidca-2027/shell3d/make_plan.py |
+| dc4c6d9c1eee833c | archcad_extras/projects/sidca-2027/shell3d/shell_ops.py |
+| 6b0d905fe7dcdb9a | archcad_extras/projects/sidca-2027/shell3d/verify_shell.py |
+| 28ef5c926c9778db | archcad_extras/projects/sidca-2027/shell3d/walls_sidca.py |
+| adefb7136e24032f | archcad_extras/projects/sidca-2027/social_options.py |
+| 04ef937617a0b04b | archcad_extras/projects/sidca-2027/spec.py |
+| 998a3178e63f4ed4 | archcad_extras/projects/sidca-2027/titleblock.py |
+| 54dba3b1319ac943 | archcad_extras/projects/sidca-2027/wic_options.py |
 | f30f17a1f45e2d51 | archcad_extras/projects/the-other-side/00_PROJECT_AUDIT/audit_environment.py |
 | 38e4242abc3e2c12 | archcad_extras/projects/the-other-side/00_PROJECT_AUDIT/environment-audit.json |
 | 6cb867526b971e0f | archcad_extras/projects/the-other-side/00_PROJECT_AUDIT/ENVIRONMENT-AUDIT.md |

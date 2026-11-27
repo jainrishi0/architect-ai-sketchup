@@ -212,6 +212,30 @@ def coffee_table(pen: Pen) -> None:
     pen.ellipse(W * 0.7, D / 2, min(160.0, W * 0.12), min(110.0, D * 0.2))
 
 
+def daybed(pen: Pen) -> None:
+    """Outdoor daybed / sun lounger: plinth, inset cushion with piping, bolster at the back, a folded throw."""
+    W, D = pen.W, pen.D
+    pen.rrect(0, 0, W, D, 40)
+    pen.rrect(50, 50, W - 100, D - 100, 30)
+    pen.rrect(80, D - 300, W - 160, 180, 80)                     # bolster
+    pen.line(80, D * 0.35, W - 80, D * 0.35)                      # throw folded across
+    pen.line(80, D * 0.35 + 60, W - 80, D * 0.35 + 60)
+
+
+def planter_tree(pen: Pen) -> None:
+    """Square stone planter with a multi-stem tree: pot rim, soil, canopy outline and leaf clusters."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D); pen.rect(60, 60, W - 120, D - 120)
+    r = min(W, D) * 0.62
+    pts = [(W / 2 + r * (1 + 0.12 * math.sin(5 * a)) * math.cos(a), D / 2 + r * (1 + 0.12 * math.sin(5 * a)) * math.sin(a))
+           for a in (math.radians(k * 10) for k in range(36))]
+    pen.poly(pts)
+    for k in range(5):
+        a = math.radians(72 * k + 20)
+        pen.circle(W / 2 + r * 0.45 * math.cos(a), D / 2 + r * 0.45 * math.sin(a), r * 0.22)
+    pen.circle(W / 2, D / 2, 40)
+
+
 def tv_unit(pen: Pen) -> None:
     """The low unit along the wall, its shutters, and the screen standing on it."""
     W, D = pen.W, pen.D
@@ -560,13 +584,338 @@ def car_side(sheet: Any, x: float, z: float, length: float = 4400.0, layer: str 
 
 
 # kind -> (drawer, layer). Callers pass the footprint and the wall the item backs onto.
+# -- commercial kitchen and bar (trade sizes; drawn in the item's frame, back at v = D) ---------------------------------
+
+def _knobs(pen: Pen, n: int, v: float = 45.0, r: float = 18.0) -> None:
+    for i in range(n):
+        pen.circle(pen.W * (i + 0.5) / n, v, r)
+
+
+def fryer(pen: Pen) -> None:
+    """Twin-basket fryer: the tank, two baskets with their handles to the front, the flue strip at the back."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 90, W, 90); pen.line(0, D - 90, W, D - 90)
+    pen.rrect(40, 130, W - 80, D - 260, 30)                       # tank
+    bw = (W - 120) / 2
+    for i in range(2):
+        u = 60 + i * bw
+        pen.rect(u + 10, 160, bw - 20, D - 330)                   # basket
+        pen.line(u + bw / 2, 160, u + bw / 2, 100)                # handle
+    _knobs(pen, 2)
+
+
+def chargrill(pen: Pen) -> None:
+    """Chargrill: the grate bars front to back, the fat channel and knobs at the front."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 90, W, 90); pen.rect(40, 120, W - 80, D - 200)
+    n = max(4, int((W - 80) // 45))
+    for i in range(1, n):
+        u = 40 + (W - 80) * i / n
+        pen.line(u, 130, u, D - 90)
+    _knobs(pen, 2)
+
+
+def griddle(pen: Pen) -> None:
+    """Griddle plate with splash guard at back and sides, the grease trough and its drain at the front."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 90, W, 90)
+    pen.rrect(50, 150, W - 100, D - 230, 25)                     # plate
+    pen.line(50, 125, W - 50, 125); pen.circle(W - 80, 125, 14)  # trough + drain
+    pen.line(30, D - 30, W - 30, D - 30); pen.line(30, 150, 30, D - 30); pen.line(W - 30, 150, W - 30, D - 30)
+    _knobs(pen, 2)
+
+
+def bain_marie(pen: Pen) -> None:
+    """Bain-marie: GN 1/3 wells side by side in the heated top, knobs at the front."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 90, W, 90)
+    n = max(1, int((W - 60) // 190))
+    ww = (W - 60 - (n - 1) * 20) / n
+    for i in range(n):
+        u = 30 + i * (ww + 20)
+        pen.rrect(u, 130, ww, D - 220, 20); pen.rrect(u + 20, 150, ww - 40, D - 260, 12)
+    _knobs(pen, 2)
+
+
+def sink_bowls(pen: Pen, bowls: int = 1, drainer: bool = True) -> None:
+    """Stainless sink unit: n bowls with wastes, a ribbed drainer, the upstand at the back and a tap per bowl."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, D - 60, W, D - 60)                                 # upstand
+    dr = min(450.0, W * 0.28) if drainer else 0.0
+    bw = (W - dr - 40 - (bowls - 1) * 40) / bowls
+    for i in range(bowls):
+        u = 30 + i * (bw + 40)
+        pen.rrect(u, 60, bw, D - 160, 40)
+        pen.circle(u + bw / 2, 60 + (D - 160) / 2, 28)
+        pen.circle(u + bw / 2, D - 90, 18)                          # tap
+    if dr:
+        u0 = W - dr
+        for j in range(1, 6):
+            pen.line(u0, 60 + (D - 160) * j / 6, W - 40, 60 + (D - 160) * j / 6)
+
+
+def dish_table(pen: Pen, scrap: bool = False) -> None:
+    """Stainless table: rolled front edge, upstand at the wall; the soiled table has a scrap chute."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 40, W, 40); pen.line(0, D - 60, W, D - 60)
+    if scrap:
+        pen.circle(W / 2, D / 2, min(W, D) * 0.18); pen.circle(W / 2, D / 2, min(W, D) * 0.1)
+
+
+def hood_dishwasher(pen: Pen) -> None:
+    """Pass-through hood dishwasher: cabinet, the 500 x 500 rack, the hood handle."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    a = min(500.0, W - 80, D - 120)
+    u0, v0 = (W - a) / 2, (D - a) / 2 + 20
+    pen.rect(u0, v0, a, a)
+    for k in (1, 2, 3):
+        pen.line(u0 + a * k / 4, v0, u0 + a * k / 4, v0 + a); pen.line(u0, v0 + a * k / 4, u0 + a, v0 + a * k / 4)
+    pen.line(40, 40, W - 40, 40)
+
+
+def heated_pass(pen: Pen) -> None:
+    """Pass shelf with the heat-lamp gantry over it: lamps as reflectors along the shelf."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, D * 0.5, W, D * 0.5)
+    n = max(2, int(W // 600))
+    for i in range(n):
+        cu = W * (i + 0.5) / n
+        pen.circle(cu, D * 0.5, min(90.0, D * 0.3)); pen.circle(cu, D * 0.5, min(40.0, D * 0.12))
+
+
+def shelving(pen: Pen) -> None:
+    """Wire shelving: posts at the ends and every 1200, the wire slats across."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    posts = [0.0] + [1200.0 * k for k in range(1, int(W // 1200) + 1) if 1200 * k < W - 100] + [W - 30]
+    for u in posts:
+        pen.rect(u, 0, 30, 30); pen.rect(u, D - 30, 30, 30)
+    for u in range(150, int(W) - 50, 150):
+        pen.line(u, 30, u, D - 30)
+
+
+def prep_table(pen: Pen) -> None:
+    """Worktable: top with the rolled front edge, legs at the corners."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 40, W, 40)
+    for u, v in ((40, 60), (W - 80, 60), (40, D - 80), (W - 80, D - 80)):
+        pen.rect(u, v, 40, 40)
+
+
+def island_fridge(pen: Pen) -> None:
+    """Chef island on a refrigerated base: worktop, drawer fronts and handles on the working side, condenser grille."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 50, W, 50)
+    n = max(2, int(W // 600))
+    for i in range(n):
+        u0 = W * i / n
+        if i:
+            pen.line(u0, 0, u0, 50)
+        pen.rect(u0 + W / n * 0.25, 12, W / n * 0.5, 18)               # handle
+    for k in range(1, 5):
+        pen.line(W - 260, D * k / 5, W - 40, D * k / 5)               # grille
+
+
+def bar_counter(pen: Pen) -> None:
+    """Bar counter: stone top with the inlaid water rill, the apron on the guest side and the brass foot rail."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 60, W, 60)                                         # apron
+    pen.line(40, D * 0.45, W - 40, D * 0.45, "A-WATR"); pen.line(40, D * 0.55, W - 40, D * 0.55, "A-WATR")
+    pen.line(0, -150, W, -150, "A-DETL")                           # foot rail
+
+
+def back_bar(pen: Pen) -> None:
+    """Back bar in modules: tap tower, ice well, two bar sinks, glasswasher, under-counter fridges for the rest."""
+    W, D = pen.W, pen.D
+    pen.rect(0, 0, W, D)
+    pen.line(0, 50, W, 50)
+    m = W / 8
+    for i in range(1, 8):
+        pen.line(m * i, 0, m * i, D)
+    for k in range(4):                                             # tap tower
+        pen.circle(m * 0.5, D * (k + 1) / 5, min(25.0, m * 0.08))
+    pen.rect(m + 40, 80, m - 80, D - 160)                          # ice well
+    pen.line(m + 40, 80, 2 * m - 40, D - 80)
+    for j in (2, 3):                                               # sinks
+        pen.rrect(m * j + 40, 80, m - 80, D - 160, 30); pen.circle(m * j + m / 2, D / 2, 20)
+    a = min(m - 80, D - 120)                                       # glasswasher rack
+    pen.rect(4 * m + (m - a) / 2, (D - a) / 2, a, a)
+    pen.line(4 * m + (m - a) / 2, (D - a) / 2, 4 * m + (m + a) / 2, (D + a) / 2)
+    pen.line(4 * m + (m - a) / 2, (D + a) / 2, 4 * m + (m + a) / 2, (D - a) / 2)
+    for j in (5, 6, 7):                                            # fridge doors
+        pen.rect(m * j + m * 0.3, 15, m * 0.4, 20)
+
+
+def hand_basin(pen: Pen) -> None:
+    """Wall hand-wash basin with knee-operated tap and soap / towel dispensers above."""
+    W, D = pen.W, pen.D
+    pen.rrect(0, 0, W, D, 30)
+    pen.rrect(W * 0.15, D * 0.15, W * 0.7, D * 0.55, 60)
+    pen.circle(W / 2, D * 0.42, 20)
+    pen.circle(W / 2, D - 50, 20)
+    pen.rect(W * 0.1, D - 25, W * 0.2, 25); pen.rect(W * 0.7, D - 25, W * 0.2, 25)
+
+
+# -- services: point symbols (paper size, the same at every scale; IEC 60617 / BS 1192 style) ---------------------------
+
+def service_point(sheet: Any, kind: str, x: float, y: float, layer: str, size_mm: float = 2.2, face: float = 90.0) -> None:
+    """Draw a services symbol at (x, y); `face` is the direction it faces (degrees, 90 = up). Size in paper mm."""
+    r = size_mm * sheet.scale / 2
+    c, s_ = math.cos(math.radians(face - 90)), math.sin(math.radians(face - 90))
+
+    def P(u: float, v: float) -> tuple[float, float]:
+        return (x + u * c - v * s_, y + u * s_ + v * c)
+
+    def L(u0: float, v0: float, u1: float, v1: float) -> None:
+        sheet.line(*P(u0, v0), *P(u1, v1), layer)
+
+    def box(a: float, b: float) -> None:
+        sheet.polyline([P(-a, -b), P(a, -b), P(a, b), P(-a, b)], layer)
+
+    if kind == "pool_light":                    # underwater / in-ground light: lens with four rays
+        sheet.circle(x, y, r * 0.55, layer)
+        for k in range(4):
+            a = math.radians(45 + 90 * k)
+            L(r * 0.7 * math.cos(a), r * 0.7 * math.sin(a), r * 1.1 * math.cos(a), r * 1.1 * math.sin(a))
+        return
+    if kind == "pool_inlet":                    # wall return inlet: eyeball fitting with the jet direction
+        sheet.circle(x, y, r * 0.45, layer); L(0, 0, 0, r * 1.3); L(-r * 0.3, r * 0.9, 0, r * 1.3); L(r * 0.3, r * 0.9, 0, r * 1.3)
+        return
+    if kind in ("switch", "switch2", "dimmer"):   # IEC 60617 light switch: dot + lever (two-way: lever both ends)
+        sheet.circle(x, y, r * 0.35, layer); L(0, r * 0.35, r * 0.7, r * 1.4); L(r * 0.7, r * 1.4, r * 1.1, r * 1.2)
+        if kind == "switch2":
+            L(0, -r * 0.35, -r * 0.7, -r * 1.4); L(-r * 0.7, -r * 1.4, -r * 1.1, -r * 1.2)
+        if kind == "dimmer":
+            L(-r * 0.6, -r * 0.6, r * 0.6, -r * 0.6)
+    elif kind == "socket2":                       # double switched socket: half circle on the wall, two pins
+        sheet.polyline([P(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(0, 181, 15)], layer, closed=False)
+        L(-r, 0, r, 0); L(-r * 0.4, r, -r * 0.4, r * 1.6); L(r * 0.4, r, r * 0.4, r * 1.6)
+    elif kind == "isolator":                    # switch-disconnector: box, contact, operating bar
+        box(r, r); L(-r * 0.6, -r * 0.5, r * 0.5, r * 0.6); L(r * 0.1, r * 0.6, r * 0.6, r * 0.6)
+    elif kind == "db":                          # distribution board: rectangle, live half hatched
+        box(1.6 * r, r)
+        for k in range(1, 4):
+            u = -1.6 * r + 1.6 * r * k / 2
+            L(u - 0.5 * r, -r, u + 0.5 * r, r)
+        L(0, -r, 0, r)
+    elif kind == "floorbox":                    # floor box: square with a socket inside
+        box(r, r); L(-r * 0.6, -r * 0.3, r * 0.6, -r * 0.3)
+        sheet.polyline([P(r * 0.6 * math.cos(math.radians(a)), -r * 0.3 + r * 0.6 * math.sin(math.radians(a))) for a in range(0, 181, 30)], layer, closed=False)
+    elif kind == "data":                        # telecom / data outlet
+        sheet.polyline([P(-r, 0), P(r, 0), P(0, 1.5 * r)], layer); L(0, 0, 0, -0.5 * r)
+    elif kind == "emergency":                   # self-contained emergency luminaire: fitting with the battery dot
+        box(1.8 * r, 0.6 * r); L(-1.8 * r, 0, 1.8 * r, 0); sheet.circle(*P(0, 0), r * 0.35, layer)
+    elif kind == "exit":                        # exit sign: box with the escape arrow
+        box(2 * r, 0.8 * r); L(-1.2 * r, 0, 1.2 * r, 0); L(0.6 * r, 0.5 * r, 1.2 * r, 0); L(0.6 * r, -0.5 * r, 1.2 * r, 0)
+    elif kind == "speaker":                     # loudspeaker
+        sheet.polyline([P(-0.5 * r, -0.5 * r), P(0, -0.5 * r), P(0, 0.5 * r), P(-0.5 * r, 0.5 * r)], layer)
+        sheet.polyline([P(0, -0.5 * r), P(0.9 * r, -r), P(0.9 * r, r), P(0, 0.5 * r)], layer)
+    elif kind == "pump":                        # pump: circle with the delivery arrow
+        sheet.circle(x, y, r, layer); L(-r * 0.7, -r * 0.7, r, 0); L(-r * 0.7, r * 0.7, r, 0)
+    elif kind == "floor_drain":                 # floor gully: square grate with bars
+        box(r, r)
+        for k in (-0.5, 0.0, 0.5):
+            L(k * r, -r, k * r, r)
+    elif kind == "cleanout":                    # cleaning eye: circle with the plug cross
+        sheet.circle(x, y, r * 0.8, layer); L(-r * 0.55, -r * 0.55, r * 0.55, r * 0.55); L(-r * 0.55, r * 0.55, r * 0.55, -r * 0.55)
+    elif kind == "valve":                       # gate valve: bow-tie with the stem
+        sheet.polyline([P(-r, -0.7 * r), P(r, 0.7 * r), P(r, -0.7 * r), P(-r, 0.7 * r)], layer); L(0, 0, 0, r)
+    elif kind == "meter":                       # water meter
+        sheet.circle(x, y, r, layer)
+        L(-0.5 * r, -0.4 * r, -0.5 * r, 0.4 * r); L(-0.5 * r, 0.4 * r, 0, 0); L(0, 0, 0.5 * r, 0.4 * r); L(0.5 * r, 0.4 * r, 0.5 * r, -0.4 * r)
+    elif kind == "manhole":                     # inspection chamber: frame, cover with lifting keys
+        box(2 * r, 2 * r); box(1.6 * r, 1.6 * r); L(-1.6 * r, -1.6 * r, 1.6 * r, 1.6 * r)
+        sheet.circle(*P(-r, r), r * 0.2, layer); sheet.circle(*P(r, -r), r * 0.2, layer)
+    elif kind == "water_heater":                # storage water heater: cylinder with the HW draw-off
+        sheet.circle(x, y, 1.3 * r, layer); sheet.circle(x, y, 0.9 * r, layer); L(0, 0.9 * r, 0, 1.6 * r)
+    elif kind == "smoke":                       # optical smoke detector: head with the sensing chamber
+        sheet.circle(x, y, r, layer); sheet.circle(x, y, 0.35 * r, layer)
+        for a in (30, 150, 270):
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            L(0.5 * r * ca, 0.5 * r * sa, 0.85 * r * ca, 0.85 * r * sa)
+    elif kind == "heat":                        # heat detector: head with the fixed-temperature element
+        sheet.circle(x, y, r, layer); box(0.5 * r, 0.5 * r); L(-0.5 * r, -0.5 * r, 0.5 * r, 0.5 * r)
+    elif kind == "call_point":                  # manual call point: box with the break-glass inner panel
+        box(r, r); box(0.55 * r, 0.55 * r); L(-0.55 * r, -0.55 * r, 0.55 * r, 0.55 * r)
+    elif kind == "sounder":                     # sounder / strobe: body and horn
+        sheet.circle(x, y, 0.6 * r, layer); sheet.polyline([P(0.6 * r, -0.4 * r), P(1.3 * r, -0.9 * r), P(1.3 * r, 0.9 * r), P(0.6 * r, 0.4 * r)], layer)
+    elif kind == "fire_panel":                  # fire alarm control panel
+        box(1.6 * r, r); L(-1.6 * r, -r, 1.6 * r, r); L(-1.6 * r, r, 1.6 * r, -r)
+    elif kind == "extinguisher":                # portable extinguisher: cylinder, valve, hose
+        sheet.polyline([P(-0.4 * r, -r), P(0.4 * r, -r), P(0.4 * r, 0.6 * r), P(-0.4 * r, 0.6 * r)], layer)
+        sheet.circle(*P(0, 0.8 * r), 0.2 * r, layer); L(0.2 * r, 0.8 * r, 0.8 * r, 0.3 * r)
+    elif kind == "hose_reel":                   # hose reel: drum and the hose off it
+        sheet.circle(x, y, r, layer); sheet.circle(x, y, 0.55 * r, layer); L(0, -r, 1.4 * r, -r)
+    elif kind == "camera":                      # CCTV camera: body and lens towards `face`
+        sheet.polyline([P(-0.5 * r, -0.4 * r), P(0.5 * r, -0.4 * r), P(0.5 * r, 0.6 * r), P(-0.5 * r, 0.6 * r)], layer)
+        sheet.polyline([P(-0.3 * r, 0.6 * r), P(0.3 * r, 0.6 * r), P(0.55 * r, 1.2 * r), P(-0.55 * r, 1.2 * r)], layer)
+        L(0, -0.4 * r, 0, -0.9 * r)
+    elif kind == "exhaust_fan":                 # ceiling extract fan: grille and three blades
+        box(r, r); sheet.circle(x, y, 0.8 * r, layer)
+        for a in (90, 210, 330):
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            sheet.polyline([P(0, 0), P(0.7 * r * ca - 0.2 * r * sa, 0.7 * r * sa + 0.2 * r * ca), P(0.7 * r * ca, 0.7 * r * sa)], layer, closed=False)
+    elif kind == "cassette":                    # 4-way ceiling cassette: panel, four discharge slots, return grille
+        box(2.2 * r, 2.2 * r)
+        for a, b_, c_, d_ in ((-1.6, 1.8, 1.6, 1.4), (-1.6, -1.8, 1.6, -1.4), (-1.8, -1.6, -1.4, 1.6), (1.4, -1.6, 1.8, 1.6)):
+            sheet.polyline([P(a * r, b_ * r), P(c_ * r, b_ * r), P(c_ * r, d_ * r), P(a * r, d_ * r)], layer)
+        box(0.9 * r, 0.9 * r)
+        for k in (-0.45, 0.0, 0.45):
+            L(-0.9 * r, k * r, 0.9 * r, k * r)
+    elif kind == "linear_diffuser":             # linear slot diffuser
+        box(2.4 * r, 0.35 * r); L(-2.4 * r, 0, 2.4 * r, 0)
+    elif kind == "return_grille":               # return air grille: frame and blades
+        box(1.2 * r, 0.8 * r)
+        for k in (-0.4, 0.0, 0.4):
+            L(-1.2 * r, k * r, 1.2 * r, k * r)
+    elif kind == "sprinkler":                   # pendent sprinkler head: frame, deflector, bulb
+        sheet.circle(x, y, r, layer); sheet.circle(x, y, 0.3 * r, layer)
+        for a in (45, 135, 225, 315):
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            L(0.3 * r * ca, 0.3 * r * sa, r * ca, r * sa)
+    elif kind == "sprinkler_dry":               # dry pendent head (cold rooms): head in a square
+        box(r, r); sheet.circle(x, y, 0.7 * r, layer); L(-0.7 * r, 0, 0.7 * r, 0); L(0, -0.7 * r, 0, 0.7 * r)
+    elif kind == "alarm_valve":                 # installation control valve set: body, clapper, alarm port
+        sheet.polyline([P(0, -r), P(r, 0), P(0, r), P(-r, 0)], layer); L(-r, 0, r, 0); sheet.circle(*P(1.4 * r, 0), 0.35 * r, layer)
+    elif kind == "fd_inlet":                    # fire brigade inlet: twin couplings on a breeching piece
+        sheet.circle(*P(-0.5 * r, 0.6 * r), 0.4 * r, layer); sheet.circle(*P(0.5 * r, 0.6 * r), 0.4 * r, layer)
+        L(-0.5 * r, 0.2 * r, 0, -0.4 * r); L(0.5 * r, 0.2 * r, 0, -0.4 * r); L(0, -0.4 * r, 0, -r)
+    elif kind == "roof_outlet":                 # roof rainwater outlet: domed grating
+        sheet.circle(x, y, r, layer); sheet.circle(x, y, 0.6 * r, layer); L(-0.6 * r, 0, 0.6 * r, 0); L(0, -0.6 * r, 0, 0.6 * r)
+    elif kind == "odu":                         # outdoor condensing unit: casing, fan guard, coil face
+        box(1.27 * r, r); sheet.circle(*P(-0.25 * r, 0), 0.75 * r, layer); sheet.circle(*P(-0.25 * r, 0), 0.2 * r, layer)
+        for k in (0.75, 0.95, 1.15):
+            L(k * r, -0.8 * r, k * r, 0.8 * r)
+    else:
+        raise ValueError(f"no service symbol {kind!r}")
+
+
 DRAW = {
     "bed": (bed, FURN), "side-table": (side_table, FURN), "wardrobe": (wardrobe, FURN),
     "sofa": (sofa, FURN), "armchair": (armchair, FURN), "chair": (dining_chair, FURN), "office-chair": (office_chair, FURN), "task-chair": (task_chair, FURN),
+    "daybed": (daybed, FURN), "planter-tree": (planter_tree, "A-PLNT"),
     "table": (table, FURN), "coffee-table": (coffee_table, FURN), "tv-unit": (tv_unit, FURN), "rug": (rug, FURN),
     "desk": (desk, FURN), "workstation": (workstation, FURN),
     "sink": (sink, FIXT), "hob": (hob, FIXT), "range": (cooking_range, FIXT), "fridge": (fridge, FIXT),
     "wc": (wc, FIXT), "basin": (basin, FIXT), "urinal": (urinal, FIXT), "cubicle": (cubicle, "A-WALL"), "shower": (shower, FIXT), "bathtub": (bathtub, FIXT),
+    "fryer": (fryer, FIXT), "chargrill": (chargrill, FIXT), "griddle": (griddle, FIXT), "bain-marie": (bain_marie, FIXT),
+    "sink1": (lambda pen: sink_bowls(pen, 1), FIXT), "sink2": (lambda pen: sink_bowls(pen, 2), FIXT),
+    "sink3": (lambda pen: sink_bowls(pen, 3, drainer=False), FIXT), "dish-table": (dish_table, FIXT),
+    "dish-table-soiled": (lambda pen: dish_table(pen, True), FIXT), "dishwasher-hood": (hood_dishwasher, FIXT),
+    "heated-pass": (heated_pass, FIXT), "shelving": (shelving, FIXT), "prep-table": (prep_table, FIXT),
+    "island-fridge": (island_fridge, FIXT), "bar-counter": (bar_counter, FURN), "back-bar": (back_bar, FIXT),
+    "hand-basin": (hand_basin, FIXT),
     "car": (car, "A-ANNO"), "lift": (lift, "A-ANNO"), "ahu": (ahu, "M-HVAC-EQPM"),
 }
 
@@ -581,3 +930,17 @@ def draw(sheet: Any, kind: str, q: Rect, back: str = "N", layer: str | None = No
         return True
     fn[0](pen, **kw)
     return True
+
+
+def insert(sheet: Any, kind: str, q: Rect, back: str = "N", layer: str | None = None, name: str | None = None, **kw: Any) -> bool:
+    """Place the library item `kind` as one AutoCAD block reference (INSERT) - never loose lines."""
+    from archcad.drawing import _as_block
+    done: list[bool] = []
+    _as_block(sheet, name or kind, q.x0, q.y0, lambda: done.append(draw(sheet, kind, q, back, layer, **kw)))
+    return bool(done and done[0])
+
+
+def insert_point(sheet: Any, kind: str, x: float, y: float, layer: str, size_mm: float = 2.2, face: float = 90.0) -> None:
+    """A services symbol (socket, isolator, DB, drain, valve ...) as one block reference at (x, y)."""
+    from archcad.drawing import _as_block
+    _as_block(sheet, f"{kind}-{int(face) % 360}", x, y, lambda: service_point(sheet, kind, x, y, layer, size_mm, face))

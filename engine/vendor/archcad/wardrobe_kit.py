@@ -338,6 +338,14 @@ def _shutter_view(sh: D.Sheet, p: WardrobePlan, ox: float) -> None:
                 sh.line(a, z, b, z, "A-FURN")
         hx = b - 50 if lf.hinge == "L" else a + 50  # the handle stands on the free edge
         _board(sh, hx - 6, HANDLE_CL - HANDLE_LEN / 2, 12, HANDLE_LEN, "metal")
+        # opening swing (dashed V to the hinge side) and the hinge positions on the hinged edge
+        hinge_x, free_x = (a, b) if lf.hinge == "L" else (b, a)
+        z0, z1 = PLINTH + GAP / 2, Hh - GAP / 2
+        sh.dashed(free_x, z0, hinge_x, (z0 + z1) / 2, "A-DOOR", 2, 1.2); sh.dashed(hinge_x, (z0 + z1) / 2, free_x, z1, "A-DOOR", 2, 1.2)
+        n = p.hinges_main
+        for k in range(n):
+            hz = z0 + 100 + (z1 - z0 - 200) * k / max(1, n - 1)
+            sh.rect(hinge_x - (0 if lf.hinge == "L" else 35), hz - 25, 35, 50, "A-DETL")
     sh.dashed(ox - WALL_T - 2 * s, Hh, ox + W + WALL_T + 2 * s, Hh, "A-SECT", 3, 1)
     sh.text(ox - WALL_T - 4 * s, Hh + 0.8 * s, "LOFT LINE", 1.8, "A-ANNO", "right")
     D._dim_chain(sh, "x", [ox + lf.x0 for lf in p.leaves] + [ox + W], -6 * s, 0)
@@ -379,6 +387,10 @@ def _internal_view(sh: D.Sheet, p: WardrobePlan, ox: float) -> None:
             if c.kind in HANG_KINDS:
                 yr = c.y0 + c.clear - ROD_BELOW - ROD_D / 2
                 _board(sh, xl + 15, yr - ROD_D / 2, cw - 30, ROD_D, "metal")
+                for hk in range(1, int((cw - 60) // 120) + 1):                  # coat hangers on the rod
+                    hx_ = xl + 30 + hk * 120
+                    sh.line(hx_, yr, hx_, yr - 40, "A-FURN")
+                    sh.polyline([(hx_ - 50, yr - 110), (hx_, yr - 40), (hx_ + 50, yr - 110)], "A-FURN", closed=False)
                 _comp_label(sh, cx, c, cw, dy=-250)
             elif c.kind in DRAWER_KINDS:
                 _board(sh, xl + 3, c.y0 + 3, cw - 6, c.clear - 6, "glass" if c.glass else "veneer")
@@ -407,6 +419,13 @@ def _elevations(p: WardrobePlan, sc: int, number: str, total: int) -> D.Sheet:
     s = sh.scale
     _shutter_view(sh, p, 0)
     _internal_view(sh, p, p.width + 2 * WALL_T + 36 * s)
+    D._notes(sh, p.width + 2 * WALL_T + 36 * s, -35 * s, [
+        "HARDWARE SCHEDULE",
+        f"HINGES: {p.hinges_total} x 110 DEG SOFT-CLOSE CONCEALED, 35 CUP, FULL OVERLAY",
+        f"HANDLES: {len(p.leaves) * 2} x {HANDLE_LEN} SS BAR, CL {HANDLE_CL} AFF (LOFT: PUSH LATCH)",
+        f"DRAWER RUNNERS: {len(p.comps(*DRAWER_KINDS))} PAIRS FULL-EXTENSION SOFT-CLOSE, {p.channel}",
+        f"HANGING RODS: {len(p.comps(*HANG_KINDS))} x 25 SS OVAL + END SOCKETS",
+        "SHELF SUPPORTS: 5 MM PINS @ 32 SYSTEM; LED: 12 V PROFILE + PIR SWITCH"])
     sh.number = number
     D._frame(sh, PROJECT, number, total, f"{p.width:.0f} W X {p.height:.0f} H X {p.depth:.0f} D - {p.preset.upper().replace('_', ' ')} MIX")
     return sh

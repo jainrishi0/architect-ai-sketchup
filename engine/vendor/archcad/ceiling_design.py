@@ -154,10 +154,25 @@ def legend_mats(sh, x, y, rows):
     s = sh.scale
     sh.text(x, y, "CEILING LEVEL LEGEND:", 2.5, "A-LEGEND")
     sh.line(x, y - 0.8 * s, x + 50 * s, y - 0.8 * s, "A-LEGEND")
-    for k, (mat, name, dense) in enumerate(rows):
+    for k, row in enumerate(rows):
+        mat, name, dense = row[:3]
         yy = y - (7 + 6 * k) * s
         sh.rect(x, yy, 10 * s, 4 * s, "A-LEGEND")
         sh.fill_rect(x, yy, 10 * s, 4 * s, mat)
+        kind = row[3] if len(row) > 3 else ""
+        # the line version had empty swatches (review 2026-11-21): show the edge each level has on the plan
+        if kind == "arc":                                    # soft cornice: two concentric quarter curves
+            for r in (2.2, 3.2):
+                pts = [(x + 2 * s + r * s * math.cos(t / 8 * math.pi / 2), yy + 0.4 * s + r * s * math.sin(t / 8 * math.pi / 2)) for t in range(9)]
+                sh.polyline(pts, "A-LEGEND", closed=False)
+        elif kind == "dash":                                 # cove LED line
+            sh.dashed(x + 1 * s, yy + 2 * s, x + 9 * s, yy + 2 * s, "A-LEGEND", 1.5, 0.8)
+        elif kind == "double":                               # tray edge: drop line + cove return
+            sh.line(x + 1 * s, yy + 1.4 * s, x + 9 * s, yy + 1.4 * s, "A-LEGEND"); sh.line(x + 1 * s, yy + 2.6 * s, x + 9 * s, yy + 2.6 * s, "A-LEGEND")
+        elif kind == "round":                                # floating panel: rounded rectangle
+            sh.polyline(rr_pts(x + 1.5 * s, yy + 0.8 * s, x + 8.5 * s, yy + 3.2 * s, (0.8 * s,) * 4, n=4), "A-LEGEND")
+        elif kind == "groove":                               # shadow groove: two close lines, the gap dark
+            sh.line(x + 1 * s, yy + 1.7 * s, x + 9 * s, yy + 1.7 * s, "A-LEGEND"); sh.line(x + 1 * s, yy + 2.3 * s, x + 9 * s, yy + 2.3 * s, "A-LEGEND")
         for i in range(dense):
             xx = x + 10 * s * (i + 1) / (dense + 1)
             sh.line(xx, yy, xx - 1.5 * s if i % 2 else xx + 1.5 * s, yy + 4 * s, "A-LEGEND")
@@ -261,10 +276,14 @@ def _plan(scale: int) -> D.Sheet:
         sh.circle(gx, gy, 2.4 * s, "A-ANNO"); sh.text(gx, gy - 0.8 * s, gl, 2.0, "A-ANNO", "center")
     # section marks
     ma, mb_ = ro.x0 - 27 * s, ro.x1 + 6 * s
-    sh.dashed(ma, cy, mb_, cy, "A-ANNO", 4.0, 1.5)
+    # cut lines run inside the room only, with short stubs at the marks: never across the dimension chains
+    # (cadkit review 2026-11-21: 'centre-lines across dimensions')
+    sh.dashed(ro.x0, cy, ro.x1, cy, "A-ANNO", 4.0, 1.5)
+    sh.line(ma, cy, ma + 5 * s, cy, "A-ANNO"); sh.line(mb_ - 3 * s, cy, mb_, cy, "A-ANNO")
     F._cut_mark(sh, ma, cy, (0, 1), "A"); F._cut_mark(sh, mb_, cy, (0, 1), "A")
     mc, md = ro.y0 - 22 * s, ro.y1 + 20 * s
-    sh.dashed(cx, mc, cx, md, "A-ANNO", 4.0, 1.5)
+    sh.dashed(cx, ro.y0, cx, ro.y1, "A-ANNO", 4.0, 1.5)
+    sh.line(cx, mc, cx, mc + 4 * s, "A-ANNO"); sh.line(cx, md - 4 * s, cx, md, "A-ANNO")
     F._cut_mark(sh, cx, mc, (-1, 0), "B"); F._cut_mark(sh, cx, md, (-1, 0), "B")
     F._title(sh, W / 2 - 1100, ro.y1 + 28 * s, "REFLECTED CEILING PLAN - HALO TIERS", f"SCALE 1:{s}")
     # below the plan: symbol legend, level legend + room info, notes
@@ -279,8 +298,9 @@ def _plan(scale: int) -> D.Sheet:
         yy = top - (7 + 6 * k) * s
         F._ceil_symbols(sh, x1c + 5 * s, yy, kind)
         sh.text(x1c + 11.5 * s, yy - 0.7 * s, text, 1.8, "A-LEGEND")
-    legend_mats(sh, x2c, top, [("tile", "BAND FC +2550 (BEAMS OVER)", 2), ("laminate", "R250 SOFT CORNICE +2550/+2800", 0), ("texture", "COVE ROOF +2800 (LED)", 0),
-                               ("gypsum", "TIER 2 TRAY +2700", 0), ("linen", "FLOATING PANEL +2620", 0), ("black", "SHADOW GROOVE 75 x 40", 0)])
+    legend_mats(sh, x2c, top, [("tile", "BAND FC +2550 (BEAMS OVER)", 2), ("laminate", "R250 SOFT CORNICE +2550/+2800", 0, "arc"),
+                               ("texture", "COVE ROOF +2800 (LED)", 0, "dash"), ("gypsum", "TIER 2 TRAY +2700", 0, "double"),
+                               ("linen", "FLOATING PANEL +2620", 0, "round"), ("black", "SHADOW GROOVE 75 x 40", 0, "groove")])
     iy = top - 52 * s
     sh.rect(x2c - 2 * s, iy - 20 * s, 60 * s, 26 * s, "A-ANNO")
     for k, t in enumerate(["ROOM 16'-0\" x 15'-0\" (4877 x 4572)", "FFL +/-0 TO B.O.S +3000, SLAB 150", "DROPS: BAND 450, TRAY 300, PANEL 380",
@@ -388,7 +408,7 @@ def _frame_plan(scale: int) -> D.Sheet:
         sh.rect(cx, cy - 29 * s, 62 * s, 9 * s, "A-ANNO")
         sh.text(cx + 2 * s, cy - 23.5 * s, name, 1.8, "A-ANNO"); sh.text(cx + 2 * s, cy - 27.2 * s, size, 1.8, "A-ANNO")
     _ruled(sh, X0, ro.y0 + 2 * s, [7 * s, 41 * s, 26 * s], [
-        ("NO", "COMPONENT", "SPACING"), ("1", "PERIMETER L / U-PATTI 26x20", "ALONG WALLS"), ("2", "INTERMEDIATE CHANNEL 45x15x0.9", "@1200 C/C"),
+        ("NO", "COMPONENT", "SPACING"), ("1", "PERIMETER L / U-PATTI 26x20", "ALONG WALLS"), ("2", "INTERM. CHANNEL 45x15x0.9", "@1200 C/C"),  # fits the 41 mm column
         ("3", "CEILING SECTION 80x26x0.5", "@450 C/C"), ("4", "6 MM GI ROD HANGER + CLEAT", "@1200, 1ST 450"), ("5", "12.5 GYPSUM BOARD", "SCREWS 25 @150"),
         ("6", "12 MM MgO (CURVES, COVE)", "WHERE CURVED")], "COMPONENTS LIST", 6 * s)
     sh.text(X0, 1280, "LEVELS: FC +2550 BAND, +2620 PANEL, +2700 TIER 2,", 1.8, "A-ANNO")
@@ -583,7 +603,7 @@ def _sec(which: str, scale: int) -> D.Sheet:
     g = geo()
     W, H, s = g.W, g.H, scale
     aa = which == "A"
-    zlo = 2550.0 - 600.0
+    zlo = 0.0   # full room height: the sheet has the room for it (review 2026-11-21: 'section small, sheet half empty')
     sh = D.Sheet("halo-section-" + ("aa" if aa else "bb"), f"HALO TIERS - {'B1. SECTION A-A' if aa else 'B2. SECTION B-B'}", scale)
     if aa:
         L, wl, wr, bwL, bwR = W, 230, 150, 750.0, 600.0
@@ -602,7 +622,27 @@ def _sec(which: str, scale: int) -> D.Sheet:
         pts = [0, 600, 850, 1000, H - 1000, H - 850, H - 600, H]
         ttl = "SECTION B-B - N-S, LOOKING WEST"
         marks = (("D3", H - 300, 2650, 230),)
-    by = zlo + 8 * s  # detail bubbles in the clear air under the ceiling, a short leader down from each ring
+    by = 1950.0  # detail bubbles in the clear air under the ceiling, a short leader down from each ring
+    cx_b = (g.panel.cx if aa else g.cy)                    # the bed beyond the cut (context, thin): base, mattress, headboard
+
+    def _bed():
+        """Bed seen beyond: legs, base, mattress with rounded edges, duvet drape, pillows, upholstered headboard."""
+        bw_ = 1950.0 if aa else 2100.0
+        x0, x1 = cx_b - bw_ / 2, cx_b + bw_ / 2
+        for lx in (x0 + 60, x1 - 100):
+            sh.rect(lx, 0, 40, 120, "A-FURN")
+        sh.rect(x0, 120, bw_, 230, "A-FURN")                                   # base
+        sh.polyline([(x0 + 10, 350), (x0 + 10, 560), (x0 + 60, 600), (x1 - 60, 600), (x1 - 10, 560), (x1 - 10, 350)], "A-FURN", closed=False)
+        sh.polyline([(x0 - 15, 300), (x0 - 15, 610), (x1 + 15, 610), (x1 + 15, 300)], "A-FURN", closed=False)   # duvet drape
+        if aa:
+            for px in (cx_b - 450, cx_b + 450):                                 # pillows
+                sh.polyline([(px - 330, 610), (px - 300, 760), (px + 300, 760), (px + 330, 610)], "A-FURN", closed=False)
+            sh.rect(x0 - 100, 0, bw_ + 200, 1250, "A-FURN")                    # headboard
+            for k in range(1, 6):
+                sh.line(x0 - 100 + (bw_ + 200) * k / 6, 760, x0 - 100 + (bw_ + 200) * k / 6, 1250, "A-FURN")   # upholstery channels
+        else:
+            sh.rect(x0 - 90, 0, 90, 1250, "A-FURN")
+    D._as_block(sh, "BED-ELEV-BEYOND", cx_b, 0.0, _bed)
     last = None
     for lab, mx, mz, r_ in marks:
         if last is not None and mx - last < 7 * s:
@@ -615,7 +655,8 @@ def _sec(which: str, scale: int) -> D.Sheet:
     D._dim_chain(sh, "x", [0, L], zlo - 15 * s, zlo)
     F._title(sh, L / 2, zlo - 25 * s, ttl, f"SCALE 1:{s}")
     F._lvl_tags(sh, -wl - 6 * s, [(2550.0, "FC +2550 BAND"), (2620.0, "FC +2620 PANEL"), (2700.0, "FC +2700 TIER 2"),
-                                  (2800.0, "FC +2800 COVE"), (3000.0, "B.O.S +3000"), (zlo, "FFL +/-0.00 (1950 BELOW)")])
+                                  (2800.0, "FC +2800 COVE"), (3000.0, "B.O.S +3000"), (zlo, "FFL +/-0.00")])
+    D._dim_chain(sh, "y", [0.0, 2550.0, 2620.0, 2700.0, 2800.0, 3000.0], L + wr + 4 * s, L + wr)   # the drops, FFL to soffit
     R_ = sec["right"]
     bw = bwR
     ang = math.radians(40)
@@ -630,7 +671,7 @@ def _sec(which: str, scale: int) -> D.Sheet:
         items += [(4600.0, 2740.0, "300 SERVICES VOID, AC DUCT"), (g.panel.x1 - 300, 2640.0, "FLOATING PANEL ON OWN RODS, 75 x 40 GROOVE")]
     else:
         items += [(H - 400.0, 2640.0, "CURTAIN POCKET 200, DOUBLE TRACK"), (g.cy, 2520.0, "FAN ON 8 DIA ROD FROM SLAB")]
-    callouts_dogleg(sh, L + wr + 3 * s, items, 2800.0)
+    callouts_dogleg(sh, L + wr + 14 * s, items, 2800.0)
     _key(sh)
     _frame_n(sh, "B1" if aa else "B2", "B1. SECTION A-A" if aa else "B2. SECTION B-B")
     return sh
