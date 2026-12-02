@@ -293,9 +293,12 @@ module ArchitectAI
     def self.shop_parts(item, fittings = [])
       out = []
       box_of = lambda do |x, t|
+        db = x.definition.bounds # includes nested groups (a rod is a group of mesh groups)
+        next nil if db.empty?
+
         bb = Geom::BoundingBox.new
-        x.definition.entities.each { |e| e.vertices.each { |v| bb.add(v.position.transform(t)) } if e.respond_to?(:vertices) }
-        bb.empty? ? nil : [bb.min.to_a.map { |v| v.to_mm.round(1) }, bb.max.to_a.map { |v| v.to_mm.round(1) }]
+        (0..7).each { |k| bb.add(db.corner(k).transform(t)) }
+        [bb.min.to_a.map { |v| v.to_mm.round(1) }, bb.max.to_a.map { |v| v.to_mm.round(1) }]
       end
       walk = lambda do |ents, tr|
         ents.each do |x|

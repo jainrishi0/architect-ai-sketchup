@@ -632,7 +632,7 @@ def _fit_notes(parts, fits, size):
         d0 = min(doors, key=lambda p: abs((p.lo[0] + p.hi[0]) / 2 - hin[0].x))
         zs = sorted(f.z for f in hin if d0.lo[0] - 1 <= f.x <= d0.hi[0] + 1)
         L.append(f"HINGES: {_fmt(hin[0].d if hasattr(hin[0], 'd') else 35)} mm cups (13 deep), {len(zs)} per leaf, from door bottom "
-                 + " / ".join(_fmt(z - d0.lo[2]) for z in zs) + f"; top hinge {_fmt(d0.hi[2] - zs[-1])} from door top.")
+                 + " / ".join(str(round(z - d0.lo[2])) for z in zs) + f"; top hinge {round(d0.hi[2] - zs[-1])} from door top.")  # whole mm, as dimensioned
     hd = [f for f in fits if f.type == "handle"]
     if hd and doors:
         h0 = hd[0]
@@ -786,7 +786,8 @@ def build(data, out_dir, name=None, sheet_no="SH-01", plot=True):
         "notes": [f"All dimensions in mm. Overall {_fmt(W)} W x {_fmt(D)} D x {_fmt(H)} H. Tolerance +/- 1 mm on board sizes and positions unless noted.",
                   "Boards: " + (pc.get("material") or "per part schedule") + (f". Door style: {ds.get('value') if isinstance(ds := pc['door_style'], dict) else ds}." if pc.get("door_style") else "."),
                   "Finish and grain: pre-laminated boards, grain along the board length (L); door grain runs vertically and is matched across leaves.",
-                  "Edge banding per schedule: L1 L2 along the length, W1 W2 along the width (key on this sheet).",
+                  "Edge banding per schedule: L1 L2 along the length, W1 W2 along the width (key on this sheet); 2 mm PVC on exposed edges, "
+                  "0.8 mm on hidden edges. Schedule sizes are finished sizes: cut size = finished size less the band on each banded edge.",
                   f"Section A-A at x = {_fmt(xa_)}" + (f", B-B at x = {_fmt(xb_)}" if xb_ is not None else "") + "; neither runs on a door joint. Dashed lines are hidden edges.",
                   "Numbers in circles are part numbers of the schedule."]}, strip=82)
     xa, xb, ya, yb = 20.0, lay["aw"] + 20.0, 10.0, d.H - 10.0
@@ -926,8 +927,9 @@ def build(data, out_dir, name=None, sheet_no="SH-01", plot=True):
     win = _rect(wy0, wz0, D + 10, wz0 + 330)
     _detail(d, ck, vd, parts, xa_, win, hw)
     title(vd, xE - 8, oy, "6", "JOINT AND BACK PANEL", "1:5", 70)
-    for i, line_ in enumerate(_wrap("Back panel fixed in an 8 mm groove, 8 mm deep, 8 mm from the rear edge of the sides, top and bottom (typical; confirm). "
-                                    "Carcass joints: cam-lock and 8 x 30 dowel (see hardware).", 104, 2.2)):
+    bk = next((p for p in parts if p.kind == "back"), SimpleNamespace(t=8.0))
+    for i, line_ in enumerate(_wrap(f"Back {_fmt(bk.t)} mm captured between the sides, behind top and bottom (they stop {_fmt(bk.t)} short of the rear edge); "
+                                    "screwed at 150 c/c to top, bottom, partitions and fixed shelves. Carcass joints: cam-lock + 8 x 30 dowel.", 104, 2.2)):
         d._t(line_, P(xE - 8, oy + 28 - i * 3.6), 2.2, "A-ANNO-TEXT") if i < 3 else None
 
     # ---- exploded views ------------------------------------------------------------------------------
@@ -1031,9 +1033,9 @@ def _detail(d, ck, v, parts, xc, win, hw):
     for p, r in cut:
         if p.kind in ("plinth", "bottom"):
             c = r.representative_point().coords[0]
-            v.label(c, f"{p.name} {_fmt(p.t)}", side="R")
+            v.label(c, f"{p.name}, {_fmt(p.t)} thk", side="R")
     if bk:
-        v.label(bk[1].representative_point().coords[0], f"{bk[0].name} {_fmt(bk[0].t)}", side="R")
+        v.label(bk[1].representative_point().coords[0], f"{bk[0].name}, {_fmt(bk[0].t)} thk", side="R")
     v.place_labels(x0 - 6 * sc5, x1 + 8 * sc5, z0 + 5 * sc5, z1 - 3 * sc5, gap_paper=5.0)
 
 
