@@ -244,7 +244,7 @@ def check(room, pieces):
             issues.append(_issue(p, "inside_room", 0, 0, "move the piece inside the room outline"))
         # overlap with another piece in plan and height
         for q in pieces:
-            if id(q) <= id(p):  # each pair once
+            if q is p:  # both pieces of a pair report it: place() looks only at the piece it places
                 continue
             q0, q1 = _z(q)
             if z0 < q1 - EPS and q0 < z1 - EPS and _sat(rect, rects[id(q)][0], 2.0):

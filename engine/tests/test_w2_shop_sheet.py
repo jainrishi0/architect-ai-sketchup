@@ -44,7 +44,19 @@ def check_input_shape():
     print("bookcase", r["sheet"], r["png"])
 
 
+def check_frame_doors():
+    """shaker / glass leaves are assembled from their frame parts: 4 leaves, cups found, hinge notes written."""
+    from architect_engine.furniture import catalog
+    for ds in ("shaker", "glass"):
+        d = SS.from_generated(catalog.generate("wardrobe", {"width": 1800, "door_style": ds}))
+        _pc, parts, _hw, fits = SS._norm(json.loads(json.dumps(d)))
+        leaves = SS._doors(parts)
+        assert len(leaves) == 4 and all(abs(p.hi[0] - p.lo[0] - 447) < 2 for p in leaves), [(p.name, p.hi[0] - p.lo[0]) for p in leaves]
+        assert any(f.type == "cup_hinge" for f in fits)
+
+
 if __name__ == "__main__":
+    check_frame_doors()
     for w in (1800, 2400):
         check(w)
     check_input_shape()

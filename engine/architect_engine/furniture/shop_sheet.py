@@ -153,6 +153,23 @@ def _norm(data):
     return pc, parts, hw, fits
 
 
+FRAME = ("shutter_stile", "shutter_rail", "shutter_panel", "glass")
+
+
+def _doors(parts):
+    """door leaves: slab shutters, plus each shaker / glass leaf assembled from its frame parts (one box per leaf)."""
+    out = [p for p in parts if p.kind == "shutter"]
+    groups = {}
+    for p in parts:
+        if p.kind in FRAME:  # "S1 shutter 1 stile L" / "... rail top" / "... panel" / "... glass" -> "S1 shutter 1"
+            groups.setdefault(re.sub(r"\s+(stile|rail|panel|glass)( .*)?$", "", p.name), []).append(p)
+    for name, ps in groups.items():
+        ref = next((q for q in ps if q.kind in ("shutter_panel", "glass")), ps[0])  # the leaf is tagged and grained by its panel
+        out.append(SimpleNamespace(name=name, kind="shutter", t=max(q.t for q in ps), lo=[min(q.lo[i] for q in ps) for i in range(3)],
+                                   hi=[max(q.hi[i] for q in ps) for i in range(3)], tag=getattr(ref, "tag", 0), grain=ref.grain))
+    return out
+
+
 def _key(name, board, t, ln, wid):
     return (name, board, round(float(t), 1), round(float(ln), 1), round(float(wid), 1))
 
@@ -334,7 +351,7 @@ def _bays(parts, W, H):
 
 def _leaves(parts, bay):
     """centres of the door leaves of a bay (or the bay centre when it has no doors)."""
-    sh = sorted(((p.lo[0] + p.hi[0]) / 2 for p in parts if p.kind == "shutter" and bay[0] - 1 <= (p.lo[0] + p.hi[0]) / 2 <= bay[1] + 1))
+    sh = sorted(((p.lo[0] + p.hi[0]) / 2 for p in _doors(parts) if bay[0] - 1 <= (p.lo[0] + p.hi[0]) / 2 <= bay[1] + 1))
     return sh or [(bay[0] + bay[1]) / 2]
 
 
@@ -358,7 +375,7 @@ def _section_planes(parts, fits, W, H):
         if abs(xb - xa) < 1.0:
             xb = lb[-1] if len(lb) > 1 else xa + 50
         zwin = min(H, max(p.hi[2] for p in dr) + 160)
-    edges = [e for p in parts if p.kind in ("shutter", "partition", "side") for e in (p.lo[0], p.hi[0])]
+    edges = [e for p in [*_doors(parts), *(q for q in parts if q.kind in ("partition", "side"))] for e in (p.lo[0], p.hi[0])]
     for x in (xa, xb):
         if x is not None:
             assert all(abs(x - e) > 20 for e in edges), f"section plane x={x} runs along a door joint or board edge"
@@ -474,6 +491,8 @@ def _section(d, ck, v, parts, xc, win, size, fits, show_pins):
     for f in fits:
         if f.type == "rod" and f.lo[0] - 1 <= xc <= f.hi[0] + 1:
             cy, cz = (f.lo[1] + f.hi[1]) / 2, (f.lo[2] + f.hi[2]) / 2
+            if win is not None and not win.covers(_rect(cy, cz, cy, cz)):  # a partial section (B-B) is clipped: the rod may be above it
+                continue
             v.circle((cy, cz), (f.hi[2] - f.lo[2]) / 2, "A-SECT-CUT")
             v.circle((cy, cz), (f.hi[2] - f.lo[2]) / 2 * 0.55, "A-SECT-BYND")
     return cut
@@ -495,7 +514,7 @@ def _axonometric(d, v, parts, size, mode, ck):
             vp = g if cover is None else g.difference(cover)
             if vp.area > best[0]:
                 best = (vp.area, vp)
-            sc.add(g, "A-ELEV" if parts[i].kind in ("shutter", "drawer_front") else "A-SECT-BYND", depth=rank)
+            sc.add(g, "A-ELEV" if parts[i].kind in ("shutter", "drawer_front", *FRAME) else "A-SECT-BYND", depth=rank)
         tag = parts[i].tag
         if tag and tag not in vis and best[1] is not None and best[0] > 1e-6:
             big = max(best[1].geoms, key=lambda q: q.area) if best[1].geom_type == "MultiPolygon" else best[1]
@@ -600,7 +619,7 @@ def _fit_notes(parts, fits, size):
     """fitting notes computed from the model: doors, gaps, reveals, hinges, handle, plinth, drawer fronts, pins, rod."""
     W, D, H = size
     L = []
-    doors = sorted((p for p in parts if p.kind == "shutter"), key=lambda p: (round(p.lo[2]), p.lo[0]))
+    doors = sorted(_doors(parts), key=lambda p: (round(p.lo[2]), p.lo[0]))
     if doors:
         gaps = [b.lo[0] - a.hi[0] for a, b in zip(doors, doors[1:]) if abs(a.lo[2] - b.lo[2]) < 1 and 0 < b.lo[0] - a.hi[0] < 20]
         ws = sorted({round(p.hi[0] - p.lo[0]) for p in doors})
@@ -765,7 +784,7 @@ def build(data, out_dir, name=None, sheet_no="SH-01", plot=True):
         "number": sheet_no, "rev": "A", "status": "FOR REVIEW\nDrawn: ARCHITECT AI   Checked: -",
         "revisions": [("A", "First issue for review", today)],
         "notes": [f"All dimensions in mm. Overall {_fmt(W)} W x {_fmt(D)} D x {_fmt(H)} H. Tolerance +/- 1 mm on board sizes and positions unless noted.",
-                  "Boards: " + (pc.get("material") or "per part schedule") + (f". Door style: {pc['door_style']}." if pc.get("door_style") else "."),
+                  "Boards: " + (pc.get("material") or "per part schedule") + (f". Door style: {ds.get('value') if isinstance(ds := pc['door_style'], dict) else ds}." if pc.get("door_style") else "."),
                   "Finish and grain: pre-laminated boards, grain along the board length (L); door grain runs vertically and is matched across leaves.",
                   "Edge banding per schedule: L1 L2 along the length, W1 W2 along the width (key on this sheet).",
                   f"Section A-A at x = {_fmt(xa_)}" + (f", B-B at x = {_fmt(xb_)}" if xb_ is not None else "") + "; neither runs on a door joint. Dashed lines are hidden edges.",
@@ -785,7 +804,7 @@ def build(data, out_dir, name=None, sheet_no="SH-01", plot=True):
     w, dd, h = W / s, D / s, H / s
     title = lambda v, ox, oy, num, ttl, sc_txt, wp=None: v.title(P(ox, oy + 8), num, ttl, sheet_no, sc_txt, width_paper=wp)  # noqa: E731
     # tidy shorthand
-    shutters = [p for p in parts if p.kind == "shutter"]
+    shutters = _doors(parts)
     levels_main = _levels(parts, H, 4.0 * ss)
 
     # ---- plan + front elevation ------------------------------------------------------------------
@@ -797,7 +816,7 @@ def build(data, out_dir, name=None, sheet_no="SH-01", plot=True):
     _elevation(vp, [(p, _rect(p.lo[0], p.lo[1], p.hi[0], p.hi[1]), H - p.hi[2]) for p in parts], HIDDEN_PLAN, ck)
     vp.dim((0, D), (W, D), (0, D + 8 * s))
     vp.dim((0, 0), (0, D), (-8 * s, 0), angle=90)
-    dr_ = [p for p in parts if p.kind == "shutter"]
+    dr_ = _doors(parts)
     if dr_:
         t_ = max(p.hi[1] - p.lo[1] for p in dr_)
         vp.dim((W, 0), (W, t_), (W + 7 * s, 0), angle=90)
@@ -834,7 +853,7 @@ def build(data, out_dir, name=None, sheet_no="SH-01", plot=True):
     ds_ = sorted(shutters, key=lambda p: (round(p.lo[2]), p.lo[0]))
     gp = next(((a, b) for a, b in zip(ds_, ds_[1:]) if abs(a.lo[2] - b.lo[2]) < 1 and 0 < b.lo[0] - a.hi[0] < 20), None)
     if gp:  # door gap: figure beside the first joint
-        d._t(f"GAP {_fmt(gp[1].lo[0] - gp[0].hi[0])}", vf.X((gp[1].lo[0] + 3 * s, H - 14 * s)), 2.2, "A-ANNO-TEXT", mask=True)
+        d._t(f"GAP {_fmt(gp[1].lo[0] - gp[0].hi[0])}", vf.X((gp[1].lo[0] + 3 * s, H + 3 * s)), 2.2, "A-ANNO-TEXT", mask=True)  # above the top: frame doors have rails there
     for f in fits:  # handles: outline on the door face
         if f.type == "handle":
             vf.pl([(f.lo[0], f.lo[2]), (f.hi[0], f.lo[2]), (f.hi[0], f.hi[2]), (f.lo[0], f.hi[2])], "A-SECT-BYND", closed=True)
