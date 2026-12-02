@@ -1074,8 +1074,15 @@ def _plot(res, d, ck, dxf):
     base = os.path.splitext(dxf)[0]
     png = base + "_preview.png"
     x0, y0 = getattr(d, "_x0", 0), getattr(d, "_y0", 0)
+    for attempt in range(2):  # Core Console fails now and then (a busy or slow start): one retry before the fallback
+        try:
+            r = ck.output.dwg_and_pdf(dxf, d.sheet, d.S, [x0, y0, x0 + d.W * d.S, y0 + d.H * d.S])
+            break
+        except Exception as e:  # noqa: BLE001
+            r, err = None, e
     try:
-        r = ck.output.dwg_and_pdf(dxf, d.sheet, d.S, [x0, y0, x0 + d.W * d.S, y0 + d.H * d.S])
+        if r is None:
+            raise err
         res["dwg"], res["pdf"] = r["dwg"], r["pdf"]
         res["qc"]["audit_errors"] = r["audit_errors"]
         if r["pdf"]:
@@ -1089,8 +1096,13 @@ def _plot(res, d, ck, dxf):
         if os.path.exists(junk):
             os.remove(junk)
     if not res["png"]:
+        try:
+            import matplotlib
+        except ImportError:  # no plotter at all: the DXF stays, the sheet is not passed without a plot
+            res["qc"]["pass"] = False
+            res["qc"]["plot_error"] = (res["qc"].get("plot_error", "") + "; no PNG: matplotlib missing").lstrip("; ")
+            return
         import ezdxf
-        import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from ezdxf.addons.drawing import Frontend, RenderContext
