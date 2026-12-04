@@ -1,0 +1,78 @@
+{
+  "about": "Adapters behind architect_engine.gateway. Commands and environment are read from the owner's own MCP configs (from_config + key), never copied here. Third-party adapters stay off until the owner enables them, and each exposes only an allow-list (include) of read tools: exclude lists cannot keep up with tools that run code or delete under a harmless name.",
+  "servers": [
+    {
+      "name": "sketchup",
+      "enabled": true,
+      "command": "${python}",
+      "args": [
+        "-m",
+        "architect_engine.mcp_stdio"
+      ],
+      "cwd": "${repo}/engine",
+      "note": "ARCHITECT AI extension bridge; tools need SketchUp running with Extensions > ARCHITECT AI > MCP Bridge on"
+    },
+    {
+      "name": "autocad",
+      "enabled": false,
+      "from_config": "~/.claude.json",
+      "project": "~/Documents/Codex/architectural-cad-bim-automation",
+      "key": "autocad-mcp-pro",
+      "note": "off: read tools only (its call_tool and cad_batch run any tool); its backend may attach to AutoCAD; enable after the owner approves (AGENTS.md)",
+      "include": [
+        "search_tools",
+        "describe_tool",
+        "drawing_info",
+        "entity_list"
+      ]
+    },
+    {
+      "name": "revit",
+      "enabled": false,
+      "from_config": "~/.claude.json",
+      "key": "mcp-server-for-revit",
+      "note": "off: read tools only (operate_element can delete); needs Revit 2027 open with the mcp-servers-for-revit add-in",
+      "include": [
+        "say_hello",
+        "get_current_view_info",
+        "get_current_view_elements",
+        "get_selected_elements",
+        "get_available_family_types",
+        "get_material_quantities",
+        "analyze_model_statistics",
+        "export_room_data",
+        "query_stored_data",
+        "ai_element_filter"
+      ]
+    },
+    {
+      "name": "max",
+      "enabled": false,
+      "from_config": "${repo}/.mcp.json",
+      "key": "3dsmax",
+      "note": "off: read tools only (script_controller, tyflow_script and others run code); needs 3ds Max 2027 with the architectai_mcp_server listener",
+      "include": [
+        "get_*",
+        "inspect_*",
+        "list_*",
+        "query_scene",
+        "find_scene_operator",
+        "capture_viewport",
+        "capture_multi_view"
+      ]
+    },
+    {
+      "name": "blender",
+      "enabled": false,
+      "from_config": "~/.claude.json",
+      "key": "blender",
+      "note": "off: read tools only (execute_blender_code runs Python; generate_* cost credits); uvx may fetch the package",
+      "include": [
+        "get_scene_info",
+        "get_addon_status",
+        "look",
+        "search_assets"
+      ]
+    }
+  ]
+}

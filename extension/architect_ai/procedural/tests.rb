@@ -48,8 +48,8 @@ module ArchitectAI
       def tool_checks(model)
         timed('tools') do
           list = Tools.list
-          check('tools: 10 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
-                list.size == 10 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
+          check('tools: 12 proc_* tools, each with a closed JSON schema (unknown arguments refused)',
+                list.size == 12 && list.all? { |n, (_, _, s)| n.start_with?('proc_') && s['additionalProperties'] == false }, list.keys.join(', '))
           made = []
           call = lambda do |n, a|
             before = model.entities.to_a

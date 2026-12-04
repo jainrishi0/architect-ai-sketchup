@@ -15,6 +15,7 @@ module ArchitectAI
       RGB = { 'type' => 'array', 'minItems' => 3, 'maxItems' => 3, 'items' => { 'type' => 'integer', 'minimum' => 0, 'maximum' => 255 },
               'description' => 'colour as [r, g, b]' }.freeze
       POINT = { 'type' => 'array', 'minItems' => 3, 'maxItems' => 3, 'items' => { 'type' => 'number', 'minimum' => -100_000, 'maximum' => 100_000 } }.freeze
+      SITE_POINT = { 'type' => 'array', 'minItems' => 3, 'maxItems' => 3, 'items' => { 'type' => 'number', 'minimum' => -10_000_000, 'maximum' => 10_000_000 } }.freeze # a site runs to kilometres
       PLACE = { 'x' => num(-100_000, 100_000, 0, 'position, mm'), 'y' => num(-100_000, 100_000, 0, 'position, mm'),
                 'z' => num(-100_000, 100_000, 0, 'position (base), mm'),
                 'rotate' => { 'type' => 'integer', 'enum' => [0, 90, 180, 270], 'default' => 0, 'description' => 'turn about the vertical axis, degrees' } }.freeze
@@ -79,6 +80,28 @@ module ArchitectAI
                              'wall_units' => bool(true, 'wall units, chimney unit and bridge over run a; floating shelves over run b'),
                              'worktop_height' => num(850, 900, 860, 'mm'), 'style' => enum(Kitchen::STYLES.keys, 'olive_oak', 'finish set'),
                              'name' => NAME }.merge(PLACE)],
+        'proc_fence' => ['Procedural engine: a railing or fence along a run - balustrade (steel newels, bottom rail, round balusters, handrail), timber ' \
+                         'picket fence (capped posts, two rails, pointed pickets), glass railing (steel posts, 12 mm panels with clamps, steel filler ' \
+                         'plates in slots too narrow for glass, top rail) or masonry boundary wall (concrete footing, foundation wall, 230 wall, 350 ' \
+                         'piers with caps, coping). The run is points, or the selected edges when points are left out. Spacing is the largest ' \
+                         'post, newel or pier spacing; balusters and pickets are spaced in between (newels are counted apart from balusters). A gate (gate_at above 0) gets framed leaves in the fence style with hinges and a ' \
+                         'latch, hung between two gate posts on a straight stretch. Reports length, posts, gaps and quantities', true,
+                         { 'style' => enum(Site::FENCE.keys, 'picket', 'kind of railing or fence'),
+                           'height' => num(0, 3000, 0, 'height above the run, 600 - 3000 mm (0: the style default - 1000 railings, 1200 picket, 1800 wall)'),
+                           'spacing' => num(0, 4000, 0, 'largest post or pier spacing, 500 - 4000 mm (0: the style default)'),
+                           'points' => { 'type' => 'array', 'minItems' => 2, 'maxItems' => 500, 'items' => SITE_POINT, 'description' => 'the run, [[x, y, z], ...] mm; left out: the selected edges' },
+                           'closed' => bool(false, 'join the last point to the first (points only; a selected loop is closed by itself)'),
+                           'gate_at' => num(0, 10_000_000, 0, 'a gate centred this far along the run from its first point, measured in plan, mm (0: no gate)'),
+                           'gate_width' => num(600, 5000, 1000, 'clear opening of the gate between its posts, mm (two leaves past 1800)'),
+                           'name' => NAME }],
+        'proc_road' => ['Procedural engine: a road along a run - carriageway (edges at the run, 2.5 % camber to the crown), half-battered kerbs both ' \
+                        'sides, footpaths falling 1 in 40 to the kerbs, a dashed centre line and edge lines, mitred at corners (draw tight corners as arcs). The run is points, or the selected edges when points ' \
+                        'are left out. Reports length and areas for the BOQ', true,
+                        { 'width' => num(2500, 30_000, 7000, 'carriageway width, mm (7000: two lanes)'),
+                          'footpath' => num(0, 5000, 1500, 'each footpath, mm (0: none)'), 'kerb' => bool(true, '150 x 150 kerbs both sides'),
+                          'markings' => bool(true, 'dashed centre line'), 'depth' => num(50, 600, 200, 'pavement depth below the surface, mm'),
+                          'points' => { 'type' => 'array', 'minItems' => 2, 'maxItems' => 500, 'items' => SITE_POINT, 'description' => 'the run, [[x, y, z], ...] mm; left out: the selected edges' },
+                          'closed' => bool(false, 'join the last point to the first (points only)'), 'name' => NAME }],
         'proc_cut_list' => ['Procedural engine: cut list of the selected cabinet - every part with board, thickness, size and edge banding, and board totals', false, {}],
         'proc_check' => ['Procedural engine: solid check of the selection - closed (manifold), volume and size of each selected group', false, {}]
       }.freeze
@@ -189,6 +212,49 @@ module ArchitectAI
           place!(x, a)
         end
         [true, "#{a['kind']} #{a['width'].round} x #{a['length'].round} mm", summary(g)]
+      end
+
+      # the run of a site tool: the given points, or the one run of selected edges
+      def site_run(a, model)
+        return [a['points'], a['closed']] if a['points']
+
+        rs = Site.runs(model.selection)
+        raise ArgumentError, "#{rs.size} separate runs are selected: select one" if rs.size > 1
+
+        rs[0]
+      end
+
+      def t_fence(a, model)
+        raise ArgumentError, 'height must be 0 (default) or 600..3000' if a['height'].positive? && a['height'] < 600
+        raise ArgumentError, 'spacing must be 0 (default) or 500..4000' if a['spacing'].positive? && a['spacing'] < 500
+
+        path, closed = site_run(a, model)
+        facts = nil
+        Procedural.operation("#{a['style']} (tool)", model) do |ents| # materials too, so one undo removes them
+          ms = case a['style']
+               when 'glass' then { post: mat(model, nil, [70, 72, 76]), rail: mat(model, nil, [70, 72, 76]), infill: glass(model) }
+               when 'wall' then { infill: mat(model, nil, [214, 206, 190]), post: mat(model, nil, [204, 196, 180]), rail: mat(model, nil, [150, 146, 140]),
+                                  footing: mat(model, nil, [170, 170, 166]) }
+               when 'balustrade' then { rail: mat(model, nil, [184, 150, 96]), post: mat(model, nil, [60, 58, 56]) }
+               else { post: mat(model, nil, [122, 88, 62]), rail: mat(model, nil, [122, 88, 62]), infill: mat(model, nil, [176, 132, 92]) }
+               end
+          _, facts = Site.fence(ents, path, style: a['style'], height: a['height'].positive? ? a['height'] : nil,
+                                            spacing: a['spacing'].positive? ? a['spacing'] : nil, closed: closed, materials: ms.merge(hardware: mat(model, nil, [40, 40, 42])),
+                                            name: a['name'], gate_at: a['gate_at'].to_f.positive? ? a['gate_at'] : nil, gate_width: a['gate_width'] || 1000)
+        end
+        [true, "#{a['style']} #{facts['length_m']} m long", facts]
+      end
+
+      def t_road(a, model)
+        path, closed = site_run(a, model)
+        facts = nil
+        Procedural.operation('Road (tool)', model) do |ents|
+          ms = { carriageway: mat(model, nil, [64, 64, 66]), kerb: mat(model, nil, [190, 188, 182]), footpath: mat(model, nil, [168, 160, 150]),
+                 marking: mat(model, nil, [245, 245, 240]) }
+          _, facts = Site.road(ents, path, width: a['width'], footpath: a['footpath'], kerb: a['kerb'], markings: a['markings'], depth: a['depth'],
+                                           closed: closed, materials: ms, name: a['name'])
+        end
+        [true, "road #{facts['length_m']} m long, #{(a['width'] / 1000).round(1)} m carriageway", facts]
       end
 
       def t_moulding(a, model)

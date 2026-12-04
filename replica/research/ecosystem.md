@@ -1,0 +1,63 @@
+# SUAPP ecosystem inventory (clean-room, public pages only)
+
+Method: public pages fetched 2026-12-03 with Obscura (robots obeyed) plus WebFetch/WebSearch. No login, no downloads, no plugin code opened. Text paraphrased. Pages marked "claim" are vendor marketing, unverified.
+Access notes: suapp.com / www.suapp.com served a human-verification CAPTCHA to the headless browser (https://www.suapp.com/cha.php) and was NOT bypassed; its content below came via WebFetch of public pages. suapp.me 301-redirects to https://www.suapp.com/ (https://suapp.me/). ai.suapp.com timed out.
+
+| Product | Official source URL | Purpose | Core features | Inputs/outputs | Workflow | Dependencies/licence/plan | Limitations | Version info |
+|---|---|---|---|---|---|---|---|---|
+| SUAPP AI (suite hub) | https://suapp.ai/ | Cloud AI design suite for architecture, interior, landscape, urban | Six tools (AIR, AIC, AIA, AIM, AIT, AIF); 8 Elf plugins linked; gallery, blog, forum, affiliate, reseller | Sketch, massing, photos, text -> images, video, 3D, slides | Browser web app or host plugin/desktop client; cloud GPU; "about 20 s" typical generation (claim) | Login + credit plans (see Plans row); 14 UI languages | Marketing claims (3M+ users, 5000+ practices) unverified | Release notes dated to 2026-11-13 (https://suapp.ai/help?catid=14) |
+| SUAPP AIR (AI rendering) | https://suapp.ai/air | AI visualization/render-style generation, not a conventional renderer | Basic Mode + Canvas Mode (project canvases, assets); 1000+ styles; 50+ edit tools (Inpainting, Outpainting, Collage, Magic Remover, Person Fixer, Material Replacer, Atmosphere Transfer, Style Reference, Space Lighting, Image Enhancer up to 8K); Image to CAD, Plan to 3D, Roam, Viewpoint Shift, Image Layer (PSD/PPT), Panorama Render; routes between Lingxi, Nano Banana Pro, GPT Image 2 | In: detailed model view, massing, linework, sketch, doodle, photos, floor plans. Out: images up to 4K/8K, DWG (Image2CAD), PSD/PPT layers, 360 panorama | Pick preset, set creativity weight, prompt, create; or Canvas project | Needs paid plan; plugins only from Standard tier up (https://suapp.ai/member) | Help text: aims at inspiration, not photoreal accuracy (https://suapp.ai/help?catid=4); Panorama initially SketchUp plugin only (2025-09 notes) | Latest notes 2026-11-13 (Lingxi V2 400+ styles, 1000+ total) |
+| SUAPP AIC (text to concept image) | https://suapp.ai/aic | Brief to concept imagery | 1000+ presets in 14 categories; aspect ratios 1:1 to 16:9; modes Lingxi, Extreme, ExtremeV2; HD enhance/upscale; idea variations; hand-off to AIR/AIA | In: text, reference image. Out: images | Prompt + presets -> variations -> send to AIR/AIA | Pro plan and up (member page); plugin SketchUp, Photoshop | - | 2025-11 Extreme V2 added |
+| SUAPP AIA (AI animation) | https://suapp.ai/aia | Still image to motion video | Image to Video (animation modes SenseMotion, ViewMotion, FlowMotion, World Motion), Video Filter (1000+ styles), start/end frame transitions, camera presets, time-lapse, effects, multi-view, auto storyboard, text-to-video (2026-11) | In: image, sketch, footage. Out: video, ~3 min per clip (claim) | Upload, choose mode/camera/prompt, generate; optional Sketch -> AIR -> video | Pro plan; unlimited generations for members (claim) vs 100 credits/video on credit table | Clip length not stated | SenseMotion V3 (2026-09) |
+| SUAPP AIM (AI 3D modeling) | https://suapp.ai/aim | Text/image to 3D assets | Text/Image/Multi-view/Reference-guided to 3D; Fast, Fine (PBR), Part modes; color, material, UV, mesh optimization; Tripo and HY3D (Hunyuan) engines; Agent mode; walk mode, explosion/build animation | In: prompt, images. Out: 3D model sent to SketchUp, 3ds Max, Rhino, Blender | Generate in cloud, edit, one-click export to host | Pro plan; 20 credits default, 150-300 credits HY3D | Assets are single objects (typical); format list not given | 2026-09 Agent Mode live |
+| SUAPP AIT (AI Talk agent hub) | https://suapp.ai/ait | Chat workspace orchestrating other tools | 10+ specialist agents: AIR, AIM, AIC, AIA, Standard Assistant (building codes), Image Interpreter, Banana Assistant, PPT Assistant, GPT Assistant, SU Modeling Assistant; CAD Assistant (2026-11); reads SketchUp viewport | In: text, SketchUp scene, sketches/photos/renders, DWG/DXF/PDF/SKP uploads (2026-11). Out: images, models, video, editable PPT, CAD | @-mention agents; multi-step planning, user memory | Pro plan; SketchUp plugin | Code lookup advice is AI output, verify | 2026-11-13: CAD Assistant |
+| SUAPP AIF (AI Flow infinite canvas) | https://suapp.ai/aif | Multimodal node canvas for project-to-deliverable flow | One canvas for images, video, 3D, PPT, CAD; model list: GPT Image 2, Nano Banana 2, Seedream 5.0, Flux.2 Klein, Wan 3.0, Gemini Omni, Seedance 2.5, MiniMax, Trellis 2, HY3D; dedicated editors per medium | In: docs, drawings, images, video, models. Out: all of those | Parallel branches, version compare, ready-made task tools | Pro plan; web (airender.php?product=AIF); also "AIFlow Elf" plugin | Third-party model availability may vary | Launched 2026-09-15 |
+| AIFlow Elf (SketchUp plugin) | https://suappelf.com/product/aiflowElf | In-SketchUp text-to-image/video/3D | Generative AI inside SketchUp | Text -> image, video, 3D model | No web jump | Download button on page; licence not stated | Pricing not shown | n/a |
+| SUAPP ELF suite (8 SketchUp plugins) | https://suappelf.com/ | Standalone SketchUp utilities | Road Elf (parametric roads), Sunlight Elf (sun analysis), Material Elf, CleanUp Elf, MakeFace Elf, Selection Elf, AIFlow Elf, HouseLayout Elf (one-click walls, doors/windows, beams/columns from plan) | SketchUp geometry | Plugin inside SketchUp | "Get Started For Free"; per-plugin Download | "Exclusive" plugins; licence terms not found | n/a |
+| SUAPP plugin library (SUAPP Free / SUAPP Pro) | https://www.suapp.com/ | Large SketchUp extension catalogue and loader, Chinese company; Free and Pro editions | 11 categories: axes/walls, door/window, building facilities, room/roof, text/labeling, line/face, utility, layer/group, 3D form, render/animation, Elf plugins; ~52 list pages (https://www.suapp.com/en/list/26) | SketchUp models; CAD import/export | Install SUAPP client (Windows/macOS), pick tools | SUAPP Pro 2026 and Free versions; membership page; prices not shown in fetch | Library mixes third-party authors (Curic, LSS, Modelur); site CAPTCHA-gated | SUAPP Pro 2026 announced; SketchUp 2027 noted |
+| Desktop clients | https://suapp.ai/ (download dialog) | Standalone SUAPP AI app | Windows, Windows ARM, macOS Apple Silicon, macOS Intel for AIR | - | - | Account needed | Other products plugin-only | - |
+| Host plugins | https://suapp.ai/ (download dialog) | Use AI inside CAD/DCC | AIR: SketchUp, Rhino 7/8, Revit, 3ds Max, Blender, Photoshop, AutoCAD, Archicad. AIM: SketchUp, Rhino 7/8, 3ds Max, Blender. AIC: SketchUp, Photoshop. AIA, AIT: SketchUp only | Viewport capture -> AI result | - | Standard plan and up unlocks AIR plugins | AIF web only | - |
+| Plans and credits | https://suapp.ai/member | Subscription | Basic $99/3 mo, 5000 credits/mo, web AIR only; Standard $199/3 mo, 10000 credits, AIR plugins; Pro $399 listed (shown $299.25)/yr, 20000 credits, AIF/AIM/AIT/AIC/AIA; Max $799 listed ($599.25)/yr, unlimited | Credits per use: AIR HD 10, UHD 20, Banana 30-50, GPT 20-50, Seedream 40-80, edit tool 10; AIC 10/20; AIA 100/video; AIM 20, HY3D 150-300 | - | Cards, PayPal, Stripe/Airwallex; user keeps commercial rights, no training on user data (vendor statement) | Prices are promo-dependent | - |
+| Gallery | https://suapp.ai/gallery | Showcase | AI-generated architecture, interior, landscape images | - | - | Access rule not stated | Images only seen; no model/asset download library found | - |
+| Help / release notes | https://suapp.ai/help | Docs | FAQ, AIR help, release notes 2023-2026; YouTube tutorials playlist | - | - | - | Only AIR has a help category | Newest: SUAPP_AI_20261113 |
+
+## Feature list
+
+- SUAPP AIR: render presets, 1000+ styles incl. Lingxi V2 400+ (https://suapp.ai/help?catid=14)
+- SUAPP AIR: Basic and Canvas modes (https://suapp.ai/air)
+- SUAPP AIR: five input modes: detailed model, massing, linework, sketch, doodle (https://suapp.ai/air)
+- SUAPP AIR: inpainting, outpainting, collage (extract, repair, 3D collage, fusion), magic remover, person fixer, material replacer, atmosphere transfer, style reference, space lighting, image enhancer to 8K (https://suapp.ai/air)
+- SUAPP AIR: Image to CAD (DWG export with preview) (https://suapp.ai/help?catid=14, 2026-05-25)
+- SUAPP AIR: Plan to 3D, Roam, Viewpoint Shift, Image Layer (PSD/PPT), Panorama Render (https://suapp.ai/air)
+- SUAPP AIR: Banana Pro/Banana 2.1, GPT Image 2/2.5/2.6, Seedream 5.x model options, native 4K (https://suapp.ai/help?catid=14)
+- SUAPP AIR: color adjustment (curves, hue/saturation, levels) (https://suapp.ai/help?catid=13)
+- SUAPP AIC: 1000+ presets, 14 categories; three modes; HD enhance (https://suapp.ai/aic)
+- SUAPP AIA: image to video, video filter, start/end-frame transition, text-to-video, custom presets (https://suapp.ai/aia, release notes)
+- SUAPP AIM: text/image/multi-view/reference to 3D; Fast/Fine/Part; PBR; mesh optimization; export to SU/3ds Max/Rhino/Blender (https://suapp.ai/aim)
+- SUAPP AIM: edit material, translate/rotate/scale, new scene/import/save scene (https://suapp.ai/help?catid=13, 14)
+- SUAPP AIT: agent @-mentions, multi-step planning, user memory, SU Modeling Assistant, CAD Assistant (DWG/DXF/PDF/SKP upload), PPT Assistant (editable PPTX) (https://suapp.ai/ait, release notes)
+- SUAPP AIF: infinite canvas with image/video/3D/PPT/CAD editors, multi-model access (https://suapp.ai/aif)
+- Road Elf: parametric road generation (https://suappelf.com/product/roadElf)
+- HouseLayout Elf: wall, door/window, beam/column from plan (https://suappelf.com/product/houseLayoutElf)
+- Plugin library, walls: LU SmartWall (CAD plan to walls/openings, SU 2021+), LSS Arch (walls, columns, beams, slabs, component lists) (https://www.suapp.com/en/list/1, /26)
+- Plugin library, stairs/railings: Cantilever Stair, Spiral Stair, RSfence railings in 10 styles, wood fence (https://www.suapp.com/en/list/24)
+- Plugin library, curves/surfaces: Bezier Surface, Bezier Curve Editor, Copy Along Curve, Faces Followme, True Bend (https://www.suapp.com/en/list/24, /19)
+- Plugin library, arrays/transform: Curic Rotate, Mirror, Align, Copies, Random Move by Axis, Copy Along Curve (https://www.suapp.com/en/list/19, /26)
+- Plugin library, drafting/CAD: LU CAD to SU, LU CADExporter (2D hidden-line DXF), Super Section for LayOut, Auto Magic Dimensions, SUAPP Dimension Tool (https://www.suapp.com/en/list/1, /10)
+- Plugin library, terrain/site: Fractal Terrain Eroder, Raytracer (place objects on surfaces), Cut By Altitude, Modelur (urban parameters) (https://www.suapp.com/en/list/26, /3)
+- Plugin library, sun/analysis: LSS Chronolux, Shadow Analysis, nz Sunshine, LSS Zone (room areas) (https://www.suapp.com/en/list/26, /45)
+- Plugin library, cleanup/materials: LU Line Cleaner, FixIt 101, Curic SafeClean, CG Impact Report, Remove Group/Component Materials (https://www.suapp.com/en/list/1, /26, /3, /45)
+- Plugin library, furniture/interior: LU Cabinet Door, LU Auto Skirting (https://www.suapp.com/en/list/1)
+- Plugin library, animation: Mover Animation Tool, Animate Rotation (https://www.suapp.com/en/list/24, /45)
+- Plugin library, roofs: category "Room/Roof" exists; no specific roof tool names retrieved (https://www.suapp.com/en/list/10?order=1)
+
+## Not found / unverified
+
+- SUAPP Pro vs Free feature split and prices: not shown on fetched pages; history (SUAPP 1.X free 2007, Pro 3.0 in 2015) from one search summary only, unverified.
+- Full Pro toolset names (roofs, doors/windows, terrain, furniture) beyond sampled list pages (about 5 of 52 pages read).
+- SUAPP Pro/client version numbers and changelog (only "Pro 2026" mention).
+- suapp.com direct content via headless browser: blocked by human-verification page, not bypassed. ai.suapp.com: timed out.
+- SketchUcation and SketchUp Extension Warehouse listings: searches returned nothing for SUAPP; Extension Warehouse search returned 403.
+- YouTube/Bilibili descriptions: not read; only a Bilibili article link surfaced (https://www.bilibili.com/read/cv43982996), not opened.
+- Model/asset library for download (gallery shows images only); Archicad/Revit/AutoCAD AIR plugin version numbers; AIM export file formats; AIF pricing separate from Pro; credit vs "unlimited" inconsistency on AIA.
+- Usage stats (3M+ users etc.) are vendor claims.

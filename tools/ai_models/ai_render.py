@@ -12,7 +12,7 @@ Prints one JSON object (last stdout line). Exit 0 ok (incl. 'all rejected' which
 import argparse, json, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _common import emit, HF, ROOT, gpu_status
+from _common import emit, HF, ROOT, gpu_status, take_gpu_lock, release_gpu_lock, step_guard
 
 
 def _read_weights():
@@ -314,7 +314,8 @@ class Models:
         cs = 0.45 + 0.5 * preserve  # control strength from the preserve slider
         g = self.torch.Generator("cpu").manual_seed(int(seed))
         args = dict(prompt=prompt, negative_prompt=neg, image=init, strength=strength, num_inference_steps=steps,
-                    guidance_scale=guidance, generator=g, control_guidance_end=min(1.0, 0.7 + 0.3 * preserve))
+                    guidance_scale=guidance, generator=g, control_guidance_end=min(1.0, 0.7 + 0.3 * preserve),
+                    callback_on_step_end=step_guard(90 if self.lowvram == "seq" else None))  # stops a run whose VRAM spilled into system RAM
         if self.style is not None:
             args["ip_adapter_image"] = self.style
         if self.union:
@@ -502,22 +503,9 @@ def main():
             gpu = gpu_status()
             if not gpu.get("free", True) and not a.force:
                 emit({"ok": False, "tool": "ai_render", "error": "gpu_busy", "gpu": gpu}, 2)
-            os.makedirs(os.path.dirname(LOCK), exist_ok=True)
-            try:
-                fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.write(fd, str(os.getpid()).encode()); os.close(fd); lock_held = True
-            except FileExistsError:
-                try:  # a lock whose process is gone (crash) is stale; never os.kill(pid, 0): on Windows that terminates it
-                    import ctypes
-                    h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(open(LOCK).read().strip() or 0))
-                    stale = not h
-                    if h:
-                        ctypes.windll.kernel32.CloseHandle(h)
-                except (OSError, ValueError, AttributeError):
-                    stale = False
-                if time.time() - os.path.getmtime(LOCK) < 1800 and not a.force and not stale:
-                    emit({"ok": False, "tool": "ai_render", "error": "gpu_busy", "gpu": {"lock": LOCK}}, 2)
-                open(LOCK, "w").write(str(os.getpid())); lock_held = True  # took over a stale / forced lock
+            if not take_gpu_lock(a.force):  # shared with concept.py / still_video.py (tools/ai_models/_common.py)
+                emit({"ok": False, "tool": "ai_render", "error": "gpu_busy", "gpu": {"lock": LOCK}}, 2)
+            lock_held = True
             free_mb = (gpu.get("mem_total_mb", 16384) - gpu.get("mem_used_mb", 0))
             lowvram = a.lowvram == "on" or (a.lowvram == "auto" and free_mb < 15500)
             if lowvram and a.lowvram == "auto" and free_mb < 9500:
@@ -640,10 +628,7 @@ def main():
         emit(err, 1)
     finally:
         if lock_held:
-            try:
-                os.remove(LOCK)
-            except OSError:
-                pass
+            release_gpu_lock()
 
 
 if __name__ == "__main__":

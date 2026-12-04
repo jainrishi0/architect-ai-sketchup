@@ -109,6 +109,7 @@ module ArchitectAI
     def self.gate(n) = GROUP.zero? ? 1.0 : (GROUP == n ? GROUP_BOOST : 0.0)
 
     def self.add(r, model)
+      return 0 if model.get_attribute('architect_ai', 'persistent_vray_lights') # the model carries its own saved V-Ray lights: adding these would double them
       n = 0
       fit = self.fit
       Procedural::BlenderLink.light_rig(model).each do |l|

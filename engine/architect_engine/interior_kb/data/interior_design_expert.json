@@ -1,0 +1,440 @@
+{
+ "domain": "interior_design_expert",
+ "version": "f3688811a5be",
+ "licence": "MIT License\n\nCopyright (c) 2025 Erich Owens\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+ "chunks": [
+  {
+   "id": "ide-anti-pattern-ignoring-traffic-flow",
+   "topic": "interior",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "anti",
+    "pattern",
+    "ignoring",
+    "traffic",
+    "flow",
+    "interior design expert"
+   ],
+   "title": "Anti-Pattern: Ignoring Traffic Flow",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "What it looks like: Furniture blocking natural pathways, awkward circulation; Why it's wrong: Rooms feel cramped, daily use becomes frustrating; What to do instead: Map circulation paths first, then place furniture. Primary paths: 900-1200mm. Secondary: 600-900mm."
+  },
+  {
+   "id": "ide-anti-pattern-single-light-source",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "anti",
+    "pattern",
+    "single",
+    "light",
+    "source",
+    "interior design expert"
+   ],
+   "title": "Anti-Pattern: Single Light Source",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "What it looks like: One overhead light illuminating entire room; Why it's wrong: Creates harsh shadows, unflattering light, no ambiance; What to do instead: Layer lighting: ambient + task + accent (see the lighting design section)."
+  },
+  {
+   "id": "ide-anti-pattern-scale-mismatch",
+   "topic": "interior",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "anti",
+    "pattern",
+    "scale",
+    "mismatch",
+    "interior design expert"
+   ],
+   "title": "Anti-Pattern: Scale Mismatch",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "What it looks like: Oversized sectional in small room, tiny rug under large furniture; Why it's wrong: Proportions feel \"off,\" space reads awkwardly; What to do instead: Measure room, calculate proportions. Rugs should extend under front legs of furniture at minimum."
+  },
+  {
+   "id": "ide-anti-pattern-paint-color-from-memory",
+   "topic": "colour",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "anti",
+    "pattern",
+    "paint",
+    "color",
+    "from",
+    "memory",
+    "interior design expert"
+   ],
+   "title": "Anti-Pattern: Paint Color from Memory",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "What it looks like: Selecting paint without testing in actual lighting conditions; Why it's wrong: Metamerism - colors shift dramatically under different light sources; What to do instead: Always test paint samples in YOUR lighting, at different times of day."
+  },
+  {
+   "id": "ide-illuminance-requirements",
+   "topic": "interior",
+   "rooms": [
+    "bathroom",
+    "bedroom",
+    "dining",
+    "kitchen",
+    "living"
+   ],
+   "tags": [
+    "illuminance",
+    "requirements",
+    "interior design expert"
+   ],
+   "title": "Illuminance Requirements",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "IES RECOMMENDED LIGHT LEVELS (lux); RESIDENTIAL; General living: 150-300 lux; Reading/detailed work: 300-500 lux; Kitchen counters: 300-750 lux; Bathroom vanity: 300-500 lux (vertical); Bedroom general: 50-150 lux; Hallways: 50-100 lux; Dining (ambient): 100-200 lux; [Owner/curated lux levels govern where they differ (interior KB li-lux-levels: living 100-200, bedroom 100-150, hallway 100, dining 150-300). Check against NBC 2016 Part 8 / IS 3646.]; VERTICAL ILLUMINATION; Art on walls: 200-500 lux (often higher than ambient); Bathroom mirrors: Match from front, not above; Video calls: 300+ lux on face, even distribution; UNIFORMITY RATIO; Max:Min ratio should be <3:1 for comfort; (No dark holes or blinding spots)"
+  },
+  {
+   "id": "ide-lighting-layer-design",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "lighting",
+    "layer",
+    "design",
+    "interior design expert"
+   ],
+   "title": "Lighting Layer Design",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "LAYER 1: AMBIENT (General); Provides overall illumination; 60-70% of total light; Sources: Recessed, chandeliers, cove lighting; Calculation: Lumens = Area(m²) × Lux / (CU × MF)  [corrected: the source omitted the brackets, which under-sizes the lighting by about a third; same as the Master Bible's N = E·A / (lm · UF · MF)]; where CU = Coefficient of Utilization (~0.5-0.8); MF = Maintenance Factor (~0.8); LAYER 2: TASK (Functional); Supplements ambient for specific activities; Should be 2-3x brighter than ambient; Sources: Desk lamps, pendant over island, under-cabinet; Direction: Avoid shadows on work surface; LAYER 3: ACCENT (Decorative); Creates visual interest and drama; 3-5x brighter than ambient on subject; Sources: Track, picture lights, uplights; Beam angles matter:; Narrow (10-15°): Art focus; Medium (25-40°): General accent; Wide (50-60°): Wall wash; LAYER 4: NATURAL (Daylight); Free, healthy, variable; Design for worst case (cloudy winter); Control glare: Shades, diffusion; Daylight Factor = (Interior lux / Exterior lux) × 100; Target: 2-5% minimum  [temperate-climate figure; NBC 2016 Part 8 dwelling daylight factors are lower and vary by room; in hot climates control glare and heat gain first]"
+  },
+  {
+   "id": "ide-color-temperature-programming",
+   "topic": "lighting",
+   "rooms": [
+    "bathroom",
+    "bedroom",
+    "dining",
+    "kitchen",
+    "living",
+    "study"
+   ],
+   "tags": [
+    "color",
+    "temperature",
+    "programming",
+    "interior design expert"
+   ],
+   "title": "Color Temperature Programming",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "CCT BY ROOM AND TIME (Kelvin; tunable white can shift through the day); day    evening  night; Living room     4000   2700     2200; Bedroom         3500   2700     2200; Kitchen         4000   3000     2700; Bathroom        4000   3000     2400; Office          5000   4000     3000; Dining          3000   2700     2400; Default         3000; [owner/curated li-colour-temp governs at home: living/bedroom 2200-2700, bathroom 3000, kitchen/study 4000; no 5000K indoors]"
+  },
+  {
+   "id": "ide-circadian-considerations",
+   "topic": "lighting",
+   "rooms": [
+    "bathroom",
+    "bedroom",
+    "kitchen",
+    "study"
+   ],
+   "tags": [
+    "circadian",
+    "considerations",
+    "interior design expert"
+   ],
+   "title": "Circadian Considerations",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "Morning (6-9am): 5000-6500K - Alertness, cortisol  [owner/curated li-colour-temp governs at home: avoid 5000-6500K indoors]; Midday (9am-5pm): 4000-5000K - Productivity  [at home the owner's li-colour-temp governs: 4000K at most, kitchen/study only]; Evening (5-9pm): 2700-3000K - Relaxation transition; Night (9pm+): 2200-2700K - Melatonin production; Avoid CCT above 3000K (2200-2700K at night) in:  [corrected: the source printed \"blue light (<3000K)\", which has the sign reversed]; Bedrooms after 8pm; Bathrooms used before sleep; Hallways at night"
+  },
+  {
+   "id": "ide-munsell-color-system",
+   "topic": "colour",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "munsell",
+    "color",
+    "system",
+    "interior design expert"
+   ],
+   "title": "Munsell Color System",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "MUNSELL NOTATION: Hue Value/Chroma; 5R 5/14 = Red at middle value, high chroma; HUE (10 major hues, 100 steps total); R (Red) → YR → Y (Yellow) → GY → G (Green); → BG → B (Blue) → PB → P (Purple) → RP → R; VALUE (lightness, 0-10); 0 = Pure black; 5 = Middle gray; 10 = Pure white; CHROMA (saturation, 0-max varies by hue); 0 = Neutral gray; Low = Muted, sophisticated; High = Vivid, intense; Max varies: Blue max ~12, Red max ~14; WHY MUNSELL FOR INTERIORS:; Perceptually uniform (steps look equal); Used for colour specification (soil, archival and many paint fan decks; major paint brands mostly use their own codes, so match by brand code or a measured LRV); Precise specification (no \"kind of blue\"); Predicts how colors will interact"
+  },
+  {
+   "id": "ide-color-harmony-systems",
+   "topic": "colour",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "color",
+    "harmony",
+    "systems",
+    "interior design expert"
+   ],
+   "title": "Color Harmony Systems",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "COMPLEMENTS (opposite on the 10-hue Munsell circle); R <-> BG, YR <-> B, Y <-> PB, GY <-> P, G <-> RP; SPLIT COMPLEMENTARY: the two hues either side of the complement; (order R, YR, Y, GY, G, BG, B, PB, P, RP; e.g. R -> B and G); VALUE CONTRAST (rough, WCAG-style): luminance ~ (Munsell value / 10)^2.4;; contrast = (L_light + 0.05) / (L_dark + 0.05)"
+  },
+  {
+   "id": "ide-practical-palette-application",
+   "topic": "interior",
+   "rooms": [
+    "living"
+   ],
+   "tags": [
+    "practical",
+    "palette",
+    "application",
+    "interior design expert"
+   ],
+   "title": "Practical Palette Application",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "LIVING ROOM PALETTE EXAMPLE; Base: 10YR 8/2 (Warm off-white walls); High value, low chroma = recedes, spacious; Accent 1: 5B 4/6 (Teal sofa); Complement to YR, lower value draws attention; Accent 2: 5Y 7/4 (Gold pillows); Analogous to base hue, medium chroma for warmth; Trim: N 9.5/ (Near white); Neutral, highest value for clean lines; Floor: 7.5YR 4/4 (Warm wood); Low value grounds the space"
+  },
+  {
+   "id": "ide-light-and-color-interaction",
+   "topic": "lighting",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "light",
+    "color",
+    "interaction",
+    "interior design expert"
+   ],
+   "title": "Light and Color Interaction",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "METAMERISM: Colors that match under one light source; look different under another.; CRITICAL FOR INTERIORS:; Always test paint samples in YOUR lighting; Test at different times of day; North-facing rooms: Cooler light, colors shift blue; South-facing rooms: Warm light, colors appear warmer; LED CRI matters: >90 CRI for accurate color rendering; COLOR CONSTANCY FAILURE ZONES:; Near windows (daylight vs interior mix); Under warm Edison bulbs (orange shift); Near colored surfaces (reflected color); High-chroma colors are most affected"
+  },
+  {
+   "id": "ide-anthropometric-standards",
+   "topic": "ergonomics",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "anthropometric",
+    "standards",
+    "interior design expert"
+   ],
+   "title": "Anthropometric Standards",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "HUMAN DIMENSIONS (95th percentile male for clearances)  [US stature; Indian statures are lower. Clearances use the large user, but reach and shelf heights must suit the small user (5th percentile female): follow MASTER_DIMENSIONS.md]; STANDING; Height: 1880mm (6'2\"); Eye level: 1720mm (5'8\"); Shoulder breadth: 490mm (19\"); Reach (forward): 840mm (33\"); Reach (overhead): 2105mm (6'11\"); SITTING (desk chair); Seat height: 430-530mm (17-21\"); Eye level: 1180mm (46\") from floor; Knee clearance: 640mm (25\") minimum; Thigh clearance: 190mm (7.5\"); WHEELCHAIR (ADA); Width: 810mm (32\") minimum clear  [ADA door figure; NBC and owner use 900 clear for accessible doors]; Turning: 1525mm (60\") diameter  [owner sp-accessibility uses 1500]; Reach (forward): 610mm (24\") max  [mislabelled: ADA forward reach is a height, 1220 high / 380 low; 635 is the maximum reach depth over an obstruction]; Reach (high): 1220mm (48\") max"
+  },
+  {
+   "id": "ide-circulation-planning",
+   "topic": "planning",
+   "rooms": [
+    "bathroom",
+    "bedroom",
+    "dining",
+    "kitchen",
+    "living",
+    "wardrobe"
+   ],
+   "tags": [
+    "circulation",
+    "planning",
+    "interior design expert"
+   ],
+   "title": "Circulation Planning",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "MINIMUM PASSAGE WIDTHS; Primary circulation: 900-1200mm (36-48\"); Main hallways; Living room paths; Kitchen work triangle paths; Secondary circulation: 600-900mm (24-36\"); Between furniture; Bedroom around bed; Home office paths; Squeeze points: 450mm (18\") minimum; Between wall and furniture; Tight bathroom clearances; Not for regular use; FURNITURE CLEARANCES; Sofa to coffee table: 450-500mm (18-20\"); Dining chair push-back: 900mm (36\"); Bed side clearance: 600mm (24\") minimum; Desk chair area: 900×900mm (36×36\"); Closet in front: 750mm (30\") minimum  [owner value governs: 900-1000 in front of hinged shutters, WARDROBE_REFERENCES.md s3]"
+  },
+  {
+   "id": "ide-proportion-systems",
+   "topic": "interior",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "proportion",
+    "systems",
+    "interior design expert"
+   ],
+   "title": "Proportion Systems",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.6,
+   "text": "CLASSICAL PROPORTIONS; GOLDEN RATIO (φ = 1.618...); Room width : length; Furniture grouping proportions; Art placement on wall; Not magical, but often pleasing; ROOT RECTANGLES; √2 (1:1.414): A-series paper, many floor plans; √3 (1:1.732): Equilateral triangle derived; √5 (1:2.236): Contains golden ratio; Double square (1:2): Classic rug proportions; PRACTICAL APPLICATION; Room 4m × 6m = 1:1.5 ratio (between √2 and φ); Furniture grouping:; Sofa: 2400mm; Coffee table: 1500mm (0.625 of sofa ≈ φ⁻¹); Side tables: 600mm each (0.25 of sofa)"
+  },
+  {
+   "id": "ide-style-dna-breakdown-mid-century-modern",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "breakdown",
+    "century",
+    "modern",
+    "interior design expert"
+   ],
+   "title": "Style DNA Breakdown - Mid-Century Modern",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "MID-CENTURY MODERN; Era: 1945-1970; Key designers: Eames, Saarinen, Noguchi, Jacobsen; Furniture: Organic curves, tapered legs, molded plywood; Colors: Mustard, teal, orange, olive, walnut; Materials: Walnut, teak, brass, leather, fiberglass; Proportions: Low-slung, horizontal emphasis; Telltale: Hairpin legs, tulip bases, spindle backs; SIGNATURE PIECES:; Eames Lounge Chair (1956); Noguchi Coffee Table (1947); Saarinen Tulip Table (1956); Egg Chair - Jacobsen (1958); Nelson Platform Bench (1946); COLOR PALETTE (Munsell):; Mustard: 2.5Y 7/10; Teal: 5BG 5/8; Orange: 5YR 6/12; Olive: 5GY 5/6; Walnut: 7.5YR 3/4"
+  },
+  {
+   "id": "ide-style-dna-breakdown-scandinavian",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "breakdown",
+    "scandinavian",
+    "interior design expert"
+   ],
+   "title": "Style DNA Breakdown - Scandinavian",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "SCANDINAVIAN; Era: 1950s-present; Key concept: Hygge (cozy contentment); Furniture: Light wood, functional, crafted; Colors: White, gray, blonde wood, black accents; Materials: Ash, oak, wool, linen, sheepskin; Light: Maximize natural light, warm artificial; Telltale: Shaker-inspired simplicity, textile layering; SIGNATURE PIECES:; Wishbone Chair - Wegner (1949); PH Artichoke Lamp (1958); Series 7 Chair - Jacobsen (1955); String Shelving (1949); Any Alvar Aalto bentwood; COLOR PALETTE (Munsell):; Warm White: N 9.5/; Cool Gray: N 6/; Blonde Oak: 10YR 8/4; Black Accent: N 1/; Soft Blue: 5PB 8/2; LIGHTING APPROACH:; Large windows, no heavy curtains; Candles everywhere (hygge essential); Multiple warm light sources; Avoid overhead-only lighting; Target: 2700-3000K throughout"
+  },
+  {
+   "id": "ide-style-dna-breakdown-japandi",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "breakdown",
+    "japandi",
+    "interior design expert"
+   ],
+   "title": "Style DNA Breakdown - Japandi",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "JAPANDI; Era: 2010s-present; Philosophy: Wabi-sabi meets hygge; Furniture: Low, minimal, handcrafted imperfection; Colors: Earth tones, cream, charcoal; Materials: Natural wood, stone, ceramic, paper; Space: Ma (negative space as element); Telltale: Platform beds, shoji screens, bonsai; KEY PRINCIPLES:; Wabi-sabi: Beauty in imperfection; Ma: Negative space as design element; Kanso: Simplicity and elimination of clutter; Fukinsei: Asymmetry and irregularity; Hygge: Warmth and coziness; SIGNATURE ELEMENTS:; Platform beds (low, clean lines); Floor cushions (zabuton); Rice paper elements; Handmade ceramics (imperfect); Natural branch/ikebana arrangements; COLOR PALETTE (Munsell):; Warm Cream: 5Y 9/2; Charcoal: N 3/; Earth Brown: 10YR 4/3; Sage: 5GY 6/2; Natural Wood: 7.5YR 5/4"
+  },
+  {
+   "id": "ide-style-dna-breakdown-maximalist",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "breakdown",
+    "maximalist",
+    "interior design expert"
+   ],
+   "title": "Style DNA Breakdown - Maximalist",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "MAXIMALIST; Philosophy: More is more, curated abundance; Furniture: Mix periods freely, statement pieces; Colors: Bold, saturated, unexpected combinations; Materials: Velvet, brass, lacquer, pattern-on-pattern; Display: Collections, books, art salon-style; Telltale: Visual density, personality-forward; KEY PRINCIPLES:; Curated chaos (organized abundance); Pattern mixing with intention; Color theory still applies (value balance); Collections as decor; Every surface tells a story; PATTERN MIXING RULES:; Vary scale (large + medium + small); Keep color family consistent; Use solids as visual rest; Max 3-4 patterns per view; Anchor with a neutral base; COLOR APPROACH:; Jewel tones: Emerald, sapphire, ruby; High chroma accents; Black as grounding element; Metallics (brass, gold) freely; Value contrast creates order; COMMON PITFALLS:; Random without intention → feels chaotic; No hierarchy → eyes have no rest; Pattern scale too similar → visual vibration; Missing anchor colors → feels unfinished"
+  },
+  {
+   "id": "ide-style-dna-breakdown-transitional",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "breakdown",
+    "transitional",
+    "interior design expert"
+   ],
+   "title": "Style DNA Breakdown - Transitional",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "TRANSITIONAL; Philosophy: Bridge traditional and contemporary; Furniture: Classic silhouettes, simplified details; Colors: Neutral palette, subtle accents; Materials: Mix old (wood) and new (glass, metal); Lines: Clean but not stark; Telltale: Timeless, neither dated nor trendy; BALANCE APPROACH:; 60% neutral, 30% secondary, 10% accent; Traditional form + contemporary finish; Ornate pieces balanced by simple ones; Historical references modernized; Quality over trends"
+  },
+  {
+   "id": "ide-style-dna-breakdown-industrial",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "breakdown",
+    "industrial",
+    "interior design expert"
+   ],
+   "title": "Style DNA Breakdown - Industrial",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "INDUSTRIAL; Era: 1990s-present (aesthetic reference: 1880-1920); Origin: Converted warehouses, lofts; Furniture: Raw, functional, repurposed; Colors: Grays, blacks, rust, exposed brick red; Materials: Steel, iron, reclaimed wood, concrete; Proportions: Oversized, heavy; Telltale: Exposed ductwork, Edison bulbs, metal rivets; SIGNATURE ELEMENTS:; Exposed brick walls; Metal-framed furniture; Factory pendant lights; Reclaimed wood tables; Visible structural elements; SOFTENING TIPS:; Add plants (greenery against metal); Layer textiles (rugs, throws); Mix in warm wood tones; Use warm light (2700K); Avoid an all-hard-surface room  [reworded; the source read \"Avoid ALL hard surfaces\"]"
+  },
+  {
+   "id": "ide-style-mixing-guidelines",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "style",
+    "mixing",
+    "guidelines",
+    "interior design expert"
+   ],
+   "title": "Style Mixing Guidelines",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "SUCCESSFUL COMBINATIONS:; Mid-Century + Scandinavian (shared era, similar values); Japandi + Minimalist (philosophy alignment); Industrial + Mid-Century (wood + metal balance); Maximalist + Traditional (historical richness); Transitional + anything (by definition); CHALLENGING COMBINATIONS:; Maximalist + Minimalist (opposing philosophies); Industrial + Coastal (material conflict); Traditional + Industrial (aesthetic clash); Multiple \"statement\" styles together; MIXING RULES:; 1. Choose dominant style (70%); 2. Add secondary influence (20%); 3. Sprinkle accents (10%); 4. Keep color palette cohesive; 5. Let architecture guide primary style"
+  },
+  {
+   "id": "ide-era-reference",
+   "topic": "style",
+   "rooms": [
+    "all"
+   ],
+   "tags": [
+    "reference",
+    "interior design expert"
+   ],
+   "title": "Era Reference",
+   "region": "INTL",
+   "source": "Reference: interior-design-expert skill (curiositech/some_claude_skills, MIT, (c) 2025 Erich Owens), US IES / ADA based; advisory, verify against NBC and the owner's values",
+   "weight": 0.5,
+   "text": "STYLE TIMELINE; 1850-1900: Victorian, Arts & Crafts; 1900-1920: Art Nouveau, Edwardian  [Art Nouveau was about 1890-1910]; 1920-1940: Art Deco, Bauhaus; 1945-1970: Mid-Century Modern; 1970-1985: Postmodern, Memphis; 1990-2010: Minimalist, Industrial; 2010-present: Japandi, Maximalist revival, Biophilic"
+  }
+ ]
+}

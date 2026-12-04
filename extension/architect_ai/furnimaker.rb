@@ -422,6 +422,18 @@ module ArchitectAI
       @dialog.visible? ? @dialog.bring_to_front : @dialog.show
     end
 
+    # FurniMaker with a picture already chosen (AI Studio's "Make a model" on a concept or render result)
+    def self.show_photo(path)
+      photo = { 'text' => File.basename(path), 'data' => { 'path' => path, 'url' => AIStudio.file_url(path) } }
+      if @dialog&.visible?
+        @dialog.bring_to_front
+        @dialog.execute_script("FM.usePhoto(#{JSON.generate(photo)})")
+      else
+        @pending_photo = photo # the page asks for 'state' once it has loaded
+        show
+      end
+    end
+
     def self.create
       d = UI::HtmlDialog.new(dialog_title: 'FurniMaker - ARCHITECT AI', preferences_key: 'ArchitectAI_FurniMaker', width: 560, height: 720,
                              min_width: 460, min_height: 560, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
@@ -452,7 +464,7 @@ module ArchitectAI
       when 'state'
         reply(id, true, mesh_ready? ? 'Mesh route ready (local GPU)' : 'Mesh route not installed: parametric only',
               { 'kinds' => Models::KINDS, 'sizes' => SIZES.transform_values { |s| size_text(s) }, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?,
-                'design' => design_ready?, 'design_kinds' => DESIGN_KINDS })
+                'design' => design_ready?, 'design_kinds' => DESIGN_KINDS, 'photo' => @pending_photo.tap { @pending_photo = nil } })
       when 'photo'
         path = UI.openpanel('Furniture photo', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
         url = path && "file:///#{URI::DEFAULT_PARSER.escape(path.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"

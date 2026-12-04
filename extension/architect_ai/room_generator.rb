@@ -1404,7 +1404,25 @@ module ArchitectAI
         next done.call(false, 'The model changed while it was working: generate it again in this one') unless Sketchup.active_model.equal?(model)
 
         @reading = res.merge('photo' => photo, 'room' => room)
-        done.call(*make(model, @reading))
+        out = make(model, @reading)
+        # The wall chosen for the room's back can leave it too shallow for its main piece (a bed needs 2.9 m in front of
+        # the wall it stands against) where the room turned a quarter fits: with the wall left to ARCHITECT AI, the
+        # other walls are tried before the room is refused. A wall the owner named is never changed.
+        if !out[0] && out[1].to_s.include?('needs a room') && !args['space'].to_s.empty? && (args['wall'] || 'auto').to_s == 'auto'
+          (WALLS - ['auto']).each do |wl|
+            alt = begin
+              space_target(model, args['space'], wl)
+            rescue ArgumentError
+              nil
+            end
+            next if alt.nil? || alt[7] == room[7]
+
+            @reading = res.merge('photo' => photo, 'room' => alt)
+            out = make(model, @reading)
+            break if out[0]
+          end
+        end
+        done.call(*out)
       end
     rescue StandardError => e
       @busy = false

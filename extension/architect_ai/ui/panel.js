@@ -4448,12 +4448,15 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     if (rd) {
       const D = { rooms: null, sort: {} };
       const BTN = [["drawings_space_section", "Sections"], ["drawings_room_elevations", "Elevations"], ["drawings_room_ceiling", "Ceiling and floor plan"], ["drawings_room_plan", "Floor plan"], ["drawings_room_sheet", "Sheet (A1)"]];
+      const MBTN = [["model_drawing_set", "Full set"], ["model_elevations", "4 elevations"], ["model_section", "Section"], ["model_plan", "Plan"]];
       const SCH = [["schedules_finish", "Finishes"], ["schedules_doors_windows", "Doors and windows"], ["schedules_furniture", "Furniture"]];
       rd.className = "rd";
       rd.innerHTML = `<section class="glass rn-card"><h3 class="rn-h">${ic("layout")}Room drawings <small>section, elevations, plans and sheet, made from the model</small></h3>
           <div class="row wrap"><label class="rd-room">Room<select class="rd-pick"><option value="">The room selected in SketchUp</option></select></label>
             <label class="inline"><input type="checkbox" class="rd-pdf"> Also write a PDF</label><button type="button" class="link rd-reload">Reload rooms</button></div>
           <div class="row wrap rd-btns">${BTN.map(([a, l]) => `<button type="button" data-a="${a}"${a === "drawings_room_sheet" ? ' class="primary"' : ""}>${l}</button>`).join("")}</div>
+          <h3 class="rn-h">${ic("layout")}Any model <small>elevations, sections and plans of the selected groups, or the whole model when nothing is selected; a selected edge is the section line</small></h3>
+          <div class="row wrap rd-btns">${MBTN.map(([a, l]) => `<button type="button" data-a="${a}"${a === "model_drawing_set" ? ' class="primary"' : ""}>${l}</button>`).join("")}</div>
           <h3 class="rn-h">${ic("doc")}Schedules</h3>
           <div class="row wrap"><label class="inline"><input type="checkbox" class="rd-all"> Whole house</label>${SCH.map(([a, l]) => `<button type="button" data-s="${a}">${l}</button>`).join("")}</div>
           <p class="rd-say hint" role="status" aria-live="polite"></p></section>
@@ -4474,6 +4477,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const fig = (title, scale, files, png) => { const img = fileUrl((files && (files.png || files.svg)) || png); /* the drawing itself, not the SketchUp scene picture (that one can be empty, e.g. a south elevation) */ return `<figure class="rd-fig">${img ? `<img src="${esc(img)}" alt="${esc(title)}" loading="lazy">` : '<div class="rd-nopic">No preview</div>'}<figcaption><b>${esc(title)}</b>${scale ? ` <small>${esc(scale)}</small>` : ""}<br>${links(files)}</figcaption></figure>`; };
       const figs = (d) => {
         const out = [];
+        (d.drawings || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, s.scene && s.scene.png)));
         (d.sections || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, s.scene && s.scene.png)));
         (d.elevations || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf(s.wall) > -1 && x.scene.indexOf("Elevation") > -1)?.png)));
         [d.ceiling_plan, d.floor_plan].forEach((s) => { if (s) out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf(s.name.split(" ")[0]) > -1)?.png)); });
@@ -4497,7 +4501,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         table(a, head, rows, host);
       };
       const run = async (b, a, schedulePart) => {
-        const arg = Object.assign({}, schedulePart ? (q(".rd-all").checked ? { all: true } : roomArg()) : roomArg());
+        const arg = Object.assign({}, schedulePart ? (q(".rd-all").checked ? { all: true } : roomArg()) : a.startsWith("model_") ? {} : roomArg());
         if (!schedulePart && q(".rd-pdf").checked) arg.pdf = true;
         b.disabled = true;
         sayR("Working… drawings read the real model and can take a moment.");
@@ -4511,7 +4515,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         if (schedulePart) { out.innerHTML = `<h3 class="rn-h">${esc(SCH.find((x) => x[0] === a)[1])}</h3><div class="rd-tbl"></div>${r.data.csv ? `<p class="hint">Also saved as a CSV next to the drawings.</p>` : ""}`; schedule(a, r.data, out.querySelector(".rd-tbl")); }
         else {
           const f = figs(r.data), extra = (r.data.scenes || []).filter((s) => s.png).length;
-          out.innerHTML = `<h3 class="rn-h">${esc((r.data.room && r.data.room.name) || "Room")} <small>${BTN.find((x) => x[0] === a)[1]}</small></h3><div class="rd-figs">${f.join("") || '<p class="hint">Done. The drawings are in the SketchUp scenes.</p>'}</div>${r.data.dir ? `<p class="hint">Saved in ${esc(r.data.dir)}${extra ? ` · ${extra} SketchUp scene(s) added` : ""}</p>` : ""}${r.data.schedules ? '<div class="rd-tbl"></div>' : ""}`;
+          out.innerHTML = `<h3 class="rn-h">${esc((r.data.room && r.data.room.name) || r.data.scope || "Room")} <small>${BTN.concat(MBTN).find((x) => x[0] === a)[1]}</small></h3><div class="rd-figs">${f.join("") || '<p class="hint">Done. The drawings are in the SketchUp scenes.</p>'}</div>${r.data.dir ? `<p class="hint">Saved in ${esc(r.data.dir)}${extra ? ` · ${extra} SketchUp scene(s) added` : ""}</p>` : ""}${r.data.schedules ? '<div class="rd-tbl"></div>' : ""}`;
         }
         out.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
       };

@@ -22,7 +22,7 @@ module ArchitectAI
     NUDGE = 0.37 # a cut never lies exactly on a face of the model
     WALL_EXT_MM = 230.0
     WALL_INT_MM = 150.0
-    SCALES = [10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200].freeze
+    SCALES = [10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200, 250, 300, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10_000].freeze # site scales last: a campus or a terrain still fits
     INK = '#161616'.freeze
     BROWSERS = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
                 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].freeze
@@ -223,7 +223,7 @@ module ArchitectAI
     end
 
     # ------------------------------------------------------------------ reading the model's geometry
-    Face3 = Struct.new(:outer, :holes, :n, :rgb, :alpha, :cls, :owner, :cull, :name, :mat, :cat)
+    Face3 = Struct.new(:outer, :holes, :n, :rgb, :alpha, :cls, :owner, :cull, :name, :mat, :cat, :soft, :parts, :hint, :near) # hint: names and tags of the groups it sits in (for its hatch); near: the name and tag of its own group and its own tag; soft: keys of its soft/smooth edges; parts: the facets a merged patch was made of (cut exactly)
 
     def self.classify(e, ty)
       cat = e.get_attribute(DICT, 'category').to_s
@@ -243,6 +243,19 @@ module ArchitectAI
       end
     end
 
+    # a tag and every tag folder it sits in (SketchUp 2021+) are visible
+    def self.tag_visible?(layer)
+      return false unless layer.visible?
+
+      f = layer.respond_to?(:folder) ? layer.folder : nil
+      while f
+        return false unless f.visible?
+
+        f = f.respond_to?(:folder) ? f.folder : nil
+      end
+      true
+    end
+
     def self.hit?(bb, tr, region)
       return false if bb.empty?
 
@@ -260,7 +273,7 @@ module ArchitectAI
         list.each do |e|
           case e
           when Sketchup::Face
-            next if e.hidden?
+            next if e.hidden? || !tag_visible?(e.layer)
 
             outer = e.outer_loop.vertices.map { |v| pt(v.position, tr) }
             if region
@@ -276,19 +289,29 @@ module ArchitectAI
             holes = e.loops.reject(&:outer?).map { |l| l.vertices.map { |v| pt(v.position, tr) } }
             m = e.material || ctx[:mat]
             rgb = m ? [m.color.red, m.color.green, m.color.blue] : nil
+            soft = nil
+            if outer.size <= 4 && holes.empty? # a facet of a curved surface (soft or smooth edges): simplify joins the facets
+              soft = e.edges.select { |ed| ed.soft? || ed.smooth? }.map { |ed| mesh_key(pt(ed.start.position, tr), pt(ed.end.position, tr)) }
+              soft = nil if soft.empty?
+            end
+            tag = e.layer.name == 'Layer0' ? '' : e.layer.name
             out[:faces] << Face3.new(outer, holes, n, rgb, m ? m.alpha : 1.0, ctx[:cls] || :other, ctx[:owner], ctx[:cull], ctx[:name],
-                                     m && (m.display_name || m.name), ctx[:cat])
+                                     m && (m.display_name || m.name), ctx[:cat], soft, nil, "#{ctx[:hint]} #{tag}", "#{ctx[:near]} #{tag}")
           when Sketchup::Edge
             out[:symbols] << [pt(e.start.position, tr), pt(e.end.position, tr)] if ctx[:sym] && !e.hidden?
           when Sketchup::Group, Sketchup::ComponentInstance
             sym = ctx[:sym] || e.layer.name == Builder::PLAN_SYMBOLS
-            next if !sym && (e.hidden? || !e.layer.visible?)
+            next if !sym && (e.hidden? || !tag_visible?(e.layer))
 
             t = tr * e.transformation
             next if region && !hit?(e.bounds, tr, region)
 
             ty = e.get_attribute(DICT, 'type')
             c = ctx.merge(sym: sym, owner: (counter += 1), flip: det3(t).negative?)
+            # the words that say what it is: its name, its component's name and its tag, with those of the groups around it
+            nm = [e.name, (e.definition.name if e.is_a?(Sketchup::ComponentInstance)), (e.layer.name unless e.layer.name == 'Layer0')]
+            c[:hint] = ([ctx[:hint]] + nm).compact.reject(&:empty?).join(' ')
+            c[:near] = nm.compact.reject(&:empty?).join(' ')
             c[:mat] = e.material if e.material
             if %w[part furniture opening].include?(ty) && c[:cls].nil?
               c[:cls] = classify(e, ty)
@@ -317,12 +340,19 @@ module ArchitectAI
     end
 
     MERGE_COS = Math.cos(20 * Math::PI / 180)
+    SOFT_COS = Math.cos(45 * Math::PI / 180)
+    MAX_PATCH = 64 # facets in one patch: a whole terrain or vault as one polygon would break the depth order
+
+    def self.mesh_key(a, b) = [a.map { |v| (v * 10).round }, b.map { |v| (v * 10).round }].sort.hash # one Integer per edge: light on big meshes
 
     # Mesh faces (triangles and small quads of furniture, decor, lights) that touch, share a material colour and lean less than
     # 20 degrees from the first face of the patch become ONE polygon: its outline is the boundary of the patch. So the drawing
     # keeps the edges between differently facing faces and the open edges, and loses the triangulation diagonals.
+    # Facets of any curved surface (a column, a vault, terrain: faces joined by soft or smooth edges) join the same way across
+    # those edges, up to 45 degrees from the first facet, so a cylinder shows a few lines and not one per segment.
     def self.simplify(faces)
-      keep, mesh = faces.partition { |f| !(f.outer.size <= 4 && f.holes.empty? && %i[furniture decor lighting].include?(f.cls)) }
+      furn = %i[furniture decor lighting]
+      keep, mesh = faces.partition { |f| !(f.outer.size <= 4 && f.holes.empty? && (furn.include?(f.cls) || f.soft)) }
       key = ->(p) { p.map { |v| (v * 10).round } }
       mesh.group_by(&:owner).each_value do |list|
         edges = Hash.new { |h, k| h[k] = [] }
@@ -336,17 +366,24 @@ module ArchitectAI
 
           group[i] = gid
           queue = [i]
-          until queue.empty?
+          size = 1
+          until queue.empty? || size >= MAX_PATCH
             t = list[queue.pop]
             t.outer.each_with_index do |a, j|
               edges[[key.call(a), key.call(t.outer[(j + 1) % t.outer.size])].sort].each do |q|
                 next if group[q]
 
                 o = list[q]
-                next unless dot(o.n, list[i].n) > MERGE_COS && o.mat == list[i].mat && o.rgb == list[i].rgb && (o.alpha - list[i].alpha).abs < 0.05
+                ek = [key.call(a), key.call(t.outer[(j + 1) % t.outer.size])].sort.hash
+                along_soft = t.soft&.include?(ek) && o.soft&.include?(ek)
+                next unless (along_soft ? dot(o.n, list[i].n) > SOFT_COS : furn.include?(o.cls) && furn.include?(t.cls) && dot(o.n, list[i].n) > MERGE_COS) &&
+                            o.mat == list[i].mat && o.rgb == list[i].rgb && (o.alpha - list[i].alpha).abs < 0.05
+
+                break if size >= MAX_PATCH
 
                 group[q] = gid
                 queue << q
+                size += 1
               end
             end
           end
@@ -375,7 +412,10 @@ module ArchitectAI
           end
           loops.sort_by! { |l| -loop_area(l) }
           f0 = list[ids[0]]
-          keep << Face3.new(loops[0], loops[1..], f0.n, f0.rgb, f0.alpha, f0.cls, f0.owner, f0.cull, f0.name, f0.mat, f0.cat)
+          # its soft boundary: seams to the next patch of the same curved surface, drawn only where they are an outline
+          seams = cnt.select { |k, c| c == 1 && ids.any? { |i| list[i].soft&.include?(k.hash) } }.keys.map(&:hash)
+          keep << Face3.new(loops[0], loops[1..], f0.n, f0.rgb, f0.alpha, f0.cls, f0.owner, f0.cull, f0.name, f0.mat, f0.cat, seams.empty? ? nil : seams,
+                            ids.map { |i| list[i] }, f0.hint, f0.near)
         end
       end
       keep
@@ -417,8 +457,22 @@ module ArchitectAI
 
     def self.proj(p, view) = [dot(p, view[:right]), dot(p, view[:up])]
 
-    def self.chain(segs)
-      key = ->(p) { p.map { |v| (v * 20).round } } # 2D or 3D points
+    # Closed loops from segments whose ends meet (within 1/res mm). Chains that never close (a single-face wall, a gap in
+    # loose geometry) are added to `open` as polylines when it is given, so a cut through them still shows.
+    def self.chain(segs, res: 20, open: nil)
+      # an end within 1/res mm of one already seen is that point (neighbouring grid cells searched, so no rounding edge splits it)
+      tol2 = (1.0 / res)**2
+      cells = Hash.new { |h, k| h[k] = [] }
+      ids = {}
+      n = 0
+      key = lambda do |p|
+        ids[p] ||= begin
+          c = p.map { |v| (v * res).floor }
+          near = c.map { |x| [x - 1, x, x + 1] }.then { |a| a[0].product(*a[1..]) }
+          hit = near.lazy.flat_map { |k| cells.fetch(k, []) }.find { |q, _| q.zip(p).sum { |x, y| (x - y)**2 } <= tol2 }
+          hit ? hit[1] : (cells[c] << [p, n += 1]) && n
+        end
+      end
       adj = Hash.new { |h, k| h[k] = [] }
       segs.each_with_index do |(a, b), i|
         adj[key.call(a)] << [i, 0]
@@ -444,7 +498,11 @@ module ArchitectAI
           pts << p2
           cur = key.call(p2)
         end
-        loops << pts[0...-1] if cur == start && pts.size >= 4
+        if cur == start && pts.size >= 4
+          loops << pts[0...-1]
+        elsif open && !(cur == start && pts.size <= 3) # a stub under the tolerance (a cut through a vertex) is no line
+          open << pts
+        end
       end
       loops
     end
@@ -455,26 +513,38 @@ module ArchitectAI
       items = []
       segs = Hash.new { |h, k| h[k] = [] }
       owner_cls = {}
-      geo[:faces].each do |f|
+      owner_hatch = {}
+      boxes = nil
+      # a merged patch facing both towards and away from the view (a column at its silhouette) is drawn facet by facet
+      faces = geo[:faces].flat_map do |f|
+        next [f] unless f.parts
+
+        cs = f.parts.map { |g| dot(g.n, v) }
+        cs.all? { |c| c < -0.003 } || cs.all? { |c| c > 0.01 } ? [f] : f.parts
+      end
+      faces.each do |f|
         cosv = dot(f.n, v)
         if caps
-          ds = f.outer.map { |p| dot(p, v) - view[:d0] }
-          if ds.any? { |d| d > 0 } && ds.any? { |d| d <= 0 }
-            dir = cross(v, f.n)
-            if dot(dir, dir) > 1e-6
-              pts = []
-              ([f.outer] + f.holes).each do |l|
-                l.each_with_index do |a, i|
-                  b = l[(i + 1) % l.size]
-                  da = dot(a, v) - view[:d0]
-                  db = dot(b, v) - view[:d0]
-                  pts << lerp3(a, b, da / (da - db)) if (da > 0) != (db > 0)
-                end
+          (f.parts || [f]).each do |g| # a merged patch is cut facet by facet: a curved wall cuts as its arc, not a chord
+            ds = g.outer.map { |p| dot(p, v) - view[:d0] }
+            next unless ds.any? { |d| d > 0 } && ds.any? { |d| d <= 0 }
+
+            dir = cross(v, g.n)
+            next unless dot(dir, dir) > 1e-6
+
+            pts = []
+            ([g.outer] + g.holes).each do |l|
+              l.each_with_index do |a, i|
+                b = l[(i + 1) % l.size]
+                da = dot(a, v) - view[:d0]
+                db = dot(b, v) - view[:d0]
+                pts << lerp3(a, b, da / (da - db)) if (da > 0) != (db > 0)
               end
-              pts.sort_by! { |p| dot(p, dir) }
-              pts.each_slice(2) { |a, b| segs[f.owner] << [proj(a, view), proj(b, view)] if b }
-              owner_cls[f.owner] ||= f.cls
             end
+            pts.sort_by! { |p| dot(p, dir) }
+            pts.each_slice(2) { |a, b| segs[f.owner] << [proj(a, view), proj(b, view)] if b }
+            owner_cls[f.owner] ||= f.cls
+            owner_hatch[f.owner] ||= hatch_pick(f.cls, [f.mat, f.name, f.hint, f.cat])
           end
         end
         next if f.cull && cosv > 0.01
@@ -494,15 +564,44 @@ module ArchitectAI
         items << [depth, f, flat, cosv]
       end
       shapes = []
+      # a soft edge (between facets or patches of one curved surface) is an outline only where one side faces the view
+      front = Hash.new(0)
+      items.each { |_, f, _, cosv| f.soft&.each { |k| front[k] += 1 } if cosv < -0.003 }
       items.sort_by { |d, _, _, _| -d }.each do |_, f, flat, cosv|
         base = f.rgb || TINT[f.cls] || TINT[:other]
         mix = f.cls == :wall || f.cls == :structure ? 0.55 : 0.45
+        lum = base.sum / 3.0
+        mix = [mix, (190 - lum) / (255 - lum)].max if lum < 190 # a dark material stays a light tone: lines and joints must read
         shade = 0.9 + (0.1 * cosv.abs)
         col = base.map { |c| ((((c + ((255 - c) * mix)) * shade) / 8.0).round * 8).clamp(0, 255) } # steps of 8: equal neighbours merge into one path
         fill = format('#%02x%02x%02x', *col)
         heavy = f.cls == :wall || f.cls == :structure ? 0.18 : 0.12
         tri = f.outer.size == 3 && (f.cls == :furniture || f.cls == :decor)
-        shapes << { t: :poly, loops: flat, fill: fill, stroke: tri ? fill : INK, sw: tri ? 0.05 : heavy, op: f.alpha.to_f < 0.99 ? [f.alpha.to_f, 0.35].max : 1.0, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls }
+        op = f.alpha.to_f < 0.99 ? [f.alpha.to_f, 0.35].max : 1.0
+        # a wall face square to an elevation or section shows its material's joints (brick courses, stone, cladding)
+        surf = !plan && cosv < -0.9 && f.cls != :lighting ? surface_for("#{f.mat} #{f.hint} #{f.name} #{f.cat}") : nil
+        if f.soft
+          # painted in its own colour (the DXF then keeps only edges no other such face shares), outlined in the SVG
+          # by its hard edges and the soft ones on the silhouette
+          creases = []
+          shapes << { t: :poly, loops: flat, fill: fill, stroke: fill, sw: 0.05, op: op, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls, creases: creases }
+          ([f.outer] + f.holes).each do |l|
+            l.each_with_index do |a, j|
+              b = l[(j + 1) % l.size]
+              k = mesh_key(a, b)
+              next if f.soft.include?(k) && front[k] > 1
+
+              seg = clip_depth(a, b, v, view[:d0], view[:d1])
+              seg &&= clip_seg(proj(seg[0], view), proj(seg[1], view), win)
+              next unless seg
+
+              creases << seg # the DXF takes it from the face, with hidden lines removed
+              shapes << { t: :line, a: seg[0], b: seg[1], sw: heavy, color: INK, dash: nil, layer: LAYERS[f.cls] || 'A-OTHER', svg_only: true }
+            end
+          end
+        else
+          shapes << { t: :poly, loops: flat, fill: fill, stroke: tri ? fill : INK, sw: tri ? 0.05 : heavy, op: op, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls, pattern: surf }.compact
+        end
         next unless plan && f.cls == :floorfin && cosv.abs > 0.9
 
         pat = floor_pattern(f.mat.to_s)
@@ -510,13 +609,36 @@ module ArchitectAI
       end
       order = %i[structure wall floorfin ceiling wallfin trim furniture decor lighting opening other]
       segs.sort_by { |o, _| order.index(owner_cls[o]) || 99 }.each do |o, sg|
-        loops = chain(sg).filter_map { |l| clip_rect(l, win) }
+        cls = owner_cls[o]
+        open = []
+        loops = chain(sg, res: 2, open: open).filter_map { |l| clip_rect(l, win) } # ends within 0.5 mm meet: loose models leave gaps
+        open.each do |pl| # a cut that never closes: drawn as a heavy cut line, not dropped
+          pl.each_cons(2) do |a, b|
+            seg = clip_seg(a, b, win)
+            shapes << { t: :line, a: seg[0], b: seg[1], sw: 0.5, color: '#000000', dash: nil, layer: "#{LAYERS[cls] || 'A-OTHER'}-CUT" } if seg
+          end
+        end
         next if loops.empty?
 
-        cls = owner_cls[o]
-        fill, pat = CAP[cls] || CAP[:other]
-        shapes << { t: :poly, loops: loops, fill: fill, stroke: '#000000', sw: cls == :wall || cls == :structure ? 0.5 : 0.3, op: 1.0, layer: "#{LAYERS[cls] || 'A-OTHER'}-CUT", cls: :cap }
-        shapes << { t: :poly, loops: loops, fill: "url(##{pat})", stroke: nil, sw: 0, op: 1.0, layer: "#{LAYERS[cls]}-CUT", cls: :hatch } if pat
+        layer = "#{LAYERS[cls] || 'A-OTHER'}-CUT"
+        if %i[furniture decor lighting opening].include?(cls) && [nil, 'none'].include?(owner_hatch[o]) # nothing says what it is made of: a light tone
+          shapes << { t: :poly, loops: loops, fill: CAP[cls][0], stroke: '#000000', sw: 0.3, op: 1.0, layer: layer, cls: :cap }
+          next
+        end
+
+        # walls, structure and any other cut element: white with its material's hatch (drawn by the writers at the sheet's
+        # scale), a heavy outline for what carries load or encloses
+        key = owner_hatch[o] || 'none'
+        if key == 'none' && cls == :other
+          boxes ||= geo[:faces].each_with_object({}) do |g, h|
+            b = (h[g.owner] ||= [Float::INFINITY, Float::INFINITY, Float::INFINITY, -Float::INFINITY, -Float::INFINITY, -Float::INFINITY])
+            g.outer.each { |p| 3.times { |i| b[i] = p[i] if p[i] < b[i]; b[i + 3] = p[i] if p[i] > b[i + 3] } }
+          end
+          key = structural_guess(boxes[o])
+        end
+        heavy = %i[wall structure].include?(cls) || %w[rcc pcc brick block stone].include?(key)
+        fill = HATCHES[key][:fill] || (key == 'none' ? '#d6d6d6' : '#ffffff')
+        shapes << { t: :poly, loops: loops, fill: fill, stroke: '#000000', sw: heavy ? 0.5 : 0.3, op: 1.0, layer: layer, cls: :cap, hatch: key }
       end
       if plan
         geo[:symbols].each do |a, b|
@@ -527,6 +649,22 @@ module ArchitectAI
         end
       end
       shapes
+    end
+
+    # the part of a 3D segment with d0 <= p.v <= d1 (between the cut and the far plane of the view), or nil
+    def self.clip_depth(a, b, v, d0, d1)
+      da = dot(a, v)
+      db = dot(b, v)
+      t0 = 0.0
+      t1 = 1.0
+      [[da - d0, db - d0], [d1 - da, d1 - db]].each do |fa, fb| # keep where f >= 0
+        next if fa >= 0 && fb >= 0
+        return nil if fa < 0 && fb < 0
+
+        t = fa / (fa - fb)
+        fa < 0 ? t0 = [t0, t].max : t1 = [t1, t].min
+      end
+      t1 - t0 > 1e-9 ? [lerp3(a, b, t0), lerp3(a, b, t1)] : nil
     end
 
     # Liang-Barsky: the part of a segment inside the window, or nil
@@ -1009,12 +1147,17 @@ module ArchitectAI
       end
       north_arrow(d, room.x1 + (15 * k), room.y1 + (2 * k), k)
       d.add_title(room.y0 - (r2 + (6 * k)))
+      hatch_legend(d, room.x1 + (24 * k), room.y1 - (6 * k), k)
       d
     end
 
-    def self.north_arrow(d, x, y, k)
-      d.poly([[[x, y + (7 * k)], [x - (2 * k), y], [x, y + (2 * k)], [x + (2 * k), y]]], fill: INK, stroke: INK, sw: 0.2)
-      d.text([x, y + (8.5 * k)], 'N', size: 2.6, bold: true)
+    # deg: where true north points on the sheet, clockwise from up (the model's north angle)
+    def self.north_arrow(d, x, y, k, deg = 0.0)
+      a = deg * Math::PI / 180
+      c = y + (3.5 * k) # turns about its middle
+      rot = ->(px, py) { [x + ((px - x) * Math.cos(a)) + ((py - c) * Math.sin(a)), c - ((px - x) * Math.sin(a)) + ((py - c) * Math.cos(a))] }
+      d.poly([[rot.(x, y + (7 * k)), rot.(x - (2 * k), y), rot.(x, y + (2 * k)), rot.(x + (2 * k), y)]], fill: INK, stroke: INK, sw: 0.2)
+      d.text(rot.(x, y + (8.5 * k)), 'N', size: 2.6, bold: true)
     end
 
     def self.rcp_drawing(room, shapes, k, number)
@@ -1137,6 +1280,7 @@ module ArchitectAI
       level_mark(d, win[0] - (1.5 * k), room.z1, "FCL +#{fmt(room.height)}", k)
       n = finish_notes(d, room, room.z0 - 205 - (11.5 * k), k, win[0])
       d.add_title(room.z0 - 205 - ((11.5 + (3.3 * n)) * k))
+      hatch_legend(d, win[2] + (14 * k), room.z1, k)
       d
     end
 
@@ -1165,6 +1309,25 @@ module ArchitectAI
         buf = nil
       end
       shapes.each do |s|
+        if s[:pattern] # a face with its joints: the joints right after it, so what is painted later still hides both
+          flush.call
+          dd = s[:loops].map { |l| "M#{l.map { |x, y| "#{mx.call(x)} #{my.call(y)}" }.join('L')}Z" }.join('')
+          op = s[:op] && s[:op] < 0.99 ? %( fill-opacity="#{f(s[:op])}") : ''
+          out << %(<path d="#{dd}" fill="#{s[:fill]}"#{op} stroke="none" fill-rule="evenodd"/>)
+          js = surface_segments(s[:loops], s[:pattern], k)
+          out << %(<path d="#{js.map { |a, b| "M#{mx.call(a[0])} #{my.call(a[1])}L#{mx.call(b[0])} #{my.call(b[1])}" }.join}" stroke="#4a4a4a" stroke-width="0.13" fill="none"/>) unless js.empty?
+          out << %(<path d="#{dd}" fill="none" stroke="#{s[:stroke]}" stroke-width="#{f(s[:sw])}" stroke-linejoin="round"/>)
+          next
+        end
+        if s[:hatch]
+          flush.call
+          dd = s[:loops].map { |l| "M#{l.map { |x, y| "#{mx.call(x)} #{my.call(y)}" }.join('L')}Z" }.join('')
+          out << %(<path d="#{dd}" fill="#{s[:fill]}" stroke="none" fill-rule="evenodd"/>)
+          hs = shape_hatch(s, k)
+          out << %(<path d="#{hs.map { |a, b| "M#{mx.call(a[0])} #{my.call(a[1])}L#{mx.call(b[0])} #{my.call(b[1])}" }.join}" stroke="#{INK}" stroke-width="0.13" stroke-linecap="round" fill="none"/>) unless hs.empty?
+          out << %(<path d="#{dd}" fill="none" stroke="#{s[:stroke]}" stroke-width="#{f(s[:sw])}" stroke-linejoin="round"/>)
+          next
+        end
         if s[:t] == :poly && s[:cls] != :cap && s[:cls] != :hatch && s[:sw] && s[:sw] <= 0.2
           l = s[:loops][0]
           xs = l.map(&:first)
@@ -1176,8 +1339,14 @@ module ArchitectAI
           l = l.reverse if poly_area2(l).negative?
           op = s[:op] && s[:op] < 0.99 ? %( fill-opacity="#{f(s[:op])}") : ''
           st = s[:stroke] ? %( stroke="#{s[:stroke]}" stroke-width="#{f(s[:sw])}" stroke-linejoin="round") : ' stroke="none"'
-          flush.call if buf && (buf[:fill] != s[:fill] || buf[:op] != op || buf[:st] != st)
-          buf ||= { fill: s[:fill], op: op, st: st, d: [] }
+          xs = l.map(&:first)
+          ys = l.map(&:last)
+          bx = [xs.min, ys.min, xs.max, ys.max]
+          e = 0.05 * k # one merged path loses the depth order inside it, so a face that overlaps the run starts a new path
+          over = buf && bx[0] < buf[:bx][2] - e && bx[2] > buf[:bx][0] + e && bx[1] < buf[:bx][3] - e && bx[3] > buf[:bx][1] + e
+          flush.call if buf && (buf[:fill] != s[:fill] || buf[:op] != op || buf[:st] != st || over)
+          buf ||= { fill: s[:fill], op: op, st: st, d: [], bx: bx }
+          buf[:bx] = [[buf[:bx][0], bx[0]].min, [buf[:bx][1], bx[1]].min, [buf[:bx][2], bx[2]].max, [buf[:bx][3], bx[3]].max]
           buf[:d] << "M#{l.map { |x, y| "#{mx.call(x)} #{my.call(y)}" }.join('L')}Z"
           next
         end
@@ -1224,7 +1393,7 @@ module ArchitectAI
       end
       t.call(x + 3, y + 8.5, 'ARCHITECT AI', 6, true)
       t.call(x + 3, y + 20, "Project: #{proj}", 3.4)
-      t.call(x + 3, y + 27.5, "Room: #{room.label} (#{room.id}), #{room.storey}", 3.4)
+      t.call(x + 3, y + 27.5, room.respond_to?(:title_line) ? room.title_line : "Room: #{room.label} (#{room.id}), #{room.storey}", 3.4)
       t.call(x + 3, y + 39, sheet_title, 3.8, true)
       t.call(x + 124, y + 6.5, 'Sheet', 2.4)
       t.call(x + 124, y + 11, number, 4.6, true)
@@ -1271,9 +1440,722 @@ module ArchitectAI
       [s.join("\n"), ew, eh]
     end
 
+    # ---- material hatches (sections and plans): real line work, the same in the SVG and the DXF
+    # The patterns are AutoCAD's standard ones, line for line as acadiso.pat defines them, so a drawing reads the way a
+    # CAD office draws it: ANSI31 brick and masonry, ANSI31 + AR-CONC reinforced concrete, AR-CONC plain concrete,
+    # EARTH ground, GRAVEL hardcore, AR-SAND sand and plaster, ANSI32 steel, ANSI37 block, INSUL insulation, NET tile.
+    # A family is [angle, x-origin, y-origin, shift along, spacing across, dashes]: dashes as in a .pat file (a positive
+    # length a dash, a negative one a gap, 0 a dot). Lengths are pattern units; HATCHES gives the scale to paper mm.
+    # AAI-* are ARCHITECT AI's own for materials AutoCAD has no section pattern for (timber, board, gypsum, stone).
+    PATTERNS = {
+      'ANSI31' => [[45, 0, 0, 0, 3.175]],
+      'ANSI32' => [[45, 0, 0, 0, 9.525], [45, 4.49013, 0, 0, 9.525]],
+      'ANSI37' => [[45, 0, 0, 0, 3.175], [135, 0, 0, 0, 3.175]],
+      'AR-CONC' => [[50, 0, 0, 104.896, -149.807, [19.05, -209.55]], [355, 0, 0, -51.76101082, 187.25814969, [15.24, -167.64058417]],
+                    [100.4514447, 15.182007, -1.3282535, 145.5569059, -176.270089, [16.1900088, -178.0902446]],
+                    [46.1842, 0, 50.8, 157.343, -224.71, [28.575, -314.325]],
+                    [96.63555761, 22.5899, 47.2965, 218.33577212, -264.40480444, [24.28502314, -267.13560816]],
+                    [351.18415117, 0, 50.8, 196.67912063, 280.88740361, [22.85996707, -251.45973192]],
+                    [21, 25.4, 38.1, 104.89565868, -149.80652586, [19.05, -209.55]], [326, 25.4, 38.1, -51.7604, 187.258, [15.24, -167.64]],
+                    [71.451445, 38.0345326, 29.5779001, 145.5567546, -176.2700748, [16.1900088, -178.0899376]],
+                    [37.5, 0, 0, 53.9242, 65.2018, [0, -165.608, 0, -170.18, 0, -168.275]],
+                    [7.5, 0, 0, 79.3242, 90.6018, [0, -97.028, 0, -161.798, 0, -64.135]],
+                    [-32.5, -56.642, 0, 117.434, 68.0212, [0, -63.5, 0, -198.12, 0, -262.89]],
+                    [-42.5, -82.042, 0, 92.0344, 118.821, [0, -82.55, 0, -131.572, 0, -186.69]]],
+      'AR-SAND' => [[37.5, 0, 0, 28.5242, 39.8018, [0, -38.608, 0, -43.18, 0, -41.275]], [7.5, 0, 0, 53.9242, 65.2018, [0, -20.828, 0, -34.798, 0, -13.335]],
+                    [-32.5, -31.242, 0, 66.6344, 42.6212, [0, -12.7, 0, -45.72, 0, -59.69]], [-42.5, -31.242, 0, 41.2344, 68.0212, [0, -6.35, 0, -29.972, 0, -34.29]]],
+      'EARTH' => [[0, 0, 0, 6.35, 6.35, [6.35, -6.35]], [0, 0, 2.38125, 6.35, 6.35, [6.35, -6.35]], [0, 0, 4.7625, 6.35, 6.35, [6.35, -6.35]],
+                  [90, 0.79375, 5.55625, 6.35, 6.35, [6.35, -6.35]], [90, 3.175, 5.55625, 6.35, 6.35, [6.35, -6.35]], [90, 5.55625, 5.55625, 6.35, 6.35, [6.35, -6.35]]],
+      'GRAVEL' => [[228.0127875, 18.288, 25.4, 305.85067529778, 1.88796713245, [3.4172144, -338.30483639565]],
+                   [184.969741, 16.002, 22.86, -305.8545235377, 1.10019612724, [5.8640472, -580.54048893524]],
+                   [132.5104471, 10.16, 22.352, -377.59492241548, 1.56030959675, [4.1348152, -409.347227941]],
+                   [267.273689, 0.254, 16.002, -508.63316875916, 1.20815479432, [5.3400452, -528.66437425738]],
+                   [292.83365418, 0.0, 10.668, -330.19770134945, 1.23208097566, [5.236337, -518.39807745344]],
+                   [357.273689, 2.032, 5.842, -508.63316875916, 1.20815479432, [5.3400452, -528.66437425738]],
+                   [37.69424047, 7.366, 5.588, -416.58997273292, 0.91357450169, [7.0619366, -699.13115314247]],
+                   [72.25532837, 12.954, 9.906, 586.40373773403, 0.96766293399, [6.6671952, -660.05256601905]],
+                   [121.42956562, 14.986, 16.256, 387.71230339293, 1.2040754753, [5.35813, -530.45545698712]],
+                   [175.2363583, 12.192, 20.828, -280.5442400419, 2.10935518695, [6.1171328, -299.7393695]],
+                   [222.3974378, 6.096, 21.336, 413.48123885686, 0.81554484621, [7.9107792, -783.16772512177]],
+                   [138.81407483, 25.4, 15.748, 234.164238558, 2.38943100688, [2.7000454, -267.30565824344]],
+                   [171.4692344, 23.368, 17.526, -334.082478726, 1.25594916784, [5.1368198, -508.5463899704]],
+                   [225.0, 18.288, 18.288, 17.96051224214, 17.96051224214, [3.5920934, -32.32893108428]],
+                   [203.19859051, 16.51, 21.336, -136.74251918, 3.33518339548, [1.9344132, -191.50622368894]],
+                   [291.80140949, 14.732, 20.574, -80.18324702488, 4.71666158921, [2.7356562, -134.0475299]],
+                   [30.96375653, 15.748, 18.034, 91.47734531502, 4.35606406258, [4.4431966, -143.6629815291]],
+                   [161.56505118, 19.558, 20.32, -56.2252967978, 8.03218525675, [3.2128714, -77.10898116828]],
+                   [16.389540334, 0.0, 20.574, 265.17991128726, 1.43340492604, [4.50088, -445.58826672539]],
+                   [70.34617594, 4.318, 21.844, -297.29446803469, 1.70858889651, [3.7759894, -373.822156782]],
+                   [293.19859051, 19.558, 25.4, -136.7425191801, 3.33518339548, [3.868801, -189.57183588894]],
+                   [343.61045967, 21.082, 21.844, -265.17991128725, 1.433404926, [4.50088, -445.5882667254]],
+                   [339.44395478, 0.0, 4.826, -136.75087638398, 2.97284513779, [4.340352, -212.67734313106]],
+                   [294.7751406, 4.064, 3.302, -306.90424056705, 1.77401295215, [3.6367212, -360.0359338072]],
+                   [66.80140949, 19.812, 0.0, 136.74251918012, 3.33518339452, [3.868801, -189.57183588894]],
+                   [17.35402464, 21.336, 3.556, -345.47402804977, 1.51523696536, [4.2578274, -421.523759802]],
+                   [69.44395478, 7.366, 0.0, -136.75087638396, 2.97284513874, [2.170176, -214.84751913106]],
+                   [101.309932474, 18.288, 0.0, 104.60834648271, 4.98134983255, [1.295146, -128.21994964526]],
+                   [165.963756532, 18.034, 1.27, -80.085263387, 6.16040487582, [5.236337, -99.49054589069]],
+                   [186.00900596, 12.954, 2.54, -255.26337856879, 1.32949676118, [4.85267, -480.41364863337]],
+                   [303.69006753, 15.748, 15.748, -56.35753993648, 7.0446924921, [3.6632388, -87.9177635968]],
+                   [353.15722659, 17.78, 12.7, 434.77679606606, 1.0087628707, [6.3955676, -633.16009065031]],
+                   [60.9453959, 24.13, 11.938, -204.76648550216, 2.46706609031, [2.6150824, -258.8939231811]],
+                   [90.0, 25.4, 14.224, 25.4, 25.4, [1.524, -23.876]],
+                   [120.25643716, 12.446, 3.302, -204.77318477297, 1.8283320086, [3.5286696, -349.339407732]],
+                   [48.0127875, 10.668, 6.35, 305.85067529778, 1.88796713138, [6.8344288, -334.88762199565]],
+                   [0.0, 15.24, 11.43, 25.4, 25.4, [6.604, -18.796]],
+                   [325.3048465, 21.844, 11.43, 310.04235091354, -1.6064370526, [4.0160956, -397.5931672414]],
+                   [254.0546041, 25.146, 9.144, 104.6687497289, 3.48895832444, [3.6982908, -181.21650038772]],
+                   [207.64597536, 24.13, 5.588, 545.36007557253, 1.07143433066, [6.021451, -596.12464422938]],
+                   [175.42607874, 18.796, 2.794, 331.1739336186, 1.01276432357, [6.3702946, -630.6584645624]]],
+      'INSUL' => [[0, 0, 0, 0, 9.525], [0, 0, 3.175, 0, 9.525, [3.175, -3.175]], [0, 0, 6.35, 0, 9.525, [3.175, -3.175]]],
+  'NET' => [[0, 0, 0, 0, 3.175], [90, 0, 0, 0, 3.175]],
+'ANSI33' => [[45, 0, 0, 0, 6.35], [45, 4.49013, 0, 0, 6.35, [3.175, -1.5875]]],
+'ANSI34' => [[45, 0, 0, 0, 19.05], [45, 4.49013, 0, 0, 19.05], [45, 8.98026, 0, 0, 19.05], [45, 13.4704, 0, 0, 19.05]],
+'ANSI35' => [[45, 0, 0, 0, 6.35], [45, 4.49013, 0, 0, 6.35, [7.9375, -1.5875, 0, -1.5875]]],
+'ANSI36' => [[45, 0, 0, 5.55625, 3.175, [7.9375, -1.5875, 0, -1.5875]]],
+'ANSI38' => [[45, 0, 0, 0, 3.175], [135, 0, 0, 6.35, 3.175, [7.9375, -4.7625]]],
+'CORK' => [[0, 0, 0, 0, 3.175], [135, 1.5875, -1.5875, 0, 8.98026, [4.49013, -4.49013]], [135, 2.38125, -1.5875, 0, 8.98026, [4.49013, -4.49013]],
+           [135, 3.175, -1.5875, 0, 8.98026, [4.49013, -4.49013]]],
+'CROSS' => [[0, 0, 0, 6.35, 6.35, [3.175, -9.525]], [90, 1.5875, -1.5875, 6.35, 6.35, [3.175, -9.525]]],
+'DOTS' => [[0, 0, 0, 0.79375, 1.5875, [0, -1.5875]]],
+'GRASS' => [[90, 0, 0, 17.96051224, 17.96051224, [4.7625, -31.15852448]], [45, 0, 0, 0, 25.4, [4.7625, -20.6375]], [135, 0, 0, 0, 25.4, [4.7625, -20.6375]]],
+'ZIGZAG' => [[0, 0, 0, 3.175, 3.175, [3.175, -3.175]], [90, 3.175, 0, 3.175, 3.175, [3.175, -3.175]]],
+'AR-HBONE' => [[45, 0, 0, 101.6, 101.6, [304.8, -101.6]], [135, 71.842, 71.842, 101.6, -101.6, [304.8, -101.6]]],
+'AR-PARQ1' => [[90, 0, 0, 304.8, 304.8, [304.8, -304.8]], [90, 50.8, 0, 304.8, 304.8, [304.8, -304.8]], [90, 101.6, 0, 304.8, 304.8, [304.8, -304.8]],
+               [90, 152.4, 0, 304.8, 304.8, [304.8, -304.8]], [90, 203.2, 0, 304.8, 304.8, [304.8, -304.8]], [90, 254, 0, 304.8, 304.8, [304.8, -304.8]],
+               [90, 304.8, 0, 304.8, 304.8, [304.8, -304.8]], [0, 0, 304.8, 304.8, -304.8, [304.8, -304.8]], [0, 0, 355.6, 304.8, -304.8, [304.8, -304.8]],
+               [0, 0, 406.4, 304.8, -304.8, [304.8, -304.8]], [0, 0, 457.2, 304.8, -304.8, [304.8, -304.8]], [0, 0, 508, 304.8, -304.8, [304.8, -304.8]],
+               [0, 0, 558.8, 304.8, -304.8, [304.8, -304.8]], [0, 0, 609.6, 304.8, -304.8, [304.8, -304.8]]],
+'AR-RROOF' => [[0, 0, 0, 55.88, 25.4, [381, -50.8, 127, -25.4]], [0, 33.782, 12.7, -25.4, 33.782, [76.2, -8.382, 152.4, -19.05]],
+               [0, 12.7, 21.59, 132.08, 17.018, [203.2, -35.56, 101.6, -25.4]]],
+'AAI-REFLECT' => [[45, 0, 0, 900, 220, [180, -1400]], [45, 60, 0, 900, 220, [110, -1470]]], # glass / mirror in elevation: short diagonal glints
+'AAI-FLUTE' => [[90, 0, 0, 0, 30]], # fluted panel, 30 mm flutes
+'AAI-SLAT' => [[90, 0, 0, 0, 75]], # slats, battens, louvres
+'AAI-PANEL' => [[90, 0, 0, 0, 600], [0, 0, 0, 0, 1200]], # panelling 600 wide, joints every 1200
+      'AAI-STONE' => [[45, 0, 0, 1.7, 1.6, [2.4, -1.0]], [135, 0, 0, 0.5, 3.2, [1.0, -2.4]]],
+      'AAI-TIMBER' => [[0, 0, 0, 4.1, 0.8, [7.0, -1.2]]],
+      'AAI-BOARD' => [[0, 0, 0, 0, 0.5]],
+      'AAI-GYPSUM' => [[45, 0, 0, 0.6, 0.9, [0.4, -0.8]]]
+    }.freeze
+
+    # each material: its name, the patterns drawn over each other [pattern, scale to paper mm], a fill
+    HATCHES = {
+      'rcc' => { name: 'RCC (reinforced concrete)', pats: [['ANSI31', 0.4], ['AR-CONC', 0.03]] },
+      'pcc' => { name: 'PCC / screed (plain concrete)', pats: [['AR-CONC', 0.03]] },
+      'brick' => { name: 'Brick masonry', pats: [['ANSI31', 0.4]] },
+      'block' => { name: 'Concrete / AAC block', pats: [['ANSI37', 0.7]] },
+      'stone' => { name: 'Stone masonry', pats: [['AAI-STONE', 1.0]] },
+      'earth' => { name: 'Earth / ground', pats: [['EARTH', 0.4]] },
+      'hardcore' => { name: 'Hardcore / rubble soling', pats: [['GRAVEL', 0.5]] },
+      'sand' => { name: 'Sand filling', pats: [['AR-SAND', 0.04]] },
+      'timber' => { name: 'Timber', pats: [['AAI-TIMBER', 1.0]] },
+      'board' => { name: 'Plywood / board', pats: [['AAI-BOARD', 1.0]] },
+      'steel' => { name: 'Steel / metal', pats: [['ANSI32', 0.3]] },
+      'insulation' => { name: 'Insulation', pats: [['INSUL', 0.3]] },
+      'plaster' => { name: 'Plaster / render', pats: [['AR-SAND', 0.03]] },
+      'gypsum' => { name: 'Gypsum board', pats: [['AAI-GYPSUM', 1.0]] },
+      'tile' => { name: 'Tile / stone finish', pats: [['NET', 0.4]] },
+      'marble' => { name: 'Marble / granite / stone slab', pats: [['ANSI36', 0.4]] },
+      'aluminium' => { name: 'Aluminium', pats: [['ANSI38', 0.4]] },
+      'brass' => { name: 'Brass / copper / bronze', pats: [['ANSI33', 0.4]] },
+      'plastic' => { name: 'Plastic / PVC / acrylic / rubber', pats: [['ANSI34', 0.25]] },
+      'firebrick' => { name: 'Fire brick / refractory', pats: [['ANSI35', 0.4]] },
+      'fabric' => { name: 'Fabric / foam / upholstery', pats: [['ZIGZAG', 0.4]] },
+      'carpet' => { name: 'Carpet / rug', pats: [['DOTS', 0.6]] },
+      'cork' => { name: 'Cork', pats: [['CORK', 0.4]] },
+      'grass' => { name: 'Grass / topsoil', pats: [['GRASS', 0.25]] },
+      'glass' => { name: 'Glass / mirror', pats: [], fill: '#dcecf2' },
+      'none' => { name: 'Cut (material not given)', pats: [] }
+    }.freeze
+    HATCH_MAX = 30_000 # segments in one region; a denser hatch is spaced out (a huge cut stays quick)
+
+    # an unnamed element by its shape (box [x0, y0, z0, x1, y1, z1], mm): a column (2.4 m or more tall, 200 - 900 across),
+    # a beam (long, 150 - 600 wide, 200 - 900 deep, above 1.5 m) or a slab (100 - 300 thick, 2.4 m or more each way) is
+    # RCC; else no guess (a box, a plinth or a shelf stays unhatched)
+    def self.structural_guess(b)
+      return 'none' unless b
+
+      dx, dy, dz = (0..2).map { |i| b[i + 3] - b[i] }
+      w, l = [dx, dy].minmax
+      return 'rcc' if dz >= 2400 && dz >= 3 * l && w >= 200 && l <= 900
+      return 'rcc' if l >= 3 * [w, dz].max && w.between?(150, 600) && dz.between?(200, 900) && b[2] > 1500
+      return 'rcc' if dz.between?(100, 300) && w >= 2400
+
+      'none'
+    end
+
+    # a convex clip of a loop to a box [x0, y0, x1, y1] (Sutherland-Hodgman)
+    def self.clip_loop(l, box)
+      [[0, box[0], 1], [0, box[2], -1], [1, box[1], 1], [1, box[3], -1]].reduce(l) do |pts, (ax, lim, sg)|
+        next pts if pts.empty?
+
+        inn = ->(p) { sg * (p[ax] - lim) >= 0 }
+        pts.each_with_index.flat_map do |p, i|
+          q = pts[i - 1]
+          cut = lambda do
+            t = (lim - q[ax]) / (p[ax] - q[ax]).to_f
+            [q[0] + (t * (p[0] - q[0])), q[1] + (t * (p[1] - q[1]))]
+          end
+          if inn.(p)
+            inn.(q) ? [p] : [cut.call, p]
+          else
+            inn.(q) ? [cut.call] : []
+          end
+        end
+      end
+    end
+
+    # earth below the ground line of a section, from u0 to u1, down to `bottom`: painted first, so what is cut below
+    # ground covers it; its hatch lines stop at those cuts (cut_by), for a writer that does not paint over (DXF)
+    def self.earth_band(d, u0, u1, ground, bottom)
+      return if bottom >= ground - 1
+
+      caps = d.shapes.select { |x| x[:cls] == :cap && x[:loops] }.map { |x| x[:loops][0] }.select do |l|
+        xs, ys = l.transpose
+        xs.max > u0 && xs.min < u1 && ys.min < ground && ys.max > bottom
+      end
+      d.poly([[[u0, bottom], [u1, bottom], [u1, ground], [u0, ground]]], fill: '#ffffff', stroke: 'none', sw: 0, cls: :cap, hatch: 'earth',
+                                                                         layer: 'A-GROUND', note: false, cut_by: caps)
+      d.shapes.unshift(d.shapes.pop)
+    end
+
+    # a scale bar from (x, y): about 50 mm long on paper, in round metres, alternate parts filled
+    def self.scale_bar(d, x, y, k)
+      total = [200, 500, 1000, 2000, 2500, 5000, 10_000, 20_000, 25_000, 50_000, 100_000].min_by { |t| ((t / k) - 50).abs }
+      parts = (total / k) > 30 ? 5 : 4
+      step = total / parts.to_f
+      h = 1.2 * k
+      parts.times do |i|
+        a = x + (i * step)
+        d.poly([[[a, y], [a + step, y], [a + step, y + h], [a, y + h]]], fill: i.even? ? INK : '#ffffff', stroke: INK, sw: 0.15, layer: 'A-ANNO-SCALE')
+      end
+      [0, parts].each { |i| d.text([x + (i * step), y + h + (0.8 * k)], i.zero? ? '0' : (total >= 1000 ? "#{(total / 1000.0).to_s.sub(/\.0\z/, '')} m" : "#{total} mm"), size: 1.8, layer: 'A-ANNO-SCALE') }
+      d.text([x + total + (2 * k), y], "1:#{k.round}", size: 1.8, anchor: 'start', layer: 'A-ANNO-SCALE')
+    end
+
+    NOTE = { 'rcc' => 'RCC', 'pcc' => 'PCC', 'brick' => 'BRICK MASONRY', 'block' => 'BLOCK MASONRY', 'stone' => 'STONE MASONRY',
+             'hardcore' => 'HARDCORE / SOLING', 'sand' => 'SAND FILLING', 'timber' => 'TIMBER', 'board' => 'BOARD', 'steel' => 'STEEL',
+             'insulation' => 'INSULATION', 'plaster' => 'PLASTER', 'gypsum' => 'GYPSUM BOARD', 'tile' => 'TILE', 'glass' => 'GLASS', 'earth' => 'EARTH FILL', 'marble' => 'STONE SLAB', 'aluminium' => 'ALUMINIUM', 'brass' => 'BRASS',
+             'plastic' => 'PLASTIC / PVC', 'firebrick' => 'FIRE BRICK', 'fabric' => 'UPHOLSTERY', 'carpet' => 'CARPET', 'cork' => 'CORK', 'grass' => 'GRASS' }.freeze
+
+    NOTE_ORDER = %w[rcc pcc brick block stone steel timber board glass insulation].freeze
+
+    # notes on what is cut ("230 THK BRICK MASONRY", "RCC 300 x 450"), one per material and size, in a column at x with
+    # leaders to the elements; at most 10, the structure first, none below `bottom`; an odd shape gets no size note
+    def self.material_notes(d, x, k, bottom = -Float::INFINITY)
+      seen = {}
+      d.shapes.each do |s|
+        next unless s[:cls] == :cap && NOTE[s[:hatch]] && s[:note] != false
+
+        l = s[:loops][0]
+        (x0, x1), (y0, y1) = [0, 1].map { |i| l.map { |p| p[i] }.minmax }
+        w = (x1 - x0).round
+        h = (y1 - y0).round
+        next if [w, h].min < 1
+        next if poly_area2(l).abs < 0.8 * (x1 - x0) * (y1 - y0) # not a plain rectangle: its size would mislead
+
+        # small: both sizes; long one way: its thickness; long both ways (a wall cut along its length): the name alone
+        txt = if [w, h].max < 1000 then "#{NOTE[s[:hatch]]} #{w} x #{h}"
+              elsif [w, h].min < 1000 then "#{[w, h].min} THK #{NOTE[s[:hatch]]}"
+              else NOTE[s[:hatch]]
+              end
+        seen[txt] ||= [[(x0 + x1) / 2.0, (y0 + y1) / 2.0], NOTE_ORDER.index(s[:hatch]) || NOTE_ORDER.size]
+      end
+      y = Float::INFINITY
+      picked = seen.each_with_index.sort_by { |(_, (_, rank)), i| [rank, i] }.first(10).map(&:first)
+      picked.sort_by { |_, (p, _)| -p[1] }.each do |txt, (p, _)|
+        y = [p[1], y - (4.5 * k)].min
+        break if y < bottom
+
+        d.line(p, [x - (2 * k), y], sw: 0.13, layer: 'A-ANNO-NOTE')
+        d.line([x - (2 * k), y], [x - (0.5 * k), y], sw: 0.13, layer: 'A-ANNO-NOTE')
+        d.poly([[[p[0] - (0.4 * k), p[1] - (0.4 * k)], [p[0] + (0.4 * k), p[1] - (0.4 * k)], [p[0] + (0.4 * k), p[1] + (0.4 * k)], [p[0] - (0.4 * k), p[1] + (0.4 * k)]]], fill: INK, stroke: INK, sw: 0.1, layer: 'A-ANNO-NOTE')
+        d.text([x, y - (0.6 * k)], txt, size: 1.8, anchor: 'start', layer: 'A-ANNO-NOTE')
+      end
+    end
+
+    # the hatch of a cut element from its words: material, tag, group / component names, ARCHITECT AI category; nil when
+    # nothing names a material and fallback is false
+    def self.hatch_for(cls, words, fallback = true)
+      w = words.to_s.downcase.tr('_-', '  ').gsub(/(\d)([a-z])/, '\1 \2').gsub(/([a-z])(\d)/, '\1 \2')
+      key = material_word(w)
+      # a wall or a frame is not made of its finish ("Wall tile", "plastered column"): the finish is its own layer
+      key = nil if %i[wall structure].include?(cls) && %w[tile plaster marble carpet fabric grass].include?(key)
+      return key if key || !fallback
+
+      { structure: 'rcc', wall: 'brick', ceiling: 'gypsum', wallfin: 'plaster', floorfin: 'tile' }[cls] || 'none'
+    end
+
+    # an element's hatch from its own material and name before its groups' names and its category
+    def self.hatch_pick(cls, parts)
+      parts.each { |p| (key = hatch_for(cls, p, false)) && (return key) }
+      hatch_for(cls, '')
+    end
+
+    # the material a run of (lower-case) words names, or nil: what it is made of comes first ("steel beam" is steel,
+    # "concrete block" is block); the element ("column", "slab") only says RCC when no material is named
+    def self.material_word(w)
+      return 'firebrick' if w =~ /fire ?brick|refractor/
+      return 'aluminium' if w =~ /alumin|\bacp\b|alucobond|composite panel/
+      return 'brass' if w =~ /brass|copper|bronze/
+      return 'cork' if w =~ /\bcork\b/
+      return 'carpet' if w =~ /carpet|\brugs?\b|\bdhurrie/
+      return 'fabric' if w =~ /fabric|upholster|cushion|\bfoam|mattress|leather|rexine|velvet|\blinen\b|cotton|\bsofa seat|curtain|drape/
+      return 'plastic' if w =~ /\bu?pvc\b|acrylic|plastic|rubber|vinyl|corian|polycarbonate|\bhdpe\b|\bwpc\b/
+      return 'grass' if w =~ /\bgrass|\blawn|\bturf\b|topsoil/
+      return 'glass' if w =~ /mirror/
+      return 'marble' if w =~ /marble|granite|\bslate\b|quartz|\bonyx\b|\bkota\b|\bshahabad\b|\bstone (?:top|counter|slab)/ && w !~ /tile/
+      return 'insulation' if w =~ /insulat|rockwool|glass ?wool|mineral wool|\bxps\b|\beps\b|\bpuf\b/
+      return 'steel' if w =~ /steel|\bms\b|\bss\b|\bmetal\b(?! bed)|\biron\b|\bi ?section|hollow section/
+      return 'tile' if w =~ /tile|vitrified|ceramic|terrazzo|travertine|mosaic/
+      return 'glass' if w =~ /glass|glazing|glazed/
+      return 'block' if w =~ /\baac\b|siporex|\bcmu\b|(?:concrete|cement|masonry|hollow|solid|fly ash) blocks?|block ?work|\bblocks? (?:wall|masonry|partition)/
+      return 'brick' if w =~ /brick/
+      return 'stone' if w =~ /stone|rubble masonry|laterite|\bashlar/
+      return 'board' if w =~ /plywood|\bply\b|\bmdf\b|particle ?board|veneer|laminate|\bhdf\b/
+      return 'timber' if w =~ /wood|timber|teak|\boak\b|walnut|\bpine\b|\bsal\b|bamboo|\bcane\b|decking|\bdeck\b(?! *slab)/
+      return 'gypsum' if w =~ /gypsum|plasterboard|false ceiling|\bpop\b/
+      return 'plaster' if w =~ /plaster|render|putty|stucco/
+      return 'hardcore' if w =~ /hardcore|soling|\bgravel|aggregate/
+      return 'sand' if w =~ /\bsand\b(?! ?stone)|sand fill|sand cushion/
+      return 'pcc' if w =~ /\bpcc\b|plain cement|plain concrete|screed|\blean\b|blinding|\bdpc\b|damp proof course|(?:concrete|mortar) bed/
+      return 'rcc' if w =~ /\brcc\b|r\.c\.c|reinforced|concrete|\bbeams?\b|\bcolumns?\b|\bslabs?\b|lintel|footing|foundation|\braft\b|\bpiles?\b|shear wall|chajja|sunshade|\bstairs?\b|staircase/
+      return 'brick' if w =~ /parapet/
+      return 'earth' if w =~ /\bearth\b|\bsoil\b|\bground\b(?! *(?:floor|level|fl\b))|\bfill\b|backfill|terrain/
+
+      nil
+    end
+
+    # surfaces seen in elevation, at their true size in mm (a brick course is 75 mm whatever the scale):
+    # [angle, spacing, dashes, offset, shift per row]; a stretcher bond comes from joints offset half a brick each course
+    SURFACES = {
+      'brick' => [[0, 75, nil, 0], [90, 115, [75, 75], 0, 75]],
+      'block' => [[0, 200, nil, 0], [90, 200, [200, 200], 0, 200]],
+      'stone' => [[0, 300, nil, 0], [90, 225, [300, 300], 0, 300]],
+      'tile' => [[0, 600, nil, 0], [90, 600, nil, 0]],
+      'timber' => [[90, 150, nil, 0]],
+      'board' => [[90, 1200, nil, 0], [0, 2400, nil, 0]],
+      'exposed' => [[0, 600, nil, 0], [90, 1200, [600, 600], 0, 600]]
+    }.freeze
+    # surfaces drawn with a .pat pattern at true size (scale 1 = pattern units are mm)
+    SURFACE_PATS = { 'herringbone' => ['AR-HBONE', 0.5], 'parquet' => ['AR-PARQ1', 0.5], 'shingle' => ['AR-RROOF', 1.0], 'grass' => ['GRASS', 8.0],
+                     'reflect' => ['AAI-REFLECT', 1.0], 'fluted' => ['AAI-FLUTE', 1.0], 'slat' => ['AAI-SLAT', 1.0], 'panel' => ['AAI-PANEL', 1.0],
+                     'marble' => ['ANSI36', 25.0], 'carpet' => ['DOTS', 20.0] }.freeze
+
+    # the surface pattern of a face seen in elevation: only when its words name the material (a plain wall stays plain)
+    def self.surface_for(words)
+      w = words.to_s.downcase
+      return 'exposed' if w =~ /exposed concrete|fair.?face|board.?marked|b[eé]ton brut|shuttered concrete/
+      return 'fluted' if w =~ /flute|fluting|reeded/
+      return 'slat' if w =~ /\bslats?\b|batten|louv(?:re|er)|\brafters?\b|jaali|\bfins?\b/
+      return 'panel' if w =~ /panell?ing|\bpanels?\b|wainscot|boiserie|cladding panel/
+      return 'herringbone' if w =~ /herring ?bone|chevron/
+      return 'parquet' if w =~ /parquet/
+      return 'shingle' if w =~ /shingle|roof ?tile|mangalore/
+      return 'reflect' if w =~ /mirror|glass|glazing|glazed/ && w !~ /glass ?wool|glazed tile/
+      return nil if w =~ /plaster|paint|render|putty|stucco|wall ?paper/
+
+      key = hatch_for(:other, w)
+      SURFACES.key?(key) || SURFACE_PATS.key?(key) ? key : nil
+    end
+
+    # its line work in model mm, or none when the joints would be closer than 0.6 mm on paper at 1:k, or so many that
+    # drawing them would hang SketchUp (shortcut: such a surface is left plain; space the joints out if that is missed)
+    def self.surface_segments(loops, key, k)
+      pts = loops.flatten(1)
+      return [] if pts.size < 3
+
+      (x0, x1), (y0, y1) = [0, 1].map { |i| pts.map { |p| p[i] }.minmax }
+      area = (x1 - x0) * (y1 - y0)
+      diag = Math.hypot(x1 - x0, y1 - y0)
+      if (sp = SURFACE_PATS[key])
+        pat, sc = sp
+        fams = PATTERNS[pat]
+        return [] if fams.map { |l| l[4].abs }.min * sc / k < 0.6
+
+        est = fams.sum do |l|
+          gap = [l[4].abs, 1e-9].max * sc
+          l[5] ? (area / (gap * [l[5].sum(&:abs) * sc, 1e-9].max) * l[5].count { |q| q >= 0 }) + (diag / gap) : diag / gap
+        end
+        return [] if est > HATCH_MAX
+
+        return fams.flat_map { |ang, ox, oy, dx, dy, dashes| pat_family(loops, ang, ox * sc, oy * sc, dx * sc, dy * sc, dashes&.map { |q| q * sc }, 0.15 * k) }
+      end
+      fam = SURFACES[key] or return []
+      return [] if fam.map { |f| f[1] }.min / k < 0.6
+      return [] if fam.sum { |_, gap, dashes| dashes ? (area / (gap * dashes.sum)) + (diag / gap) : diag / gap } > HATCH_MAX
+
+      fam.flat_map { |ang, gap, dashes, off, shift| hatch_family(loops, ang, gap, dashes, off, shift) }
+    end
+
+    def self.hatch_layer(s) = "#{s[:layer].sub(/-CUT\z/, '')}-HATCH"
+
+    # a key of the hatches on a sheet, from (x, y) downwards: a sample of each and its name; the y under it (nil: none)
+    def self.hatch_legend(d, x, y, k)
+      keys = d.shapes.filter_map { |s| s[:hatch] if s[:cls] == :cap }.uniq
+      return if keys.empty?
+
+      d.text([x, y], 'MATERIALS', size: 2.0, anchor: 'start', bold: true)
+      keys.each_with_index do |key, i|
+        yy = y - ((i + 1) * 6.5 * k)
+        sq = [[[x, yy - (4 * k)], [x + (7 * k), yy - (4 * k)], [x + (7 * k), yy], [x, yy]]]
+        d.poly(sq, fill: HATCHES[key][:fill] || (key == 'none' ? '#d6d6d6' : '#ffffff'), stroke: '#000000', sw: 0.25, cls: :cap, hatch: key, layer: 'A-ANNO-LEGEND')
+        pn = HATCHES[key][:pats].map(&:first).reject { |p| p.start_with?('AAI') }
+        d.text([x + (9 * k), yy - (2.8 * k)], pn.empty? ? HATCHES[key][:name] : "#{HATCHES[key][:name]} (#{pn.join(' + ')})", size: 1.9, anchor: 'start')
+      end
+      y - ((keys.size + 1) * 6.5 * k)
+    end
+
+    # a point inside the even-odd area of loops
+    def self.inside_eo?(p, loops)
+      inside = false
+      loops.each do |l|
+        l.each_with_index do |a, i|
+          b = l[i - 1]
+          next if (a[1] > p[1]) == (b[1] > p[1])
+
+          inside = !inside if p[0] < a[0] + ((p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]).to_f)
+        end
+      end
+      inside
+    end
+
+    # the line work of a hatch inside loops (model mm) at scale 1:k, as [[a, b], ...]
+    def self.hatch_segments(loops, key, k)
+      h = HATCHES[key] or return []
+      pts = loops.flatten(1)
+      return [] if pts.size < 3 || h[:pats].empty?
+
+      (x0, x1), (y0, y1) = [0, 1].map { |i| pts.map { |p| p[i] }.minmax }
+      diag = Math.hypot(x1 - x0, y1 - y0)
+      return [] if diag <= 0
+
+      area = [loops.map { |l| poly_area2(l).abs }.max, (x1 - x0) * (y1 - y0)].min
+      gen = lambda do |thin|
+        h[:pats].flat_map do |p, sc|
+          mm = sc * k * thin # pattern units to model mm
+          PATTERNS[p].flat_map { |ang, ox, oy, dx, dy, dashes| pat_family(loops, ang, ox * mm, oy * mm, dx * mm, dy * mm, dashes&.map { |q| q * mm }, 0.15 * k) }
+        end
+      end
+      # spaced out when it would be too dense to be quick or legible (a huge slab in a small-scale section): a plain
+      # family has its rows (fewer by thin), a dashed one rows times dashes (fewer by thin squared)
+      plain = 0.0
+      dashed = 0.0
+      h[:pats].each do |p, sc|
+        PATTERNS[p].each do |l|
+          gap = [l[4].abs, 1e-9].max * sc * k
+          if l[5]
+            dashed += (area / (gap * [l[5].sum(&:abs) * sc * k, 1e-9].max) * l[5].count { |q| q >= 0 }) + (diag / gap)
+          else
+            plain += diag / gap
+          end
+        end
+      end
+      thin = 1.0
+      thin *= 1.25 while (plain / thin) + (dashed / (thin**2)) > HATCH_MAX
+      out = gen.call(thin)
+      out = gen.call(thin * Math.sqrt(out.size / HATCH_MAX.to_f)) if out.size > 2 * HATCH_MAX # the estimate was low
+      out
+    end
+
+    # the hatch lines of a shape, less what lies inside its cut_by loops
+    def self.shape_hatch(s, k)
+      (s[:cut_by] || []).reduce(hatch_segments(s[:loops], s[:hatch], k)) { |segs, l| seg_outside(segs, l) }
+    end
+
+    # the parts of segments [[a, b], ...] outside a loop
+    def self.seg_outside(segs, l)
+      (bx0, bx1), (by0, by1) = [0, 1].map { |i| l.map { |p| p[i] }.minmax }
+      segs.flat_map do |a, b|
+        next [[a, b]] if [a[0], b[0]].max < bx0 || [a[0], b[0]].min > bx1 || [a[1], b[1]].max < by0 || [a[1], b[1]].min > by1
+
+        dx = (b[0] - a[0]).to_f
+        dy = b[1] - a[1]
+        ts = [0.0, 1.0]
+        l.each_with_index do |p, i|
+          q = l[i - 1]
+          ex = p[0] - q[0]
+          ey = p[1] - q[1]
+          den = (dx * ey) - (dy * ex)
+          next if den.abs < 1e-12
+
+          tt = (((q[0] - a[0]) * ey) - ((q[1] - a[1]) * ex)) / den
+          u = (((q[0] - a[0]) * dy) - ((q[1] - a[1]) * dx)) / den
+          ts << tt if tt.positive? && tt < 1 && u >= 0 && u <= 1
+        end
+        ts.sort.each_cons(2).filter_map do |t0, t1|
+          next if t1 - t0 < 1e-9
+          next if inside_eo?([a[0] + ((t0 + t1) / 2 * dx), a[1] + ((t0 + t1) / 2 * dy)], [l])
+
+          [[a[0] + (t0 * dx), a[1] + (t0 * dy)], [a[0] + (t1 * dx), a[1] + (t1 * dy)]]
+        end
+      end
+    end
+
+    # one line family of a .pat pattern, clipped to the even-odd area of loops: lines `dy` apart across, each `dx` further
+    # along than the one before; dashes [dash, -gap, 0 (a dot, drawn `dot` long), ...]
+    def self.pat_family(loops, ang, ox, oy, dx, dy, dashes, dot)
+      return [] if dy.abs < 1e-9
+
+      c = Math.cos(ang * Math::PI / 180)
+      s = Math.sin(ang * Math::PI / 180)
+      rot = loops.map { |l| l.map { |x, y| [(x * c) + (y * s), (-x * s) + (y * c)] } } # line direction becomes +u
+      ou = (ox * c) + (oy * s)
+      ov = (-ox * s) + (oy * c)
+      vs = rot.flatten(1).map(&:last)
+      n0, n1 = [(vs.min - ov) / dy, (vs.max - ov) / dy].minmax
+      along = rot.flat_map { |l| l.each_with_index.filter_map { |q, i| [q[1], *[q[0], l[i - 1][0]].minmax] if (q[1] - l[i - 1][1]).abs < 1e-6 } }
+      pat = dashes&.map { |d| d.zero? ? [true, dot, 0.0] : [d.positive?, d.abs, d.abs] }
+      out = []
+      (n0.ceil..n1.floor).each do |n|
+        v = ov + (n * dy)
+        xs = []
+        rot.each do |l|
+          l.each_with_index do |a, i|
+            b = l[i - 1]
+            next if (a[1] > v) == (b[1] > v)
+
+            xs << (a[0] + ((v - a[1]) * (b[0] - a[0]) / (b[1] - a[1])))
+          end
+        end
+        # a row on an edge only doubles the outline there: drop that stretch, keep the rest of the row
+        on_edge = along.select { |w, _, _| (w - v).abs < 1e-3 }.map { |_, e0, e1| [e0, e1] }
+        xs.sort.each_slice(2) do |u0, u1|
+          next unless u1
+
+          spans = on_edge.reduce([[u0, u1]]) { |acc, (e0, e1)| acc.flat_map { |p0, p1| [[p0, [p1, e0].min], [[p0, e1].max, p1]].select { |q0, q1| q1 - q0 > 1e-6 } } }
+          spans.each do |p0, p1|
+            pieces = pat ? pat_dash(p0, p1, pat, ou + (n * dx)) : [[p0, p1]]
+            pieces.each { |q0, q1| out << [[(q0 * c) - (v * s), (q0 * s) + (v * c)], [(q1 * c) - (v * s), (q1 * s) + (v * c)]] }
+          end
+        end
+      end
+      out
+    end
+
+    # the dashes of a .pat dash list [[on, length, advance], ...] along u0..u1 (a dot is drawn short and takes no room),
+    # the pattern starting at u = start
+    def self.pat_dash(u0, u1, pat, start)
+      period = pat.sum { |e| e[2] }
+      return [[u0, u1]] if period <= 0
+
+      out = []
+      t = start + (((u0 - start) / period).floor * period)
+      while t < u1
+        pat.each do |on, len, adv|
+          a = [t, u0].max
+          b = [t + len, u1].min
+          out << [a, b] if on && b > a
+          t += adv
+        end
+      end
+      out
+    end
+
+    # one family of parallel lines at `ang` degrees, `sp` apart, clipped to the even-odd area of loops
+    def self.hatch_family(loops, ang, sp, dashes, off, row_shift = nil)
+      c = Math.cos(ang * Math::PI / 180)
+      s = Math.sin(ang * Math::PI / 180)
+      rot = loops.map { |l| l.map { |x, y| [(x * c) + (y * s), (-x * s) + (y * c)] } } # line direction becomes +u
+      vs = rot.flatten(1).map(&:last)
+      out = []
+      n0 = ((vs.min - off) / sp).ceil
+      n1 = ((vs.max - off) / sp).floor
+      # a line along an edge would only double the outline
+      along = rot.flat_map { |l| l.each_with_index.filter_map { |q, i| q[1] if (q[1] - l[i - 1][1]).abs < 1e-6 } }
+      (n0..n1).each do |n|
+        v = off + (n * sp)
+        next if along.any? { |w| (w - v).abs < 1e-3 }
+
+        xs = []
+        rot.each do |l|
+          l.each_with_index do |a, i|
+            b = l[i - 1]
+            next if (a[1] > v) == (b[1] > v)
+
+            xs << (a[0] + ((v - a[1]) * (b[0] - a[0]) / (b[1] - a[1])))
+          end
+        end
+        xs.sort.each_slice(2) do |u0, u1|
+          next unless u1
+
+          pieces = dashes ? dash(u0, u1, dashes, n * (row_shift || (dashes[0] * 0.5))) : [[u0, u1]]
+          pieces.each { |p0, p1| out << [[(p0 * c) - (v * s), (p0 * s) + (v * c)], [(p1 * c) - (v * s), (p1 * s) + (v * c)]] }
+        end
+      end
+      out
+    end
+
+    # the dashes of a pattern [dash, gap, ...] along u0..u1, the pattern starting at u = 0 shifted by `shift`
+    def self.dash(u0, u1, pat, shift)
+      period = pat.sum
+      out = []
+      t = (((u0 + shift) / period).floor * period) - shift
+      while t < u1
+        on = true
+        pat.each do |len|
+          a = [t, u0].max
+          b = [t + len, u1].min
+          out << [a, b] if on && b > a
+          t += len
+          on = !on
+        end
+      end
+      out
+    end
+
+    # ---- hidden lines for the DXF: the SVG hides back edges by painting near faces over them, a DXF has no fills, so each
+    # face edge is cut against the opaque faces painted after it (nearer) and only the visible pieces are written.
+    def self.hl_face?(s) = s[:t] == :poly && s[:cls] && !%i[cap hatch].include?(s[:cls]) && s[:stroke]
+    def self.occluder?(s) = s[:t] == :poly && s[:cls] && s[:cls] != :hatch && s[:fill] && !s[:fill].start_with?('url') && s[:op].to_f >= 0.99
+
+    def self.loops_box(loops)
+      pts = loops.flatten(1)
+      xs = pts.map(&:first)
+      ys = pts.map(&:last)
+      [xs.min, ys.min, xs.max, ys.max]
+    end
+
+    def self.seg_key(a, b) = [[a[0].round(1), a[1].round(1)], [b[0].round(1), b[1].round(1)]].sort
+
+    # p inside the even-odd area of loops and more than eps from every edge (an edge on the outline stays visible)
+    def self.inside_strict?(p, loops, eps)
+      inside = false
+      loops.each do |l|
+        l.each_with_index do |a, i|
+          b = l[i - 1]
+          inside = !inside if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + ((b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]).to_f)
+        end
+      end
+      return false unless inside
+
+      loops.none? do |l|
+        l.each_with_index.any? do |a, i|
+          b = l[i - 1]
+          dx = b[0] - a[0]
+          dy = b[1] - a[1]
+          ll = (dx * dx) + (dy * dy)
+          t = ll.zero? ? 0.0 : (((p[0] - a[0]) * dx) + ((p[1] - a[1]) * dy)) / ll
+          t = t.clamp(0.0, 1.0)
+          Math.hypot(p[0] - (a[0] + (t * dx)), p[1] - (a[1] + (t * dy))) <= eps
+        end
+      end
+    end
+
+    # the parameter ranges [t0, t1] of segment a-b that lie inside the occluding loops
+    def self.covered(a, b, loops, eps)
+      rx = b[0] - a[0]
+      ry = b[1] - a[1]
+      ts = [0.0, 1.0]
+      loops.each do |l|
+        l.each_with_index do |c, i|
+          d = l[i - 1]
+          sx = d[0] - c[0]
+          sy = d[1] - c[1]
+          den = (rx * sy) - (ry * sx)
+          next if den.abs < 1e-12
+
+          qx = c[0] - a[0]
+          qy = c[1] - a[1]
+          t = ((qx * sy) - (qy * sx)) / den.to_f
+          u = ((qx * ry) - (qy * rx)) / den.to_f
+          ts << t if t > 0 && t < 1 && u >= 0 && u <= 1
+        end
+      end
+      ts = ts.sort.uniq
+      out = []
+      ts.each_cons(2) do |t0, t1|
+        tm = (t0 + t1) / 2
+        next unless inside_strict?([a[0] + (rx * tm), a[1] + (ry * tm)], loops, eps)
+
+        out.last && (out.last[1] - t0).abs < 1e-9 ? out.last[1] = t1 : out << [t0, t1]
+      end
+      out
+    end
+
+    def self.subtract(pieces, cuts)
+      cuts.each do |c0, c1|
+        pieces = pieces.flat_map { |p0, p1| c1 <= p0 || c0 >= p1 ? [[p0, p1]] : [[p0, c0], [c1, p1]].select { |x, y| y - x > 1e-9 } }
+      end
+      pieces
+    end
+
+    # [[layer, a, b], ...]: the visible pieces of every face edge, each once. A mesh edge drawn in its face's own colour
+    # (a triangulated sofa, a curved panel) is written only where it is an outline: an edge two such faces share is not.
+    # A face's joints (brick courses in elevation) are hidden like its edges, on their own layer. scale: the sheet's 1:k.
+    def self.visible_edges(shapes, eps, scale = eps / 0.05)
+      occ = []
+      shapes.each_with_index { |s, i| occ << [i, loops_box(s[:loops]), s[:loops]] if occluder?(s) }
+      faces = shapes.each_index.select { |i| hl_face?(shapes[i]) }
+      return [] if faces.empty?
+
+      boxes = occ.map { |o| o[1] }
+      gx0 = boxes.map { |b| b[0] }.min || 0.0
+      gy0 = boxes.map { |b| b[1] }.min || 0.0
+      span = [(boxes.map { |b| b[2] }.max || 1.0) - gx0, (boxes.map { |b| b[3] }.max || 1.0) - gy0, 1.0].max
+      cell = span / 64.0
+      cells = lambda do |b|
+        xs = (((b[0] - gx0) / cell).floor..((b[2] - gx0) / cell).floor)
+        ys = (((b[1] - gy0) / cell).floor..((b[3] - gy0) / cell).floor)
+        xs.flat_map { |x| ys.map { |y| [x, y] } }
+      end
+      grid = {}
+      bigs = [] # an occluder over more than 64 cells (a whole wall) is kept once here, not in every cell
+      occ.each_with_index do |o, n|
+        cs = cells.call(o[1])
+        cs.size > 64 ? bigs << n : cs.each { |c| (grid[c] ||= []) << n }
+      end
+      out = {}
+      shared = Hash.new(0)
+      faces.each do |i|
+        s = shapes[i]
+        soft = s[:stroke] == s[:fill]
+        after = occ.bsearch_index { |o| o[0] > i } || occ.size # occluders painted after this face (occ is in paint order)
+        big_after = bigs[(bigs.bsearch_index { |x| x >= after } || bigs.size)..]
+        edges = s[:loops].flat_map { |l| l.each_with_index.map { |b, j| [l[j - 1], b, s[:layer], soft] } }
+        edges.concat(s[:creases].map { |a, b| [a, b, s[:layer], false] }) if s[:creases] # a hard edge of a curved patch
+        edges.concat(surface_segments(s[:loops], s[:pattern], scale).map { |a, b| [a, b, "#{s[:layer]}-PATTERN", false] }) if s[:pattern]
+        edges.each do |a, b, layer, esoft|
+          len = Math.hypot(b[0] - a[0], b[1] - a[1])
+          next if len < eps
+
+          key = seg_key(a, b)
+          sb = [[a[0], b[0]].min, [a[1], b[1]].min, [a[0], b[0]].max, [a[1], b[1]].max]
+          # only what is painted later can hide this edge: each cell list is in paint order, so start there
+          cand = cells.call(sb).flat_map { |c| (g = grid[c]) ? g[(g.bsearch_index { |x| x >= after } || g.size)..] : [] }.uniq + big_after
+          pieces = [[0.0, 1.0]]
+          cand.sort.each do |n|
+            oi, ob, ol = occ[n]
+            next if oi <= i || ob[0] > sb[2] || ob[2] < sb[0] || ob[1] > sb[3] || ob[3] < sb[1]
+
+            pieces = subtract(pieces, covered(a, b, ol, eps))
+            break if pieces.empty?
+          end
+          # visible pieces, along the edge as its key runs (so two faces sharing it add to one record)
+          flip = [[a[0].round(1), a[1].round(1)], [b[0].round(1), b[1].round(1)]] != key
+          vis = pieces.select { |t0, t1| (t1 - t0) * len >= eps }.map { |t0, t1| flip ? [1 - t1, 1 - t0] : [t0, t1] }
+          next if vis.empty?
+
+          shared[key] += 1 if esoft # only faces that show the edge count: a hidden back facet removes no outline
+          e = (out[key] ||= [layer, flip ? b : a, flip ? a : b, true, []])
+          e[3] &&= esoft
+          e[4].concat(vis)
+        end
+      end
+      # each edge once: the union of what its faces show (no stacked duplicates in the DXF)
+      out.flat_map do |k, (layer, a, b, soft, iv)|
+        next [] if soft && shared[k] > 1
+
+        len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        iv.sort.each_with_object([]) { |(t0, t1), u| u.last && t0 <= u.last[1] + (eps / len) ? u.last[1] = [u.last[1], t1].max : u << [t0, t1] }
+          .map { |t0, t1| [layer, [a[0] + ((b[0] - a[0]) * t0), a[1] + ((b[1] - a[1]) * t0)], [a[0] + ((b[0] - a[0]) * t1), a[1] + ((b[1] - a[1]) * t1)]] }
+      end
+    end
+
     # DXF (R12, one polyline per outline, text, lines) in model mm of the view
     def self.dxf(d)
-      lay = d.shapes.map { |s| s[:layer] }.uniq.compact
+      lay = (d.shapes.map { |s| s[:layer] } + d.shapes.select { |s| s[:hatch] }.map { |s| hatch_layer(s) } +
+             d.shapes.select { |s| s[:pattern] }.map { |s| "#{s[:layer]}-PATTERN" }).uniq.compact
       o = String.new
       add = ->(code, val) { o << "#{code}\n#{val}\n" }
       add.call(0, 'SECTION')
@@ -1288,23 +2170,34 @@ module ArchitectAI
       add.call(0, 'TABLE')
       add.call(2, 'LAYER')
       add.call(70, lay.size + 1)
-      (['0'] + lay).each_with_index do |l, i|
+      (['0'] + lay).each do |l|
         add.call(0, 'LAYER')
         add.call(2, l)
         add.call(70, 0)
-        add.call(62, l.include?('CUT') ? 1 : (l.include?('DIMS') ? 3 : (l.include?('TEXT') ? 2 : 7 + (i % 1))))
+        add.call(62, l.end_with?('-HATCH', '-PATTERN') ? 8 : (l.include?('CUT') ? 1 : (l.include?('DIMS') ? 3 : (l.include?('TEXT') ? 2 : 7))))
         add.call(6, 'CONTINUOUS')
       end
       add.call(0, 'ENDTAB')
       add.call(0, 'ENDSEC')
       add.call(0, 'SECTION')
       add.call(2, 'ENTITIES')
+      seen = visible_edges(d.shapes, 0.05 * d.k)
+      seen.each do |layer, a, b|
+        add.call(0, 'LINE')
+        add.call(8, layer)
+        add.call(10, format('%.3f', a[0]))
+        add.call(20, format('%.3f', a[1]))
+        add.call(30, 0)
+        add.call(11, format('%.3f', b[0]))
+        add.call(21, format('%.3f', b[1]))
+        add.call(31, 0)
+      end
       d.shapes.each do |s|
         case s[:t]
         when :poly
-          next if s[:cls] == :hatch
+          next if s[:cls] == :hatch || hl_face?(s)
 
-          s[:loops].each do |l|
+          (s[:stroke] == 'none' ? [] : s[:loops]).each do |l|
             add.call(0, 'POLYLINE')
             add.call(8, s[:layer])
             add.call(66, 1)
@@ -1319,7 +2212,19 @@ module ArchitectAI
             add.call(0, 'SEQEND')
             add.call(8, s[:layer])
           end
+          shape_hatch(s, d.k).each do |a, b| # the hatch as plain LINEs on its own layer (any CAD reads them)
+            add.call(0, 'LINE')
+            add.call(8, hatch_layer(s))
+            add.call(10, format('%.3f', a[0]))
+            add.call(20, format('%.3f', a[1]))
+            add.call(30, 0)
+            add.call(11, format('%.3f', b[0]))
+            add.call(21, format('%.3f', b[1]))
+            add.call(31, 0)
+          end if s[:hatch]
         when :line
+          next if s[:svg_only] # an outline the DXF already has from its face edges (hidden lines removed there)
+
           add.call(0, 'LINE')
           add.call(8, s[:layer])
           add.call(10, format('%.3f', s[:a][0]))
@@ -1349,7 +2254,7 @@ module ArchitectAI
           add.call(20, format('%.3f', y))
           add.call(30, 0)
           add.call(40, format('%.3f', s[:size] * d.k))
-          add.call(1, s[:text])
+          add.call(1, s[:text].gsub("\u00B1", "%%p").encode("ascii", undef: :replace, invalid: :replace, replace: "?"))
           add.call(50, s[:rot].to_i)
         end
       end
@@ -1417,12 +2322,17 @@ module ArchitectAI
 
     # ------------------------------------------------------------------ SketchUp scenes (section plane + parallel camera)
     # spec: name, kind, point (world mm) and normal of the section plane (nil for none), eye, target, up, height_mm, png
-    def self.make_scenes(specs, png: true, png_w: 1600)
+    SCENE_RO = %w[DisplaySectionPlanes DisplaySectionCuts SectionCutFilled].freeze
+
+    # keep_view: put the user's section display and selected scene back afterwards (a drawing of any model must not change it)
+    def self.make_scenes(specs, png: true, png_w: 1600, keep_view: false, op_name: 'Room drawings')
       view = model.active_view
       saved_cam = view.camera
       saved_sp = model.entities.active_section_plane
+      saved_ro = SCENE_RO.to_h { |k| [k, (model.rendering_options[k] rescue nil)] }
+      saved_page = model.pages.selected_page
       made = []
-      Builder.operation(model, 'Room drawings') do
+      Builder.operation(model, op_name) do
         (model.active_path || []).size.times { model.close_active } if model.active_path
         specs.each do |s|
           model.entities.grep(Sketchup::SectionPlane).select { |q| q.name == s[:name] }.each(&:erase!)
@@ -1462,8 +2372,14 @@ module ArchitectAI
         # the plane active before may be one of the room's own planes just erased and made again (a second run): never reactivate a deleted one
         model.entities.active_section_plane = saved_sp&.valid? ? saved_sp : nil
         view.camera = saved_cam
-        pg = model.pages[specs.last[:name]]
-        model.pages.selected_page = pg if pg
+        if keep_view
+          saved_ro.each { |k, val| model.rendering_options[k] = val unless val.nil? }
+          model.pages.selected_page = saved_page if saved_page&.valid?
+          view.camera = saved_cam # selecting a scene moves the camera: the user's own view comes back
+        else
+          pg = model.pages[specs.last[:name]]
+          model.pages.selected_page = pg if pg
+        end
       end
       made
     end

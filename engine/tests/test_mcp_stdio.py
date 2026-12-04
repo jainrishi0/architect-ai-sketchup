@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import shutil
 import socket
 import struct
 import tempfile
@@ -87,8 +89,30 @@ class McpStdioTest(unittest.TestCase):
 
     def test_sketchup_not_running(self):
         self.info.unlink()
-        r = self.session({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-        self.assertIn("MCP Bridge", r[0]["error"]["message"])
+        listed, called, *_ = self.session({"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                                       {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "status", "arguments": {}}})
+        # the tools are listed from the shipped catalogue, each saying SketchUp must be open; a call fails clearly
+        tools = listed["result"]["tools"]
+        self.assertTrue(listed["result"]["_meta"]["offline"])
+        self.assertIn("status", [t["name"] for t in tools])
+        self.assertTrue(all("SketchUp is closed" in t["description"] for t in tools))
+        self.assertTrue(any(t["inputSchema"].get("properties") for t in tools))  # the proc_* schemas are kept
+        self.assertTrue(called["result"]["isError"])
+        self.assertIn("MCP Bridge", called["result"]["content"][0]["text"])
+        old, mcp_stdio.CATALOGUE = mcp_stdio.CATALOGUE, self.info.parent / "none.json"
+        try:  # no catalogue either: the honest protocol error, as before
+            r = self.session({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0]
+        finally:
+            mcp_stdio.CATALOGUE = old
+        self.assertIn("MCP Bridge", r["error"]["message"])
+
+    def test_catalogue_matches_the_extension_code(self):
+        ruby = Path("C:/Ruby32-x64/bin/ruby.exe")
+        if not ruby.exists() and not shutil.which("ruby"):
+            self.skipTest("Ruby not installed: run ruby tools/mcp_catalog.rb --check by hand")
+        r = subprocess.run([str(ruby) if ruby.exists() else "ruby", str(mcp_stdio.CATALOGUE.parents[1] / "tools" / "mcp_catalog.rb"), "--check"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_wrong_token(self):
         self.info.write_text(json.dumps({"port": self.srv.getsockname()[1], "token": "x"}))

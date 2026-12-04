@@ -41,3 +41,4 @@ tests/fixtures/real/
 # Poly Haven textures (CC0): downloaded by tools/fetch_textures.py from the pinned manifest, not committed
 assets/textures/
 assets/render/
+graphify-out/cache/

@@ -3,7 +3,7 @@ require 'json'
 # runner) and the other files still load: one broken file never takes the whole extension down. The owner is told
 # which file failed once SketchUp is up. (tools/build_rbz.py --install checks every file before installing.)
 $architect_ai_load_errors = []
-%w[hidden_spawn bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai simulation climate_sheets cad_sheets ai_design workspace render_studio render_ai ai_view_render present actions panel furnimaker room_generator room_refs design_reader vray_lights photo_match mcp commander ar_export render_export motion package procedural/procedural modelling_tools].each do |f|
+%w[hidden_spawn bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai model_detail model_drawings simulation climate_sheets cad_sheets ai_design workspace render_studio render_ai ai_view_render ai_studio present actions panel furnimaker room_generator room_refs design_reader vray_lights photo_match mcp commander ar_export render_export motion package procedural/procedural modelling_tools].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e
@@ -21,10 +21,11 @@ end
 
 module ArchitectAI
   # Toolbar/menu actions outside the panel report through the status bar, or a message box on failure.
-  def self.run_quick(name, args = {})
+  def self.run_quick(name, args = {}, &after)
     Actions::PUBLIC.fetch(name).call(args) do |ok, text, _data|
       Sketchup.status_text = "ARCHITECT AI: #{text}"
       UI.messagebox("ARCHITECT AI\n\n#{text}") unless ok
+      after&.call(ok)
     end
   end
 
@@ -82,6 +83,7 @@ module ArchitectAI
       command('Technical Drawings', 'drawings', 'Create plan and elevation scenes') { run_quick('drawings') },
       command('Bill of Quantities', 'boq', 'Calculate quantities in the panel') { Panel.show('boq') },
       command('Render 4K Image', 'render', 'Export the current view as a 4K image') { run_quick('render') },
+      command('AI Studio', 'render', 'Render, concept, video, model and agent: the local AI tools in one window') { AIStudio.show },
       command('FurniMaker', 'furnimaker', 'Make a SketchUp furniture model from a photo, at its real size, into the model library') { FurniMaker.show },
       command('Room Generator', 'room_generator', 'A photo of a whole room becomes that room, furnished to its plan') { RoomGenerator.show },
       command('Design Reader', 'furnimaker', 'Read every detail of a photo before modelling it, then check the model against it') { DesignReader.show }
@@ -95,6 +97,15 @@ module ArchitectAI
     end
     toolbar.get_last_state == TB_NEVER_SHOWN ? toolbar.show : toolbar.restore # respects a user who hid it
 
+    draw = menu.add_submenu(%q(Drawings of the model (any model or the selection)))
+    draw.add_item(%q(Full set: elevations, sections, plans)) { run_quick(%q(model_drawing_set)) }
+    draw.add_item(%q(Four elevations)) { run_quick(%q(model_elevations)) }
+    draw.add_item(%q(Section on the selected edge (or through the middle))) { run_quick(%q(model_section)) }
+    draw.add_item(%q(Plan at the lowest floor level)) { run_quick(%q(model_plan)) }
+    draw.add_separator
+    draw.add_item(%q(Section on a line I draw (then pick the side))) { Sketchup.active_model.select_tool(ModelDrawings::LineTool.new(%q(section))) }
+    draw.add_item(%q(Elevation from a line I draw (then pick the side))) { Sketchup.active_model.select_tool(ModelDrawings::LineTool.new(%q(elevation))) }
+    draw.add_item(%q(Clear the section / elevation marks)) { ModelDrawings.clear_marks }
     menu.add_separator
     startup_item = menu.add_item('Open Panel on Startup') do
       Sketchup.write_default('ArchitectAI', OPEN_ON_START, !open_on_start?)

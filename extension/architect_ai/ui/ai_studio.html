@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Studio</title>
+<link rel="stylesheet" href="window.css">
+<style>
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--edge); font-weight: 650; }
+  .pane[hidden] { display: none; }
+  .chips button[aria-pressed="true"] { background: var(--primary); color: var(--accent-ink); border-color: transparent; }
+  .cat { font-size: 11px; color: var(--muted); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .06em; }
+  textarea { width: 100%; min-height: 72px; resize: vertical; box-sizing: border-box; font: inherit; }
+  input[type="text"] { width: 100%; box-sizing: border-box; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .gallery figure { margin: 0; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--glass); }
+  .gallery img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; }
+  .gallery figcaption { padding: 6px 8px; font-size: 11px; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .gallery figcaption button { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+  progress { width: 100%; }
+  .steps li { margin: 4px 0; }
+  .pane > .actions:last-child { margin-top: 12px; }
+  .sub { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+  #e-wrap { position: relative; margin-top: 10px; display: none; }
+  #e-img, #e-mask { display: block; width: 100%; border-radius: 10px; }
+  #e-mask { position: absolute; inset: 0; height: 100%; cursor: crosshair; touch-action: none; opacity: .55; }
+  .inline { display: inline-flex; gap: 6px; align-items: center; margin-right: 12px; }
+  #cmp { position: relative; margin-top: 10px; }
+  #cmp img { display: block; width: 100%; aspect-ratio: var(--ar, 16/10); object-fit: contain; background: #111; border-radius: 10px; }
+  #cmp-after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  #cmp-line { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; background: #fff; pointer-events: none; }
+  .ask { border: 1px solid var(--edge); border-radius: 10px; padding: 8px 10px; margin-top: 8px; background: var(--accent-soft); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20.5 12 3l9 17.5"/><path d="M7.2 20.5 12 11.6l2.6 4.9H10"/></svg></span>ARCHITECT AI</div>
+  <div class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="state">Checking…</span></div>
+</header>
+<main>
+  <div>
+    <h1>AI Studio</h1>
+    <p class="hint">Render, concept, edit, video, model and agent in one window. Runs on this computer's graphics card, one job at a time; chained steps wait for the step before.</p>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="AI tools">
+    <button role="tab" data-tab="render" aria-selected="true">Render</button>
+    <button role="tab" data-tab="concept">Concept</button>
+    <button role="tab" data-tab="edit">Edit</button>
+    <button role="tab" data-tab="video">Video</button>
+    <button role="tab" data-tab="model">Model</button>
+    <button role="tab" data-tab="agent">Agent</button>
+  </nav>
+
+  <section class="card pane" id="pane-render" role="tabpanel">
+    <h2>Render this view</h2>
+    <p class="hint">The current SketchUp camera becomes a photoreal picture. Walls, openings and furniture stay where they are; a result that moves them is rejected.</p>
+    <div class="grid3">
+      <label>Mood<select id="r-mood"></select></label>
+      <label>Frame<select id="r-aspect"></select></label>
+      <label>Pictures<select id="r-var"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></label>
+    </div>
+    <div class="grid2">
+      <label>Change (strength) <input id="r-strength" type="range" min="0.1" max="0.85" step="0.05" value="0.6"></label>
+      <label>Keep geometry (preserve) <input id="r-preserve" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+    </div>
+    <div class="actions"><button id="r-ref">Style picture…</button><span class="muted" id="r-ref-name">None: the mood decides the look</span></div>
+    <div class="actions"><button class="primary" id="r-go">Render</button></div>
+    <div class="sub">
+      <h2>All scenes, one look</h2>
+      <p class="hint">Every saved scene with the same mood and seed; with "match" each later scene takes the first result's look, so the set reads as one project.</p>
+      <div class="actions"><label class="inline"><input type="checkbox" id="r-match" checked> Match the first result</label>
+        <button id="r-batch">Render all scenes</button><span class="muted" id="r-scenes"></span></div>
+    </div>
+  </section>
+
+  <section class="card pane" id="pane-concept" role="tabpanel" hidden>
+    <h2>Concept</h2>
+    <div class="grid2">
+      <label>Start from<select id="c-op"><option value="text">Words only</option><option value="image">A picture (view, sketch, photo, result)</option><option value="tile">Seamless material (words)</option></select></label>
+      <label>Discipline<select id="c-disc"></select></label>
+    </div>
+    <div id="c-img-box" hidden>
+      <div class="actions"><button id="c-init">Choose picture…</button><span class="muted" id="c-init-name">None</span></div>
+      <div class="grid2">
+        <label>Change (strength) <input id="c-strength" type="range" min="0.15" max="0.95" step="0.05" value="0.7"></label>
+        <label>Keep its lines <input id="c-keep" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+      </div>
+    </div>
+    <label>Brief<textarea id="c-brief" placeholder="e.g. a two-storey courtyard house with deep verandas and a jaali screen facade"></textarea></label>
+    <div class="actions"><button id="c-describe" title="Room type, the model's style and the materials in view, read from the model">Describe this view</button><span class="muted">fills the brief from the model itself</span></div>
+    <label>Keep out (optional)<input type="text" id="c-neg" placeholder="e.g. people, cars, glass railings"></label>
+    <div class="grid3">
+      <label>Frame<select id="c-aspect"></select></label>
+      <label>Mode<select id="c-mode"></select></label>
+      <label>Pictures<select id="c-count"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+    </div>
+    <div class="grid2">
+      <label>Size<select id="c-hd"><option value="none">Standard</option><option value="2k">HD 2K</option><option value="4k">HD 4K</option><option value="8k">HD 8K</option></select></label>
+      <label>Style picture<button id="c-ref">Choose…</button></label>
+    </div>
+    <p class="muted" id="c-ref-name">No style picture: its mood and palette steer the result, never its content.</p>
+    <div id="c-presets"></div>
+    <div class="actions"><button class="primary" id="c-go">Generate</button></div>
+  </section>
+
+  <section class="card pane" id="pane-edit" role="tabpanel" hidden>
+    <h2>Edit a picture</h2>
+    <p class="hint">Paint over the part to change. Replace redraws only the painted part from your words; Remove erases it and rebuilds what is behind; Extend widens the picture to a new frame. Everything you did not paint stays as it was, apart from a narrow blended seam along the painted edge.</p>
+    <div class="actions"><button id="e-pick">Choose picture…</button><span class="muted" id="e-name">None (or use Edit on a result)</span></div>
+    <div id="e-wrap"><canvas id="e-mask" aria-label="Paint the part to change"></canvas></div>
+    <div class="grid3">
+      <label>Operation<select id="e-op"><option value="fill">Replace painted part</option><option value="remove">Remove painted part</option><option value="extend">Extend the frame</option></select></label>
+      <label>Brush <input id="e-brush" type="range" min="8" max="160" step="4" value="48"></label>
+      <label>Extend to<select id="e-aspect"></select></label>
+    </div>
+    <label>What goes there<input type="text" id="e-brief" placeholder="e.g. a green lawn with stepping stones; oak floor; a large fig tree"></label>
+    <div class="actions"><button id="e-clear">Clear paint</button><button class="primary" id="e-go">Apply</button></div>
+  </section>
+
+  <section class="card pane" id="pane-video" role="tabpanel" hidden>
+    <h2>Video from a still</h2>
+    <p class="hint">A camera move through one picture: near things move more than far ones. Weather is drawn over it with the picture's depth. Nothing in the scene itself (trees, water, people) moves.</p>
+    <div class="grid2">
+      <label>Picture<select id="v-src"><option value="view">This SketchUp view (true depth)</option><option value="render">AI-render this view first</option><option value="image">A picture file or result</option></select></label>
+      <label>Camera move<select id="v-move"></select></label>
+    </div>
+    <div class="actions"><button id="v-pick">Choose picture…</button><span class="muted" id="v-name"></span></div>
+    <div class="grid3">
+      <label>Seconds<input id="v-sec" type="number" min="1" max="20" step="1" value="5"></label>
+      <label>Frames a second<select id="v-fps"><option>24</option><option>25</option><option>30</option></select></label>
+      <label>Travel <input id="v-amount" type="range" min="0.2" max="2" step="0.1" value="1"></label>
+    </div>
+    <div class="actions"><span class="muted">Weather:</span>
+      <label class="inline"><input type="checkbox" class="v-fx" value="rain"> rain</label>
+      <label class="inline"><input type="checkbox" class="v-fx" value="snow"> snow</label>
+      <label class="inline"><input type="checkbox" class="v-fx" value="fog"> drifting fog</label>
+      <label class="inline">strength <input id="v-int" type="range" min="0.2" max="2" step="0.1" value="1"></label></div>
+    <div class="actions"><button id="v-end">End picture (optional)…</button><span class="muted" id="v-end-name">None: one picture</span></div>
+    <div class="actions"><button id="v-snd">Sound (optional)…</button><span class="muted" id="v-snd-name">None: silent</span>
+      <label class="inline">volume <input id="v-vol" type="range" min="0" max="2" step="0.1" value="1"></label></div>
+    <div class="actions"><button class="primary" id="v-go">Make video</button></div>
+    <div class="sub">
+      <h2>Day to night</h2>
+      <p class="hint">This view rendered twice with the same seed (a day mood and an evening mood), then a camera move that cross-fades from day to night. Three queued steps.</p>
+      <div class="actions"><button id="v-dn">Make day-to-night video</button><label class="inline"><input type="checkbox" id="v-dn-all"> for every saved scene (3 jobs each, up to 6 scenes)</label></div>
+    </div>
+  </section>
+
+  <section class="card pane" id="pane-model" role="tabpanel" hidden>
+    <h2>Model from a photo</h2>
+    <p class="hint">A furniture photo becomes an editable SketchUp model at its real size; a room photo becomes that room. "Make model" on a picture result sends it straight to FurniMaker.</p>
+    <div class="actions"><button class="primary" id="m-furni">Open FurniMaker</button><button id="m-room">Open Room Generator</button></div>
+    <div class="sub">
+      <h2>From words</h2>
+      <p class="hint">Describe one piece; it is drawn as a clean product picture (whole piece, plain background), then "Make model" on the picture you like sends it to FurniMaker.</p>
+      <label>The piece<input type="text" id="m-brief" placeholder="e.g. a low teak lounge chair with cane back and linen cushion"></label>
+      <div class="actions"><button id="m-go">Draw the piece</button></div>
+    </div>
+  </section>
+
+  <section class="card pane" id="pane-agent" role="tabpanel" hidden>
+    <h2>Ask in words</h2>
+    <p class="hint">Say what you want; the AI plans steps over every tool (render, concept, video, day to night, all scenes, model, drawings…). You see every step and its settings before anything runs.</p>
+    <textarea id="a-text" placeholder="e.g. render all scenes at golden hour, then a day to night video of this view"></textarea>
+    <div class="actions"><button class="primary" id="a-plan">Plan</button><button id="a-run" disabled>Run these steps</button></div>
+    <div class="ask" id="a-ask" hidden role="alertdialog" aria-labelledby="a-ask-text"><span id="a-ask-text"></span>
+      <div class="actions"><button class="primary" id="a-yes">Yes, run them</button><button id="a-no">Back</button></div></div>
+    <ol class="steps" id="a-steps"></ol>
+  </section>
+
+  <section class="card" aria-label="Saved settings">
+    <h2>Saved settings</h2>
+    <div class="grid2">
+      <label>Saved<select id="p-list"><option value="">Choose…</option></select></label>
+      <label>Name for this tab's settings<input type="text" id="p-name" placeholder="e.g. Dusk exteriors"></label>
+    </div>
+    <div class="actions"><button id="p-apply">Apply</button><button id="p-save">Save current</button><button id="p-del">Delete</button></div>
+  </section>
+
+  <section class="card" aria-live="polite">
+    <h2>Jobs and results</h2>
+    <div id="jobs"></div>
+    <div class="gallery" id="gallery"></div>
+    <div id="cmp-box" hidden>
+      <div id="cmp" aria-label="Before and after"><div id="cmp-line"></div></div>
+      <div class="actions"><label class="inline">Before <input id="cmp-cut" type="range" min="0" max="100" value="50" aria-label="Before and after divider"> After</label><button id="cmp-close">Close</button></div>
+    </div>
+    <div class="actions"><button id="h-load">Show earlier results</button>
+      <label class="inline">Upscale to <select id="g-up"><option value="4k">4K</option><option value="8k">8K</option><option value="2k">2K</option></select></label></div>
+    <div class="actions"><button id="b-go">Board of ticked results</button>
+      <label class="inline">Per page <select id="b-per"><option>1</option><option selected>2</option><option>4</option></select></label>
+      <label class="inline">Title <input type="text" id="b-title" placeholder="the model's name"></label></div>
+    <ul id="log" class="hint"></ul>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ST = {
+  seq: Date.now(), planSeq: 0, // ids never restart on a reload: a late reply for the old page cannot reach a new request
+  asked: null, handlers: {}, jobs: {}, shown: new Set(), refs: {}, presets: [], plan: null, cur: "render",
+  call(action, args, onReply) {
+    const id = ++this.seq;
+    this.handlers[id] = onReply || (() => {});
+    sketchup.st(JSON.stringify({ id, action, args: args || {} }));
+  },
+  reply(msg) { const h = this.handlers[msg.id]; delete this.handlers[msg.id]; if (h) h(msg); },
+  tab(name) {
+    this.cur = name;
+    $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    $$(".pane").forEach((p) => { p.hidden = p.id !== "pane-" + name; });
+  },
+};
+function log(ok, text) {
+  const li = document.createElement("li");
+  li.className = ok ? "ok" : "err";
+  li.textContent = text;
+  $("#log").prepend(li);
+}
+const opts = (sel, list, val) => { $(sel).innerHTML = list.map((v) => `<option value="${esc(v)}">${esc(String(v).replace(/_/g, " "))}</option>`).join(""); if (val) $(sel).value = val; };
+const base = (p) => String(p).split(/[\\/]/).pop();
+$$(".tabs button").forEach((b) => b.addEventListener("click", () => ST.tab(b.dataset.tab)));
+
+// pick a picture into ST.refs[key] and show its name
+function picker(btn, key, nameSel, title, after) {
+  $(btn).onclick = () => ST.call("pick", { title }, (r) => {
+    if (!r.ok) return;
+    ST.refs[key] = r.data.path;
+    $(nameSel).textContent = r.text;
+    if (after) after(r);
+  });
+}
+
+ST.call("state", {}, (r) => {
+  $("#state").textContent = r.text;
+  $("#state").closest(".pill").classList.add(r.ok && r.data.ready ? "ok" : "bad");
+  const d = r.data;
+  opts("#r-mood", d.moods, "morning"); opts("#r-aspect", d.render_aspects, "view");
+  opts("#c-disc", d.disciplines, "architecture"); opts("#c-aspect", d.aspects, "16:9"); opts("#c-mode", d.modes, "balanced");
+  opts("#e-aspect", d.aspects, "21:9"); opts("#v-move", d.moves, "push_in");
+  $("#c-presets").innerHTML = Object.entries(d.groups).map(([c, list]) =>
+    `<div class="cat">${esc(c)}</div><div class="chips">${list.map((p) => `<button aria-pressed="false" data-p="${esc(p)}">${esc(p.replace(/_/g, " "))}</button>`).join("")}</div>`).join("");
+  $$("#c-presets button").forEach((b) => b.addEventListener("click", () => b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"))));
+  if (d.tab) ST.tab(d.tab);
+  (d.jobs || []).forEach((j) => { ST.jobs[j.id] = { kind: j.kind || "render", ...j }; poll(j.id); }); // jobs started before this window opened
+  ST.call("presets", { op: "list" }, (p) => fillPresets(p.data.presets || []));
+  ST.call("scenes", {}, (s) => { $("#r-scenes").textContent = s.data.scenes && s.data.scenes.length ? `${s.data.scenes.length} scene(s)` : "no saved scenes"; });
+});
+
+// ---- jobs: start, poll, show results ----
+function started(kind) {
+  return (r) => {
+    log(r.ok, r.text);
+    if (!r.ok) return;
+    const list = r.data.jobs || (r.data.id ? [r.data] : []);
+    (r.data.chain || []).forEach((id) => { ST.jobs[id] = { kind: "render", id, status: "queued" }; poll(id); });
+    list.forEach((j) => { ST.jobs[j.id] = { kind: j.kind || kind, ...j }; poll(j.id); });
+    drawJobs();
+  };
+}
+function poll(id) {
+  ST.call("ai_view_render_status", { id }, (r) => {
+    const j = ST.jobs[id];
+    if (!j) return;
+    if (!r.ok) { j.status = "failed"; drawJobs(); return log(false, `${j.kind}: ${r.text}`); }
+    Object.assign(j, r.data || {});
+    drawJobs();
+    if (["queued", "running"].includes(j.status)) return setTimeout(() => poll(id), 2000);
+    if (j.status === "done") showResult(j); else log(false, `${j.kind}: ${j.error || j.message || j.status}`);
+  });
+}
+function drawJobs() {
+  $("#jobs").innerHTML = Object.values(ST.jobs).filter((j) => ["queued", "running"].includes(j.status)).map((j) =>
+    `<div class="actions"><span>${esc(j.kind)}${j.scene ? ` (${esc(j.scene)})` : ""}: ${esc(j.message || j.status)}</span><progress max="1" value="${Number(j.progress) || 0}"></progress>
+     <button data-cancel="${esc(j.id)}">Cancel</button></div>`).join("");
+  $$("[data-cancel]").forEach((b) => b.addEventListener("click", () => ST.call("ai_view_render_cancel", { id: b.dataset.cancel }, (r) => log(r.ok, r.text))));
+}
+function outputsOf(r) {
+  r = r || {};
+  if (r.outputs) return r.outputs.map((o) => ({ path: o.path, poster: o.poster }));
+  const v = (r.variations || []).filter((x) => x.path && !(x.gate && x.gate.pass === false)).map((x) => x.path);
+  return (r.final ? [r.final] : []).concat(r.best ? [r.best] : [], v).filter((p, i, a) => p && a.indexOf(p) === i).map((p) => ({ path: p }));
+}
+function showResult(j, quiet) {
+  const outs = outputsOf(j.result).filter((o) => !ST.shown.has(o.path));
+  if (!quiet) log(true, `${j.kind} done: ${outs.length} file(s)${j.seconds ? ` in ${j.seconds} s` : ""}`);
+  if (!outs.length) return;
+  outs.forEach((o) => ST.shown.add(o.path));
+  ST.call("urls", { paths: outs.flatMap((o) => [o.path, o.poster].filter(Boolean)) }, (r) => {
+    const u = r.data.urls || {};
+    outs.forEach((o) => {
+      const fig = document.createElement("figure");
+      const isVid = /\.mp4$/i.test(o.path), isBoard = j.kind === "board";
+      // a video shows its first frame; Open plays it in the system player (SketchUp's browser may not decode H.264)
+      fig.innerHTML = `<img src="${esc(u[isVid ? o.poster : o.path] || "")}" alt="${esc(j.kind)} result">` +
+        `<figcaption>${isVid || isBoard ? "" : `<input type="checkbox" class="b-pick" value="${esc(o.path)}" aria-label="Put on the board">`}${esc(j.kind)}${isVid ? " (video)" : ""} <button data-a="open">Open</button><button data-a="folder">Folder</button>` +
+        (isBoard && j.result && j.result.pdf ? '<button data-a="pdf">PDF</button>' : "") +
+        (j.result && j.result.op === "tile" ? '<button data-a="mat">Add as material</button><label class="inline">Tile <input type="number" class="m-size" min="50" max="10000" step="10" value="600" style="width:70px"> mm</label>' : "") +
+        (isVid || isBoard ? "" : (j.result && j.result.op === "tile" ? "" : '<button data-a="cmp">Compare</button>') + '<button data-a="animate">Animate</button><button data-a="edit">Edit</button><button data-a="vary">Variations</button><button data-a="model">Make model</button><button data-a="up">Upscale</button>') + "</figcaption>";
+      const on = (a, f) => { const b = fig.querySelector(`[data-a="${a}"]`); if (b) b.onclick = f; };
+      on("open", () => ST.call("open", { path: o.path }, (x) => x.ok || log(false, x.text)));
+      on("pdf", () => ST.call("open", { path: j.result.pdf }, (x) => x.ok || log(false, x.text)));
+      on("folder", () => ST.call("open", { path: o.path, folder: true }, (x) => x.ok || log(false, x.text)));
+      on("animate", () => { ST.refs.video = o.path; $("#v-src").value = "image"; $("#v-name").textContent = base(o.path); ST.tab("video"); });
+      on("edit", () => { loadEdit(o.path, u[o.path]); ST.tab("edit"); });
+      on("vary", () => { const r = j.result || {}; ST.call("ai_concept_start", { op: "image", init: o.path, strength: 0.35, keep: 0.8, count: 3, mode: "balanced",
+        brief: r.brief || $("#c-brief").value || "the same design, refined", presets: r.presets || [], discipline: r.discipline || (j.kind === "render" ? "interior" : "architecture") }, started("concept")); });
+      on("model", () => ST.call("model_from", { path: o.path }, (x) => log(x.ok, x.text)));
+      on("cmp", () => ST.call("before", { path: o.path }, (x) => x.ok ? compare(x.data.url, u[o.path]) : log(false, x.text)));
+      on("mat", () => ST.call("material_from", { path: o.path, size_mm: Number(fig.querySelector(".m-size").value), name: (j.result || {}).brief || "" }, (x) => log(x.ok, x.text)));
+      on("up", () => ST.call("ai_concept_start", { op: "upscale", init: o.path, hd: $("#g-up").value }, started("upscale")));
+      $("#gallery").prepend(fig);
+    });
+  });
+}
+// before / after: both pictures fitted into one frame of the result's proportion (an extended picture shows its old frame centred)
+function compare(beforeUrl, afterUrl) {
+  if (!$("#cmp-after")) $("#cmp").insertAdjacentHTML("afterbegin", '<img id="cmp-before" alt="Before"><img id="cmp-after" alt="After">'); // made on first use: never an empty picture
+  const a = $("#cmp-after");
+  a.onload = () => { $("#cmp").style.setProperty("--ar", `${a.naturalWidth}/${a.naturalHeight}`); };
+  $("#cmp-before").src = beforeUrl; a.src = afterUrl;
+  $("#cmp-box").hidden = false;
+  $("#cmp-box").scrollIntoView({ block: "nearest" });
+}
+$("#cmp-cut").oninput = () => $("#cmp").style.setProperty("--cut", `${$("#cmp-cut").value}%`);
+$("#cmp-close").onclick = () => { $("#cmp-box").hidden = true; };
+$("#b-go").onclick = () => {
+  const paths = $$(".b-pick:checked").map((c) => c.value).reverse(); // the gallery shows newest first: the board reads oldest first
+  if (!paths.length) return log(false, "Tick the results to put on the board first");
+  ST.call("ai_board_start", { paths, per_page: Number($("#b-per").value), title: $("#b-title").value }, started("board"));
+};
+$("#h-load").onclick = () => ST.call("history", {}, (r) => {
+  log(r.ok, r.text);
+  (r.data.items || []).slice().reverse().forEach((it) => showResult({ kind: it.kind, result: it.result }, true));
+});
+
+// ---- render ----
+picker("#r-ref", "render", "#r-ref-name", "Style picture");
+$("#r-go").onclick = () => ST.call("ai_view_render_start", {
+  preset: $("#r-mood").value, aspect: $("#r-aspect").value, variations: Number($("#r-var").value),
+  strength: Number($("#r-strength").value), preserve: Number($("#r-preserve").value), ...(ST.refs.render ? { style_ref: ST.refs.render } : {}) }, started("render"));
+$("#r-batch").onclick = () => ST.call("ai_render_batch", { preset: $("#r-mood").value, match: $("#r-match").checked,
+  ...(ST.refs.render ? { style_ref: ST.refs.render } : {}) }, started("render"));
+
+// ---- concept ----
+$("#c-op").onchange = () => { $("#c-img-box").hidden = $("#c-op").value !== "image"; };
+picker("#c-init", "init", "#c-init-name", "Picture to start from");
+picker("#c-ref", "concept", "#c-ref-name", "Style picture");
+$("#c-go").onclick = () => ST.call("ai_concept_start", {
+  op: $("#c-op").value, init: ST.refs.init || "", strength: Number($("#c-strength").value), keep: Number($("#c-keep").value),
+  brief: $("#c-brief").value, negative: $("#c-neg").value, discipline: $("#c-disc").value, aspect: $("#c-aspect").value, mode: $("#c-mode").value,
+  count: Number($("#c-count").value), hd: $("#c-hd").value, style_ref: ST.refs.concept || "",
+  presets: $$('#c-presets button[aria-pressed="true"]').map((b) => b.dataset.p) }, started("concept"));
+
+// ---- edit: paint a mask over the picture ----
+const cv = $("#e-mask"), cx = cv.getContext("2d");
+let painting = false, painted = false, lastPt = null;
+function loadEdit(path, url) {
+  ST.refs.edit = path;
+  $("#e-name").textContent = base(path);
+  let img = $("#e-img");
+  if (!img) { img = document.createElement("img"); img.id = "e-img"; img.alt = "Picture to edit"; $("#e-wrap").prepend(img); }
+  img.onload = () => { cv.width = img.naturalWidth; cv.height = img.naturalHeight; cx.clearRect(0, 0, cv.width, cv.height); painted = false; $("#e-wrap").style.display = "block"; };
+  img.src = url;
+}
+$("#e-pick").onclick = () => ST.call("pick", { title: "Picture to edit" }, (r) => { if (r.ok) loadEdit(r.data.path, r.data.url); });
+function dab(e) { // a round-capped segment from the last point, so a fast stroke leaves no gaps
+  const b = cv.getBoundingClientRect(), k = cv.width / b.width;
+  const pt = [(e.clientX - b.left) * k, (e.clientY - b.top) * k];
+  cx.strokeStyle = "#ff2d55";
+  cx.lineWidth = Number($("#e-brush").value) * k;
+  cx.lineCap = cx.lineJoin = "round";
+  cx.beginPath();
+  cx.moveTo(...(lastPt || pt));
+  cx.lineTo(...pt);
+  cx.stroke();
+  lastPt = pt;
+  painted = true;
+}
+cv.addEventListener("pointerdown", (e) => { painting = true; lastPt = null; if (cv.setPointerCapture) try { cv.setPointerCapture(e.pointerId); } catch (_) {} dab(e); });
+cv.addEventListener("pointermove", (e) => { if (painting) dab(e); });
+cv.addEventListener("pointerup", () => { painting = false; lastPt = null; });
+$("#e-clear").onclick = () => { cx.clearRect(0, 0, cv.width, cv.height); painted = false; };
+function maskPng() { // painted = white, the rest black, at the picture's own size
+  const m = document.createElement("canvas");
+  m.width = cv.width; m.height = cv.height;
+  const g = m.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, m.width, m.height);
+  g.globalCompositeOperation = "source-over";
+  const src = cx.getImageData(0, 0, cv.width, cv.height), out = g.getImageData(0, 0, m.width, m.height);
+  for (let i = 3; i < src.data.length; i += 4) if (src.data[i] > 0) { out.data[i - 3] = out.data[i - 2] = out.data[i - 1] = 255; }
+  g.putImageData(out, 0, 0);
+  return m.toDataURL("image/png");
+}
+$("#e-go").onclick = () => {
+  const op = $("#e-op").value;
+  if (!ST.refs.edit) return log(false, "Choose a picture to edit first");
+  if (op !== "extend" && !painted) return log(false, "Paint over the part to change first");
+  ST.call("ai_concept_start", { op, init: ST.refs.edit, brief: $("#e-brief").value || (op === "extend" ? "the same scene, continued" : ""),
+    aspect: $("#e-aspect").value, count: op === "remove" ? 1 : 2, mode: "balanced", ...(op === "extend" ? {} : { mask_png: maskPng() }) }, started("edit"));
+};
+
+// ---- video ----
+picker("#v-pick", "video", "#v-name", "Picture for the video", () => { $("#v-src").value = "image"; });
+$("#v-end").onclick = () => ST.call("pick", { title: "End picture" }, (r) => { ST.refs.end = r.ok ? r.data.path : null; $("#v-end-name").textContent = r.ok ? r.text : "None: one picture"; });
+$("#v-go").onclick = () => ST.call("ai_video_start", {
+  source: $("#v-src").value, image: ST.refs.video || "", end_image: ST.refs.end || "", move: $("#v-move").value, preset: $("#r-mood").value,
+  seconds: Number($("#v-sec").value), fps: Number($("#v-fps").value), amount: Number($("#v-amount").value),
+  effects: $$(".v-fx:checked").map((c) => c.value), intensity: Number($("#v-int").value),
+  ...(ST.refs.sound ? { audio: ST.refs.sound, audio_volume: Number($("#v-vol").value) } : {}) }, started("video"));
+$("#v-snd").onclick = () => ST.call("pick", { title: "Sound for the video", kind: "sound" }, (r) => {
+  ST.refs.sound = r.ok ? r.data.path : null; $("#v-snd-name").textContent = r.ok ? r.text : "None: silent"; });
+$("#c-describe").onclick = () => ST.call("describe_view", {}, (r) => {
+  log(r.ok, r.text);
+  if (!r.ok) return;
+  $("#c-brief").value = r.data.brief;
+  $("#c-disc").value = r.data.discipline;
+});
+$("#v-dn").onclick = () => ST.call("ai_day_night_start", { move: $("#v-move").value, seconds: Number($("#v-sec").value),
+  ...($("#v-dn-all").checked ? { scenes: "all" } : {}) }, started("video"));
+
+// ---- model ----
+$("#m-furni").onclick = () => ST.call("furnimaker", {}, (r) => log(r.ok, r.text));
+$("#m-room").onclick = () => ST.call("room_generator", {}, (r) => log(r.ok, r.text));
+$("#m-go").onclick = () => !$("#m-brief").value.trim() ? log(false, "Describe the piece first") : ST.call("ai_concept_start", { discipline: "product", aspect: "1:1", count: 3, mode: "balanced", presets: ["photo"],
+  brief: `${$("#m-brief").value}, one single piece, the whole object in view, three-quarter front view, isolated on a plain light grey background, soft even studio light`,
+  negative: "people, room, clutter, cropped, several objects" }, started("model picture"));
+
+// ---- saved settings: every input of the current tab, by id ----
+function tabSettings() {
+  const s = {};
+  $$(`#pane-${ST.cur} input, #pane-${ST.cur} select, #pane-${ST.cur} textarea`).forEach((el) => { if (el.id) s[el.id] = el.type === "checkbox" ? el.checked : el.value; });
+  if (ST.cur === "concept") s.presets = $$('#c-presets button[aria-pressed="true"]').map((b) => b.dataset.p);
+  $$(`#pane-${ST.cur} .v-fx`).forEach((el) => { s["fx_" + el.value] = el.checked; });
+  return s;
+}
+function fillPresets(list) {
+  ST.presets = list;
+  $("#p-list").innerHTML = '<option value="">Choose…</option>' + list.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} (${esc(p.tab)})</option>`).join("");
+}
+$("#p-save").onclick = () => ST.call("presets", { op: "save", name: $("#p-name").value, tab: ST.cur, settings: tabSettings() }, (r) => { log(r.ok, r.text); if (r.ok) fillPresets(r.data.presets); });
+$("#p-del").onclick = () => ST.call("presets", { op: "delete", name: $("#p-list").value }, (r) => { log(r.ok, r.text); if (r.ok) fillPresets(r.data.presets); });
+$("#p-apply").onclick = () => {
+  const p = ST.presets.find((x) => x.name === $("#p-list").value);
+  if (!p) return;
+  ST.tab(p.tab);
+  Object.entries(p.settings || {}).forEach(([k, v]) => {
+    const el = document.getElementById(k);
+    if (el) { if (el.type === "checkbox") el.checked = !!v; else el.value = v; el.dispatchEvent(new Event("change")); }
+    if (k.startsWith("fx_")) $$(".v-fx").forEach((c) => { if ("fx_" + c.value === k) c.checked = !!v; });
+  });
+  if ((p.settings || {}).presets) $$("#c-presets button").forEach((b) => b.setAttribute("aria-pressed", String(p.settings.presets.includes(b.dataset.p))));
+  log(true, `Applied ${p.name}`);
+};
+
+// ---- agent ----
+$("#a-plan").onclick = () => {
+  $("#a-steps").innerHTML = "<li>Planning…</li>";
+  $("#a-run").disabled = true;
+  $("#a-ask").hidden = true;
+  const seq = ++ST.planSeq; // only the newest plan's reply counts: an older one arriving late is dropped
+  ST.call("command_plan", { text: $("#a-text").value }, (r) => {
+    if (seq !== ST.planSeq) return;
+    $("#a-ask").hidden = true;
+    ST.plan = r.ok ? (r.data.steps || []) : null;
+    // every step with its arguments, so nothing runs unseen; steps that change the model are marked
+    $("#a-steps").innerHTML = r.ok && ST.plan.length ? ST.plan.map((s) => `<li><b>${esc(s.action.replace(/_/g, " "))}</b>${s.changes ? " <em>(changes the model)</em>" : ""}` +
+      `${s.why ? ` &ndash; ${esc(s.why)}` : ""}<br><code>${esc(Object.entries(s.args || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("; ") || "no arguments")}</code></li>`).join("")
+      : `<li>${esc(r.text)}</li>`;
+    $("#a-run").disabled = !(ST.plan && ST.plan.length);
+  });
+};
+// steps that change the model ask first, in the page (not window.confirm, which an embedded browser may not show)
+$("#a-run").onclick = () => {
+  const n = ST.plan.filter((s) => s.changes).length;
+  if (!n) return runPlan(ST.plan);
+  ST.asked = ST.plan; // "Yes" runs exactly the plan this question counted
+  $("#a-ask-text").textContent = `${n} of these steps change the SketchUp model. Run all ${ST.plan.length} steps?`;
+  $("#a-ask").hidden = false;
+  $("#a-run").disabled = true;
+  $("#a-yes").focus();
+};
+$("#a-no").onclick = () => { $("#a-ask").hidden = true; $("#a-run").disabled = !(ST.plan && ST.plan.length); };
+$("#a-yes").onclick = () => { $("#a-ask").hidden = true; if (ST.asked === ST.plan) runPlan(ST.asked); };
+function runPlan(steps) {
+  $("#a-run").disabled = true;
+  ST.call("command_run", { steps }, (r) => {
+    log(r.ok, r.text);
+    // steps that started AI jobs hand back their ids: follow them here too
+    const AI = { ai_view_render_start: "render", ai_concept_start: "concept", ai_video_start: "video", ai_day_night_start: "video", ai_render_batch: "render", ai_board_start: "board" };
+    ((r.data && r.data.log) || []).forEach((e) => { // every job a step started: its own, a batch's ids, a chain's earlier steps
+      const d = e && e.data;
+      if (!AI[e.action] || !d) return;
+      [d.id, ...(d.ids || []), ...(d.chain || [])].filter(Boolean).forEach((id) => { if (!ST.jobs[id]) { ST.jobs[id] = { kind: AI[e.action], id, status: "queued" }; poll(id); } });
+    });
+  });
+}
+</script>
+</body>
+</html>

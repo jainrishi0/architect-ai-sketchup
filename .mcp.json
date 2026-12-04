@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "3dsmax": {
+      "type": "stdio",
+      "command": "A:/3DSMAX/mcp/venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "maxmcp.server"
+      ],
+      "env": {
+        "PYTHONPATH": "A:/3DSMAX/mcp/3dsmax-mcp",
+        "MAX_MCP_TOKEN_FILE": "A:/3DSMAX/mcp/token.txt",
+        "MCP_TOOL_PROFILE": "full"
+      }
+    }
+  }
+}

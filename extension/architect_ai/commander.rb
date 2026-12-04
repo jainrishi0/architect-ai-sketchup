@@ -17,7 +17,7 @@ module ArchitectAI
     KINDS = { 'local' => 'Local AI (Ollama, this computer)', 'openai' => 'OpenAI-compatible', 'gemini' => 'Google Gemini', 'anthropic' => 'Anthropic Claude' }.freeze
     ENV_KEYS = { 'openai' => %w[OPENAI_API_KEY], 'gemini' => %w[GEMINI_API_KEY GOOGLE_API_KEY], 'anthropic' => %w[ANTHROPIC_API_KEY] }.freeze
     LOCAL_URL = %r{\Ahttps?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z)}
-    FILE_ARG = /(\A|_)(paths?|files?|folder|dir|photos?|images?)(_|\z)/i # whole name parts: "direction" is not a dir (it refused a section, 2026-11-15)
+    FILE_ARG = /(\A|_)(paths?|files?|folder|dir|photos?|images?|refs?|init|masks?|audio)(_|\z)/i # whole name parts: "direction" is not a dir (it refused a section, 2026-11-15)
     EXTRA = {
       'room_generator_spaces' => ["The open project's spaces (rooms) the Room Generator can build: id, name, type, storey", false],
       'room_generator_generate' => ['Build one space of the open project from a room photo with the local vision AI: its furniture, finishes and ' \
@@ -125,9 +125,25 @@ module ArchitectAI
         'render_ai_cameras' => ['Plan interior cameras per room (hero, corner, 360 panorama point) and a smooth walkthrough path through the doors; creates SketchUp scenes (AI ...)', true, o({ 'rooms' => { 'type' => 'array' }, 'scenes' => b, 'walk' => b, 'pano' => b })],
         'render_ai_walkthrough' => ['Render the AI walkthrough path as a video (or a 360 tour, or the house route): type video | tour | walkthrough, duration_s, fast, settings (resolution, fps, lighting)', true, o({ 'type' => e('video', 'tour', 'walkthrough'), 'duration_s' => n, 'fast' => b, 'settings' => { 'type' => 'object' } })],
         'render_ai_storyboard' => ['Camera director: text like "90-second walkthrough, start aerial, entrance, living, kitchen, master bedroom, terrace, end sunset" -> a storyboard (shots, path, duration, speed, transitions, estimate) to approve; then { id, approve: true } renders it', true, o({ 'text' => t, 'id' => t, 'approve' => b, 'settings' => { 'type' => 'object' } })],
-        'render_ai_enhance' => ['Enhance a finished render picture with the local models (hybrid / cloud only with a key and consent), geometry-gated; saves a separate AI-enhanced / AI-upscaled file, the render is never overwritten', false, o({ 'image' => t, 'id' => t, 'mode' => e('local', 'hybrid', 'cloud'), 'consent' => b, 'scale' => n })],
+        'render_ai_enhance' => ['Enhance a finished render picture with the local models (hybrid / cloud only with a key and consent from the owner, never from a plan), geometry-gated; saves a separate AI-enhanced / AI-upscaled file, the render is never overwritten', false, o({ 'image' => t, 'id' => t, 'mode' => e('local', 'hybrid', 'cloud'), 'scale' => n })],
         'render_start' => ['Render: type photo | panorama | video | walkthrough | top | tour; settings: resolution 720p|1080p|1440p|2160p|4320p|16k|18k, aspect, quality fast|draft|standard|high|ultra, fps 24|25|30|50|60, duration_s, lighting day|golden_hour|dusk|night|overcast|site_sun, camera (current, a scene name, or a room), post; or from = a gallery item id to render it again bigger', false, o({ 'type' => e('photo', 'panorama', 'video', 'walkthrough', 'top', 'tour'), 'settings' => { 'type' => 'object' }, 'from' => t })],
-        'ai_view_render_start' => ['AI Render this view: the current camera as a photoreal picture on the local GPU (mood preset, strength, preserve, variations, aspect, size 4k|2k|none, init view|cycles, style_ref auto, engine local|cloud with consent)', true, o({ 'preset' => e('morning', 'golden', 'evening', 'moody', 'bright', 'none'), 'strength' => n, 'preserve' => n, 'variations' => n, 'aspect' => e('view', '16:9', '4:5', '3:4', '9:16'), 'size' => e('4k', '2k', 'none'), 'init' => e('view', 'cycles'), 'style_ref' => t, 'engine' => e('local', 'cloud', 'auto'), 'consent' => b })],
+        'ai_view_render_start' => ['AI Render this view: the current camera as a photoreal picture on the local GPU (mood preset, strength, preserve, variations, aspect, size 4k|2k|none, init view|cycles, style_ref auto, engine local|cloud: cloud needs consent from the owner in the AI Render window, a plan cannot give it)', true, o({ 'preset' => e('morning', 'golden', 'evening', 'moody', 'bright', 'none'), 'strength' => n, 'preserve' => n, 'variations' => n, 'aspect' => e('view', '16:9', '4:5', '3:4', '9:16'), 'size' => e('4k', '2k', 'none'), 'init' => e('view', 'cycles'), 'style_ref' => t, 'engine' => e('local', 'cloud', 'auto') })],
+        'ai_concept_start' => ['Concept images from a brief in words on the local GPU (SDXL): brief = what to show; presets from '                                "#{AIStudio::PRESETS.join(' ')}; discipline architecture|interior|landscape|urban|product; aspect 16:9|4:3|3:2|1:1|3:4|2:3|9:16|21:9; "                                'mode fast|balanced|best; hd none|2k|4k|8k; count 1-4; negative = what to keep out; op tile = a seamless material picture of the brief (e.g. "honed travertine"). (Editing a picture: op image|fill|extend|remove '                                'with a picture and a painted mask is done in the AI Studio window.) Follow it with ai_view_render_status (id)', false,
+                               o({ 'brief' => t, 'presets' => { 'type' => 'array', 'items' => { 'type' => 'string' } }, 'discipline' => t, 'aspect' => t,
+                                   'mode' => e('fast', 'balanced', 'best'), 'hd' => e('none', '2k', '4k', '8k'), 'count' => n, 'negative' => t,
+                                   'op' => e('text', 'tile') }, ['brief'])],
+        'ai_video_start' => ['A short video from the current SketchUp view: a camera move through the picture (2.5D depth parallax, no scene motion). '                              'move push_in|pull_out|pan_left|pan_right|rise|fall|orbit_left|orbit_right; seconds 1-20; fps 24|25|30; amount 0.2-2 (travel); '                              'effects [rain|snow|fog] (procedural weather); source view (default) | render (AI-renders the view first with mood preset, then moves through the render). '                              'Follow it with ai_view_render_status (id)', false,
+                             o({ 'move' => e('push_in', 'pull_out', 'pan_left', 'pan_right', 'rise', 'fall', 'orbit_left', 'orbit_right'), 'seconds' => n, 'fps' => n, 'amount' => n,
+                                 'effects' => { 'type' => 'array', 'items' => e('rain', 'snow', 'fog') }, 'source' => e('view', 'render'),
+                                 'preset' => e('morning', 'golden', 'evening', 'moody', 'bright', 'none') })],
+        'ai_day_night_start' => ['Day to night video of the current view: two AI renders (day mood, evening mood, same seed), then a camera move that cross-fades '                                  'from day to night. day/night = mood presets (default bright / evening); move; seconds 2-20; ' \
+                                 'scenes "all" or [names] = the same for every saved scene (up to 6)', false,
+                                 o({ 'day' => t, 'night' => t, 'move' => t, 'seconds' => n, 'scenes' => { 'anyOf' => [e('all'), { 'type' => 'array', 'items' => t }], 'description' => 'all, or scene names; leave out for this view' } })],
+        'ai_render_batch' => ['AI Render every saved scene (or scenes [names]) with one mood and seed; match true (default) gives every later scene the first '                               "result's look. preset, variations 1-3, size 2k|4k|none", false,
+                              o({ 'scenes' => { 'type' => 'array', 'items' => { 'type' => 'string' } }, 'preset' => t, 'match' => b, 'variations' => n, 'size' => t })],
+        'ai_board_start' => ['A3 presentation board (PNG pages + one PDF) of finished AI results: ids [job ids], or the last n results (default 4); '                             'per_page 1|2|4, title, subtitle. Captions come from each result', false,
+                             o({ 'ids' => { 'type' => 'array', 'items' => t }, 'last' => n, 'per_page' => n, 'title' => t, 'subtitle' => t })],
+        'ai_studio_open' => ['Open AI Studio (render, concept, video, model and agent in one window); tab render|concept|video|model|agent', false, o({ 'tab' => e('render', 'concept', 'video', 'model', 'agent') })],
         'ai_view_render_status' => ['Progress and result of an AI view render (id)', false, o({ 'id' => t }, ['id'])],
         'ai_view_render_cancel' => ['Cancel an AI view render (id)', false, o({ 'id' => t }, ['id'])],
         'render_gallery' => ['List past renders (images, panoramas, videos, tours) with their settings', false, o],
@@ -178,6 +194,16 @@ module ArchitectAI
         'drawings_room_ceiling' => ['Reflected ceiling plan and dimensioned floor plan of a room (selected, or room = id or name)', true, o('room' => t)],
         'drawings_room_plan' => ['Dimensioned floor plan of a room (selected, or room = id or name)', true, o('room' => t)],
         'drawings_room_sheet' => ['One A1 sheet of a room: plan, ceiling plan, sections, elevations, schedules, title block (room = id or name; default the selected room)', true, o('room' => t)],
+        'model_elevations' => ['Exterior elevations of ANY model (the selected groups/components, or the whole model) with level marks and overall dimensions: SVG/DXF + scenes', true,
+                               o('sides' => { 'type' => 'array', 'items' => e('N', 'E', 'S', 'W') }, 'scope' => e('selection', 'model'), 'ground_mm' => n('height of level +0, mm; default a floor at z 0 near the bottom, else the lowest floor at the bottom, else the bottom'), 'pdf' => b)],
+        'model_section' => ['Section of ANY model: along the selected edge, line_mm [[x,y],[x,y]], or look N/E/S/W at at_mm (default through the middle); cut faces filled and hatched', true,
+                            o('line_mm' => { 'type' => 'array', 'items' => { 'type' => 'array', 'items' => n } }, 'look' => e('N', 'E', 'S', 'W'), 'at_mm' => n('cut position along the looking axis, mm'),
+                              'flip' => b('look the other way along a line'), 'name' => t('section letter, default A'),
+                              'kind' => e('section', 'elevation'), 'limit' => b('on a line: only as wide as the line (default true)'), 'scope' => e('selection', 'model'), 'pdf' => b, 'ground_mm' => n('height of level +0, mm; default a floor at z 0 near the bottom, else the lowest floor at the bottom, else the bottom'))],
+        'model_plan' => ['Plan of ANY model cut 1200 mm above a floor level (level = index from 0, default the lowest) or at cut_mm (absolute height)', true,
+                         o('level' => n('index from 0 into plan_levels of an earlier result (the floors a plan can be cut above)'), 'cut_mm' => n('absolute cut height, mm'), 'scope' => e('selection', 'model'), 'pdf' => b, 'ground_mm' => n('height of level +0, mm; default a floor at z 0 near the bottom, else the lowest floor at the bottom, else the bottom'))],
+        'model_drawing_set' => ['Full drawing set of ANY model in one go: 4 elevations, sections A (looking N) and B (looking E) through the middle, a plan at every floor level', true,
+                                o('scope' => e('selection', 'model'), 'ground_mm' => n('height of level +0, mm; default a floor at z 0 near the bottom, else the lowest floor at the bottom, else the bottom'), 'pdf' => b)],
         'schedules_finish' => ['Finish schedule (floor, walls, ceiling with measured areas) of a room (room = id or name) or the whole house (all true)', false, o('room' => t, 'all' => b)],
         'schedules_doors_windows' => ['Door and window schedule (sizes, sill heights, counts) of a room (room = id or name) or the house (all true)', false, o('room' => t, 'all' => b)],
         'schedules_furniture' => ['Furniture, decor and lighting schedule of a room (room = id or name) or the house (all true)', false, o('room' => t, 'all' => b)],
@@ -329,12 +355,17 @@ module ArchitectAI
         args = s['args'].nil? ? {} : s['args']
         raise ArgumentError, "step #{i + 1}: arguments must be a JSON object" unless args.is_a?(Hash)
 
-        args = fill(args, attached, i)
+        dropped = (s['args'].is_a?(Hash) && s['args'].key?('consent'))
+        args = fill(args, attached, i).reject { |k, _| k.to_s.start_with?('_') || k.to_s == 'consent' } # internal keys (e.g. _after) are never planned; consent to send a picture to a cloud service comes only from the owner, never from a plan
         args.each do |k, v|
           next unless k.to_s.match?(FILE_ARG) && !v.nil?
+          next if k.to_s == 'style_ref' && v == 'auto' # the owner's own reference set: no file named
+          next if Array(names[name][2].is_a?(Hash) ? names[name][2].dig('properties', k.to_s, 'enum') : nil).include?(v) # a listed choice (init: view)
           raise ArgumentError, "step #{i + 1}: #{k} must be a photo you attached (@photo1...)" unless v.is_a?(String) && attached.include?(v)
         end
-        { 'action' => name, 'args' => args, 'why' => s['why'].to_s }
+        why = s['why'].to_s
+        why = "#{why} (cloud consent removed: only you can give it, in the AI Render window)".strip if dropped
+        { 'action' => name, 'args' => args, 'why' => why }
       end
     end
 
@@ -360,8 +391,9 @@ module ArchitectAI
 
         s = steps[i]
         begin
-          MCP.call_tool(s['action'], s['args']) do |ok, text, _data|
-            log << { 'action' => s['action'], 'ok' => ok, 'text' => text.to_s }
+          MCP.call_tool(s['action'], s['args']) do |ok, text, data|
+            job = data.is_a?(Hash) && (data['id'] || data['ids']) ? data.slice('id', 'status', 'kind', 'ids', 'chain') : nil # started AI jobs, for the window to follow
+            log << { 'action' => s['action'], 'ok' => ok, 'text' => text.to_s, 'data' => job }.compact
             ok ? UI.start_timer(0, false) { go.call(i + 1) } : done.call(false, "Stopped at step #{i + 1} (#{s['action']}): #{text}", 'log' => log)
           end
         rescue StandardError => e

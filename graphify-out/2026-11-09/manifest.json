@@ -1,0 +1,1424 @@
+{
+  "engine/architect_engine/__init__.py": {
+    "mtime": 1793787442.4345212,
+    "seen": 1794029882.7967086,
+    "ast_hash": "008efead5df1de00d808a546e5bcb8f0",
+    "semantic_hash": "008efead5df1de00d808a546e5bcb8f0"
+  },
+  "engine/architect_engine/architecture.py": {
+    "mtime": 1793870113.2510223,
+    "seen": 1794029882.7967157,
+    "ast_hash": "a6c5ba4bc03bc96d4d77fdcda5fdbc8e",
+    "semantic_hash": "a6c5ba4bc03bc96d4d77fdcda5fdbc8e"
+  },
+  "engine/architect_engine/boq.py": {
+    "mtime": 1793857454.7034426,
+    "seen": 1794029882.7967196,
+    "ast_hash": "e222f30061384addbcc406ef73cf336f",
+    "semantic_hash": "e222f30061384addbcc406ef73cf336f"
+  },
+  "engine/architect_engine/building.py": {
+    "mtime": 1793870761.4562838,
+    "seen": 1794029882.7967217,
+    "ast_hash": "65b732531e5025556d24b8d66f6c9a9c",
+    "semantic_hash": "65b732531e5025556d24b8d66f6c9a9c"
+  },
+  "engine/architect_engine/cad_compare.py": {
+    "mtime": 1793797625.86747,
+    "seen": 1794029882.7967236,
+    "ast_hash": "5a508a9b277596caed292835de7b6bfb",
+    "semantic_hash": "5a508a9b277596caed292835de7b6bfb"
+  },
+  "engine/architect_engine/cad_inventory.py": {
+    "mtime": 1793797568.9589896,
+    "seen": 1794029882.7967253,
+    "ast_hash": "eff1f75692e5339be4e85d88dd0132e0",
+    "semantic_hash": "eff1f75692e5339be4e85d88dd0132e0"
+  },
+  "engine/architect_engine/cad_preview.py": {
+    "mtime": 1793797771.697762,
+    "seen": 1794029882.7967265,
+    "ast_hash": "ed2fc23b014326d33e7c47b9ae176827",
+    "semantic_hash": "ed2fc23b014326d33e7c47b9ae176827"
+  },
+  "engine/architect_engine/cad_quality.py": {
+    "mtime": 1793797720.1503448,
+    "seen": 1794029882.7967281,
+    "ast_hash": "3142241c68686fb734dc06d8b2c8a0ba",
+    "semantic_hash": "3142241c68686fb734dc06d8b2c8a0ba"
+  },
+  "engine/architect_engine/demo.py": {
+    "mtime": 1793859891.4960577,
+    "seen": 1794029882.7967298,
+    "ast_hash": "5e1e0e79299c1bba54ab72a1995f299d",
+    "semantic_hash": "5e1e0e79299c1bba54ab72a1995f299d"
+  },
+  "engine/architect_engine/detailing.py": {
+    "mtime": 1793870153.732515,
+    "seen": 1794029882.7967315,
+    "ast_hash": "807fd1bdeaa8d5579e165601939bfef0",
+    "semantic_hash": "807fd1bdeaa8d5579e165601939bfef0"
+  },
+  "engine/architect_engine/furniture/__init__.py": {
+    "mtime": 1793798687.502718,
+    "seen": 1794029882.7967327,
+    "ast_hash": "8084fe33c77d7936d3c44fd47a664053",
+    "semantic_hash": "8084fe33c77d7936d3c44fd47a664053"
+  },
+  "engine/architect_engine/furniture/bed.py": {
+    "mtime": 1793890751.1408737,
+    "seen": 1794029882.796734,
+    "ast_hash": "921fc71401c88de8fa0edf115fde917b",
+    "semantic_hash": "921fc71401c88de8fa0edf115fde917b"
+  },
+  "engine/architect_engine/furniture/casework.py": {
+    "mtime": 1794031391.939359,
+    "seen": 1794058470.363098,
+    "ast_hash": "f009b810d03a54b12639c3c0795c983e",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/furniture/catalog.py": {
+    "mtime": 1793942588.5519595,
+    "seen": 1794029882.7967365,
+    "ast_hash": "cbc1ceeb147a73e2fdc902ad0e318cc4",
+    "semantic_hash": "cbc1ceeb147a73e2fdc902ad0e318cc4"
+  },
+  "engine/architect_engine/furniture/finishes.py": {
+    "mtime": 1794032722.7877512,
+    "seen": 1794058470.3631032,
+    "ast_hash": "bd7ac2b56dacba1bdf2ffd9aca794aaf",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/furniture/geom.py": {
+    "mtime": 1793853793.8131387,
+    "seen": 1794029882.7967393,
+    "ast_hash": "b8c5428ead44bcc05d16e0e25007cfcd",
+    "semantic_hash": "b8c5428ead44bcc05d16e0e25007cfcd"
+  },
+  "engine/architect_engine/furniture/parts.py": {
+    "mtime": 1793888724.7794583,
+    "seen": 1794029882.7967405,
+    "ast_hash": "cd29c8eb0a0286999a958e45cf020475",
+    "semantic_hash": "cd29c8eb0a0286999a958e45cf020475"
+  },
+  "engine/architect_engine/furniture/schedule.py": {
+    "mtime": 1793804569.5556066,
+    "seen": 1794029882.796742,
+    "ast_hash": "2101db8d737ce4573965a87f9ed00e25",
+    "semantic_hash": "2101db8d737ce4573965a87f9ed00e25"
+  },
+  "engine/architect_engine/furniture/sofa.py": {
+    "mtime": 1793798994.8167312,
+    "seen": 1794029882.7967432,
+    "ast_hash": "ff038d81bf72a3270fe203113a0a2ec0",
+    "semantic_hash": "ff038d81bf72a3270fe203113a0a2ec0"
+  },
+  "engine/architect_engine/furniture/spec.py": {
+    "mtime": 1793799751.2112894,
+    "seen": 1794029882.7967443,
+    "ast_hash": "7ade3d058de3cdbaefbe2975284504ed",
+    "semantic_hash": "7ade3d058de3cdbaefbe2975284504ed"
+  },
+  "engine/architect_engine/furniture/standards/india.json": {
+    "mtime": 1793853804.723492,
+    "seen": 1794029882.7967458,
+    "ast_hash": "a9d822af5d50cf2171ea79a39b4fb0c0",
+    "semantic_hash": "a9d822af5d50cf2171ea79a39b4fb0c0"
+  },
+  "engine/architect_engine/furniture/styles.py": {
+    "mtime": 1793942359.398042,
+    "seen": 1794029882.796747,
+    "ast_hash": "5b3186175d9e4e1e735bff7f8ffe6594",
+    "semantic_hash": "5b3186175d9e4e1e735bff7f8ffe6594"
+  },
+  "engine/architect_engine/furniture/table.py": {
+    "mtime": 1793942588.5336905,
+    "seen": 1794029882.796748,
+    "ast_hash": "8c77c281c21a98652b1d56255ca83500",
+    "semantic_hash": "8c77c281c21a98652b1d56255ca83500"
+  },
+  "engine/architect_engine/interior.py": {
+    "mtime": 1793943544.6756327,
+    "seen": 1794029882.7967494,
+    "ast_hash": "d425559257fc842bf9af69caeefd280d",
+    "semantic_hash": "d425559257fc842bf9af69caeefd280d"
+  },
+  "engine/architect_engine/jobs.py": {
+    "mtime": 1793786752.2737458,
+    "seen": 1794029882.7967505,
+    "ast_hash": "142e5aad911f73d5712ffcaf1f910b59",
+    "semantic_hash": "142e5aad911f73d5712ffcaf1f910b59"
+  },
+  "engine/architect_engine/materials.py": {
+    "mtime": 1793852969.7044177,
+    "seen": 1794029882.796752,
+    "ast_hash": "a6a733a8ae94aae25f72b5358c5a553e",
+    "semantic_hash": "a6a733a8ae94aae25f72b5358c5a553e"
+  },
+  "engine/architect_engine/openings.py": {
+    "mtime": 1793856825.017699,
+    "seen": 1794029882.7967532,
+    "ast_hash": "ae4ddfd9af324e75bd057c303795c5d6",
+    "semantic_hash": "ae4ddfd9af324e75bd057c303795c5d6"
+  },
+  "engine/architect_engine/presets.py": {
+    "mtime": 1793859890.3451488,
+    "seen": 1794029882.7967544,
+    "ast_hash": "8e048f69ad111d30bc7156d5fdecaaec",
+    "semantic_hash": "8e048f69ad111d30bc7156d5fdecaaec"
+  },
+  "engine/architect_engine/server.py": {
+    "mtime": 1793860256.0780354,
+    "seen": 1794029882.7967558,
+    "ast_hash": "c26e69c973f898045ae9dfc78ad0830e",
+    "semantic_hash": "c26e69c973f898045ae9dfc78ad0830e"
+  },
+  "engine/architect_engine/styling.py": {
+    "mtime": 1793942705.238617,
+    "seen": 1794029882.7967567,
+    "ast_hash": "cb2e3facca3d60fb13877324e170c38a",
+    "semantic_hash": "cb2e3facca3d60fb13877324e170c38a"
+  },
+  "engine/architect_engine/textures.json": {
+    "mtime": 1794032678.5039678,
+    "seen": 1794058470.363136,
+    "ast_hash": "7a89bd11a40113292e749da970258adf",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/validate.py": {
+    "mtime": 1793782846.3283124,
+    "seen": 1794029882.7967594,
+    "ast_hash": "0012446a819d0504df02647b1e08df54",
+    "semantic_hash": "0012446a819d0504df02647b1e08df54"
+  },
+  "engine/tests/test_architecture.py": {
+    "mtime": 1793891372.4922376,
+    "seen": 1794029882.7967606,
+    "ast_hash": "84057a884ef1f998f660e42bff708f7f",
+    "semantic_hash": "84057a884ef1f998f660e42bff708f7f"
+  },
+  "engine/tests/test_building.py": {
+    "mtime": 1793871046.859128,
+    "seen": 1794029882.7967615,
+    "ast_hash": "99f3d666ec7a84cce249869aa97487fa",
+    "semantic_hash": "99f3d666ec7a84cce249869aa97487fa"
+  },
+  "engine/tests/test_cad_intake.py": {
+    "mtime": 1793797772.7072322,
+    "seen": 1794029882.796763,
+    "ast_hash": "67d88c528aec344d43a8bba587bfb384",
+    "semantic_hash": "67d88c528aec344d43a8bba587bfb384"
+  },
+  "engine/tests/test_cad_inventory.py": {
+    "mtime": 1793788793.0084872,
+    "seen": 1794029882.796764,
+    "ast_hash": "39bf704683e021f14b7f53294cb2e572",
+    "semantic_hash": "39bf704683e021f14b7f53294cb2e572"
+  },
+  "engine/tests/test_furniture.py": {
+    "mtime": 1793804859.4605138,
+    "seen": 1794029882.796765,
+    "ast_hash": "08bf26797ce54a6f8a633a85c4da3d4c",
+    "semantic_hash": "08bf26797ce54a6f8a633a85c4da3d4c"
+  },
+  "engine/tests/test_furniture_geom.py": {
+    "mtime": 1793799693.4231927,
+    "seen": 1794029882.7967663,
+    "ast_hash": "f70f95311dcc5eb3064d078612b1911b",
+    "semantic_hash": "f70f95311dcc5eb3064d078612b1911b"
+  },
+  "engine/tests/test_materials_pbr.py": {
+    "mtime": 1794032752.4499364,
+    "seen": 1794058470.3631566,
+    "ast_hash": "65a8f393fbde538461ad032b9b3385a8",
+    "semantic_hash": ""
+  },
+  "engine/tests/test_server.py": {
+    "mtime": 1794032198.2344804,
+    "seen": 1794058470.3631582,
+    "ast_hash": "ee168d73e7e8ba20209f8ef351d5f2e3",
+    "semantic_hash": ""
+  },
+  "engine/tests/test_styling.py": {
+    "mtime": 1794032198.2389889,
+    "seen": 1794058470.36316,
+    "ast_hash": "02dda2c7381d403d9b77da59947a28b3",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai.rb": {
+    "mtime": 1793787445.4897695,
+    "seen": 1794029882.796771,
+    "ast_hash": "fb882c1eb595e4a14556bddb97ed41be",
+    "semantic_hash": "fb882c1eb595e4a14556bddb97ed41be"
+  },
+  "extension/architect_ai/actions.rb": {
+    "mtime": 1793942810.3099895,
+    "seen": 1794029882.796772,
+    "ast_hash": "284f4cd2fc5d433e33208125ff8c83bc",
+    "semantic_hash": "284f4cd2fc5d433e33208125ff8c83bc"
+  },
+  "extension/architect_ai/bridge.rb": {
+    "mtime": 1793787832.210709,
+    "seen": 1794029882.7967734,
+    "ast_hash": "597f20e00a9472bb976890796c7637b9",
+    "semantic_hash": "597f20e00a9472bb976890796c7637b9"
+  },
+  "extension/architect_ai/builder.rb": {
+    "mtime": 1794039372.8763146,
+    "seen": 1794058470.3631675,
+    "ast_hash": "427cb13f4372d2adfcd5f44d67215265",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/engine.rb": {
+    "mtime": 1793788906.5447671,
+    "seen": 1794029882.7967756,
+    "ast_hash": "6c3e71da4c9c3f58d758e2e17a11d200",
+    "semantic_hash": "6c3e71da4c9c3f58d758e2e17a11d200"
+  },
+  "extension/architect_ai/furniture_studio.rb": {
+    "mtime": 1793853017.1012979,
+    "seen": 1794029882.796777,
+    "ast_hash": "b5c629a8da74a846492c831ff86f17e9",
+    "semantic_hash": "b5c629a8da74a846492c831ff86f17e9"
+  },
+  "extension/architect_ai/jobs.rb": {
+    "mtime": 1793786965.8950002,
+    "seen": 1794029882.796778,
+    "ast_hash": "7788e8348cf29b0f959020462589f1e8",
+    "semantic_hash": "7788e8348cf29b0f959020462589f1e8"
+  },
+  "extension/architect_ai/main.rb": {
+    "mtime": 1793794839.200363,
+    "seen": 1794029882.7967792,
+    "ast_hash": "c7fe5b11d4b59749cd57a9bacf33aaea",
+    "semantic_hash": "c7fe5b11d4b59749cd57a9bacf33aaea"
+  },
+  "extension/architect_ai/panel.rb": {
+    "mtime": 1793790734.0989864,
+    "seen": 1794029882.7967803,
+    "ast_hash": "be14357ac4b436b2178c35bc1097a526",
+    "semantic_hash": "be14357ac4b436b2178c35bc1097a526"
+  },
+  "extension/architect_ai/selftest.rb": {
+    "mtime": 1794040593.45541,
+    "seen": 1794058470.3631775,
+    "ast_hash": "067c89b3f106e77fff314fd7ebf68d6b",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/ui/panel.js": {
+    "mtime": 1793860081.0682404,
+    "seen": 1794029882.7967825,
+    "ast_hash": "44a8fa04d1d33a263f72ad05dee2f91d",
+    "semantic_hash": "44a8fa04d1d33a263f72ad05dee2f91d"
+  },
+  "extension/architect_ai/units.rb": {
+    "mtime": 1793799939.418844,
+    "seen": 1794029882.796784,
+    "ast_hash": "7a0407e17a4dfe84ce07a2f08e25c712",
+    "semantic_hash": "7a0407e17a4dfe84ce07a2f08e25c712"
+  },
+  "tools/build_rbz.py": {
+    "mtime": 1793788752.5025933,
+    "seen": 1794029882.796785,
+    "ast_hash": "5fbb855c5013408230a6b4f8455ca7db",
+    "semantic_hash": "5fbb855c5013408230a6b4f8455ca7db"
+  },
+  "tools/cad_intake.py": {
+    "mtime": 1793797650.487553,
+    "seen": 1794029882.7967865,
+    "ast_hash": "765ea4023db17b3df82f1f332cf9194c",
+    "semantic_hash": "765ea4023db17b3df82f1f332cf9194c"
+  },
+  "tools/fetch_textures.py": {
+    "mtime": 1794032666.5177822,
+    "seen": 1794058470.3631854,
+    "ast_hash": "186bbdd359f0aa2279b6619514fa8ece",
+    "semantic_hash": ""
+  },
+  "tools/furniture_review.py": {
+    "mtime": 1793851161.4738188,
+    "seen": 1794029882.796789,
+    "ast_hash": "cf7a4318f1487965d105b478ad157482",
+    "semantic_hash": "cf7a4318f1487965d105b478ad157482"
+  },
+  "tools/launch_sketchup.ps1": {
+    "mtime": 1793787017.0243273,
+    "seen": 1794029882.7967904,
+    "ast_hash": "dc04c5e0ef430da99fb3c103f9cd7d3e",
+    "semantic_hash": "dc04c5e0ef430da99fb3c103f9cd7d3e"
+  },
+  "tools/selftest_sketchup.ps1": {
+    "mtime": 1794031472.1120539,
+    "seen": 1794058470.3631923,
+    "ast_hash": "a189fb7e0f7e91bd919ef6037e376a34",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1793783943.2557015,
+    "seen": 1794029882.7967925,
+    "ast_hash": "041179f04d4fb2414fa8c82c4999018c",
+    "semantic_hash": "041179f04d4fb2414fa8c82c4999018c"
+  },
+  "docs/A1.md": {
+    "mtime": 1793855005.1062944,
+    "seen": 1794029882.7967942,
+    "ast_hash": "3c1d8ffc653c3293c041dc89798c06b4",
+    "semantic_hash": "3c1d8ffc653c3293c041dc89798c06b4"
+  },
+  "docs/ARCHITECTURAL_ENGINE_INTEGRATION.md": {
+    "mtime": 1793859278.860088,
+    "seen": 1794029882.7967954,
+    "ast_hash": "f5b86b27daf23dd5f46d3c195a997ede",
+    "semantic_hash": "f5b86b27daf23dd5f46d3c195a997ede"
+  },
+  "docs/AUDIT-2026-11-04.md": {
+    "mtime": 1793797103.714627,
+    "seen": 1794029882.7967966,
+    "ast_hash": "01522932f7de15335cc8605c4031342e",
+    "semantic_hash": "01522932f7de15335cc8605c4031342e"
+  },
+  "docs/AUDIT-2026-11-05.md": {
+    "mtime": 1793853571.263861,
+    "seen": 1794029882.796798,
+    "ast_hash": "a6211e2ed4e73121649794a03569c442",
+    "semantic_hash": "a6211e2ed4e73121649794a03569c442"
+  },
+  "docs/CAD_INTAKE.md": {
+    "mtime": 1793797809.2956028,
+    "seen": 1794029882.7967992,
+    "ast_hash": "ac2a9b0894dadee24a656e5ff5ac3d75",
+    "semantic_hash": "ac2a9b0894dadee24a656e5ff5ac3d75"
+  },
+  "docs/DEMO_D1.md": {
+    "mtime": 1793858701.978794,
+    "seen": 1794029882.7968006,
+    "ast_hash": "7c19a88b512a41f8bdf415db051da69b",
+    "semantic_hash": "7c19a88b512a41f8bdf415db051da69b"
+  },
+  "docs/DEMO_ROOM.md": {
+    "mtime": 1793855802.4378855,
+    "seen": 1794029882.7968016,
+    "ast_hash": "9e0db9a88374741fd1fc80de9d9541d7",
+    "semantic_hash": "9e0db9a88374741fd1fc80de9d9541d7"
+  },
+  "docs/FURNITURE.md": {
+    "mtime": 1793798465.059923,
+    "seen": 1794029882.7968028,
+    "ast_hash": "fa5810be5ffc37a9bd0a9a2206db35ad",
+    "semantic_hash": "fa5810be5ffc37a9bd0a9a2206db35ad"
+  },
+  "docs/FURNITURE_F0-F3.md": {
+    "mtime": 1793800864.6815429,
+    "seen": 1794029882.7968042,
+    "ast_hash": "b6084131a676ec804c4a2545de091b41",
+    "semantic_hash": "b6084131a676ec804c4a2545de091b41"
+  },
+  "docs/FURNITURE_INTERACTION_SYSTEM.md": {
+    "mtime": 1793859281.1540852,
+    "seen": 1794029882.7968051,
+    "ast_hash": "347fdbd40d39a5b23a5cd82f5e9c7590",
+    "semantic_hash": "347fdbd40d39a5b23a5cd82f5e9c7590"
+  },
+  "docs/FURNITURE_REFERENCE.md": {
+    "mtime": 1793802752.061159,
+    "seen": 1794029882.7968063,
+    "ast_hash": "1a2896705885c2e7a32d6236e5361c66",
+    "semantic_hash": "1a2896705885c2e7a32d6236e5361c66"
+  },
+  "docs/I1.md": {
+    "mtime": 1793853569.3810816,
+    "seen": 1794029882.7968075,
+    "ast_hash": "4027871007baf87717c02684ac8e0c44",
+    "semantic_hash": "4027871007baf87717c02684ac8e0c44"
+  },
+  "docs/INTERACTIVE_COMPONENT_ENGINE.md": {
+    "mtime": 1793859277.7853365,
+    "seen": 1794029882.7968087,
+    "ast_hash": "9c6489f93c2d7181463fee5e64f1ce6a",
+    "semantic_hash": "9c6489f93c2d7181463fee5e64f1ce6a"
+  },
+  "docs/LIBRARY.md": {
+    "mtime": 1793801202.166858,
+    "seen": 1794029882.79681,
+    "ast_hash": "939882558e2f43aeea193b915a4ff32f",
+    "semantic_hash": "939882558e2f43aeea193b915a4ff32f"
+  },
+  "docs/MASTER_PRODUCT_ROADMAP.md": {
+    "mtime": 1793859383.5750022,
+    "seen": 1794029882.7968113,
+    "ast_hash": "0897334d81388c52938eec5dab4ed675",
+    "semantic_hash": "0897334d81388c52938eec5dab4ed675"
+  },
+  "docs/MILESTONE_B.md": {
+    "mtime": 1793873473.0349598,
+    "seen": 1794029882.7968123,
+    "ast_hash": "960869acdcf0912b6e3120c24288bc08",
+    "semantic_hash": "960869acdcf0912b6e3120c24288bc08"
+  },
+  "docs/PHASE2.md": {
+    "mtime": 1793786750.041865,
+    "seen": 1794029882.7968135,
+    "ast_hash": "80507a266f67fe4f65b5273c31ce1c87",
+    "semantic_hash": "80507a266f67fe4f65b5273c31ce1c87"
+  },
+  "docs/PHASE3.md": {
+    "mtime": 1793797151.3186677,
+    "seen": 1794029882.7968147,
+    "ast_hash": "1b25f983795d1bd6d62f6e2592ff8489",
+    "semantic_hash": "1b25f983795d1bd6d62f6e2592ff8489"
+  },
+  "docs/PLAN.md": {
+    "mtime": 1793873473.0339997,
+    "seen": 1794029882.7968159,
+    "ast_hash": "4104160e7d5d11d7790918290f436f7d",
+    "semantic_hash": "4104160e7d5d11d7790918290f436f7d"
+  },
+  "docs/PROFESSIONAL_VISUAL_QUALITY_AUDIT.md": {
+    "mtime": 1793859276.7070749,
+    "seen": 1794029882.796817,
+    "ast_hash": "92a2026ca5031057289c756b900e4034",
+    "semantic_hash": "92a2026ca5031057289c756b900e4034"
+  },
+  "docs/QUALITY_ACCEPTANCE_CRITERIA.md": {
+    "mtime": 1793859384.6894886,
+    "seen": 1794029882.7968183,
+    "ast_hash": "6066fff408440677570b8ab70c9d69b5",
+    "semantic_hash": "6066fff408440677570b8ab70c9d69b5"
+  },
+  "docs/RENDERING_AND_MATERIAL_PIPELINE.md": {
+    "mtime": 1793859336.302224,
+    "seen": 1794029882.7968197,
+    "ast_hash": "1af7c596722c37eec20b6506e030b587",
+    "semantic_hash": "1af7c596722c37eec20b6506e030b587"
+  },
+  "docs/REVIEW_F0-F3.md": {
+    "mtime": 1793803618.5359483,
+    "seen": 1794029882.7968206,
+    "ast_hash": "e5a6e7cffb8b04662c2708615a582624",
+    "semantic_hash": "e5a6e7cffb8b04662c2708615a582624"
+  },
+  "docs/REVIEW_F0-F3_CORRECTIONS.md": {
+    "mtime": 1793852124.574039,
+    "seen": 1794029882.796822,
+    "ast_hash": "fe1a6a1d9072743c49617b1da63fbe4c",
+    "semantic_hash": "fe1a6a1d9072743c49617b1da63fbe4c"
+  },
+  "docs/SKETCHUP_PLUGIN_ECOSYSTEM.md": {
+    "mtime": 1793859337.4063466,
+    "seen": 1794029882.7968233,
+    "ast_hash": "db246c9610f0be0946d3c8c2d86df1d5",
+    "semantic_hash": "db246c9610f0be0946d3c8c2d86df1d5"
+  },
+  "docs/UNITS.md": {
+    "mtime": 1793796067.2798562,
+    "seen": 1794029882.7968242,
+    "ast_hash": "01e91829b3889cb810935c694649600a",
+    "semantic_hash": "01e91829b3889cb810935c694649600a"
+  },
+  "docs/UNIVERSAL_DOOR_WINDOW_SYSTEM.md": {
+    "mtime": 1793859280.016277,
+    "seen": 1794029882.7968256,
+    "ast_hash": "27e42f18545e974322f9df01a4528822",
+    "semantic_hash": "27e42f18545e974322f9df01a4528822"
+  },
+  "engine/requirements.txt": {
+    "mtime": 1793788703.5704029,
+    "seen": 1794029882.7968266,
+    "ast_hash": "3742c4e7c9fb0edffa83deba2f623832",
+    "semantic_hash": "3742c4e7c9fb0edffa83deba2f623832"
+  },
+  "extension/architect_ai/ui/panel.html": {
+    "mtime": 1794056425.361191,
+    "seen": 1794058470.3632498,
+    "ast_hash": "3d1ab802db1b3d154ebaf6ea7f43b53b",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/cad_house.py": {
+    "mtime": 1794056914.233504,
+    "seen": 1794058470.3630733,
+    "ast_hash": "326c6063f3afd6735a5558b0b872aa44",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/design_spec.py": {
+    "mtime": 1794056853.5771258,
+    "seen": 1794058470.3630893,
+    "ast_hash": "60f3247afa083fc895d45b73fab2fde5",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/furniture/fixtures.py": {
+    "mtime": 1794036451.8026986,
+    "seen": 1794058470.3631055,
+    "ast_hash": "b73da48ef67b9668d94e4638176ac1cd",
+    "semantic_hash": ""
+  },
+  "engine/tests/house_fixture.py": {
+    "mtime": 1794034856.8603773,
+    "seen": 1794058470.3631394,
+    "ast_hash": "729087fdca4dae60c970d54c76501ccd",
+    "semantic_hash": ""
+  },
+  "engine/tests/test_design_spec.py": {
+    "mtime": 1794056801.3474956,
+    "seen": 1794058470.36315,
+    "ast_hash": "bea1b549e184c78436a5447b158c9189",
+    "semantic_hash": ""
+  },
+  "engine/tests/test_house.py": {
+    "mtime": 1794039590.800942,
+    "seen": 1794058470.363155,
+    "ast_hash": "4e711b48a57a973c3273629424890221",
+    "semantic_hash": ""
+  },
+  "tools/house_from_plan.py": {
+    "mtime": 1794056958.8555815,
+    "seen": 1794058470.3631885,
+    "ast_hash": "e19c52dd6f8662e815221bebf630a59d",
+    "semantic_hash": ""
+  },
+  "docs/AI_INTERIOR_DESIGN_AUDIT.md": {
+    "mtime": 1794056626.3294797,
+    "seen": 1794058470.3631973,
+    "ast_hash": "a08ffb41f71b86b7ad189876829acce3",
+    "semantic_hash": ""
+  },
+  "docs/PRO_PROGRESS.md": {
+    "mtime": 1794058444.3116853,
+    "seen": 1794058470.3632324,
+    "ast_hash": "def2f43ba054952f7c238c248d36f7cf",
+    "semantic_hash": ""
+  },
+  "docs/PRO_QUALITY_AUDIT.md": {
+    "mtime": 1794034401.9406052,
+    "seen": 1794058470.363234,
+    "ast_hash": "3375f8d9bb61ad8c5454b69a95b9c853",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/arch_D1_inside.png": {
+    "mtime": 1793854960.6479287,
+    "seen": 1794058470.3632512,
+    "ast_hash": "1fa42a7b1539c50deb377acfec2db175",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/arch_D1_outside.png": {
+    "mtime": 1793854960.104468,
+    "seen": 1794058470.3632524,
+    "ast_hash": "4cfa818b55cd41eb088a7fa9a3d1d468",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/arch_W1_outside.png": {
+    "mtime": 1793854959.5838785,
+    "seen": 1794058470.363254,
+    "ast_hash": "486e3dc2d9cb1108f5667a5496d715b6",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/arch_W2_outside.png": {
+    "mtime": 1793854959.0290012,
+    "seen": 1794058470.3632553,
+    "ast_hash": "51d469247201a685b727d0369c0c7267",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/arch_exterior_nw.png": {
+    "mtime": 1793854958.5016217,
+    "seen": 1794058470.3632567,
+    "ast_hash": "2e4b1c04be3113eeee64f5bc313078a3",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/arch_exterior_se.png": {
+    "mtime": 1793854957.9272802,
+    "seen": 1794058470.3632581,
+    "ast_hash": "04bf8dfb9e719563001566b41fef551e",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_bedroom_perspective.png": {
+    "mtime": 1793854962.2589138,
+    "seen": 1794058470.3632593,
+    "ast_hash": "d65cddb3bd1af83f725e4e327f72114c",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_bedroom_top.png": {
+    "mtime": 1793854961.6894536,
+    "seen": 1794058470.3632605,
+    "ast_hash": "54eebe184feae86594520a4ebc09c840",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_dining_perspective.png": {
+    "mtime": 1793854965.5957408,
+    "seen": 1794058470.3632617,
+    "ast_hash": "5bfdff42b6c6acf12579141b89baf616",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_dining_top.png": {
+    "mtime": 1793854965.0150218,
+    "seen": 1794058470.363263,
+    "ast_hash": "31ce3edead6df3857171ef2659d5be32",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_kitchen_perspective.png": {
+    "mtime": 1793854967.2758908,
+    "seen": 1794058470.3632646,
+    "ast_hash": "a5511461f989f2c85c0c2168904c8578",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_kitchen_top.png": {
+    "mtime": 1793854966.6378627,
+    "seen": 1794058470.3632655,
+    "ast_hash": "7a0a3064cb32795b05eeeb7862defa0d",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_living_perspective.png": {
+    "mtime": 1793854963.9280026,
+    "seen": 1794058470.3632667,
+    "ast_hash": "08ea45a8e3194ffe1a8f483248935481",
+    "semantic_hash": ""
+  },
+  "docs/review/A1/room_living_top.png": {
+    "mtime": 1793854963.3772979,
+    "seen": 1794058470.3632681,
+    "ast_hash": "e60e36f217e86c526e90f5cf903dacf1",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_D1_inside.png": {
+    "mtime": 1793872576.350889,
+    "seen": 1794058470.3632693,
+    "ast_hash": "70044983d30beda01ad4f2e041837dd4",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_D2_bedroom.png": {
+    "mtime": 1793872576.7605512,
+    "seen": 1794058470.3632708,
+    "ast_hash": "581c09bd790f93a550f575efc126226c",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_W1_inside.png": {
+    "mtime": 1793872577.1696072,
+    "seen": 1794058470.363272,
+    "ast_hash": "8106af1c4e81cdaafefb9b43aa451bcf",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_W2_outside.png": {
+    "mtime": 1793872577.6108863,
+    "seen": 1794058470.3632731,
+    "ast_hash": "e1e2ca4ef8b79c29f7784be1b630e97b",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_W3_outside.png": {
+    "mtime": 1793872578.0196114,
+    "seen": 1794058470.3632746,
+    "ast_hash": "8221d3b656f863685dde8c10c2aef239",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_bedside.png": {
+    "mtime": 1793872578.6297443,
+    "seen": 1794058470.3632755,
+    "ast_hash": "8b2e8b48f8497f509d3cf59dc6e2d130",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_ceiling_framing.png": {
+    "mtime": 1793872574.645255,
+    "seen": 1794058470.3632767,
+    "ast_hash": "e911cda2a5fc52d37f08dc32070f82f0",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_cove_detail.png": {
+    "mtime": 1793872579.0568666,
+    "seen": 1794058470.3632784,
+    "ast_hash": "4282e55c9e87a722dd20f95e29fdd8fc",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_exterior_nw.png": {
+    "mtime": 1793872573.1599844,
+    "seen": 1794058470.3632796,
+    "ast_hash": "aa976d9c933b220a10cf04ca23bbd352",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_exterior_se.png": {
+    "mtime": 1793872572.6448696,
+    "seen": 1794058470.363281,
+    "ast_hash": "c72f0dea1564171f004c011ccde5c30b",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_eye_level.png": {
+    "mtime": 1793872579.6044097,
+    "seen": 1794058470.3632822,
+    "ast_hash": "a6428fdc8cc25aca7fae67a9d85ef790",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_interior.png": {
+    "mtime": 1793872574.1307113,
+    "seen": 1794058470.3632834,
+    "ast_hash": "2b3d5f20960179887f7ec1f5435764d4",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_plan.png": {
+    "mtime": 1793872573.6371944,
+    "seen": 1794058470.3632848,
+    "ast_hash": "3a4da1af9ce62dd7f5d0c44f772b5054",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_rcp.png": {
+    "mtime": 1793872575.0752668,
+    "seen": 1794058470.363286,
+    "ast_hash": "460be8a964550acb6bedd47ae0193a1b",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_wall_layers_east.png": {
+    "mtime": 1793872575.5570977,
+    "seen": 1794058470.3632872,
+    "ast_hash": "18385f921fa2bb851312a3b1cd4964d5",
+    "semantic_hash": ""
+  },
+  "docs/review/B/demo_wall_layers_west.png": {
+    "mtime": 1793872575.9556732,
+    "seen": 1794058470.3632886,
+    "ast_hash": "d6476ac4478f402d223c94ce1ead17ce",
+    "semantic_hash": ""
+  },
+  "docs/review/B/finished_exterior_se.png": {
+    "mtime": 1793872580.5982537,
+    "seen": 1794058470.3632898,
+    "ast_hash": "33ca31876c9b49bcde551451e8700d2e",
+    "semantic_hash": ""
+  },
+  "docs/review/B/finished_eye_level.png": {
+    "mtime": 1793872582.0647795,
+    "seen": 1794058470.363291,
+    "ast_hash": "11fda04add0f40fb2c710cc1a8a79dab",
+    "semantic_hash": ""
+  },
+  "docs/review/B/finished_interior.png": {
+    "mtime": 1793872581.5237918,
+    "seen": 1794058470.3632925,
+    "ast_hash": "d4a963816c8e9f8faecd65e187938840",
+    "semantic_hash": ""
+  },
+  "docs/review/B/finished_plan.png": {
+    "mtime": 1793872581.0780127,
+    "seen": 1794058470.3632936,
+    "ast_hash": "e51cc981a6dc1063fd37359d358d8abf",
+    "semantic_hash": ""
+  },
+  "docs/review/B/scene_iso.png": {
+    "mtime": 1793872587.2109475,
+    "seen": 1794058470.363295,
+    "ast_hash": "0deb00d120df53aad658895d3d01afda",
+    "semantic_hash": ""
+  },
+  "docs/review/B/scene_plan.png": {
+    "mtime": 1793872586.6762266,
+    "seen": 1794058470.3632963,
+    "ast_hash": "84075b9d183a3a1e8985ccd68c8b39eb",
+    "semantic_hash": ""
+  },
+  "docs/review/B/upgraded_exterior_se.png": {
+    "mtime": 1793872583.8761718,
+    "seen": 1794058470.3632975,
+    "ast_hash": "65ca9ec8f3278e64738de3108542bc7e",
+    "semantic_hash": ""
+  },
+  "docs/review/B/upgraded_eye_level.png": {
+    "mtime": 1793872585.8753526,
+    "seen": 1794058470.363299,
+    "ast_hash": "f3223f18dc89634e0969da672511c2f9",
+    "semantic_hash": ""
+  },
+  "docs/review/B/upgraded_interior.png": {
+    "mtime": 1793872585.1281693,
+    "seen": 1794058470.3633,
+    "ast_hash": "9f1dc8c31cba9e642a4d8c703117a51a",
+    "semantic_hash": ""
+  },
+  "docs/review/B/upgraded_plan.png": {
+    "mtime": 1793872584.4524581,
+    "seen": 1794058470.3633013,
+    "ast_hash": "d6c806b4ce89a4f6e92faf94710c7cef",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_D1_inside.png": {
+    "mtime": 1793858627.9304278,
+    "seen": 1794058470.3633027,
+    "ast_hash": "ae809b9ae27e4589b63ad7006e7cc409",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_D2_bedroom.png": {
+    "mtime": 1793858628.3493948,
+    "seen": 1794058470.363304,
+    "ast_hash": "581c09bd790f93a550f575efc126226c",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_W1_inside.png": {
+    "mtime": 1793858628.766048,
+    "seen": 1794058470.3633053,
+    "ast_hash": "3ef0b50b5454deb68c54638f2b1fa64c",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_W2_outside.png": {
+    "mtime": 1793858629.220968,
+    "seen": 1794058470.3633065,
+    "ast_hash": "59ad52eeb2a33c42d4b582647d18de8d",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_W3_outside.png": {
+    "mtime": 1793858629.6418226,
+    "seen": 1794058470.3633077,
+    "ast_hash": "e977bc7f02c631c62bc2b2201221667f",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_bedside.png": {
+    "mtime": 1793858630.258488,
+    "seen": 1794058470.3633091,
+    "ast_hash": "0ad0a87428b662f85991708c639452df",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_ceiling_framing.png": {
+    "mtime": 1793858626.1925936,
+    "seen": 1794058470.3633103,
+    "ast_hash": "7668841fee07bee5d0b62171b3db1ff0",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_cove_detail.png": {
+    "mtime": 1793858630.683519,
+    "seen": 1794058470.3633115,
+    "ast_hash": "4282e55c9e87a722dd20f95e29fdd8fc",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_exterior_nw.png": {
+    "mtime": 1793858624.7388537,
+    "seen": 1794058470.363313,
+    "ast_hash": "429e772ffeb0d11885eaec1b09ae4621",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_exterior_se.png": {
+    "mtime": 1793858624.2951698,
+    "seen": 1794058470.3633142,
+    "ast_hash": "91e6808d715903a717c8a962af3e680b",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_eye_level.png": {
+    "mtime": 1793858631.2533724,
+    "seen": 1794058470.3633158,
+    "ast_hash": "90b681f9076e07a0c8351590a3ccf723",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_interior.png": {
+    "mtime": 1793858625.6722045,
+    "seen": 1794058470.363317,
+    "ast_hash": "66cceba4b096cc4d0ff2e47361c392e8",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_plan.png": {
+    "mtime": 1793858625.183335,
+    "seen": 1794058470.3633182,
+    "ast_hash": "a06de8af4cccae81820c10ef63e886d7",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_rcp.png": {
+    "mtime": 1793858626.6195776,
+    "seen": 1794058470.3633196,
+    "ast_hash": "375979fa5e4920d2a88d74493ec2563d",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_wall_layers_east.png": {
+    "mtime": 1793858627.1053374,
+    "seen": 1794058470.3633206,
+    "ast_hash": "aadeee760210f3fe024adb2d77fe6570",
+    "semantic_hash": ""
+  },
+  "docs/review/D1/demo_wall_layers_west.png": {
+    "mtime": 1793858627.521145,
+    "seen": 1794058470.363322,
+    "ast_hash": "43e4c18a2b1b25c0b266e26448603463",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/01_sofa_straight_detail.png": {
+    "mtime": 1793851196.7137628,
+    "seen": 1794058470.3633235,
+    "ast_hash": "8980a322accffdafdf4c34d7a8cfea10",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/01_sofa_straight_perspective.png": {
+    "mtime": 1793851196.0832393,
+    "seen": 1794058470.3633246,
+    "ast_hash": "a770c46d1c03673682144e1b36120396",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/02_armchair_detail.png": {
+    "mtime": 1793851200.4018314,
+    "seen": 1794058470.3633258,
+    "ast_hash": "6c305941949ce228a9cbcd93c2b55a19",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/02_armchair_perspective.png": {
+    "mtime": 1793851199.410249,
+    "seen": 1794058470.363327,
+    "ast_hash": "3bd1ee496c00411b347e466d9d1926ae",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/03_sofa_l_detail.png": {
+    "mtime": 1793851203.9163136,
+    "seen": 1794058470.3633285,
+    "ast_hash": "9c96b59f83cfd3193618fccc9e8bd802",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/03_sofa_l_perspective.png": {
+    "mtime": 1793851202.980442,
+    "seen": 1794058470.36333,
+    "ast_hash": "ff2d166ee04f4c63e58045811aa8914b",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/04_bed_detail.png": {
+    "mtime": 1793851206.871928,
+    "seen": 1794058470.3633308,
+    "ast_hash": "4d27c13c874e24785c9231d9584d8339",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/04_bed_perspective.png": {
+    "mtime": 1793851206.2760596,
+    "seen": 1794058470.363332,
+    "ast_hash": "db22c3fdb3725c9a2040b85615f9d5c9",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/05_bed_detail.png": {
+    "mtime": 1793851210.0002675,
+    "seen": 1794058470.3633335,
+    "ast_hash": "730dc89a6cba4647bcce8fe001fbc526",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/05_bed_perspective.png": {
+    "mtime": 1793851209.304119,
+    "seen": 1794058470.3633347,
+    "ast_hash": "096ab8110dadfc398498e94140c16ba4",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/06_bed_detail.png": {
+    "mtime": 1793851212.7455943,
+    "seen": 1794058470.3633358,
+    "ast_hash": "e18625b0f821f9e42fddb608986d6ab9",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/06_bed_perspective.png": {
+    "mtime": 1793851212.2924364,
+    "seen": 1794058470.3633373,
+    "ast_hash": "da31361d2f9e53446486500b8fe6a694",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/07_wardrobe_detail.png": {
+    "mtime": 1793851215.4116137,
+    "seen": 1794058470.3633385,
+    "ast_hash": "29fe99ea00f1b360fd8c6e70d0afe0e1",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/07_wardrobe_perspective.png": {
+    "mtime": 1793851214.958089,
+    "seen": 1794058470.3633397,
+    "ast_hash": "d42e8bedf43f79683b8eec122c284c46",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/08_bedside_detail.png": {
+    "mtime": 1793851217.7775688,
+    "seen": 1794058470.3633413,
+    "ast_hash": "324744acbcd0267ad0bd6d7cc0f95c1a",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/08_bedside_perspective.png": {
+    "mtime": 1793851217.3803873,
+    "seen": 1794058470.3633425,
+    "ast_hash": "d682bee11e8631bd81558ce5df7e16e1",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/09_dresser_detail.png": {
+    "mtime": 1793851220.1823957,
+    "seen": 1794058470.3633482,
+    "ast_hash": "d3bdb6e8b15da46b222d77635b060a73",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/09_dresser_perspective.png": {
+    "mtime": 1793851219.7685273,
+    "seen": 1794058470.3633494,
+    "ast_hash": "ef1a31048f7dbe1bb4bb87303949f067",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/10_dining_table_detail.png": {
+    "mtime": 1793851222.545827,
+    "seen": 1794058470.3633509,
+    "ast_hash": "3cc841a8aed5dee1a52708d7d318f62a",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/10_dining_table_perspective.png": {
+    "mtime": 1793851222.149505,
+    "seen": 1794058470.363352,
+    "ast_hash": "0fee22a2300f5d927824f9523dbe13bd",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/11_dining_table_detail.png": {
+    "mtime": 1793851225.1067352,
+    "seen": 1794058470.3633533,
+    "ast_hash": "1d50c6b736294f56062585fd731495e7",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/11_dining_table_perspective.png": {
+    "mtime": 1793851224.6401124,
+    "seen": 1794058470.3633547,
+    "ast_hash": "ab1b106b90aaa93f2e3a156f6d0d80d7",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/12_dining_chair_detail.png": {
+    "mtime": 1793851227.6241002,
+    "seen": 1794058470.3633559,
+    "ast_hash": "8e6c0e680e6c78d38c6ab4a77313f8d3",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/12_dining_chair_perspective.png": {
+    "mtime": 1793851227.1602747,
+    "seen": 1794058470.363357,
+    "ast_hash": "bce835f22ab98ad5fa57e4e20b75868e",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/13_dining_chair_detail.png": {
+    "mtime": 1793851230.111495,
+    "seen": 1794058470.3633587,
+    "ast_hash": "50cf6a3aae42e97550c767c87248a74a",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/13_dining_chair_perspective.png": {
+    "mtime": 1793851229.699979,
+    "seen": 1794058470.3633597,
+    "ast_hash": "7f0ac722315edbe92e6da5c887c95d84",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/14_tv_unit_detail.png": {
+    "mtime": 1793851232.4811628,
+    "seen": 1794058470.3633611,
+    "ast_hash": "c73fcab65d5c81234032efe983d890eb",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/14_tv_unit_perspective.png": {
+    "mtime": 1793851232.088653,
+    "seen": 1794058470.3633623,
+    "ast_hash": "3443f53a50dc88b88358e81def27afa4",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/15_kitchen_base_detail.png": {
+    "mtime": 1793851234.9001272,
+    "seen": 1794058470.3633635,
+    "ast_hash": "1d2485a631db5de553a9a48179e78e5f",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/15_kitchen_base_perspective.png": {
+    "mtime": 1793851234.499789,
+    "seen": 1794058470.363365,
+    "ast_hash": "a8768b49250d87c5ec4030b00e2d3988",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/16_kitchen_wall_detail.png": {
+    "mtime": 1793851237.2658677,
+    "seen": 1794058470.3633661,
+    "ast_hash": "e7a7da878c59c9bf4d101c0145afea20",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/after/16_kitchen_wall_perspective.png": {
+    "mtime": 1793851236.863109,
+    "seen": 1794058470.3633673,
+    "ast_hash": "85e8b91cd8da95c24c1f1a0721b1e830",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/01_sofa_straight_detail.png": {
+    "mtime": 1793803413.9701536,
+    "seen": 1794058470.3633687,
+    "ast_hash": "8980a322accffdafdf4c34d7a8cfea10",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/01_sofa_straight_perspective.png": {
+    "mtime": 1793803413.3227508,
+    "seen": 1794058470.3633697,
+    "ast_hash": "a770c46d1c03673682144e1b36120396",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/02_armchair_detail.png": {
+    "mtime": 1793803417.8033617,
+    "seen": 1794058470.363371,
+    "ast_hash": "6c305941949ce228a9cbcd93c2b55a19",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/02_armchair_perspective.png": {
+    "mtime": 1793803416.7705894,
+    "seen": 1794058470.3633723,
+    "ast_hash": "3bd1ee496c00411b347e466d9d1926ae",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/03_sofa_l_detail.png": {
+    "mtime": 1793803421.459571,
+    "seen": 1794058470.3633735,
+    "ast_hash": "9c96b59f83cfd3193618fccc9e8bd802",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/03_sofa_l_perspective.png": {
+    "mtime": 1793803420.5040338,
+    "seen": 1794058470.3633747,
+    "ast_hash": "ff2d166ee04f4c63e58045811aa8914b",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/04_bed_detail.png": {
+    "mtime": 1793803424.6306715,
+    "seen": 1794058470.363376,
+    "ast_hash": "4d27c13c874e24785c9231d9584d8339",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/04_bed_perspective.png": {
+    "mtime": 1793803423.973818,
+    "seen": 1794058470.363377,
+    "ast_hash": "a6278c3626cd0b2acd86fca3bd249850",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/05_bed_detail.png": {
+    "mtime": 1793803427.6322985,
+    "seen": 1794058470.3633783,
+    "ast_hash": "5f18d50747484f88fbaf1d3e12f5f3b2",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/05_bed_perspective.png": {
+    "mtime": 1793803427.1260805,
+    "seen": 1794058470.3633797,
+    "ast_hash": "918ef8fdd89b23961fa4798346788864",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/06_bed_detail.png": {
+    "mtime": 1793803430.5711029,
+    "seen": 1794058470.3633807,
+    "ast_hash": "e18625b0f821f9e42fddb608986d6ab9",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/06_bed_perspective.png": {
+    "mtime": 1793803430.0556128,
+    "seen": 1794058470.363382,
+    "ast_hash": "ea8e881b4f6c189e2d385fa0338770a5",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/07_wardrobe_detail.png": {
+    "mtime": 1793803433.4377713,
+    "seen": 1794058470.3633833,
+    "ast_hash": "df57f05b9ef66fc8ce32a920cdbbb295",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/07_wardrobe_perspective.png": {
+    "mtime": 1793803432.9498863,
+    "seen": 1794058470.3633845,
+    "ast_hash": "2cc69a7265b5912f864ad4f3df2293c2",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/08_bedside_detail.png": {
+    "mtime": 1793803435.9982004,
+    "seen": 1794058470.3633862,
+    "ast_hash": "324744acbcd0267ad0bd6d7cc0f95c1a",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/08_bedside_perspective.png": {
+    "mtime": 1793803435.5638585,
+    "seen": 1794058470.3633873,
+    "ast_hash": "d682bee11e8631bd81558ce5df7e16e1",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/09_dresser_detail.png": {
+    "mtime": 1793803438.530795,
+    "seen": 1794058470.3633883,
+    "ast_hash": "d3bdb6e8b15da46b222d77635b060a73",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/09_dresser_perspective.png": {
+    "mtime": 1793803438.0855305,
+    "seen": 1794058470.3633897,
+    "ast_hash": "ef1a31048f7dbe1bb4bb87303949f067",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/10_dining_table_detail.png": {
+    "mtime": 1793803440.9990277,
+    "seen": 1794058470.363391,
+    "ast_hash": "1db7e852d0b46d679fa98c676d08afa0",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/10_dining_table_perspective.png": {
+    "mtime": 1793803440.588418,
+    "seen": 1794058470.3633924,
+    "ast_hash": "d2f174aab5eab070bdf4755343f0ed46",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/11_dining_table_detail.png": {
+    "mtime": 1793803443.6690495,
+    "seen": 1794058470.3633933,
+    "ast_hash": "1d50c6b736294f56062585fd731495e7",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/11_dining_table_perspective.png": {
+    "mtime": 1793803443.1720562,
+    "seen": 1794058470.3633947,
+    "ast_hash": "ab1b106b90aaa93f2e3a156f6d0d80d7",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/12_dining_chair_detail.png": {
+    "mtime": 1793803446.422039,
+    "seen": 1794058470.3633962,
+    "ast_hash": "47e16f8e9fe8dc8ae3bb6ef1b24754b6",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/12_dining_chair_perspective.png": {
+    "mtime": 1793803445.8897424,
+    "seen": 1794058470.3633974,
+    "ast_hash": "94a9ca8d4110dcff8e633889f7c9db3a",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/13_dining_chair_detail.png": {
+    "mtime": 1793803448.9859269,
+    "seen": 1794058470.3633983,
+    "ast_hash": "68fa05f9bd50eb5b8d9b84fadec87935",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/13_dining_chair_perspective.png": {
+    "mtime": 1793803448.5501387,
+    "seen": 1794058470.3633997,
+    "ast_hash": "1f4da5e5c225b135e2d1a38818a785bf",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/14_tv_unit_detail.png": {
+    "mtime": 1793803451.4815986,
+    "seen": 1794058470.363401,
+    "ast_hash": "c73fcab65d5c81234032efe983d890eb",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/14_tv_unit_perspective.png": {
+    "mtime": 1793803451.0653174,
+    "seen": 1794058470.3634021,
+    "ast_hash": "3443f53a50dc88b88358e81def27afa4",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/15_kitchen_base_detail.png": {
+    "mtime": 1793803453.8496222,
+    "seen": 1794058470.3634036,
+    "ast_hash": "1d2485a631db5de553a9a48179e78e5f",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/15_kitchen_base_perspective.png": {
+    "mtime": 1793803453.4544556,
+    "seen": 1794058470.3634048,
+    "ast_hash": "a8768b49250d87c5ec4030b00e2d3988",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/16_kitchen_wall_detail.png": {
+    "mtime": 1793803456.2111602,
+    "seen": 1794058470.3634062,
+    "ast_hash": "e7a7da878c59c9bf4d101c0145afea20",
+    "semantic_hash": ""
+  },
+  "docs/review/F0-F3-corrections/before/16_kitchen_wall_perspective.png": {
+    "mtime": 1793803455.8240435,
+    "seen": 1794058470.3634076,
+    "ast_hash": "85e8b91cd8da95c24c1f1a0721b1e830",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_bedroom_perspective.png": {
+    "mtime": 1793853484.3680744,
+    "seen": 1794058470.3634086,
+    "ast_hash": "285df78f34f1292f824365c15f66e67b",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_bedroom_top.png": {
+    "mtime": 1793853483.8012872,
+    "seen": 1794058470.36341,
+    "ast_hash": "3acb6a52129d9c00541c896990417a07",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_dining_perspective.png": {
+    "mtime": 1793853487.869002,
+    "seen": 1794058470.3634112,
+    "ast_hash": "536c4f9d443734d83c23d488547beb0e",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_dining_top.png": {
+    "mtime": 1793853487.2356234,
+    "seen": 1794058470.3634124,
+    "ast_hash": "81f4e2ff8cdbf321cd53776a7cf92a4e",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_kitchen_perspective.png": {
+    "mtime": 1793853489.4516037,
+    "seen": 1794058470.363414,
+    "ast_hash": "7acc6e1ff88f8452e2fd1718c65a8044",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_kitchen_top.png": {
+    "mtime": 1793853488.882408,
+    "seen": 1794058470.3634152,
+    "ast_hash": "daf48376d0982329a209561335d8a9b9",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_living_perspective.png": {
+    "mtime": 1793853485.936029,
+    "seen": 1794058470.3634167,
+    "ast_hash": "0238d0a31fa1e8e4511d3421e2b86931",
+    "semantic_hash": ""
+  },
+  "docs/review/I1/room_living_top.png": {
+    "mtime": 1793853485.3798203,
+    "seen": 1794058470.363418,
+    "ast_hash": "abaa8fb6e9038d53641a94f4fe132752",
+    "semantic_hash": ""
+  },
+  "docs/review/demo/demo_exterior_nw.png": {
+    "mtime": 1793855767.0119421,
+    "seen": 1794058470.3634193,
+    "ast_hash": "9e145ba5f042d0f3eb7ff56356b5b40c",
+    "semantic_hash": ""
+  },
+  "docs/review/demo/demo_exterior_se.png": {
+    "mtime": 1793855766.5096934,
+    "seen": 1794058470.3634205,
+    "ast_hash": "6991d64cc4652b792b5301f4c37f3a67",
+    "semantic_hash": ""
+  },
+  "docs/review/demo/demo_eye_level.png": {
+    "mtime": 1793855768.7652876,
+    "seen": 1794058470.3634217,
+    "ast_hash": "6af3e0b497cf32659d06142e4e5487cc",
+    "semantic_hash": ""
+  },
+  "docs/review/demo/demo_interior.png": {
+    "mtime": 1793855768.1012855,
+    "seen": 1794058470.3634229,
+    "ast_hash": "9a1ba3053d29e14dfc1c625a8fd219e6",
+    "semantic_hash": ""
+  },
+  "docs/review/demo/demo_plan.png": {
+    "mtime": 1793855767.503118,
+    "seen": 1794058470.3634245,
+    "ast_hash": "3bfb6b7711ef0181f904770fc4e1a12a",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/icons/boq.svg": {
+    "mtime": 1793783027.838606,
+    "seen": 1794058470.3634257,
+    "ast_hash": "1df0eabcb0834d8b3d522176ce339f42",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/icons/drawings.svg": {
+    "mtime": 1793783027.837606,
+    "seen": 1794058470.3634272,
+    "ast_hash": "465e2ba334c881ef239939d23ecc980a",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/icons/panel.svg": {
+    "mtime": 1793783027.8366048,
+    "seen": 1794058470.3634284,
+    "ast_hash": "49abc1a57b30d828599f93ea58d8e2d1",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/icons/render.svg": {
+    "mtime": 1793783027.8356009,
+    "seen": 1794058470.3634298,
+    "ast_hash": "765123099bda02d665f94b8f2657073f",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/icons/room.svg": {
+    "mtime": 1793783027.8346004,
+    "seen": 1794058470.3634312,
+    "ast_hash": "1c21ab19270e72433d090f4318ad3c58",
+    "semantic_hash": ""
+  }
+}

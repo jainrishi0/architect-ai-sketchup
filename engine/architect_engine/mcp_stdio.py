@@ -17,7 +17,11 @@ from pathlib import Path
 
 PROTOCOL = "2025-06-18"
 INFO = Path(os.environ.get("LOCALAPPDATA", "")) / "ArchitectAI" / "mcp.json"
+# the bridge's tool list as the extension's code defines it (tools/mcp_catalog.rb writes it; a unit test checks drift)
+CATALOGUE = Path(__file__).resolve().parents[2] / "platform" / "sketchup_tools.json"
+OFFLINE = " (SketchUp is closed: open it with Extensions > ARCHITECT AI > MCP Bridge on to run this)"
 TIMEOUT_S = 600  # a whole-house build can take minutes
+LIST_S = 20  # listing is instant when SketchUp answers; a stale port another program reused must not hold us 10 minutes
 
 
 class BridgeError(Exception):
@@ -67,10 +71,18 @@ def handle(msg, info=INFO):
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            tools = call("tools/list", info=info)["tools"]
+            try:
+                tools, note = call("tools/list", info=info, timeout=LIST_S)["tools"], ""
+            except BridgeError as e:  # SketchUp closed: the client still sees what it can ask for; each call says why it fails
+                try:
+                    tools, note = json.loads(CATALOGUE.read_text(encoding="utf-8"))["tools"], OFFLINE
+                except (OSError, ValueError, KeyError, TypeError):
+                    raise e from None  # no usable catalogue: the honest error
             result = {"tools": [{"name": t["name"],
-                                 "description": t["description"] + (" (changes the model; Ctrl+Z undoes it)" if t["changes_model"] else ""),
+                                 "description": t["description"] + (" (changes the model; Ctrl+Z undoes it)" if t["changes_model"] else "") + note,
                                  "inputSchema": t.get("schema") or {"type": "object", "additionalProperties": True}} for t in tools]}
+            if note:
+                result["_meta"] = {"offline": True}  # read by the gateway's --check
         elif method == "tools/call":
             try:
                 r = call("tools/call", {"name": params.get("name"), "arguments": params.get("arguments") or {}}, info=info)
