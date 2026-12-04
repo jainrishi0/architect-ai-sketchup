@@ -1,17 +1,17 @@
 # Graph Report - architect-ai-sketchup  (2026-12-04)
 
 ## Corpus Check
-- 722 files · ~1,702,906 words
+- 724 files · ~1,706,594 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: .csv 4, (none) 2, .npz 2)
 
 ## Summary
-- 13680 nodes · 32652 edges · 528 communities (409 shown, 119 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 2052 edges (avg confidence: 0.88)
+- 13733 nodes · 32734 edges · 560 communities (407 shown, 153 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 2064 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b7f189eb`
+- Built from commit: `b9ef4425`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,8 +20,8 @@
 - Room Shell & Openings Docs
 - ArchitectAI::DrawingsAI
 - drawing.py
-- Build
-- furnimaker_design.py
+- styling.py
+- ArchitectAI::ThumbRender
 - Engine Server Tests
 - plan_review.py
 - cosmos_client.py
@@ -29,7 +29,7 @@
 - layout_solver.py
 - math
 - Rect
-- numpy
+- ai4_furniture.py
 - ArchitectAI::Layers
 - frame
 - ArchitectAI::RoomGenerator
@@ -39,7 +39,7 @@
 - test_plotcheck.py
 - catalog.py
 - tree_bounds
-- architect_engine/validation.py
+- _fail
 - Phase 3 CAD Plan
 - pathlib
 - architect_engine/stairs.py
@@ -47,23 +47,23 @@
 - .check
 - Master dimensions reference (owner's PDF, 2026-11-14), de-duplicated
 - ArchitectAI::Assets
-- shop_sheet.py
+- command_ai.py
 - ArchitectAI::Commander
 - ArchitectAI::House
 - feature_walls.py
 - climate_geom.py
-- furnimaker_mesh.py
+- design_reader.py
 - Furniture and space standards for Indian homes (mm)
 - Phase 2 Reliable bridge
 - Rect
 - Small group 40
 - Small group 41
-- cv2
+- numpy
 - ARCHITECT AI — permanent master directive (owner, 2026-12-04)
 - Local Python AI engine
 - cad_house.py
 - Small group 46
-- bedroom_furn.py
+- math
 - Small group 48
 - Small group 49
 - 1. Findings
@@ -72,7 +72,7 @@
 - .drawings
 - organic_lattice.py
 - climate_sheet_set.py
-- bedroom_suite.py
+- architect_engine/vision.py
 - ArchitectAI::Actions
 - Drawing reviews: real plans, read one by one
 - generate
@@ -86,7 +86,7 @@
 - Canvas
 - max_bridge.py
 - apartment.py
-- audit_environment.py
+- health.py
 - furnimaker/upscale.py
 - Render AI actions (for the panel / UI agent)
 - planner.py
@@ -117,22 +117,22 @@
 - ArchitectAI::HiddenSpawn
 - 2. FurniMaker and Furniture Studio in depth
 - .checks
-- .checks
-- pathlib
+- competition.py
+- SeatingScheduleTests
 - ArchitectAI::Floorplan
 - check
 - climate_sheet_more.py
 - Plan-type study: how homes, hotels, restaurants, offices and shops are planned
-- architect_engine/details.py
+- Implementation roadmap: natural-language interior design for AI4
 - Design and construction brief: Indian house or Mumbai flat (owner's brief, 2026-11-14)
 - Design language: what the engine follows (synthesis of REVIEWS.md)
 - cadlib.py
 - html
-- ArchitectAI::Actions
+- design_spec.py
 - project.py
 - ArchitectAI::Procedural::Site
 - 2. Coohom feature map by module
-- design_reader.py
+- profile
 - More
 - Self-audit of the output (2026-11-09)
 - Rule status
@@ -141,9 +141,9 @@
 - Design and drafting standards: what the generator knows and checks
 - Mastery roadmap: from the audit to studio-standard output
 - render_ai.py
-- math
+- standards
 - render_studio_blender.py
-- climate_sheets.py
+- datetime
 - svg
 - Viewport against the owner's reference
 - files
@@ -169,22 +169,22 @@
 - Plan reference data: houses, flats, offices, restaurants, hotels
 - AI14 — PERMANENT CONTINUOUS IMPROVEMENT PROGRAM
 - AI9 — PROFESSIONAL TECHNICAL DRAWINGS AND DOCUMENTATION
-- organic_trellis.py
-- .room_sheet
+- bedroom_elevation
+- .x1
 - India building bye-laws: knowledge base for the planner
 - plan_edit.py
 - ARCHITECT AI — ULTIMATE MASTER DEVELOPMENT COMMAND (the owner's original wording, 2026-11-11)
 - AI13 — PROFESSIONAL APPLICATION, DASHBOARD AND AUTOMATION
 - os
 - _isometric
-- lib_a.py
+- solar_position
 - .rcp_drawing
 - archcad/validation.py
-- city_rules.py
+- native.py
 - .build
-- test_site.py
+- obstruction
 - sections.py
-- .build
+- ArchitectAI
 - ArchitectAI::FurniMaker
 - Knowledge programme: final report (Phases 1-6)
 - Knowledge gap audit and conflict register (Phase 3)
@@ -194,17 +194,18 @@
 - ArchitectAI::Present
 - _D
 - Design knowledge base in Architect AI
-- _variants
+- planner.py
 - Room sizes in real Indian builder flats
 - Batch 19: the owner's own design work, and a study of the local DWG library (2026-11-12)
 - Scribd drawing-only documents: visual inspection log
-- cad_jobs.py
-- lib_d.py
+- ArchitectAI::Actions
+- Any
+- openings.py
 - enhance
 - _Det
 - ARCHITECT AI engine architecture (target and current)
 - Implementation status: master command "Blender-to-SketchUp reverse engineering and procedural design engine"
-- site_terrain.py
+- test_w5_site.py
 - ArchitectAI::Models
 - V
 - tools/ifc_export.py
@@ -217,65 +218,65 @@
 - dump
 - bim/__init__.py
 - Room Generator
-- cad_inventory.py
+- test_cad_intake.py
 - site.py
 - CAD blocks: how the generator draws furniture, fixtures and entourage (2026-11-13)
 - load_building
 - _principled
-- test_w5_site.py
+- test_ai4_adjust.py
 - coohom_plan.py
 - Bathroom references from the owner (2026-11-14)
 - FurniMesh (furnimesh.com) - clean-room competitor study for FurniMaker
-- Integrated AI Interior Design & Architectural Generation: audit and plan (2026-11-07)
+- HouseTest
 - two_rooms
 - critique
 - 1. replica-skill Claude Code plugin  [V]
 - False ceilings, framework, partitions, panelling and beam sizing (owner's PDFs, 2026-11-14)
 - Rendering and material pipeline
-- wardrobe_kit.py
+- Pen
 - ArchitectAI::Cosmos
 - ArchitectAI::VRayLights
 - nl.py
-- blender_cycles.py
+- describe.py
 - blender_link_server.py
-- lib_c.py
+- CompetitionTest
 - Bedroom references: what the owner's set teaches
 - ArchitectAI::Procedural::BenchmarkResidence
 - Render Studio actions (for the panel / UI agent)
-- missing
+- MainPieces
 - CommandAI
 - Site and climate: panel actions
 - Sketch
 - ArchitectAI::Presets
 - plan_story
-- room_design.py
-- site_massing.py
+- place
+- check_vastu
 - ArchitectAI::Recipes
 - Kitchen references from the owner (2026-11-14)
-- Panel actions: floor plan screen
-- test_cad_intake.py
+- architect_engine/models.py
+- _Ctx
 - cli.py
 - plan_walk
 - rcp.py
 - room_picture
 - Ceiling, dining and restaurant references: what the owner's set teaches
-- ArchitectAI::RoomRefs
+- archcad/ifc_export.py
 - Living and dining references: what the owner's set teaches
-- test_joinery.py
+- architect_engine/validation.py
 - Structural grid for Indian houses (G to G+3): rules the generator follows
 - subprocess
 - ArchitectAI::RenderStudio
 - ArchitectAI::Panel
-- hashlib
+- knowledge/__init__.py
 - sidca-2027/layout.py
 - WardrobeKitTests
 - intake.py
-- _geometry
-- Sheet
+- engine/tests/test_validation.py
+- .transformed
 - AI track - AI9 to AI14 (2026-11-12)
 - Hand-over: Coohom-style screens (paused 2026-11-15, 5-hour limit)
 - ArchitectAI::AIViewRender
-- unittest
+- json
 - test_render_ai.py
 - CadChecks
 - render_tiles
@@ -283,45 +284,46 @@
 - RoomLevel
 - Adapter
 - plot.py
-- run.py
+- DesignSpecTest
 - plan_features.py
-- AI6: complete house design intelligence (start-of-stage report, 2026-11-11)
+- room_ceiling
 - lib
-- tmp
+- test_parametric.py
 - ArchitectAI::ArExport
 - Architectural design and CAD drafting reference
 - YQArch command reference (read-only inventory)
 - _axonometric
 - box
-- ai_models/upscale.py
+- piece_edits.py
 - _axon_view
-- test_organic_trellis.py
+- OrganicLatticeTest
 - VOLUME X: PROFESSIONAL VASTU SHASTRA, ASTRO-VASTU & REMEDIAL ARCHITECTURE
-- CadLibTest
+- _flatten
 - thumb_blender.py
 - Master directive 2026-11-22: FurniMaker × FurniMesh × SUAPP × Replica
-- json
+- hashlib
 - .context
 - Wall panelling, feature walls, jali and curved work
 - _Det
+- test_arch_beams.py
 - GatewayTest
 - build
 - .operation
 - .build
 - design_plan.py
 - normalize
-- cad_intake.py
+- budget.py
 - .run
 - ArchitectAI::ModelDrawings::LineTool
 - Interior Design Master Bible 2026 (owner reference)
 - orchestrator.py
-- plot_site.py
+- floorplate.py
 - AI12 — COMPLETE END-TO-END PROJECT PRODUCTION
-- mesh_tools.py
+- draft
 - draft
 - CLIs
 - InteriorDesignExpert
-- resolve
+- assets.py
 - enhance
 - ground
 - MainPieces
@@ -336,7 +338,7 @@
 - Wardrobe references (owner batch, 2026-11-15)
 - Panel actions: object inspector and studio view
 - ArchitectAI::Procedural::Manufacturing
-- ArchitectAI
+- .circle
 - Existing capabilities: what the AI4 House Design workspace can already do
 - .steps
 - aim_sun
@@ -345,27 +347,27 @@
 - Batch 01: construction and sectional details (ArchDaily queue items 0–12)
 - 4. ADDITIONAL ESSENTIAL SYSTEM-WIDE CAPABILITIES
 - ArchitectAI::ModelDetail
-- ArchitectAI::Actions
+- ceiling_details.py
 - glass_pass
 - Platform architecture
 - Handover 2026-11-17: bedroom 39 photo match, local AI tools, FurniMaker
-- cad_preview.py
+- DrawingGenerationTests
 - from_brief
 - bed_cloth_sim.py
-- Ecosystem audit — Phase 1 of the unified platform directive
+- _chat
 - ArchitectAI::ModellingTools::PickTool
 - Batch 04: Indian house floor plans (queue items 487–502)
 - Batch 17: owner's reference plans (marked correct by the owner, 2026-11-12)
 - SideWallOpenings
-- Inspiration library: panel actions (`presets_*`)
+- Panel actions: floor plan screen
 - CadBridge
 - retrieve
 - Honest gap assessment (2026-11-09)
-- .storey_groups
+- HaloTiers
 - advisory_checks
 - A to Z curriculum: architecture, interiors, services, drawings
 - Project baseline (Phase 0)
-- sheet
+- _knobs
 - LevelCamera
 - ArchitectAIMaxBridge
 - draw_plan
@@ -382,7 +384,7 @@
 - Batch 13: mixed plans
 - Batch 14: mixed plans
 - Batch 18: owner's reference plans, second set (2026-11-12)
-- screen
+- env_node
 - organic_lattice_run.sh
 - _sheet
 - Hand-over, 16 Nov 2026 (early morning)
@@ -390,10 +392,10 @@
 - Synaps: access and terms check (Phase 2 gate)
 - Batch 08: mixed plans
 - VOLUME XIII: SPECIALIST FRONTIERS — CRITICAL ACOUSTICS, DIGITAL FAB, TEXTILES, OUTDOOR, HNW & GLOBAL SOURCING
-- test_materials_pbr.py
+- from_reading.py
 - Stage 06 - Concept alternatives and evaluation (approval gate)
 - AI8 — ADVANCED INTERIOR AND FURNITURE ENGINEERING
-- Generators
+- KnowledgeTests
 - Roadmap checklist: every item of the AI6–AI14 command, with its status
 - view_score
 - ARCHAI: the drawing set from inside AutoCAD
@@ -402,32 +404,32 @@
 - Batch 16: mixed plans
 - Batch 20: dwgmodels.com drawings studied (2026-11-12)
 - MANIFEST.json
-- Hand-over: roadmap AI4–AI14 (roadmap session, 2026-11-14)
+- CadJobs
 - _bbox
 - plan_cameras
-- ArchitectAI
+- ProgrammeTests
 - Documents
 - Project guidance
 - lookup_web
-- ArchitectAI
+- ScoreGate
 - Batch 02: typical floors, unit plans and room layouts (queue items 13–36)
 - Batch 19: the owner's own design work, and a study of the local DWG library (2026-11-12)
 - Milestones B,A,F,C,D,E,G,H,I,J,K,L
 - VOLUME VIII: SPECIALTY ENGINEERING, SUSTAINABILITY, STYLING, TECH & BUSINESS
 - AI7: professional architectural modelling (start-of-stage report, 2026-11-11)
-- detect
-- ArchitectAI
+- _detail
+- Draft
 - ArchitectAI::Procedural
 - Model library: real furniture and decor models
 - THE OTHER SIDE - progress tracker
-- Pipeline
+- .selection_changed
 - Modelling quality project (owner, 15 Nov 2026 night)
 - .apply
 - Panel actions: building layers
 - bake_finish_textures.py
 - 5. MANDATORY CODE AUDIT AND TESTING PROTOCOL
 - SketchUp to 3ds Max bridge
-- AI Render this view (for the lead and the Render page agent)
+- Actions
 - shop_sheet
 - CoohomPlan
 - VOLUME IX: CHEMICALS, REMEDIATION, NEUROARCHITECTURE, NICHE TYPOLOGIES & INVISIBLE DETAILS
@@ -437,9 +439,9 @@
 - yqarch.md
 - batch_03_sections.md
 - StandardsDxfTests
-- texture_pass
+- silhouette_iou.py
 - Panel actions: Present (how the SketchUp model is shown)
-- smooth_labels
+- score.py
 - 3dsmax
 - What was built (all pushed to main)
 - Bringing a model to its photo: the method
@@ -449,72 +451,102 @@
 - AI Studio: architecture and integration
 - HVAC reference: HUL corporate office, Nariman Point (owner's reference sheet, page 1)
 - Stage 1: reverse-engineering and integration of six technologies (started 2026-11-09)
+- checks
+- _fit_notes
 - Owner's reference plans: what a correct plan looks like (2026-11-12)
 - OrganicLatticeSkp
 - VENDOR.md
 - architectural-cad-bim-automation
-- Mapping
+- service_point
 - VOLUME IV: MEP, ARCHITECTURAL LIGHTING, HVAC, AUTOMATION, FIRE & ACOUSTICS
 - VOLUME XII: RENOVATION, CLIMATE/SEISMIC, SITE RESCUE, BRANDS, CASE STUDIES & GLOSSARY
 - CI-001 Phase 2: the rebuilt planner (2026-11-12, in progress)
-- alternatives
-- Tf
+- test_fit_text.py
+- _ceil_section
+- _j
+- Fake
 - clean
 - test_add_by_words.py
 - AI11 — ADVANCED DESIGN AND QUALITY VALIDATION
 - F0-F3 furniture review package
 - _doors
 - SUAPP AI: public feature research (clean-room, public pages only)
+- ArchitectAI::Actions
+- Weather
 - Routes
 - AI6 — COMPLETE HOUSE DESIGN INTELLIGENCE
 - AI10 — PROFESSIONAL MATERIALS, LIGHTING AND RENDERING
 - VOLUME VI: SPACE TYPOLOGIES & INTERIOR LANDSCAPE
-- detail_upscale.py
+- Seven more tools (2026-11-19, owner-approved): camera, room parse, intrinsics, normals, inpaint, detail pass, Hunyuan3D
+- CadKnowledge
 - ArchitectAI::Package
 - ArchitectAI::DrawingsAI
 - Interior
 - Unified platform — architecture and roadmap
+- FloorPlate
 - Assets library: panel actions (`assets_*`)
 - check
-- Job
-- op
-- BuiltinPresets
+- Fallback
+- Sheets
+- options_fn
+- _headboard
+- _fluting
+- Views
 - joinery_codes
 - AI Studio test report (2026-12-03)
 - Independent review of AI Studio (2026-12-03)
+- SpecTest
+- CI-001 phase 3: old solver against the new planner, four explained scores
+- _geo2
 - Refusal
 - Stage 01 - Environment audit
-- read_labels.py
-- facade.py
-- Project baseline (Phase 0, read-only audit, 2026-11-09)
+- _mat2
+- sofa
+- ArchitectAI
+- ArchitectAI
+- _clr3
 - Hand-over: "AutoCAD MCP workspace (CAD project)" branch chat (merged 2026-11-17)
 - VOLUME V: WALLS, MODULAR MILLWORK, STONE/METAL & LOOSE FURNITURE
+- _geo1
 - VOLUME III: ARCHITECTURAL ENVELOPE, CIVIL WORKS & FENESTRATION
 - Acceptance
-- Architect AI Procedural Design Engine (SketchUp native)
+- _lgt1
 - _plot
 - ArchitectAI
 - room_parse.py
 - Modelling packages: hand-offs between agents
+- _opn3
 - Model gaps found while tuning ARCHITECT AI Render (round 4, 2BHK scene)
-- Verdicts
+- _rom2
 - VOLUME I: FOUNDATIONS, ANTHROPOMETRICS & SPATIAL ENGINEERING
 - VOLUME XIV: HYPER-NICHE SPECIALIST FRONTIERS & DEEP 1:5 FABRICATION LIBRARY
 - meshes
-- Words
+- wall_elevation
+- back_bar
+- car
+- cooking_range
+- desk
 - SUAPP AI: public feature research (clean-room, public pages only)
+- dining_chair
+- dish_table
+- fridge
+- heated_pass
 - Acceptance report
 - test_hatches.rb
 - CAD mastery: roadmap, progress tracker and knowledge-base index
 - Getting started: architectural CAD/BIM automation
 - ArchitectAI::ModellingTools::ToolError
-- LiveFindings
+- prep_table
+- table
+- rug
+- workstation
+- sink
+- shower
+- sink_bowls
+- shelving
 - test_hidden_lines.rb
 - test_soft_mesh.rb
-- test_intent.py
-- _bar_flutes
 - chunks
-- detailing.py
 
 ## God Nodes (most connected - your core abstractions)
 1. `Rect` - 235 edges
@@ -531,14 +563,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `Geometry and modifiers` --references--> `Mesh`  [INFERRED]
   docs/BLENDER_TO_SKETCHUP_REVERSE_ENGINEERING.md → engine/architect_engine/furniture/geom.py
-- `API (all sizes in mm)` --references--> `Mesh`  [INFERRED]
-  docs/SKETCHUP_PROCEDURAL_ENGINE.md → engine/architect_engine/furniture/geom.py
-- `Design` --references--> `Mesh`  [INFERRED]
-  docs/SKETCHUP_PROCEDURAL_ENGINE.md → engine/architect_engine/furniture/geom.py
-- `1. How the failures were reproduced` --references--> `from_brief()`  [INFERRED]
-  docs/CI001_ROOT_CAUSES.md → engine/architect_engine/layout_solver.py
 - `Traps` --references--> `electrical_points()`  [INFERRED]
   docs/HANDOVER_ROADMAP.md → engine/architect_engine/documents.py
+- `Waiting on the owner` --references--> `export()`  [INFERRED]
+  docs/HANDOVER_ROADMAP.md → engine/architect_engine/documents.py
+- `AI9-M1: documents from the model (`documents.py`, job `documents.export`, action `house_documents`)` --references--> `export()`  [INFERRED]
+  docs/PRO_PROGRESS.md → engine/architect_engine/documents.py
+- `2. Other design routes already in the product` --references--> `ai_op()`  [INFERRED]
+  docs/EXISTING_CAPABILITIES.md → engine/architect_engine/plan_edit.py
 
 ## Import Cycles
 - 2-file cycle: `engine/architect_engine/building.py -> engine/architect_engine/presets.py -> engine/architect_engine/building.py`
@@ -565,71 +597,63 @@
 - **Room build milestones I1, A1, D1, demo room** — docs_i1_one_pipeline, docs_a1_a1_architectural_shell, docs_demo_room_integrated_demo_room, docs_demo_d1_d1_detailing, docs_architectural_engine_integration_design [INFERRED 0.85]
 - **Visual quality gap-closing plan** — docs_professional_visual_quality_audit_gap_closers, docs_rendering_and_material_pipeline_material_record, docs_rendering_and_material_pipeline_presentation_cameras, docs_rendering_and_material_pipeline_blender_cycles [INFERRED 0.85]
 
-## Communities (528 total, 119 thin omitted)
+## Communities (560 total, 153 thin omitted)
 
 ### Community 0 - "ArchitectAI::Actions"
 Cohesion: 0.03
-Nodes (6): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Actions, ArchitectAI::Actions, ArchitectAI, ArchitectAI::Units
+Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Actions, ArchitectAI::Actions
 
 ### Community 1 - "Room Shell & Openings Docs"
 Cohesion: 0.05
 Nodes (50): A1 architectural shell v1, D1 flush door, W1 sliding window, W2 casement window, Openings model (wall, offset, width, height, sill), Architectural engine integration (design), Room presets (plain shell, finished room, demo master bedroom), ProjectSpec / RoomSpec, Implementation matrix (T/I/P/H/D/N/U), Repository audit and integration findings 2026-11-05 (+42 more)
 
 ### Community 2 - "ArchitectAI::DrawingsAI"
-Cohesion: 0.06
+Cohesion: 0.07
 Nodes (3): ArchitectAI, ArchitectAI::DrawingsAI, ArchitectAI::DrawingsAI::Face3
 
 ### Community 3 - "drawing.py"
-Cohesion: 0.03
-Nodes (142): Building, area_text(), _bath_item(), _bath_section_rcp(), _bath_wall_details(), _boq(), _both(), _box() (+134 more)
+Cohesion: 0.02
+Nodes (183): Building, q(), area_text(), _as_block(), _bath_item(), _bath_section_rcp(), _bath_wall_details(), block_members() (+175 more)
 
-### Community 4 - "Build"
-Cohesion: 0.08
-Nodes (3): Build, run(), shell_mesh()
-
-### Community 5 - "furnimaker_design.py"
-Cohesion: 0.16
-Nodes (16): ask(), clusters(), design(), exposure(), from_linear(), linear(), load_photo(), main() (+8 more)
-
-### Community 6 - "Engine Server Tests"
-Cohesion: 0.12
-Nodes (4): EngineServer, main(), make_server(), EngineTest
+### Community 4 - "styling.py"
+Cohesion: 0.05
+Nodes (14): Build, run(), soft_profile(), _books_node(), _bowl_node(), curtains(), fit(), decor() (+6 more)
 
 ### Community 7 - "plan_review.py"
-Cohesion: 0.07
-Nodes (31): score(), ai_cross_check(), one(), _cite(), compact_options(), _digest(), draft(), run() (+23 more)
+Cohesion: 0.09
+Nodes (22): _adv(), advisory_checks(), ai_cross_check(), one(), circulation_routes(), _cite(), _digest(), facts_for() (+14 more)
 
 ### Community 8 - "cosmos_client.py"
-Cohesion: 0.09
-Nodes (35): f(), all_of(), by_id(), call(), _cmd(), _consumed(), current_dir(), describe() (+27 more)
+Cohesion: 0.07
+Nodes (37): BuildTest, TwoStoreyTest, f(), all_of(), by_id(), call(), _cmd(), _consumed() (+29 more)
 
 ### Community 9 - "read_intent"
-Cohesion: 0.23
-Nodes (5): read_intent(), chats(), fake(), Read, Selected
+Cohesion: 0.16
+Nodes (9): read_intent(), system_prompt(), chats(), fake(), OwnLibrary, Read, Selected, Tidy (+1 more)
 
 ### Community 10 - "layout_solver.py"
-Cohesion: 0.09
-Nodes (26): 1. How the failures were reproduced, 2. Root causes in the code, 3. What the rebuild must change (Phase 2 scope), 4. Baselines kept, CI-001: why the drafted plans are "totally wrong" (Phase 1 investigation, 2026-11-12), Downstream (not causes), Geometry faults: how the planner sizes and draws, Planning-intelligence faults: what the planner decides (+18 more)
+Cohesion: 0.08
+Nodes (28): 1. How the failures were reproduced, 2. Root causes in the code, 3. What the rebuild must change (Phase 2 scope), 4. Baselines kept, CI-001: why the drafted plans are "totally wrong" (Phase 1 investigation, 2026-11-12), Downstream (not causes), Geometry faults: how the planner sizes and draws, Planning-intelligence faults: what the planner decides (+20 more)
 
 ### Community 11 - "math"
 Cohesion: 0.04
-Nodes (50): _across(), _wall_behind(), cove_at_wall(), curtain_pocket(), slat_raft(), void_bullnose(), _accessible_rooms(), apartment_floor() (+42 more)
+Nodes (56): apply(), car_bay_mm(), _cars_needed(), _data(), detect(), _high_rise_line(), rules(), stair_flight_mm() (+48 more)
 
 ### Community 12 - "Rect"
-Cohesion: 0.03
-Nodes (84): Rect, side_of(), strip(), guestroom(), fill(), _clear_spot(), spot(), box() (+76 more)
+Cohesion: 0.05
+Nodes (52): _on_perimeter(), _perim_path(), pos(), _wall_side(), _wall_view(), a(), SquarifyTests, _legend() (+44 more)
 
-### Community 13 - "numpy"
-Cohesion: 0.10
-Nodes (26): advice(), _blur(), measure(), run(), selftest(), build_dict(), fit(), apply() (+18 more)
+### Community 13 - "ai4_furniture.py"
+Cohesion: 0.07
+Nodes (23): adjust(), family_ops(), _named(), new_values(), _regenerate(), add_pieces(), _add_rug(), allowed() (+15 more)
 
 ### Community 14 - "ArchitectAI::Layers"
-Cohesion: 0.17
-Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Layers, ArchitectAI::Layers::Unit
+Cohesion: 0.09
+Nodes (7): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Layers, ArchitectAI::Layers::Unit, ArchitectAI, ArchitectAI::Actions, ArchitectAI::Studio
 
 ### Community 15 - "frame"
-Cohesion: 0.06
-Nodes (29): q(), _shaft(), _stack_for(), FrameTests, plan(), ServicesTests, check_services(), clusters() (+21 more)
+Cohesion: 0.07
+Nodes (26): soft(), FrameTests, plan(), ServicesTests, check_services(), clusters(), _dist_rect(), _exterior_sides() (+18 more)
 
 ### Community 16 - "ArchitectAI::RoomGenerator"
 Cohesion: 0.08
@@ -640,44 +664,44 @@ Cohesion: 0.08
 Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Inspector, ArchitectAI::Inspector::Refused
 
 ### Community 18 - "test_rules.py"
-Cohesion: 0.08
-Nodes (22): R(), ceiling_drop(), _building(), ClearanceTests, RecommendationTests, ResearchRuleTests, __init__(), RuleBaseTests (+14 more)
+Cohesion: 0.07
+Nodes (26): side_of(), wardrobe_loft(), _building(), ClearanceTests, RecommendationTests, ResearchRuleTests, __init__(), RuleBaseTests (+18 more)
 
 ### Community 19 - ".checks"
-Cohesion: 0.04
-Nodes (24): Rule changes in `rect_plan.Plan.checks` (deliberate, owner-directed), AI track - AI4c: a drafted plan from a brief (layout solver) (2026-11-10), 10. Tests, reviews, defects, 11. Git and backups, 12. Partial, missing or disconnected, 13. Sequence for the work that follows, 2. Milestones done (from PRO_PROGRESS.md and the git log, 94 commits), 3. AI4 in detail (+16 more)
+Cohesion: 0.06
+Nodes (12): 1. What exists (verified in code), Rule changes in `rect_plan.Plan.checks` (deliberate, owner-directed), suggest(), Plan, owner(), wall(), check(), swing() (+4 more)
 
 ### Community 20 - "test_plotcheck.py"
 Cohesion: 0.20
 Nodes (5): make_png(), PlotCheckTests, decode_png(), _paeth(), png_ink_fraction()
 
 ### Community 21 - "catalog.py"
-Cohesion: 0.01
-Nodes (135): What to collect first, 5. `plan_tools {}`, 1. Existing functionality per module, flight(), _bbox(), feature(), downlight(), _fitting() (+127 more)
+Cohesion: 0.03
+Nodes (75): What to collect first, 5. `plan_tools {}`, drape(), _bbox(), feature(), duvet(), _backs(), _bbox() (+67 more)
 
 ### Community 22 - "tree_bounds"
-Cohesion: 0.03
-Nodes (53): adjust(), family_ops(), _named(), new_values(), _regenerate(), add_pieces(), _add_rug(), allowed() (+45 more)
+Cohesion: 0.04
+Nodes (29): apply_room(), _centre(), finish_room(), put_on(), fit_rect(), _foot(), furr_for(), json_key() (+21 more)
 
-### Community 23 - "architect_engine/validation.py"
-Cohesion: 0.06
-Nodes (44): Stage 6: validation, AI11-M1: rule engine and defect register (`validation.py`), autofix(), _bth1(), _by_room(), _cel1(), _clr1(), _clr2() (+36 more)
+### Community 23 - "_fail"
+Cohesion: 0.11
+Nodes (22): _cel1(), _clr1(), _clr2(), _dec1(), _fail(), _hie1(), _hie2(), _lgt2() (+14 more)
 
 ### Community 24 - "Phase 3 CAD Plan"
 Cohesion: 0.18
 Nodes (11): CAD interpretation pipeline (validate to build), Common CAD model (Drawing, Layer, Block, Entity, Element), ODA File Converter (DWG to DXF), Profile-driven recognition rules with confidence, Project measurement system (Units), DXF import scale verification, Per-project unit marker (mm, cm, ft+in, m), Engine requirements.txt (+3 more)
 
 ### Community 25 - "pathlib"
-Cohesion: 0.04
-Nodes (56): boundary(), build(), register(), site_elements(), build(), max_capacity(), programme(), statement() (+48 more)
+Cohesion: 0.02
+Nodes (121): restaurant_fixtures(), boundary(), build(), register(), site_elements(), build(), c1(), c2() (+113 more)
 
 ### Community 26 - "architect_engine/stairs.py"
-Cohesion: 0.15
-Nodes (9): AI track - AI7-M6: stairs (2026-11-12), checks(), _fit_going(), _flights(), headroom(), plan(), profile(), _spiral() (+1 more)
+Cohesion: 0.07
+Nodes (20): _balusters(), in_wall(), _rail(), _stair(), flight(), build(), P3(), solid() (+12 more)
 
 ### Community 27 - "world_meshes"
 Cohesion: 0.02
-Nodes (72): 1. What exists (verified in code), Architecture as built, default_openings(), _frames(), interior(), _layers(), _opening(), _returns() (+64 more)
+Nodes (87): 1. What exists (verified in code), Architecture as built, Environment (verified on this machine), Feature status, Project baseline (Phase 0, read-only audit, 2026-11-09), Repository, Test baseline (all run 2026-11-09, latest code), default_openings() (+79 more)
 
 ### Community 28 - ".check"
 Cohesion: 0.10
@@ -687,29 +711,25 @@ Nodes (3): ArchitectAI, ArchitectAI::SelfTest, ArchitectAI::SelfTest::W1OpLog
 Cohesion: 0.08
 Nodes (25): Accessibility, Addendum: the owner's second PDF (Time-Saver section removed; space planning, zoning, wardrobes), Balcony, Bathroom zones, Bathrooms (NKBA clearances), Bedrooms, Circulation and hallways (new rows), Compared with the generator (2026-11-14) (+17 more)
 
-### Community 30 - "ArchitectAI::Assets"
-Cohesion: 0.05
-Nodes (4): ArchitectAI, ArchitectAI::Assets, ArchitectAI, ArchitectAI::ThumbRender
-
-### Community 31 - "shop_sheet.py"
-Cohesion: 0.15
-Nodes (8): _blocks(), choose_layout(), _colw(), _draw_table(), _pack(), _tt(), _tw(), _wrap()
+### Community 31 - "command_ai.py"
+Cohesion: 0.07
+Nodes (26): check(), load_kb(), main(), plan(), prompts(), provider_settings(), room_type(), salvage() (+18 more)
 
 ### Community 33 - "ArchitectAI::House"
-Cohesion: 0.05
-Nodes (7): ArchitectAI, ArchitectAI::AIDesign, ArchitectAI, ArchitectAI::Actions, ArchitectAI::DesignNL, ArchitectAI, ArchitectAI::House
+Cohesion: 0.06
+Nodes (6): ArchitectAI, ArchitectAI::AIDesign, ArchitectAI, ArchitectAI::House, ArchitectAI, ArchitectAI::RoomRefs
 
 ### Community 34 - "feature_walls.py"
-Cohesion: 0.04
-Nodes (65): _access_panel(), _art(), _beam_depth(), _beam_rects(), _bed_front(), bedroom_elevation(), behind(), hb_top() (+57 more)
+Cohesion: 0.11
+Nodes (15): _beam_rects(), _callouts(), _chain_pts(), _coffer_level(), _d(), _detail_tag(), feature_rooms(), _finish_elevation() (+7 more)
 
 ### Community 35 - "climate_geom.py"
 Cohesion: 0.06
-Nodes (21): airflow(), airpaths(), angdiff(), _chaikin(), chajja_cut(), cp_wall(), daily_on_surfaces(), daylight_field() (+13 more)
+Nodes (24): airflow(), airpaths(), angdiff(), _chaikin(), chajja_cut(), cp_wall(), daily_on_surfaces(), daylight_field() (+16 more)
 
-### Community 36 - "furnimaker_mesh.py"
-Cohesion: 0.07
-Nodes (23): The mesh route, Three more tools (installed 2026-11-19, owner-approved): when to use each, border_cutout(), border_is_plain(), cut_out(), facing_turn(), footprint_angle(), inpaint_occluder() (+15 more)
+### Community 36 - "design_reader.py"
+Cohesion: 0.04
+Nodes (56): The mesh route, Three more tools (installed 2026-11-19, owner-approved): when to use each, box_of(), compare(), fit(), main(), measured(), merge() (+48 more)
 
 ### Community 37 - "Furniture and space standards for Indian homes (mm)"
 Cohesion: 0.09
@@ -721,7 +741,7 @@ Nodes (10): Phase 2 Reliable bridge, Engine supervisor (health check, restart), 
 
 ### Community 39 - "Rect"
 Cohesion: 0.05
-Nodes (52): _map_room(), _faces_court(), _opens_into(), Room, _wet_doors_out(), _bays(), _door_frame(), to_plan() (+44 more)
+Nodes (62): _opens_into(), Rect, Room, _wet_doors_out(), _clear_of_doors(), _door_frame(), to_plan(), _door_zones() (+54 more)
 
 ### Community 40 - "Small group 40"
 Cohesion: 0.08
@@ -731,9 +751,9 @@ Nodes (20): AIDesign, App, argsWords(), argWord(), Budget, Command, Dashboard, D
 Cohesion: 0.50
 Nodes (5): Milestone B report, Room presets (plain_shell, finished_room, demo_master_bedroom), RoomSpec universal build pipeline (building.py), Upgrade room, Architecture tab (Build room, Upgrade room, demo room)
 
-### Community 42 - "cv2"
-Cohesion: 0.07
-Nodes (22): Steps, lab(), de2000(), lab(), load_render(), mean_lab(), measure(), part_mask() (+14 more)
+### Community 42 - "numpy"
+Cohesion: 0.03
+Nodes (74): Steps, align(), J(), carve_outlets(), demons(), flow_deform(), load_glb(), mask_small() (+66 more)
 
 ### Community 43 - "ARCHITECT AI — permanent master directive (owner, 2026-12-04)"
 Cohesion: 0.08
@@ -745,15 +765,15 @@ Nodes (5): GPU budget (16 GB VRAM, one model at a time), Engine security: 127.0.
 
 ### Community 45 - "cad_house.py"
 Cohesion: 0.02
-Nodes (95): Pipeline as built, 3. Room generation and furniture integration (V), System architecture: the brief's modules mapped to what exists (2026-11-09), Milestone 19 (2026-11-14): the planner's plans build every room in SketchUp, 3. Furniture generators, Against Coohom's public workflow and API (2026-11-09), Gap analysis (Phase 2, 2026-11-09), Highest-value gaps, in dependency order (+87 more)
+Nodes (107): Pipeline as built, 3. Room generation and furniture integration (V), System architecture: the brief's modules mapped to what exists (2026-11-09), Milestone 19 (2026-11-14): the planner's plans build every room in SketchUp, 3. Furniture generators, One command, the same room again: the saved specification (added 2026-11-13), Stage 5: operation compilation, AI track - AI2b: profiled, mitred skirting; downlights clear of pendants (roadmap Q4, part 1) (2026-11-07) (+99 more)
 
 ### Community 46 - "Small group 46"
 Cohesion: 0.67
 Nodes (3): BOQ volume_factor fix for scaled groups, Independent code audit 2026-11-04 (commit 1315224), Project unit handling (UnitsOptions, marker, undo)
 
-### Community 47 - "bedroom_furn.py"
-Cohesion: 0.04
-Nodes (35): Bedroom 39 round 3 (2026-11-19): traps that cost the most score, Round 7 (2026-11-21): bed cloth relief, fabric scans, rug, _axis(), _bar(), _bezier(), _capsule(), _cloth_asset(), _cloth_asset_build() (+27 more)
+### Community 47 - "math"
+Cohesion: 0.02
+Nodes (109): Bedroom 39 round 4 (2026-11-19): V-Ray mirror solved, profile params, cloth edges, light levers, Round 4 close (2026-11-20): measured result and what worked, Round 7 (2026-11-21): bed cloth relief, fabric scans, rug, footprint(), _strip(), _axis(), _bar(), bedside_drum() (+101 more)
 
 ### Community 48 - "Small group 48"
 Cohesion: 1.00
@@ -764,44 +784,44 @@ Cohesion: 0.15
 Nodes (12): 1.1 What is genuinely modelled vs primitive (measured), 1.2 Functional vs static, 1.3 Architecture generators: built, but bypassed by the house pipeline, 1.4 Furniture generators: integrated, 1.5 Incomplete openings and construction details (defects), 1.6 Missing tests, 1.7 Why the renders look basic, 1.8 What professional quality requires (measurable) (+4 more)
 
 ### Community 53 - "Professional quality roadmap: live progress (Q0-Q11)"
-Cohesion: 0.03
-Nodes (65): Acceptance results, Acceptance results, Acceptance results, AI2c: real-house verification and two further fixes, AI track - AI0: design decisions as data (2026-11-07), AI track - AI1: house pipeline in the panel, room inventory, rebuild one room (2026-11-07), AI track - AI2a: ceilings for any room outline, housed downlights (roadmap Q7, part 1) (2026-11-07), AI track - AI2c: wall layers at openings, external render, ceilings stop at lintels (roadmap Q2, part 1) (2026-11-08) (+57 more)
+Cohesion: 0.04
+Nodes (49): Acceptance results, Acceptance results, Acceptance results, AI2c: real-house verification and two further fixes, AI track - AI0: design decisions as data (2026-11-07), AI track - AI1: house pipeline in the panel, room inventory, rebuild one room (2026-11-07), AI track - AI2a: ceilings for any room outline, housed downlights (roadmap Q7, part 1) (2026-11-07), AI track - AI2c: wall layers at openings, external render, ceilings stop at lintels (roadmap Q2, part 1) (2026-11-08) (+41 more)
 
 ### Community 54 - "ArchitectAI::RenderAI"
 Cohesion: 0.07
 Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::RenderAI, ArchitectAI::RenderAI::Refused
 
 ### Community 55 - ".drawings"
-Cohesion: 0.05
-Nodes (18): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Benchmark, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::BenchmarkArchitecture, ArchitectAI, ArchitectAI::Procedural (+10 more)
+Cohesion: 0.04
+Nodes (21): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Benchmark, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::BenchmarkArchitecture, ArchitectAI, ArchitectAI::Procedural (+13 more)
 
 ### Community 56 - "organic_lattice.py"
-Cohesion: 0.07
-Nodes (25): centre(), build_field(), build_lattice(), Cam, centre_depth(), classify(), clay_texture(), _compact() (+17 more)
+Cohesion: 0.06
+Nodes (27): centre(), build_field(), build_lattice(), Cam, centre_depth(), classify(), clay_texture(), _compact() (+19 more)
 
 ### Community 57 - "climate_sheet_set.py"
-Cohesion: 0.12
-Nodes (25): _ach(), _day_arc(), _dfcol(), fit_plan(), _monsoon_panel(), north_arrow(), _pass(), _ramp() (+17 more)
+Cohesion: 0.11
+Nodes (26): wind_streams(), _ach(), _day_arc(), _dfcol(), fit_plan(), _monsoon_panel(), north_arrow(), _pass() (+18 more)
 
-### Community 58 - "bedroom_suite.py"
+### Community 58 - "architect_engine/vision.py"
 Cohesion: 0.07
-Nodes (30): bedside_drum(), bench_oval(), bust_block(), _grp(), sphere(), split_ac(), table_lamp_stone(), _wrap() (+22 more)
+Nodes (25): The entry points, Stage 4: asset resolution, AI track - AI3a: design concepts and room alternatives, engine (2026-11-09), AI track - AI5: AI Design, reference images to an editable design (2026-11-11), AI track - AI7-M3: glass and timber partitions (2026-11-11), analyse(), compose(), _confidence() (+17 more)
 
 ### Community 59 - "ArchitectAI::Actions"
-Cohesion: 0.11
-Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI, ArchitectAI::Actions
+Cohesion: 0.05
+Nodes (10): ArchitectAI, ArchitectAI::Bridge, ArchitectAI, ArchitectAI::Actions, ArchitectAI, ArchitectAI::Actions, ArchitectAI, ArchitectAI::Actions (+2 more)
 
 ### Community 60 - "Drawing reviews: real plans, read one by one"
 Cohesion: 0.05
 Nodes (39): A1. Vaulted B/W Haus, Mumbai (DIG Architects), luxury 4BHK, A2. Cielo Apartment (Sanjay Puri Architects), typical odd floor, one 4BHK per floor, Apartments, Apartments (read tile by tile at full resolution), Confirmed sizes (repeated across batches), Consolidated lessons from batches 04–08 (about 70 plans: houses, flats, offices, restaurants, hotels), Consolidated lessons from batches 09–16 (the rest of the review queue), Construction and interior details (read tile by tile at full resolution) (+31 more)
 
 ### Community 61 - "generate"
-Cohesion: 0.02
-Nodes (61): Status (2026-11-09), Validation engine (design, V1), Actions, render_estimate {type, settings}, render_status {id}, AI14: continuous improvement, boq(), get() (+53 more)
+Cohesion: 0.03
+Nodes (43): 10. Image-based design workflow (P), 11. Plugin and external tool research (R; nothing installed), 12. Integrated end-to-end testing strategy (P), 13. Development milestones and dependencies (P), 14. Risks, limitations and unresolved decisions, 1. Current architecture and interior design capabilities (V), 2. Existing AI Design functionality (V), 4. What is already reusable (V) (+35 more)
 
 ### Community 62 - "llm.py"
-Cohesion: 0.02
-Nodes (103): 1. How a house-design instruction flows today, Fixed vocabularies and where they live, The "design" is data: the one contract, The entry points, 7. Tests, Implementation roadmap: natural-language interior design for AI4, New files (all new; none replaces anything), Order of work (+95 more)
+Cohesion: 0.07
+Nodes (24): 1. How a house-design instruction flows today, Fixed vocabularies and where they live, The "design" is data: the one contract, QA journeys through the real ARCHITECT AI panel, 2026-11-15, Still open (next steps), apply(), _entry(), _finish() (+16 more)
 
 ### Community 63 - "climate_draw.py"
 Cohesion: 0.07
@@ -812,12 +832,12 @@ Cohesion: 0.13
 Nodes (14): API Reference: 3D Model Viewer, API Reference: Advanced, API Reference: Basic, API Reference: Bill of Material, API Reference: Construction Drawings, API Reference: Coohom Drawing Process, API Reference: Coohom Open API, API Reference: Data Services (+6 more)
 
 ### Community 65 - "architect_engine/__init__.py"
-Cohesion: 0.09
-Nodes (9): _count(), from_brief(), _wants(), Solver, Programme, Floors, Options, Compact (+1 more)
+Cohesion: 0.07
+Nodes (12): _count(), from_brief(), margins(), _wants(), Solver, Programme, Floors, Options (+4 more)
 
 ### Community 66 - "fit.py"
-Cohesion: 0.10
-Nodes (24): _blockers(), _ccw(), check(), _clear(), _door_zones(), _edges(), _free_run(), _inside() (+16 more)
+Cohesion: 0.09
+Nodes (30): _blockers(), _ccw(), check(), _clear(), _door_zones(), _edges(), _free_run(), _inside() (+22 more)
 
 ### Community 67 - "4. Library inventory by category"
 Cohesion: 0.06
@@ -837,39 +857,39 @@ Nodes (23): bounds_match(), camera_from_photo_match(), export_and_import(), expo
 
 ### Community 71 - "apartment.py"
 Cohesion: 0.11
-Nodes (20): _band(), _brief_parts(), _checks(), _clip(), _core_rooms(), _door_side(), _exposed(), _fits() (+12 more)
+Nodes (19): _band(), _brief_parts(), _checks(), _clip(), _core_rooms(), _door_side(), _exposed(), _fits() (+11 more)
 
-### Community 72 - "audit_environment.py"
-Cohesion: 0.10
-Nodes (15): _check(), run(), Health, executables(), interpreters(), jsonable(), main(), mcp_servers() (+7 more)
+### Community 72 - "health.py"
+Cohesion: 0.27
+Nodes (3): _check(), run(), Health
 
 ### Community 73 - "furnimaker/upscale.py"
 Cohesion: 0.32
 Nodes (4): enlarge(), network(), __init__(), selftest()
 
 ### Community 74 - "Render AI actions (for the panel / UI agent)"
-Cohesion: 0.12
-Nodes (13): `presets_import_folder`, Hooks wanted in render_studio.rb / render_studio_blender.py (not edited by this layer), Registration lines (not applied by this agent), Render AI actions (for the panel / UI agent), render_ai_cameras {rooms?, scenes?, walk?, pano?, speed_mm_s?, eye_mm?}  (creates scenes in ONE undo step: `Builder.operation "AI cameras"`), render_ai_caps {}, render_ai_direct {camera?, type?, settings?, rounds?, mode?, ...}  (art director; answers at once), render_ai_enhance {image | id, mode?, consent?, scale?, blend?, stages?, enhance?, strength?, output?}  (queued behind renders) (+5 more)
+Cohesion: 0.08
+Nodes (20): Built-in presets (35), Inspiration library: panel actions (`presets_*`), `presets_add`, `presets_apply`, `presets_import_folder`, `presets_list`, `presets_remove`, Test in SketchUp (Ruby console, a house already built) (+12 more)
 
 ### Community 75 - "planner.py"
-Cohesion: 0.07
-Nodes (38): _aisle(), _alternatives(), _area_of(), _backs_public(), _balcony(), _bedsides(), _clear(), _cost() (+30 more)
+Cohesion: 0.09
+Nodes (25): _aisle(), _backs_public(), _bedsides(), _clear(), _door(), draw(), _fixtures(), _furnish_bed() (+17 more)
 
 ### Community 76 - "ArchitectAI::Procedural::BlenderLink"
 Cohesion: 0.22
 Nodes (5): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::BlenderLink, ArchitectAI, ArchitectAI::Procedural
 
 ### Community 77 - "box"
-Cohesion: 0.04
-Nodes (54): _arch_frame(), arch_niche_wall(), _arch_xz(), _bbox(), beam_strategy(), build(), cane_panel(), clad_box() (+46 more)
+Cohesion: 0.03
+Nodes (83): Against Coohom's public workflow and API (2026-11-09), Gap analysis (Phase 2, 2026-11-09), Highest-value gaps, in dependency order, Premium model track - P1: the un-rendered drawing (2026-11-10), Q0 acceptance report, Q0 - house integration test (2026-11-07), _arch_frame(), arch_niche_wall() (+75 more)
 
 ### Community 78 - "Verified findings (read from the documentation pages, 2026-11-09)"
 Cohesion: 0.33
 Nodes (5): Bill of Materials, Construction drawings (`/design/{designId}/cd`), Floor-plan import data model (`/floorplan/import/for/partner`), How ARCHITECT AI uses this schema (`engine/architect_engine/coohom_plan.py`), Verified findings (read from the documentation pages, 2026-11-09)
 
 ### Community 79 - "load_standards"
-Cohesion: 0.05
-Nodes (32): joint_fittings(), price(), _boards(), _butt(), joints(), _kind(), _dining_set(), gen() (+24 more)
+Cohesion: 0.08
+Nodes (24): joint_fittings(), price(), _boards(), _butt(), exploded(), joints(), _kind(), walk() (+16 more)
 
 ### Community 80 - "Test results (latest run: 2026-11-09)"
 Cohesion: 0.40
@@ -880,8 +900,8 @@ Cohesion: 0.40
 Nodes (4): Known knowledge gaps (stated, not hidden), Order of work and status, Professional design programme (started 2026-11-09), Why the output still reads as amateur (honest critique, 2026-11-09)
 
 ### Community 82 - "Mesh"
-Cohesion: 0.06
-Nodes (39): Bedroom 39 round 4 (2026-11-19): V-Ray mirror solved, profile params, cloth edges, light levers, Round 4 close (2026-11-20): measured result and what worked, Round 6 (2026-11-21): teal fix and bed-cloth geometry, _fix(), _pad(), platform_bed(), cov(), cover_top() (+31 more)
+Cohesion: 0.05
+Nodes (31): AI7 modelling, Open items and what each needs, Other sections, Waiting on the owner, render_estimate {type, settings}, API (all sizes in mm), Architect AI Procedural Design Engine (SketchUp native), Casework (`procedural/casework.rb`) (+23 more)
 
 ### Community 83 - "External asset sources: policy (2026-11-09)"
 Cohesion: 0.50
@@ -912,36 +932,32 @@ Cohesion: 0.08
 Nodes (23): 0. Summary, 2. FurniMaker and Furniture Studio in depth, 3. Missing or weak, 4. Shared-service status, 5. Tests, 6. Top gaps ranked by professional impact, ARCHITECT AI audit for the FurniMaker manufacturing-engine and SUAPP-absorption directive, Categories (engine A, `catalog.py:11`, `styles.py:5-7`) (+15 more)
 
 ### Community 103 - ".checks"
-Cohesion: 0.09
-Nodes (9): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Exchange, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Modify, ArchitectAI, ArchitectAI::Procedural (+1 more)
+Cohesion: 0.12
+Nodes (6): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Exchange, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Tests
 
-### Community 104 - ".checks"
-Cohesion: 0.14
-Nodes (7): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Biophilic, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Mesh, ArchitectAI::Procedural::Shapes
-
-### Community 105 - "pathlib"
-Cohesion: 0.04
-Nodes (65): build(), c1(), c2(), c3(), c4(), ellipse(), score(), zones_common() (+57 more)
+### Community 104 - "competition.py"
+Cohesion: 0.10
+Nodes (18): _c_space(), _c_sustainability(), _compactness(), _criticise(), _evaluate(), _from_ratio(), gates(), _in_range() (+10 more)
 
 ### Community 106 - "ArchitectAI::Floorplan"
 Cohesion: 0.12
 Nodes (3): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Floorplan
 
 ### Community 107 - "check"
-Cohesion: 0.04
-Nodes (27): Continuous improvement register (AI14), AI7: architectural modelling, border(), chevron(), _clip(), herringbone(), planks(), lay() (+19 more)
+Cohesion: 0.03
+Nodes (36): Continuous improvement register (AI14), AI7: architectural modelling, border(), chevron(), _clip(), herringbone(), planks(), lay() (+28 more)
 
 ### Community 108 - "climate_sheet_more.py"
-Cohesion: 0.07
-Nodes (28): comfort(), detail(), facade_advice(), heat_index(), model_hourly(), model_roses(), monsoon(), radiation() (+20 more)
+Cohesion: 0.09
+Nodes (18): Tf, _bars(), callout(), _cut(), _features(), _gain(), k_of(), _lines() (+10 more)
 
 ### Community 109 - "Plan-type study: how homes, hotels, restaurants, offices and shops are planned"
 Cohesion: 0.09
 Nodes (22): 1. The rules that hold for every building type, 2. Homes, from 1RK to 8BHK, 3. Hospitality, 4. Offices, 5. Shops, 6. Clinics and outpatient floors, 7. Mixed-use and multi-utility buildings, 8. What real working drawings carry (+14 more)
 
-### Community 110 - "architect_engine/details.py"
-Cohesion: 0.11
-Nodes (11): _defs(), detail_sheets(), _eaves(), _floor(), _m(), _mid_floor(), _sheet(), _stair() (+3 more)
+### Community 110 - "Implementation roadmap: natural-language interior design for AI4"
+Cohesion: 0.07
+Nodes (22): 3. Room data structures, 5. Libraries (summary; see EXISTING_CAPABILITIES.md), 6. Tests, Architecture audit: the AI4 "House Design" workspace, How one room is rebuilt alone (`house_rebuild_room`), Implementation roadmap: natural-language interior design for AI4, New files (all new; none replaces anything), Order of work (+14 more)
 
 ### Community 111 - "Design and construction brief: Indian house or Mumbai flat (owner's brief, 2026-11-14)"
 Cohesion: 0.09
@@ -952,16 +968,16 @@ Cohesion: 0.22
 Nodes (8): 1. One house, one palette, 2. Every room has a subject and a focal wall, 3. Composition rules for furniture, 4. Joinery vocabulary (Indian residential), 5. Lighting language, 6. Restraint, 7. Model hygiene, Design language: what the engine follows (synthesis of REVIEWS.md)
 
 ### Community 113 - "cadlib.py"
-Cohesion: 0.09
-Nodes (22): _arc_pts(), available(), _bulge(), _cache_dir(), catalog(), draw_library(), _export(), _file_items() (+14 more)
+Cohesion: 0.13
+Nodes (15): _cache_dir(), catalog(), draw_library(), _export(), _file_items(), fit_geometry(), items(), _library() (+7 more)
 
 ### Community 114 - "html"
-Cohesion: 0.07
-Nodes (22): Milestone 16 (2026-11-14): drainage review fixes, down pipes on the elevations, a curved roof, Milestone 3 (83c8c29, 501fa75, ed6a7c4): owner corrections and drawings, _area(), axis(), build(), clear(), free(), _low_edges() (+14 more)
+Cohesion: 0.08
+Nodes (19): Milestone 16 (2026-11-14): drainage review fixes, down pipes on the elevations, a curved roof, Milestone 3 (83c8c29, 501fa75, ed6a7c4): owner corrections and drawings, _area(), axis(), clear(), _low_edges(), plan(), _spread() (+11 more)
 
-### Community 115 - "ArchitectAI::Actions"
-Cohesion: 0.15
-Nodes (4): ArchitectAI, ArchitectAI::Bridge, ArchitectAI, ArchitectAI::Actions
+### Community 115 - "design_spec.py"
+Cohesion: 0.09
+Nodes (22): 4. Data contracts between modules, AI track - AI4a: local language model for instructions and briefs (2026-11-10), 10. Tests, reviews, defects, 11. Git and backups, 12. Partial, missing or disconnected, 13. Sequence for the work that follows, 2. Milestones done (from PRO_PROGRESS.md and the git log, 94 commits), 3. AI4 in detail (+14 more)
 
 ### Community 116 - "project.py"
 Cohesion: 0.15
@@ -975,9 +991,9 @@ Nodes (4): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Site, 
 Cohesion: 0.08
 Nodes (25): 1. Sources, 2.10 Render module (see section 5 for the full list), 2.1 Shell [seen], 2.2 Floor plan module [seen; V3, V4], 2.3 Models module (catalogue) [seen], 2.4 Drawings module [seen + help], 2.5 Advanced tool [seen], 2.6 AI [seen] (+17 more)
 
-### Community 119 - "design_reader.py"
-Cohesion: 0.13
-Nodes (12): box_of(), compare(), fit(), main(), measured(), merge(), read(), reader() (+4 more)
+### Community 119 - "profile"
+Cohesion: 0.12
+Nodes (5): profile(), in_room(), MainFurniture, RoomLevelBuild, structure()
 
 ### Community 121 - "Self-audit of the output (2026-11-09)"
 Cohesion: 0.33
@@ -988,8 +1004,8 @@ Cohesion: 0.09
 Nodes (21): Accessibility, Bathroom, Bedroom, Ceiling, Circulation, Commercial, Dining, Drafting (+13 more)
 
 ### Community 123 - "test_w4_ai.py"
-Cohesion: 0.18
-Nodes (17): apply(), _w4_nl(), P(), rules(), test_fit_bed_sides_and_overlap_and_inside(), test_fit_door_swing_and_landing(), test_fit_kitchen_aisle_and_triangle(), test_fit_wardrobe_front_clearance() (+9 more)
+Cohesion: 0.25
+Nodes (11): apply(), _w4_nl(), P(), test_nl_clamp_and_unknown(), test_nl_counts_other(), test_nl_counts_wardrobe(), test_nl_door_style_handles_plinth_loft(), test_nl_finishes() (+3 more)
 
 ### Community 124 - "architect_engine/commercial.py"
 Cohesion: 0.15
@@ -1007,21 +1023,21 @@ Nodes (3): How each loop runs, Loops, Mastery roadmap: from the audit to studio-
 Cohesion: 0.11
 Nodes (15): ask_model(), caps(), clean_verdicts(), _first_hit(), gemini_enhance(), gemini_key(), gpt_enhance(), manifest() (+7 more)
 
-### Community 128 - "math"
-Cohesion: 0.03
-Nodes (54): boq(), wall_area(), _doors_of(), _openings_of(), Opening, check_commercial(), check_accessibility(), check_bathrooms() (+46 more)
+### Community 128 - "standards"
+Cohesion: 0.05
+Nodes (29): boq(), wall_area(), _doors_of(), _openings_of(), standards(), _power_points(), BoqTests, JoineryTests (+21 more)
 
 ### Community 129 - "render_studio_blender.py"
-Cohesion: 0.05
-Nodes (20): auto_level(), box_blur(), dof_on(), env_node(), kel(), night_world(), post(), post_lut() (+12 more)
+Cohesion: 0.07
+Nodes (13): auto_level(), box_blur(), dof_on(), kel(), post(), post_lut(), resample_path(), set_night_view() (+5 more)
 
-### Community 130 - "climate_sheets.py"
-Cohesion: 0.15
-Nodes (16): ai_patch(), _browser(), build(), _command_ai(), _file_url(), job(), _paper(), rule_patch() (+8 more)
+### Community 130 - "datetime"
+Cohesion: 0.12
+Nodes (13): comfort(), detail(), facade_advice(), fetch_hourly(), heat_index(), model_hourly(), model_roses(), monsoon() (+5 more)
 
 ### Community 131 - "svg"
 Cohesion: 0.06
-Nodes (20): Milestone 9 (2026-11-13): G+1 stacked duplex on the new planner (checklist item 2e, part 1), 1. The set of sheets, 2. Plan graphics, 3. SketchUp model look, 4. Indian luxury bedroom practice (vendor sources: typical, not measured), 5. Applied to the engine, Drawing and presentation standards (online references, 2026-11-12), _ceiling_svg() (+12 more)
+Nodes (18): Milestone 9 (2026-11-13): G+1 stacked duplex on the new planner (checklist item 2e, part 1), 1. The set of sheets, 2. Plan graphics, 3. SketchUp model look, 4. Indian luxury bedroom practice (vendor sources: typical, not measured), 5. Applied to the engine, Drawing and presentation standards (online references, 2026-11-12), _ceiling_svg() (+10 more)
 
 ### Community 133 - "files"
 Cohesion: 0.02
@@ -1048,16 +1064,16 @@ Cohesion: 0.13
 Nodes (14): _boxes(), centroid(), corner_eyes(), _corners(), door_frames(), edge_dist(), hero_d(), pip() (+6 more)
 
 ### Community 139 - "ArchitectAI::Procedural::Mesh"
-Cohesion: 0.15
+Cohesion: 0.17
 Nodes (3): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Mesh
 
 ### Community 140 - "documents.py"
-Cohesion: 0.04
-Nodes (48): 3. Room data structures, 4. How engine operations become geometry, 5. Libraries (summary; see EXISTING_CAPABILITIES.md), 6. Tests, Architecture audit: the AI4 "House Design" workspace, CAD import and the drawing-profile / room-analysis engine, How one room is rebuilt alone (`house_rebuild_room`), _align() (+40 more)
+Cohesion: 0.05
+Nodes (39): CAD import and the drawing-profile / room-analysis engine, _align(), auto_profile(), _bbox(), _classify(), _stairs(), _storeys(), _annotate() (+31 more)
 
 ### Community 141 - "cad_bridge.py"
-Cohesion: 0.12
-Nodes (22): CAD automation import (knowledge, data, generators), cad_bridge functions (plain dict in, output file paths out), Could not be brought over, and why, Dependencies, Inventory: what the CAD repo holds vs what ARCHITECT AI had, Private files (never copied, never committed), Proposed actions for the lead (not registered by me), What is where (+14 more)
+Cohesion: 0.13
+Nodes (20): CAD automation import (knowledge, data, generators), cad_bridge functions (plain dict in, output file paths out), Could not be brought over, and why, Dependencies, Inventory: what the CAD repo holds vs what ARCHITECT AI had, Private files (never copied, never committed), Proposed actions for the lead (not registered by me), What is where (+12 more)
 
 ### Community 142 - "ArchitectAI::Simulation"
 Cohesion: 0.05
@@ -1065,7 +1081,7 @@ Nodes (9): ArchitectAI, ArchitectAI::Actions, ArchitectAI::ClimateSheets, Archit
 
 ### Community 143 - "PlanTools"
 Cohesion: 0.07
-Nodes (4): FloorplanOps, PlanTools, Edits, plan_of()
+Nodes (8): _design(), FloorplanOps, PlanTools, Storeys, draft(), Edits, failing(), plan_of()
 
 ### Community 144 - "audit_environment.py"
 Cohesion: 0.09
@@ -1076,7 +1092,7 @@ Cohesion: 0.15
 Nodes (12): Applied in the generator (this round), Catalogue reads (top sets), Civil Engineering Drawing, chapter 2 (591502960, Indian polytechnic text, 16 pages), Fourth round: books and more drawings, Furniture detail set (865851994, 10 sheets, furniture contractor), Plumbing Engineering Design Handbook, vol. 4 (ASPE; 561298583; copyrighted, facts only), Residential Interior Design: A Guide to Planning Spaces (Mitton and Nystuen, 3rd ed.; 555070829; copyrighted, facts in our own words), Saved list (owner's profile), 38 docs (+4 more)
 
 ### Community 147 - "ArchitectAI::MCP"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (6): ArchitectAI, ArchitectAI::Engine, ArchitectAI, ArchitectAI::MCP, ArchitectAI, ArchitectAI::RenderExport
 
 ### Community 148 - "AI7 — PROFESSIONAL ARCHITECTURAL MODELLING ENGINE"
@@ -1084,11 +1100,11 @@ Cohesion: 0.18
 Nodes (11): 7.10 AI7 acceptance, 7.1 Site and ground development, 7.2 Structural elements, 7.3 Complete wall systems, 7.4 Complete door systems, 7.5 Complete window systems, 7.6 Exterior and façade, 7.7 Staircases (+3 more)
 
 ### Community 149 - "ai_models/concept.py"
-Cohesion: 0.05
-Nodes (18): AI Studio implementation status (2026-12-03), Blocked (dependency) and missing, Implemented and tested, Implemented, partly verified, Round 2 (after the first install, 2026-12-03 evening), Round 3 (gaps closed, then three features), 2026-12-03 night, Round 2 (after the first install: upscale, sound, describe this view, day to night per scene), extend_canvas() (+10 more)
+Cohesion: 0.08
+Nodes (9): Round 2 (after the first install: upscale, sound, describe this view, day to night per scene), extend_canvas(), fit_mp(), paste_back(), pick_hd(), prepare(), run(), rb_words() (+1 more)
 
 ### Community 150 - "ArchitectAI::Presets::Preview"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Presets, ArchitectAI::Presets::Preview
 
 ### Community 151 - "Panel actions: drawing intelligence (room sections, elevations, ceiling plan, schedules, sheet)"
@@ -1111,17 +1127,17 @@ Nodes (9): 14.1 Full-system audit, 14.2 Quality scorecard, 14.3 Improvement regi
 Cohesion: 0.22
 Nodes (9): 9.1 Architectural drawings, 9.2 Interior drawings, 9.3 Construction drawings, 9.4 Annotation and dimensions, 9.5 Schedules, 9.6 Quantity and BOQ engine, 9.7 Export, 9.8 AI9 acceptance (+1 more)
 
-### Community 156 - "organic_trellis.py"
-Cohesion: 0.10
-Nodes (14): align(), J(), carve_outlets(), demons(), flow_deform(), load_glb(), mask_small(), place() (+6 more)
+### Community 156 - "bedroom_elevation"
+Cohesion: 0.13
+Nodes (16): _access_panel(), _art(), _beam_depth(), bedroom_elevation(), behind(), hb_top(), _door_elev(), living_elevation() (+8 more)
 
 ### Community 158 - "India building bye-laws: knowledge base for the planner"
 Cohesion: 0.11
 Nodes (18): Ahmedabad (Gujarat CGDCR 2017, D1 category), Bengaluru (DRAFT RMP 2031 zoning text, not in force; kept for reference), Bengaluru (RMP 2015 Zoning Regulations, published copy): read 2026-11-13, Both AIs agree with each other, no primary text read (not promoted), Chennai (TNCDBR 2019, base Gazette text, G.O. Ms. No. 18, 4 Feb 2019), Cross-check with ChatGPT and Gemini, Delhi (UBBL 2016, DDA compendium to 12 Feb 2020, with MPD-2021), Disagreements (+10 more)
 
 ### Community 159 - "plan_edit.py"
-Cohesion: 0.05
-Nodes (67): 7. Duplicated functionality and bottlenecks, _against(), ai_op(), aliases(), _apply(), Ask, _bbox(), best_wall() (+59 more)
+Cohesion: 0.04
+Nodes (68): 7. Duplicated functionality and bottlenecks, _against(), ai_op(), aliases(), _apply(), Ask, _bbox(), best_wall() (+60 more)
 
 ### Community 160 - "ARCHITECT AI — ULTIMATE MASTER DEVELOPMENT COMMAND (the owner's original wording, 2026-11-11)"
 Cohesion: 0.15
@@ -1133,39 +1149,39 @@ Nodes (8): 13.1 Main dashboard, 13.2 Project workspace, 13.3 Central AI Design i
 
 ### Community 162 - "os"
 Cohesion: 0.02
-Nodes (97): lines(), _health(), _slow(), GPU rules (16 GB laptop RTX 3080 Ti), aspect_box(), build_prompt(), canny(), cloud_engines() (+89 more)
+Nodes (117): lines(), _hash(), _load(), memory_mb(), run(), _save(), _still_there(), _pipeline() (+109 more)
 
 ### Community 163 - "_isometric"
 Cohesion: 0.10
-Nodes (28): _clip_convex(), _inside_convex(), _iso(), _iso_blocks(), add(), box(), ell(), ends() (+20 more)
+Nodes (29): _clip_convex(), _inside_convex(), _iso(), _iso_blocks(), add(), box(), ell(), ends() (+21 more)
 
-### Community 164 - "lib_a.py"
-Cohesion: 0.12
-Nodes (18): bar_counter(), bar_stool(), bed_bench(), bunk_bed(), chest_tall(), crib(), crockery_unit(), display_cabinet() (+10 more)
+### Community 164 - "solar_position"
+Cohesion: 0.11
+Nodes (9): required_overhang(), sun_times_h(), _jd(), shadow_ratio(), solar_position(), sun_paths(), sun_times(), _terms() (+1 more)
 
 ### Community 166 - "archcad/validation.py"
 Cohesion: 0.17
 Nodes (9): output_record(), ValidationTests, Check, _hash_file(), validate_deliverable_coverage(), validate_inventory(), validate_manifest_status(), validate_run() (+1 more)
 
-### Community 167 - "city_rules.py"
-Cohesion: 0.18
-Nodes (9): apply(), car_bay_mm(), _cars_needed(), _data(), _high_rise_line(), rules(), stair_flight_mm(), _stair_width() (+1 more)
+### Community 167 - "native.py"
+Cohesion: 0.13
+Nodes (9): HatchRegionTests, NativeScriptTests, tile_grid(), expected(), hatch_rects(), _pt(), script(), insert() (+1 more)
 
 ### Community 168 - ".build"
 Cohesion: 0.07
-Nodes (7): ArchitectAI::Procedural::Architecture, ArchitectAI::Procedural::Casework, ArchitectAI::Procedural::Furniture, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Kitchen, ArchitectAI::Procedural::Sanitary
+Nodes (12): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Biophilic, ArchitectAI::Procedural::Furniture, ArchitectAI::Procedural::Modify, ArchitectAI::Procedural::NeoClassical, ArchitectAI::Procedural::Patterns, ArchitectAI::Procedural::Sanitary (+4 more)
 
-### Community 169 - "test_site.py"
-Cohesion: 0.05
-Nodes (22): _area(), _dist_az(), feature_list(), horizon_profile(), _inside(), _line_x(), _num(), parse_maps_url() (+14 more)
+### Community 169 - "obstruction"
+Cohesion: 0.36
+Nodes (3): horizon_profile(), obstruction(), ObstructionTest
 
 ### Community 170 - "sections.py"
 Cohesion: 0.10
 Nodes (39): beam(), build_sheet(), chair_el(), core_console(), downlight(), fc_profile(), flutes(), keyplan() (+31 more)
 
-### Community 171 - ".build"
-Cohesion: 0.09
-Nodes (9): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::BenchmarkLiving, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::NeoClassical, ArchitectAI, ArchitectAI::Procedural (+1 more)
+### Community 171 - "ArchitectAI"
+Cohesion: 0.17
+Nodes (6): ArchitectAI, ArchitectAI::Procedural, ArchitectAI, ArchitectAI::Procedural, ArchitectAI, ArchitectAI::Procedural
 
 ### Community 172 - "ArchitectAI::FurniMaker"
 Cohesion: 0.09
@@ -1184,20 +1200,24 @@ Cohesion: 0.21
 Nodes (8): compatibility_for(), default_search_roots(), discover_yqarch(), health_report(), _system_dirs(), _text_hints(), YQArchInstallation, YQArchDiscoveryTests
 
 ### Community 176 - "AI7: professional architectural modelling (start-of-stage report, 2026-11-11)"
-Cohesion: 0.13
-Nodes (8): ARCHITECT AI 1.1.0 (2026-11-14), Evidence for this version, Known gaps in 1.1.0 (full list in the checklist), What is new since 0.3.0 (roadmap session, 2026-11-14), ARCHITECT AI: AI6 to AI14, the owner's master development command (2026-11-11), Rules for every stage, Stages, System-wide
+Cohesion: 0.12
+Nodes (13): Checklist state, Evidence, Hand-over: roadmap AI4–AI14 (roadmap session, 2026-11-14), Scripts and scratch files, Traps, ARCHITECT AI 1.1.0 (2026-11-14), Evidence for this version, Known gaps in 1.1.0 (full list in the checklist) (+5 more)
 
 ### Community 177 - "Batch 20: dwgmodels.com drawings studied (2026-11-12)"
 Cohesion: 0.33
 Nodes (5): Batch 20: dwgmodels.com drawings studied (2026-11-12), Compared with our generator, Drawing quality (what makes them read as professional), Planning patterns, What a complete drawing set holds
 
+### Community 178 - "ArchitectAI::Present"
+Cohesion: 0.07
+Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Present, ArchitectAI::Present::Cam
+
 ### Community 180 - "Design knowledge base in Architect AI"
 Cohesion: 0.40
 Nodes (4): Design knowledge base in Architect AI, Limits, Two copies, kept in step, Using it
 
-### Community 181 - "_variants"
-Cohesion: 0.16
-Nodes (12): _free_variants(), gen(), units(), _list(), _mirror(), _narrow_column_variants(), _narrow_variants(), _strip() (+4 more)
+### Community 181 - "planner.py"
+Cohesion: 0.06
+Nodes (42): Milestone 20 (2026-11-14): up to three options for the owner, alternatives(), _alternatives(), _area_of(), _areas(), _bbox(), _cost(), _differs() (+34 more)
 
 ### Community 182 - "Room sizes in real Indian builder flats"
 Cohesion: 0.40
@@ -1211,17 +1231,21 @@ Nodes (4): A. The owner's own designs (portfolio PDFs: a residence, plumbing, gy
 Cohesion: 0.40
 Nodes (4): Entries, Findings that change or confirm the generator, Scribd drawing-only documents: visual inspection log, Status (Phase 2 complete, 2026-11-11)
 
-### Community 186 - "cad_jobs.py"
-Cohesion: 0.17
-Nodes (9): job(), model_fixtures(), fx(), _pdf(), plan_from_scene(), _png(), runner(), _tidy() (+1 more)
+### Community 186 - "Any"
+Cohesion: 0.12
+Nodes (12): _bed_front(), _bedside(), _cove_detail(), _det_access(), _det_batten(), _det_ceiling(), _det_skirting(), _panel_spec() (+4 more)
 
-### Community 187 - "lib_d.py"
-Cohesion: 0.21
-Nodes (14): _arc_band(), armchair_cane(), armchair_swivel(), bar_stool_bolster(), bedside_round(), bench_boucle(), chandelier(), floor_lamp_arc() (+6 more)
+### Community 187 - "openings.py"
+Cohesion: 0.15
+Nodes (11): Q5: door and window families, static (2026-11-09), architrave(), door(), _frame(), gallery(), _leaf(), _mat(), _members() (+3 more)
 
 ### Community 188 - "enhance"
 Cohesion: 0.17
 Nodes (8): box_blur(), edge_gate(), edge_map(), luma(), region_merge(), ssim(), stats(), tilt_degrees()
+
+### Community 189 - "_Det"
+Cohesion: 0.06
+Nodes (17): _defs(), _Det, detail_sheets(), _eaves(), _floor(), _m(), _mid_floor(), _sheet() (+9 more)
 
 ### Community 190 - "ARCHITECT AI engine architecture (target and current)"
 Cohesion: 0.50
@@ -1231,9 +1255,9 @@ Nodes (3): ARCHITECT AI engine architecture (target and current), File-by-file p
 Cohesion: 0.50
 Nodes (3): Commits, Honest scope note, Implementation status: master command "Blender-to-SketchUp reverse engineering and procedural design engine"
 
-### Community 192 - "site_terrain.py"
-Cohesion: 0.15
-Nodes (14): _w5_terrain(), _area(), _clean_contours(), _clip_convex(), _clip_half(), cut_fill(), _dedupe(), _densify() (+6 more)
+### Community 192 - "test_w5_site.py"
+Cohesion: 0.06
+Nodes (38): _w5_massing(), _w5_terrain(), _area(), _centroid(), _clip_half(), _convex(), envelope(), _inside_all() (+30 more)
 
 ### Community 195 - "V"
 Cohesion: 0.06
@@ -1248,16 +1272,16 @@ Cohesion: 0.17
 Nodes (11): Components to build (the FurniMaker dialog), Feature matrix, Inferred data model, Pipeline, as the public pages describe it, Replica recon: FurniMesh and SUAPP AIM, for ARCHITECT AI FurniMaker, Scope, Screens, Size (+3 more)
 
 ### Community 198 - "ceiling_design.py"
-Cohesion: 0.06
-Nodes (41): _brk(), callouts_dogleg(), callouts_nc(), chains(), _cross(), _d1(), _d2(), _d3() (+33 more)
+Cohesion: 0.07
+Nodes (43): at(), _brk(), callouts_dogleg(), callouts_nc(), slots(), chains(), _d1(), _d2() (+35 more)
 
 ### Community 203 - "sidca-2027/concept.py"
-Cohesion: 0.06
-Nodes (46): _aniso(), area(), autocad_export(), bearing(), build_a001(), cell(), plan_at(), build_a002() (+38 more)
+Cohesion: 0.05
+Nodes (48): _aniso(), area(), autocad_export(), bearing(), build_a001(), cell(), plan_at(), build_a002() (+40 more)
 
 ### Community 204 - "dump"
-Cohesion: 0.03
-Nodes (27): dump(), profile(), _rects(), Built, Adjust, build(), in_room(), piece() (+19 more)
+Cohesion: 0.08
+Nodes (6): dump(), _rects(), AutoProfileTest, ConceptsTest, room_names(), RoomRebuildKeepsUnits
 
 ### Community 205 - "bim/__init__.py"
 Cohesion: 0.12
@@ -1267,29 +1291,29 @@ Nodes (13): BIM and IFC integration boundary, Current capabilities and limits, U
 Cohesion: 0.09
 Nodes (21): Better models and textures: the asset sources (added 2026-11-14), "Change this or that", Design Reader (added 2026-11-13), FurniMaker: a furniture photo to a SketchUp model, In a space of the project (added 2026-11-13), Island kitchens (added 2026-11-14), Limits, Organic lattice: the terracotta chandelier (added 2026-11-18, rebuilt as a true 3D lattice 2026-11-19) (+13 more)
 
-### Community 208 - "cad_inventory.py"
-Cohesion: 0.14
-Nodes (12): _geometry_key(), inventory(), _key(), _nesting(), walk(), summary(), _units(), _zero_length() (+4 more)
+### Community 208 - "test_cad_intake.py"
+Cohesion: 0.06
+Nodes (37): 720 degree VR tour: `render_start {type: 'tour', settings}`, render_start {type, settings}, compare(), _diff_counts(), _mm(), _geometry_key(), inventory(), _key() (+29 more)
 
 ### Community 209 - "site.py"
 Cohesion: 0.04
-Nodes (50): fetch_hourly(), facade_sun_hours(), horizon_alt(), required_overhang(), sun_at(), _cache_path(), compass(), _fetch() (+42 more)
+Nodes (52): _area(), _cache_path(), compass(), _dist_az(), feature_list(), _fetch(), fetch_archive_daily(), fetch_archive_wind() (+44 more)
 
 ### Community 210 - "CAD blocks: how the generator draws furniture, fixtures and entourage (2026-11-13)"
 Cohesion: 0.15
 Nodes (12): Bath planning (2026-11-14), CAD blocks: how the generator draws furniture, fixtures and entourage (2026-11-13), Conventions, Designed interior elevations and joinery details (2026-11-14), Drafting fixes made with the blocks (review of 5 generated sets, 2026-11-13), Kitchen and bath elevations, sections (2026-11-14), Real CAD blocks from the AutoCAD install (2026-11-14), Review rounds 2-4 (2026-11-13) (+4 more)
 
 ### Community 211 - "load_building"
-Cohesion: 0.03
-Nodes (45): BuildingError, load_building(), _num(), from_text(), parse(), fitted(), score(), bath_programme() (+37 more)
+Cohesion: 0.02
+Nodes (88): plan_audit(), fails(), _across(), BuildingError, _faces_court(), load_building(), _num(), Opening (+80 more)
 
 ### Community 212 - "_principled"
 Cohesion: 0.09
-Nodes (21): add_rig_fixtures(), _area(), backdrop(), build_fixtures(), ceiling_cap(), _emit_material(), fabric_height_pass(), final_detail_pass() (+13 more)
+Nodes (17): Round 6 (2026-11-21): teal fix and bed-cloth geometry, apply_fit_materials(), backdrop(), ceiling_cap(), fabric_height_pass(), final_detail_pass(), mirror_fix_pass(), plank_floor_pass() (+9 more)
 
-### Community 213 - "test_w5_site.py"
-Cohesion: 0.17
-Nodes (13): cone(), m2(), pad(), test_boundary_clips_and_mesh_is_up_facing(), test_cone_cut_and_fill_at_mid_level(), test_cone_volume_and_slope(), test_massing_concave_plot(), test_massing_far_gives_partial_top_floor() (+5 more)
+### Community 213 - "test_ai4_adjust.py"
+Cohesion: 0.16
+Nodes (7): Adjust, build(), in_room(), piece(), size(), Spec, Words
 
 ### Community 214 - "coohom_plan.py"
 Cohesion: 0.17
@@ -1303,13 +1327,9 @@ Nodes (11): Bathroom references from the owner (2026-11-14), Elevations and deta
 Cohesion: 0.13
 Nodes (14): 0. Source key, 1. What FurniMesh is, 2.1 Feature inventory and generation, 2.2 Components, assemblies, cabinets, custom furniture, 2.3 Joinery, materials, hardware, manufacturing, 2.4 Library, quality, standards, automation, UI, 2.5 Export, interop, performance, render, converter, pricing, 2.6 Other findings (+6 more)
 
-### Community 217 - "Integrated AI Interior Design & Architectural Generation: audit and plan (2026-11-07)"
-Cohesion: 0.12
-Nodes (15): 10. Image-based design workflow (P), 11. Plugin and external tool research (R; nothing installed), 12. Integrated end-to-end testing strategy (P), 13. Development milestones and dependencies (P), 14. Risks, limitations and unresolved decisions, 1. Current architecture and interior design capabilities (V), 2. Existing AI Design functionality (V), 4. What is already reusable (V) (+7 more)
-
 ### Community 218 - "two_rooms"
-Cohesion: 0.05
-Nodes (9): AirflowTest, BuildTest, DaylightTest, PatchTest, RadiationTest, SpecTest, SunTest, two_rooms() (+1 more)
+Cohesion: 0.14
+Nodes (4): AirflowTest, DaylightTest, PatchTest, two_rooms()
 
 ### Community 219 - "critique"
 Cohesion: 0.12
@@ -1327,25 +1347,21 @@ Nodes (11): 1. False-ceiling basics, 2. Ceiling types, 3. Gypsum ceiling framewo
 Cohesion: 0.20
 Nodes (10): D1 limits fixed (reveal returns, full-depth sills, GI C/L profiles), Professional visual quality audit, V1 flat colour materials, Gap closers: PBR, edge treatments, presentation cameras, renderer, styling, V2/V3 no lighting, viewport capture used as render, Rendering and material pipeline, Material record and SketchUp 2025+ PBR, Presentation cameras and viewport preview style (+2 more)
 
-### Community 224 - "wardrobe_kit.py"
-Cohesion: 0.08
-Nodes (36): Bay, _bays(), _board(), _callouts(), _clear_chain(), Comp, _comp_label(), _d_drawer() (+28 more)
+### Community 224 - "Pen"
+Cohesion: 0.13
+Nodes (6): bar_counter(), cubicle(), Pen, planter_tree(), tv_unit(), wardrobe()
 
 ### Community 227 - "nl.py"
-Cohesion: 0.08
-Nodes (25): _dim(), extend(), _finish_id(), _clampn(), _clauses(), _count(), _counts(), _Ctx (+17 more)
+Cohesion: 0.13
+Nodes (19): _dim(), extend(), _finish_id(), _clampn(), _clauses(), _count(), _counts(), _dims() (+11 more)
 
-### Community 228 - "blender_cycles.py"
-Cohesion: 0.15
-Nodes (8): clear(), main(), measure(), clay_mat(), emit_mat(), plain(), principled(), set_in()
+### Community 228 - "describe.py"
+Cohesion: 0.18
+Nodes (8): bath_programme(), _clean(), parse_llm(), parse_rules(), rooms_for(), setbacks(), to_brief(), DescribeTests
 
 ### Community 229 - "blender_link_server.py"
-Cohesion: 0.08
-Nodes (27): Fake, camera(), command(), import_obj(), inside(), kelvin_rgb(), lights(), listen() (+19 more)
-
-### Community 230 - "lib_c.py"
-Cohesion: 0.20
-Nodes (13): bar_unit(), _bottle(), _bulb(), deck_chair(), floor_lamp(), gaming_desk(), garden_bench(), patio_umbrella() (+5 more)
+Cohesion: 0.06
+Nodes (29): _expand(), resolve(), clear(), main(), measure(), camera(), command(), import_obj() (+21 more)
 
 ### Community 231 - "Bedroom references: what the owner's set teaches"
 Cohesion: 0.18
@@ -1356,36 +1372,32 @@ Cohesion: 0.15
 Nodes (3): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::BenchmarkResidence
 
 ### Community 233 - "Render Studio actions (for the panel / UI agent)"
-Cohesion: 0.15
-Nodes (12): 720 degree VR tour: `render_start {type: 'tour', settings}`, ARCHITECT AI Render, round 3 (lighting, resolutions, passes, frame sequences), Draft first, then render again in higher resolution, Output, Registration lines (not applied by this agent), render_cameras {}, render_cancel {id}, render_caps {} (+4 more)
-
-### Community 234 - "missing"
 Cohesion: 0.18
-Nodes (5): present_style, IntakeTests, missing(), prefill(), to_brief()
+Nodes (10): ARCHITECT AI Render, round 3 (lighting, resolutions, passes, frame sequences), Draft first, then render again in higher resolution, Output, Registration lines (not applied by this agent), render_cameras {}, render_cancel {id}, render_caps {}, render_gallery {folder?} (+2 more)
 
 ### Community 236 - "Site and climate: panel actions"
 Cohesion: 0.33
 Nodes (5): Actions, Registration (done by the owner of those files), Site and climate: panel actions, `site_lookup` result (`data`), `site_sun` result
 
 ### Community 237 - "Sketch"
-Cohesion: 0.08
-Nodes (13): Constraint, ConstraintError, _rank(), Sketch, r(), _solve_linear(), SolveResult, ConstraintSolverTests (+5 more)
+Cohesion: 0.11
+Nodes (9): Constraint, ConstraintError, _rank(), Sketch, r(), _solve_linear(), SolveResult, ConstraintSolverTests (+1 more)
 
 ### Community 238 - "ArchitectAI::Presets"
-Cohesion: 0.12
-Nodes (3): ArchitectAI, ArchitectAI::Presets, ArchitectAI::Presets::Steps
+Cohesion: 0.09
+Nodes (6): ArchitectAI, ArchitectAI::Actions, ArchitectAI::DesignNL, ArchitectAI, ArchitectAI::Presets, ArchitectAI::Presets::Steps
 
 ### Community 239 - "plan_story"
 Cohesion: 0.12
 Nodes (8): ground_entry(), parse_story(), pick_room(), plan_story(), room_graph(), of(), rooms_path(), story_from_model()
 
-### Community 240 - "room_design.py"
-Cohesion: 0.16
-Nodes (6): ask(), distinct(), main(), overlap(), recount(), salvage()
+### Community 240 - "place"
+Cohesion: 0.15
+Nodes (8): place(), car_side(), insert(), insert_point(), person(), shrub(), tree(), tree_plan()
 
-### Community 241 - "site_massing.py"
-Cohesion: 0.22
-Nodes (10): _w5_massing(), _area(), _centroid(), _clip_half(), _convex(), envelope(), _inside_all(), massing() (+2 more)
+### Community 241 - "check_vastu"
+Cohesion: 0.21
+Nodes (4): MandalaTests, check_vastu(), judge(), Mandala
 
 ### Community 242 - "ArchitectAI::Recipes"
 Cohesion: 0.10
@@ -1395,17 +1407,17 @@ Nodes (4): ArchitectAI, ArchitectAI::Recipes, ArchitectAI::Recipes::Ctx, Archite
 Cohesion: 0.22
 Nodes (8): Batch E (2026-11-14, 5 images, `A:\AUTO CAD\references\kitchens\2026-11-14e\`), Elevations: the working-drawing convention, Ergonomic clearances, Kitchen references from the owner (2026-11-14), Plan types (with sizes), Plans and other sheets in a full kitchen set, Restaurant and commercial kitchens (the restaurant-layout references), What the generator takes from these (in order)
 
-### Community 244 - "Panel actions: floor plan screen"
+### Community 244 - "architect_engine/models.py"
 Cohesion: 0.06
-Nodes (22): NOT IMPLEMENTED, 1. `floor_info {}`, 2. `floor_set {storey, room_height_mm?, slab_mm?, ceiling_mm?}`, 3. `floor_add {where: "above" | "below", confirm?}`, 4. `floor_opacity {walls_pct?, floors_pct?, reset?}`, 6. `plan_tool_apply {tool, variant?, room_id?, wall?, offset_mm?, width_mm?, depth_mm?, size_mm?, sill_mm?, height_mm?, grid_mm?, use?, corner?, to_room_id?, door?, floor?}`, How a change is made, Nothing is shown as "Soon" (+14 more)
+Nodes (22): NOT IMPLEMENTED, 4. How engine operations become geometry, 6. `plan_tool_apply {tool, variant?, room_id?, wall?, offset_mm?, width_mm?, depth_mm?, size_mm?, sill_mm?, height_mm?, grid_mm?, use?, corner?, to_room_id?, door?, floor?}`, _inside_tri(), s(), w(), apply(), choose() (+14 more)
 
-### Community 245 - "test_cad_intake.py"
-Cohesion: 0.24
-Nodes (7): read(), sha256(), _centre(), _ends(), quality(), _quantile(), QualityTest
+### Community 245 - "_Ctx"
+Cohesion: 0.17
+Nodes (6): _Ctx, _defaults(), _field(), _generator_reads(), _limits(), _source()
 
 ### Community 246 - "cli.py"
-Cohesion: 0.04
-Nodes (37): at(), _subtract(), _atomic_json_write(), build_parser(), generate_benchmark(), _hash(), main(), _write_new() (+29 more)
+Cohesion: 0.09
+Nodes (18): _atomic_json_write(), build_parser(), generate_benchmark(), _hash(), main(), _write_new(), DXFError, DXFReport (+10 more)
 
 ### Community 247 - "plan_walk"
 Cohesion: 0.16
@@ -1416,56 +1428,60 @@ Cohesion: 0.08
 Nodes (34): annotate(), build(), ceil_lines(), ceilings(), Cv, datum(), dim(), ghost() (+26 more)
 
 ### Community 249 - "room_picture"
-Cohesion: 0.20
-Nodes (3): Gate, room_picture(), Stats
+Cohesion: 0.07
+Nodes (6): Gate, Mapping, Pipeline, room_picture(), Stats, Verdicts
 
 ### Community 250 - "Ceiling, dining and restaurant references: what the owner's set teaches"
 Cohesion: 0.12
 Nodes (15): 10.1 Types and where each goes, 10.2 Gypsum board frame (survey table), 10.3 The owner's CAD sheets (how they draw it), 10.4 What the generator takes from this, 10. Owner's false-ceiling market survey and frame details (2026-11-15, `A:\AUTO CAD\references\ceilings\2026-11-15c\`), 1. False-ceiling profiles (cove and drop sections), 2. Suspension system (drawn in every section), 3. Reflected ceiling plan (RCP) conventions (+7 more)
 
+### Community 251 - "archcad/ifc_export.py"
+Cohesion: 0.16
+Nodes (4): _subtract(), _box_axes(), _export_level(), _matrix()
+
 ### Community 252 - "Living and dining references: what the owner's set teaches"
 Cohesion: 0.33
 Nodes (5): 1. Plan conventions, 2. Elevation conventions (the main lesson), 3. Superhatch (rendered) version, 4. What the generator takes from this, Living and dining references: what the owner's set teaches
 
-### Community 253 - "test_joinery.py"
-Cohesion: 0.21
-Nodes (8): JoineryTests, carcass_parts(), cutting_list(), hinges(), modules(), Part, shutters(), wardrobe_parts()
+### Community 253 - "architect_engine/validation.py"
+Cohesion: 0.17
+Nodes (8): _bth1(), _by_room(), glazed_windows(), _kb(), _kit1(), params_for(), _room_of(), _rul1()
 
 ### Community 254 - "Structural grid for Indian houses (G to G+3): rules the generator follows"
 Cohesion: 0.33
 Nodes (5): Not confirmed, Owner brief additions (CONSTRUCTION_BRIEF.md, via coordinator), Rules adopted (and where they come from), Sources (public pages read, summarised in my own words), Structural grid for Indian houses (G to G+3): rules the generator follows
 
 ### Community 255 - "subprocess"
-Cohesion: 0.04
-Nodes (36): _expand(), resolve(), BridgeError, call(), handle(), main(), _recv(), _browser() (+28 more)
-
-### Community 256 - "ArchitectAI::RenderStudio"
-Cohesion: 0.10
-Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::RenderStudio, ArchitectAI::RenderStudio::Refused
+Cohesion: 0.03
+Nodes (57): AI9: drawings and documentation, BridgeError, call(), handle(), main(), _recv(), _browser(), export() (+49 more)
 
 ### Community 257 - "ArchitectAI::Panel"
 Cohesion: 0.06
-Nodes (11): ArchitectAI::Inspector::SelectionWatch, ArchitectAI, ArchitectAI::Jobs, ArchitectAI, ArchitectAI::AppObserver, ArchitectAI, ArchitectAI::Panel, ArchitectAI (+3 more)
+Nodes (10): ArchitectAI, ArchitectAI::Jobs, ArchitectAI, ArchitectAI::AppObserver, ArchitectAI, ArchitectAI::Panel, ArchitectAI, ArchitectAI::Workspace (+2 more)
 
-### Community 258 - "hashlib"
-Cohesion: 0.05
-Nodes (27): What is now used by the engine and copilot, Stage 7: preview, UI contract (Site page), _adapt(), alternatives(), analyse(), cached_read(), changes() (+19 more)
+### Community 258 - "knowledge/__init__.py"
+Cohesion: 0.15
+Nodes (12): What is now used by the engine and copilot, answer(), for_room(), rule(), rules(), _score(), search(), value() (+4 more)
 
 ### Community 259 - "sidca-2027/layout.py"
-Cohesion: 0.24
-Nodes (22): _base_text(), build(), _callout(), _dash(), _dash_poly(), _dim(), _dimensions(), _door() (+14 more)
+Cohesion: 0.19
+Nodes (26): _bar_flutes(), arc(), f(), _base_text(), build(), _callout(), _dash(), _dash_poly() (+18 more)
 
 ### Community 261 - "intake.py"
-Cohesion: 0.13
-Nodes (6): ask(), check(), Question, questions_lisp(), read_answers(), _text()
+Cohesion: 0.09
+Nodes (11): present_style, IntakeTests, ask(), check(), missing(), prefill(), Question, questions_lisp() (+3 more)
 
-### Community 262 - "_geometry"
-Cohesion: 0.18
-Nodes (11): _areas(), _bbox(), geom(), _geometry(), _lay(), _leaves(), _refine(), ev() (+3 more)
+### Community 262 - "engine/tests/test_validation.py"
+Cohesion: 0.15
+Nodes (6): Status (2026-11-09), Validation engine (design, V1), render_status {id}, result(), ValidationTest, The job contract (all three tools)
+
+### Community 263 - ".transformed"
+Cohesion: 0.15
+Nodes (3): blank(), transform_extras(), _corner()
 
 ### Community 264 - "AI track - AI9 to AI14 (2026-11-12)"
-Cohesion: 0.14
-Nodes (10): AI10-M1: materials, views and renderer adapters, AI12-M1: the project pipeline (`pipeline.py`, job `project.pipeline`, action `project_pipeline`), AI13-M1: dashboard and health (`health.py`, job `system.health`, action `dashboard`, panel tab "Dashboard", `tools/setup_check.ps1`), AI14: the scorecard and the loop (`tools/scorecard.py`, `docs/SCORECARD.md`), AI9-M1: documents from the model (`documents.py`, job `documents.export`, action `house_documents`), AI track - AI9 to AI14 (2026-11-12), Renderer adapters (AI10.4), AI10: materials, lighting, rendering (+2 more)
+Cohesion: 0.11
+Nodes (13): Stage 6: validation, AI10-M1: materials, views and renderer adapters, AI11-M1: rule engine and defect register (`validation.py`), AI12-M1: the project pipeline (`pipeline.py`, job `project.pipeline`, action `project_pipeline`), AI13-M1: dashboard and health (`health.py`, job `system.health`, action `dashboard`, panel tab "Dashboard", `tools/setup_check.ps1`), AI14: the scorecard and the loop (`tools/scorecard.py`, `docs/SCORECARD.md`), AI9-M1: documents from the model (`documents.py`, job `documents.export`, action `house_documents`), AI track - AI9 to AI14 (2026-11-12) (+5 more)
 
 ### Community 265 - "Hand-over: Coohom-style screens (paused 2026-11-15, 5-hour limit)"
 Cohesion: 0.40
@@ -1473,51 +1489,51 @@ Nodes (4): Hand-over: Coohom-style screens (paused 2026-11-15, 5-hour limit), Kn
 
 ### Community 266 - "ArchitectAI::AIViewRender"
 Cohesion: 0.06
-Nodes (6): ArchitectAI, ArchitectAI::Actions, ArchitectAI::AIStudio, ArchitectAI, ArchitectAI::Actions, ArchitectAI::AIViewRender
+Nodes (4): ArchitectAI, ArchitectAI::Actions, ArchitectAI::AIStudio, ArchitectAI::AIViewRender
 
-### Community 267 - "unittest"
+### Community 267 - "json"
 Cohesion: 0.02
-Nodes (43): Milestone 10 (2026-11-13): typical floor round a core, and a narrow-plot house (checklist item 2e, part 2), apply_tier(), compare(), estimate(), load_rates(), quantities(), _wall_key(), plate() (+35 more)
+Nodes (53): cached_read(), consistency(), explain(), missing_pieces(), save_options(), boq(), rates_template(), _chat() (+45 more)
 
 ### Community 268 - "test_render_ai.py"
 Cohesion: 0.21
 Nodes (4): Cameras, Plan, rect(), Story
 
 ### Community 269 - "CadChecks"
-Cohesion: 0.12
-Nodes (14): CadChecks, good(), res(), swap_door(), act(), t(), answer(), args_text() (+6 more)
+Cohesion: 0.24
+Nodes (4): CadChecks, good(), res(), swap_door()
 
 ### Community 271 - "render_tiles"
-Cohesion: 0.17
-Nodes (10): meter(), meter_clay(), pass_target(), plan_tiles(), progress(), read_png(), render_region(), render_tiles() (+2 more)
+Cohesion: 0.14
+Nodes (12): meter(), meter_clay(), pass_target(), plan_tiles(), progress(), read_png(), render_region(), render_tiles() (+4 more)
 
 ### Community 272 - "ArchitectAI::Procedural::Tools"
-Cohesion: 0.10
-Nodes (4): ArchitectAI::Procedural::Validate, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Tools
+Cohesion: 0.09
+Nodes (6): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Architecture, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Tools
 
 ### Community 275 - "plot.py"
 Cohesion: 0.14
-Nodes (12): to_brief(), area(), buildable(), _clip(), edge_roles(), from_sides(), is_convex(), largest_rect() (+4 more)
+Nodes (11): area(), buildable(), _clip(), edge_roles(), from_sides(), is_convex(), largest_rect(), normalise() (+3 more)
 
-### Community 276 - "run.py"
-Cohesion: 0.26
-Nodes (5): RunManifestTests, create_run(), InputRecord, record_output(), sha256_file()
+### Community 276 - "DesignSpecTest"
+Cohesion: 0.21
+Nodes (3): DesignSpecTest, _ops(), _zones()
 
 ### Community 277 - "plan_features.py"
 Cohesion: 0.10
 Nodes (27): apply(), beam_rect(), _column_at(), door_ok(), _E(), _furniture_hit(), _hit(), niche_ok() (+19 more)
 
-### Community 278 - "AI6: complete house design intelligence (start-of-stage report, 2026-11-11)"
-Cohesion: 0.20
-Nodes (8): 1. What exists (verified in code), 2. What is missing for AI6, 3. Dependencies and risks, 4. Milestones, 5. Acceptance criteria (from the command), AI6: complete house design intelligence (start-of-stage report, 2026-11-11), consistency(), suggest()
+### Community 278 - "room_ceiling"
+Cohesion: 0.14
+Nodes (7): _ceil_symbols(), _ceil_symbols_geom(), _cut_mark(), _lvl_tags(), room_ceiling(), _round_pts(), _round_rect()
 
 ### Community 279 - "lib"
-Cohesion: 0.11
-Nodes (28): dressing_table(), study_desk_kids(), _base_run(), breakfast_counter(), coat_rack_wall(), coat_stand(), console_table(), executive_chair() (+20 more)
+Cohesion: 0.04
+Nodes (87): bar_counter(), bar_stool(), bed_bench(), bunk_bed(), chest_tall(), crib(), crockery_unit(), _dining_set() (+79 more)
 
-### Community 280 - "tmp"
-Cohesion: 0.24
-Nodes (5): plan(), PreviewAndIntakeTest, RobustnessTest, tmp(), VersionsTest
+### Community 280 - "test_parametric.py"
+Cohesion: 0.23
+Nodes (4): ParametricEditTests, rooms(), EditError, parse_edit()
 
 ### Community 282 - "Architectural design and CAD drafting reference"
 Cohesion: 0.08
@@ -1528,68 +1544,72 @@ Cohesion: 0.08
 Nodes (25): Architectural Symbols (17), Automation route (original plan, updated by the results above), Block Tools (29), Building Components (21), Check adn Correct (17), Curve Tools (21), Decoration Components (30), Dimension Draw (26) (+17 more)
 
 ### Community 284 - "_axonometric"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (9): _axo_extent(), _axo_faces(), _axonometric(), _bubble(), explode_block(), org(), _explode(), _iso() (+1 more)
 
 ### Community 285 - "box"
 Cohesion: 0.04
-Nodes (13): ShadowTest, box(), restaurant_fixtures(), ArcFitTests, ellipse(), ProgrammeTests, C4MasterPlanTests, reach() (+5 more)
+Nodes (11): ShadowTest, box(), ArcFitTests, ellipse(), C4MasterPlanTests, reach(), graph(), MasterPlanTests (+3 more)
 
-### Community 286 - "ai_models/upscale.py"
-Cohesion: 0.16
-Nodes (11): lap_var(), main(), build_rrdb(), __init__(), finish_size(), load_model(), main(), main_ncnn() (+3 more)
+### Community 286 - "piece_edits.py"
+Cohesion: 0.24
+Nodes (7): check_finishes(), _clauses(), _look(), _mm(), parse(), _piece(), _size()
 
 ### Community 287 - "_axon_view"
 Cohesion: 0.09
 Nodes (20): Actions, Climate and environment sheets: panel actions, Engine jobs (`server.py KINDS`), Known limits, Options spec (`spec`, all keys optional), Registration (done 2026-11-15: main.rb loads `climate_sheets`; actions.rb PUBLIC has build, spec_from_prompt, list; before that the page answered "Unknown action"), The sheets, Update 2026-11-16 (later): every storey, real model in the axonometric, two-floor section (+12 more)
 
-### Community 289 - "test_organic_trellis.py"
-Cohesion: 0.15
-Nodes (5): Live, OrganicLatticeTest, box(), TrellisHelpers, write_glb()
-
 ### Community 290 - "VOLUME X: PROFESSIONAL VASTU SHASTRA, ASTRO-VASTU & REMEDIAL ARCHITECTURE"
 Cohesion: 0.11
 Nodes (18): Ch 41. Vastu Foundations — Compass Mapping, 16 Zones, 32 Entrance Padas & 5 Elements, Ch 42. Residential Vastu Engineering (Room-by-Room & MEP Integration), Ch 43. Commercial, Office, Retail, Restaurant & Hospitality Vastu, Ch 44. Professional Vastu Remedies & Non-Structural Architectural Corrections, Ch 45. Vastu–Modern Architecture Reconciliation Protocol (4-Tier Priority Matrix), Ch 46. Independent House / Villa vs. High-Rise Apartment Vastu Engineering, Ch 47. Entrance, Foyer, Living, Dining & Brahmasthan Deep Vastu, Ch 48. Kitchen, Utility & Store Room Deep Vastu (+10 more)
 
+### Community 291 - "_flatten"
+Cohesion: 0.13
+Nodes (9): _arc_pts(), available(), _bulge(), fit(), _flatten(), T(), geometry(), CadLibTest (+1 more)
+
 ### Community 292 - "thumb_blender.py"
-Cohesion: 0.22
-Nodes (18): area(), build_material(), camera(), card(), lin(), main(), make_board(), mean_luminance() (+10 more)
+Cohesion: 0.15
+Nodes (23): area(), build_material(), camera(), card(), lin(), main(), make_board(), mean_luminance() (+15 more)
 
 ### Community 293 - "Master directive 2026-11-22: FurniMaker × FurniMesh × SUAPP × Replica"
 Cohesion: 0.29
 Nodes (6): D1: research report (done 2026-11-22), D2: master feature matrix, D3: technical architecture, D4: roadmap, Master directive 2026-11-22: FurniMaker × FurniMesh × SUAPP × Replica, Status
 
-### Community 294 - "json"
-Cohesion: 0.03
-Nodes (76): 2. The Ollama layer: every call site, One command, the same room again: the saved specification (added 2026-11-13), rates_template(), _fetch(), check(), check_frame_doors(), check_input_shape(), chat() (+68 more)
+### Community 294 - "hashlib"
+Cohesion: 0.08
+Nodes (29): RunManifestTests, create_run(), InputRecord, record_output(), sha256_file(), available(), chat(), compare() (+21 more)
 
 ### Community 295 - ".context"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (3): ArchitectAI, ArchitectAI::Actions, ArchitectAI::ModelDrawings::Scope
 
 ### Community 296 - "Wall panelling, feature walls, jali and curved work"
 Cohesion: 0.15
 Nodes (12): 10. Wardrobes (how they are built), 11. Rules for the generator, 1. What a feature wall is, 2. Styles, 3. Frameworks, 4. Gypsum board on a GI frame (flat modern wall or ceiling), 5. POP panelling and POP jali, 6. MDF panelling (+4 more)
 
+### Community 298 - "test_arch_beams.py"
+Cohesion: 0.20
+Nodes (4): _beam(), _design(), TestBuild, TestStrategy
+
 ### Community 300 - "build"
-Cohesion: 0.10
-Nodes (23): _arrow(), build(), box(), _ck(), _cut_marker(), _datum(), _detail(), _drawer_groups() (+15 more)
+Cohesion: 0.09
+Nodes (22): _arrow(), _blocks(), build(), choose_layout(), _colw(), _cut_marker(), _datum(), _draw_table() (+14 more)
 
 ### Community 302 - ".build"
-Cohesion: 0.29
-Nodes (3): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Structure
+Cohesion: 0.19
+Nodes (4): ArchitectAI::Procedural::Validate, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Structure
 
 ### Community 303 - "design_plan.py"
-Cohesion: 0.06
-Nodes (26): mood_concept(), palettes(), resolve_concept(), resolve_style(), words(), _apply(), _ask(), avoided() (+18 more)
+Cohesion: 0.05
+Nodes (26): restyle(), apply(), difference(), _family(), _rt(), _apply(), _ask(), avoided() (+18 more)
 
 ### Community 304 - "normalize"
-Cohesion: 0.22
-Nodes (5): normalize(), _normalize(), room_of(), translated(), Words
+Cohesion: 0.25
+Nodes (4): normalize(), room_of(), resolve_scope(), Words
 
-### Community 305 - "cad_intake.py"
-Cohesion: 0.27
-Nodes (6): compare(), _diff_counts(), _mm(), dwg_release(), intake(), write()
+### Community 305 - "budget.py"
+Cohesion: 0.25
+Nodes (6): apply_tier(), compare(), estimate(), load_rates(), quantities(), _wall_key()
 
 ### Community 306 - ".run"
 Cohesion: 0.17
@@ -1607,29 +1627,29 @@ Nodes (14): Ch 25. 14-Stage Site Execution Sequence, BOQ Measurement (IS 1200) &
 Cohesion: 0.23
 Nodes (3): QueueTests, PlannedOperation, SerializedCommandQueue
 
-### Community 310 - "plot_site.py"
-Cohesion: 0.15
-Nodes (7): _bbox(), _hit(), plan(), _world(), margins(), Margins, Site
+### Community 310 - "floorplate.py"
+Cohesion: 0.27
+Nodes (5): Milestone 10 (2026-11-13): typical floor round a core, and a narrow-plot house (checklist item 2e, part 2), plate(), _plate(), _shift(), Unsupported
 
 ### Community 311 - "AI12 — COMPLETE END-TO-END PROJECT PRODUCTION"
 Cohesion: 0.29
 Nodes (7): 12.1 Full project pipeline, 12.2 Workflow orchestration, 12.3 Partial regeneration, 12.4 Versioning, 12.5 Project delivery, 12.6 AI12 acceptance, AI12 — COMPLETE END-TO-END PROJECT PRODUCTION
 
-### Community 312 - "mesh_tools.py"
-Cohesion: 0.21
-Nodes (10): available(), _from_o3d(), main(), _o3d(), process(), process_in_venv(), remove_floaters(), selftest() (+2 more)
+### Community 312 - "draft"
+Cohesion: 0.27
+Nodes (6): draft(), fit_candidates(), min_footprint_m2(), programme_box(), _reason(), _smaller()
 
 ### Community 313 - "draft"
-Cohesion: 0.22
-Nodes (3): Coordination, draft(), Record
+Cohesion: 0.16
+Nodes (5): AI6: house intelligence (done, e192514), Budget, Coordination, draft(), Record
 
 ### Community 314 - "CLIs"
 Cohesion: 0.20
 Nodes (9): C. Candidates investigated (not installed unless listed above), CLIs, enhance.py (B, optional, GPU-heavy), Installed, Local AI models (hybrid renderer), models.py, Skipped / not done, upscale.py (A, always available offline) (+1 more)
 
-### Community 316 - "resolve"
-Cohesion: 0.24
-Nodes (3): _name_words(), resolve(), Resolve
+### Community 316 - "assets.py"
+Cohesion: 0.07
+Nodes (22): The preset object, 7. Image understanding (AI5 so far), _de(), _mood_candidates(), mood_concept(), _name_words(), palettes(), relative() (+14 more)
 
 ### Community 317 - "enhance"
 Cohesion: 0.14
@@ -1640,19 +1660,15 @@ Cohesion: 0.18
 Nodes (7): AI4 natural-language interior design engine: technical audit, FAILED TESTS, IMPLEMENTED (tested), PARTIALLY IMPLEMENTED, VERIFIED SKETCHUP RESULTS, ground(), Ground
 
 ### Community 319 - "MainPieces"
-Cohesion: 0.07
-Nodes (11): Acceptance, eff(), fake(), post(), Job, MainPieces, spy(), Plan (+3 more)
-
-### Community 320 - "Plan"
-Cohesion: 0.23
-Nodes (3): Plan, deco(), register()
+Cohesion: 0.06
+Nodes (12): Acceptance, eff(), fake(), post(), Job, LiveFindings, spy(), Options (+4 more)
 
 ### Community 321 - "re"
-Cohesion: 0.05
-Nodes (38): canon(), named(), rooms_named(), rule_add(), phrase_key(), assistant(), reuse_finish(), roles() (+30 more)
+Cohesion: 0.03
+Nodes (69): assistant(), reuse_finish(), roles(), job(), _map_room(), model_fixtures(), fx(), _pdf() (+61 more)
 
 ### Community 323 - "_uvraster.py"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (5): install(), interpolate(), rasterize(), RasterizeCudaContext, selftest()
 
 ### Community 325 - "model.py"
@@ -1660,8 +1676,12 @@ Cohesion: 0.30
 Nodes (9): ProjectValidationTests, Opening, Point2D, Project, Room, room_names(), Storey, validate_project() (+1 more)
 
 ### Community 326 - "_lamp"
-Cohesion: 0.18
-Nodes (6): add_fit_lights(), fit_light(), _lamp(), lm_to_w(), room_fill(), wardrobe_fill()
+Cohesion: 0.13
+Nodes (13): add_fit_lights(), add_rig_fixtures(), _area(), build_fixtures(), _emit_material(), fit_light(), _glow_bar(), _lamp() (+5 more)
+
+### Community 327 - "RenderQC"
+Cohesion: 0.17
+Nodes (4): AI10: materials, lighting, rendering, DetailViews, _png(), RenderQC
 
 ### Community 328 - "Wardrobe references (owner batch, 2026-11-15)"
 Cohesion: 0.25
@@ -1675,9 +1695,13 @@ Nodes (17): 1. `object_selected`, 2. `object_set`, 3. `object_material_replace`,
 Cohesion: 0.11
 Nodes (3): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Manufacturing
 
+### Community 331 - ".circle"
+Cohesion: 0.11
+Nodes (6): ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Casework, ArchitectAI, ArchitectAI::Procedural, ArchitectAI::Procedural::Kitchen
+
 ### Community 332 - "Existing capabilities: what the AI4 House Design workspace can already do"
-Cohesion: 0.25
-Nodes (7): 1. What a plain-language request can change today, 2. Other design routes already in the product, 4. Materials and finishes, 5. Ceilings, lighting, floors, walls, openings, 6. Execution, undo, history, QA, 8. Gaps relevant to a natural-language interior-design engine, Existing capabilities: what the AI4 House Design workspace can already do
+Cohesion: 0.22
+Nodes (8): 1. What a plain-language request can change today, 2. Other design routes already in the product, 4. Materials and finishes, 5. Ceilings, lighting, floors, walls, openings, 6. Execution, undo, history, QA, 7. Tests, 8. Gaps relevant to a natural-language interior-design engine, Existing capabilities: what the AI4 House Design workspace can already do
 
 ### Community 333 - ".steps"
 Cohesion: 0.16
@@ -1704,8 +1728,12 @@ Cohesion: 0.25
 Nodes (8): 4.1 Indian and international design practices, 4.2 Sustainability and environmental design, 4.3 Accessibility and ergonomics, 4.4 Project collaboration and data integrity, 4.5 Interoperability, 4.6 Searchable knowledge and design library, 4.7 Security and reliability, 4. ADDITIONAL ESSENTIAL SYSTEM-WIDE CAPABILITIES
 
 ### Community 339 - "ArchitectAI::ModelDetail"
-Cohesion: 0.26
+Cohesion: 0.23
 Nodes (3): ArchitectAI, ArchitectAI::ModelDetail, ArchitectAI::ModelDetail::Rooms
+
+### Community 340 - "ceiling_details.py"
+Cohesion: 0.20
+Nodes (4): cove_at_wall(), curtain_pocket(), slat_raft(), void_bullnose()
 
 ### Community 342 - "glass_pass"
 Cohesion: 0.25
@@ -1719,10 +1747,6 @@ Nodes (8): Adapter policy, Generation flow, Modules, Platform architecture, Prin
 Cohesion: 0.29
 Nodes (6): Archive, Handover 2026-11-17: bedroom 39 photo match, local AI tools, FurniMaker, Owner's standing orders (also in Claude memory), Proof harness trap, State of bedroom 39 (reference: A:\SKETCHUP\ArchitectAI Models\_references\owner_refs_2026-11-15_renders\39_bedroom_beige_glass_wardrobe_loop_pendant.jpg, private), Tools added
 
-### Community 345 - "cad_preview.py"
-Cohesion: 0.36
-Nodes (4): _colour(), _flatten(), preview_svg(), xy()
-
 ### Community 346 - "from_brief"
 Cohesion: 0.18
 Nodes (5): from_brief(), Apartment, com(), Commercial, plans()
@@ -1731,9 +1755,9 @@ Nodes (5): from_brief(), Apartment, com(), Commercial, plans()
 Cohesion: 0.19
 Nodes (9): baked(), box(), collide(), freeze(), mk(), rr_ray(), sheet(), sheet_rr() (+1 more)
 
-### Community 348 - "Ecosystem audit — Phase 1 of the unified platform directive"
-Cohesion: 0.18
-Nodes (10): 1. Project inventory, 3. Duplicate matrix, 4. Integration compatibility matrix, 5. Missing-features matrix (directive vs evidence), 6. Dependency map, 7. Technical-debt report, 8. Reusable-code inventory, 9. Existing test / validation report (+2 more)
+### Community 348 - "_chat"
+Cohesion: 0.06
+Nodes (29): 2. The Ollama layer: every call site, Stage 2: design intent (Ollama), 1. Layers and process boundaries, 2. Ruby side, 3. Engine side, 5. Where a new module can attach without replacing anything, Module dependency map: AI4 House Design, 1. Project inventory (+21 more)
 
 ### Community 350 - "Batch 04: Indian house floor plans (queue items 487–502)"
 Cohesion: 0.17
@@ -1743,29 +1767,25 @@ Nodes (11): Batch 04: Indian house floor plans (queue items 487–502), Q487/Q48
 Cohesion: 0.17
 Nodes (11): Batch 17: owner's reference plans (marked correct by the owner, 2026-11-12), R1. Mixed-use, 80' x 60' plot: shops and godowns below, four flats above, R2. 60' x 34' floor, two 2BHK flats either side of a stair and lift, R3. Independent house, ground floor (2153 sq ft), R4. 60' x 40' floor, two flats round a stair and lift, R5. Compact 2BHK (about 550 sq ft carpet), R6. Tower typical floor (four flats, 634-853 sq ft carpet), R7. 1BHK (about 400 sq ft) (+3 more)
 
-### Community 353 - "Inspiration library: panel actions (`presets_*`)"
-Cohesion: 0.29
-Nodes (6): Built-in presets (35), Inspiration library: panel actions (`presets_*`), `presets_add`, `presets_list`, `presets_remove`, Test in SketchUp (Ruby console, a house already built)
+### Community 353 - "Panel actions: floor plan screen"
+Cohesion: 0.22
+Nodes (8): 1. `floor_info {}`, 2. `floor_set {storey, room_height_mm?, slab_mm?, ceiling_mm?}`, 3. `floor_add {where: "above" | "below", confirm?}`, 4. `floor_opacity {walls_pct?, floors_pct?, reset?}`, How a change is made, Nothing is shown as "Soon", Panel actions: floor plan screen, SketchUp test script (Ruby console, on a house already built from a brief)
 
 ### Community 354 - "CadBridge"
 Cohesion: 0.27
 Nodes (3): CadBridge, load(), real()
 
 ### Community 355 - "retrieve"
-Cohesion: 0.14
-Nodes (6): block(), cite(), is_weak(), retrieve(), CadKnowledge, Retrieval
+Cohesion: 0.18
+Nodes (5): by_id(), is_weak(), retrieve(), Retrieval, MasterBible
 
 ### Community 356 - "Honest gap assessment (2026-11-09)"
 Cohesion: 0.20
 Nodes (9): 1. Planning logic (the most serious gap), 2. Drawing content, 3. Knowledge sources, Bathrooms (fixed 2026-11-09), Honest gap assessment (2026-11-09), How I will keep closing gaps, Layers (fixed 2026-11-09), What was fixed in this round (+1 more)
 
-### Community 357 - ".storey_groups"
-Cohesion: 0.21
-Nodes (3): ArchitectAI, ArchitectAI::Actions, ArchitectAI::Studio
-
 ### Community 358 - "advisory_checks"
-Cohesion: 0.14
-Nodes (11): archtmpl skills inside ARCHITECT AI, ceiling_check(), lighting_layers(), millwork_check(), review_room(), _v(), _adv(), advisory_checks() (+3 more)
+Cohesion: 0.24
+Nodes (6): archtmpl skills inside ARCHITECT AI, ceiling_check(), lighting_layers(), millwork_check(), review_room(), _v()
 
 ### Community 359 - "A to Z curriculum: architecture, interiors, services, drawings"
 Cohesion: 0.22
@@ -1775,9 +1795,9 @@ Nodes (8): A. Architecture, A to Z curriculum: architecture, interiors, services
 Cohesion: 0.22
 Nodes (8): Dependencies, Drawing generation pipeline, Known capability limits, Languages and size, Location and version control, Modules (`src/archcad`), Project baseline (Phase 0), Tests and documentation
 
-### Community 361 - "sheet"
-Cohesion: 0.38
-Nodes (6): sofa_sectional(), X(), sheet(), dim(), rect(), text()
+### Community 361 - "_knobs"
+Cohesion: 0.22
+Nodes (5): bain_marie(), chargrill(), fryer(), griddle(), _knobs()
 
 ### Community 362 - "LevelCamera"
 Cohesion: 0.08
@@ -1839,17 +1859,17 @@ Nodes (7): Apartments, Batch 14: mixed plans, Generator lessons from batch 14, H
 Cohesion: 0.25
 Nodes (7): Batch 18: owner's reference plans, second set (2026-11-12), Hotels, Houses, Mall, Offices, Restaurant, Rules taken from the batch
 
-### Community 378 - "screen"
-Cohesion: 0.40
-Nodes (5): _beads(), _door(), _pane(), screen(), validate()
+### Community 378 - "env_node"
+Cohesion: 0.22
+Nodes (5): env_node(), night_world(), set_world(), sky_node(), studio_hdri()
 
 ### Community 379 - "organic_lattice_run.sh"
 Cohesion: 0.29
 Nodes (6): OL_DIR, OL_NAME, OL_PKG, OL_SKP, OL_TEX, organic_lattice_run.sh script
 
 ### Community 380 - "_sheet"
-Cohesion: 0.47
-Nodes (5): _ps_line(), _ps_rect(), _ps_text(), _sheet(), _table()
+Cohesion: 0.60
+Nodes (4): _ps_line(), _ps_text(), _sheet(), _table()
 
 ### Community 381 - "Hand-over, 16 Nov 2026 (early morning)"
 Cohesion: 0.29
@@ -1871,6 +1891,10 @@ Nodes (6): Apartments and staff housing, Batch 08: mixed plans, Generator lesson
 Cohesion: 0.22
 Nodes (9): Ch 71. Broadcast, Post-Production, Podcast & Critical Acoustic Studio Engineering, Ch 72. Digital Fabrication, CNC, Waterjet Inlays, Bent Glass & Artisanal Patination, Ch 73. Bespoke Rugs, Carpets, Wallcoverings & Architectural Textiles, Ch 74. Outdoor Living Rooms, Bioclimatic Pergolas, Outdoor Kitchens & Poolside Design, Ch 75. High-Net-Worth (HNW) Privacy, Security, Panic Rooms & Staff-Flow Architecture, Ch 76. Global Sourcing, Direct Import Logistics & Factory Procurement (Italy, China, Turkey), Ch 77. Iconic Furniture, Design History & Master Architects Literacy, Ch 78. Future Frontiers — Kinetic Interiors, Biomaterials & Spatial Computing (+1 more)
 
+### Community 387 - "from_reading.py"
+Cohesion: 0.29
+Nodes (5): from_reading(), template_for(), _w4_reading(), test_reading_casework(), test_reading_every_casework_kind_builds()
+
 ### Community 388 - "Stage 06 - Concept alternatives and evaluation (approval gate)"
 Cohesion: 0.29
 Nodes (6): Capacity conflict (brief: "explain the conflict and provide a revised capacity"), Needs professional review, P01 record (60'-0" x 72'-0" site, 80-90 covers), P02 - client reference board (current), Recommendation: C2 "Front to back", Stage 06 - Concept alternatives and evaluation (approval gate)
@@ -1879,13 +1903,9 @@ Nodes (6): Capacity conflict (brief: "explain the conflict and provide a revised
 Cohesion: 0.25
 Nodes (8): 8.1 Furniture catalogue, 8.2 Manufacturing-level construction, 8.3 Material engineering, 8.4 Functional furniture, 8.5 Custom furniture generator, 8.6 Procedural furniture library, 8.7 AI8 acceptance, AI8 — ADVANCED INTERIOR AND FURNITURE ENGINEERING
 
-### Community 390 - "Generators"
-Cohesion: 0.16
-Nodes (3): audit(), Generators, names()
-
 ### Community 391 - "Roadmap checklist: every item of the AI6–AI14 command, with its status"
-Cohesion: 0.09
-Nodes (14): AI11: validation, AI12: end-to-end production, AI13: application and dashboard, AI4 and AI5 (before this checklist), AI6: house intelligence (done, e192514), AI9: drawings and documentation, Master command 2026-11-12: procedural design engine (status in `docs/IMPLEMENTATION_STATUS.md`), Roadmap checklist: every item of the AI6–AI14 command, with its status (+6 more)
+Cohesion: 0.12
+Nodes (11): AI11: validation, AI12: end-to-end production, AI13: application and dashboard, AI14: continuous improvement, AI4 and AI5 (before this checklist), Master command 2026-11-12: procedural design engine (status in `docs/IMPLEMENTATION_STATUS.md`), Roadmap checklist: every item of the AI6–AI14 command, with its status, System-wide (+3 more)
 
 ### Community 392 - "view_score"
 Cohesion: 0.40
@@ -1914,10 +1934,6 @@ Nodes (5): Batch 20: dwgmodels.com drawings studied (2026-11-12), Compared with 
 ### Community 398 - "MANIFEST.json"
 Cohesion: 0.33
 Nodes (5): imported, note, source, source_commit, uncommitted_in_source
-
-### Community 399 - "Hand-over: roadmap AI4–AI14 (roadmap session, 2026-11-14)"
-Cohesion: 0.25
-Nodes (8): Checklist state, Evidence, Hand-over: roadmap AI4–AI14 (roadmap session, 2026-11-14), Open items and what each needs, Other sections, Scripts and scratch files, Traps, Waiting on the owner
 
 ### Community 400 - "_bbox"
 Cohesion: 0.40
@@ -1948,8 +1964,12 @@ Cohesion: 0.25
 Nodes (8): Ch 27. Staircases, Railings, Balustrades & Mezzanine Engineering, Ch 28. Specialty Luxury Zones (Home Lifts, Wine Cellars, Spas, Fireplaces & Mandirs), Ch 29. Sustainability, Green Certifications (IGBC / LEED / WELL) & Indoor Air Quality, Ch 30. Art Curation, Styling, Environmental Graphics & Wayfinding, Ch 31. Software, BIM, Photometric Simulation & AI Visualization Pipeline, Ch 32. Business of Interior Design, Studio Operations & Indian Legal Practice, Ch 33. Indian Costing Benchmarks & Line-Item Rate Analysis (2026 Metro India), VOLUME VIII: SPECIALTY ENGINEERING, SUSTAINABILITY, STYLING, TECH & BUSINESS
 
 ### Community 411 - "AI7: professional architectural modelling (start-of-stage report, 2026-11-11)"
+Cohesion: 0.13
+Nodes (11): 2. What is missing for AI6, 3. Dependencies and risks, 4. Milestones, 5. Acceptance criteria (from the command), AI6: complete house design intelligence (start-of-stage report, 2026-11-11), 2. What is missing, 3. Risks, 4. Milestones (+3 more)
+
+### Community 412 - "_detail"
 Cohesion: 0.33
-Nodes (6): 2. What is missing, 3. Risks, 4. Milestones, 5. Acceptance, 6. Gap audit after M3 (2026-11-11) and the revised milestone order, AI7: professional architectural modelling (start-of-stage report, 2026-11-11)
+Nodes (5): box(), _detail(), _hatch(), _rect(), _section()
 
 ### Community 415 - "Model library: real furniture and decor models"
 Cohesion: 0.22
@@ -1979,13 +1999,13 @@ Nodes (7): 5.1 Trace the complete code path, 5.2 Test every relevant branch, 5.3
 Cohesion: 0.29
 Nodes (6): Lights, Result on bedroom39_final_v2.skp (copy), Selftest, SketchUp to 3ds Max bridge, Use, What it does
 
-### Community 424 - "AI Render this view (for the lead and the Render page agent)"
-Cohesion: 0.40
-Nodes (4): AI Render this view (for the lead and the Render page agent), Registration (lead applies), UI contract (Render page), What happens on Start
+### Community 424 - "Actions"
+Cohesion: 0.18
+Nodes (8): Actions, AI Render this view (for the lead and the Render page agent), Registration (lead applies), UI contract (Render page), What happens on Start, _defaults(), furniture(), inputs()
 
 ### Community 425 - "shop_sheet"
-Cohesion: 0.17
-Nodes (6): fittings_from_tree(), from_generated(), parts_from_tree(), shop_sheet(), _short(), _shop_sheet()
+Cohesion: 0.20
+Nodes (5): fittings_from_tree(), from_generated(), parts_from_tree(), shop_sheet(), _shop_sheet()
 
 ### Community 427 - "VOLUME IX: CHEMICALS, REMEDIATION, NEUROARCHITECTURE, NICHE TYPOLOGIES & INVISIBLE DETAILS"
 Cohesion: 0.25
@@ -2003,9 +2023,17 @@ Nodes (3): _core(), export(), preview()
 Cohesion: 0.15
 Nodes (13): AIA, image to video, AIC, concept images, AIF, AI Flow, AIM, image or text to 3D, AIR, AI render, AIT, the agent, Inferred data model (as built), Replica recon: the five SUAPP AI tools (AIT, AIA, AIC, AIM, AIR), for ARCHITECT AI "AI Studio" (+5 more)
 
+### Community 437 - "silhouette_iou.py"
+Cohesion: 0.48
+Nodes (5): best_iou(), fit_raster(), main(), selftest(), silhouette()
+
 ### Community 438 - "Panel actions: Present (how the SketchUp model is shown)"
 Cohesion: 0.22
 Nodes (8): Panel actions: Present (how the SketchUp model is shown), present_board, present_furniture_sheet, present_restore, present_room_axon_sheet, Present screen (panel), present_views, Registration (applied)
+
+### Community 439 - "score.py"
+Cohesion: 0.48
+Nodes (5): colour_score(), light_score(), part_score(), score(), texture_score()
 
 ### Community 440 - "3dsmax"
 Cohesion: 0.33
@@ -2013,15 +2041,15 @@ Nodes (5): MAX_MCP_TOKEN_FILE, MCP_TOOL_PROFILE, PYTHONPATH, A:/3DSMAX/mcp/venv/
 
 ### Community 441 - "What was built (all pushed to main)"
 Cohesion: 0.05
-Nodes (17): Milestone 20 (2026-11-14): up to three options for the owner, Evidence and scratch, Half-done, Hand-over: the CI-001 side session (planner, drawings, roofs, drainage, site), Open findings, with numbers, Scores (independent reviewer agents; none is 10/10), What was built (all pushed to main), _differs() (+9 more)
+Nodes (14): Evidence and scratch, Half-done, Hand-over: the CI-001 side session (planner, drawings, roofs, drainage, site), Open findings, with numbers, Scores (independent reviewer agents; none is 10/10), What was built (all pushed to main), ConstructionDetails, Elevations (+6 more)
 
 ### Community 442 - "Bringing a model to its photo: the method"
-Cohesion: 0.08
-Nodes (20): 1. Read before building, 1. Real-ESRGAN, portable (4x upscale; 18K finals from ~4.5K renders), 2. Build in real geometry, real materials, 2. Qwen2.5-VL-7B-Instruct through Ollama (local vision reader), 3. Poly Haven (CC0): 8 HDRIs + 20 PBR textures, 3. Render with the room's own lights, 4. Florence-2 (OCR and labels on plans and photos), 4. Measure, then change one thing (+12 more)
+Cohesion: 0.10
+Nodes (19): 1. Read before building, 1. Real-ESRGAN, portable (4x upscale; 18K finals from ~4.5K renders), 2. Build in real geometry, real materials, 2. Qwen2.5-VL-7B-Instruct through Ollama (local vision reader), 3. Poly Haven (CC0): 8 HDRIs + 20 PBR textures, 3. Render with the room's own lights, 4. Florence-2 (OCR and labels on plans and photos), 4. Measure, then change one thing (+11 more)
 
 ### Community 443 - "symbols.py"
-Cohesion: 0.02
-Nodes (65): CadJobs, place(), place_library(), _as_block(), block_members(), put(), shutter(), SymbolsTest (+57 more)
+Cohesion: 0.06
+Nodes (16): ahu(), basin(), bathtub(), bed(), coffee_table(), daybed(), hand_basin(), hob() (+8 more)
 
 ### Community 444 - "D6: final competitive audit (2026-11-22)"
 Cohesion: 0.25
@@ -2039,9 +2067,21 @@ Nodes (6): Drawing conventions (legend), HVAC reference: HUL corporate office, N
 Cohesion: 0.25
 Nodes (7): Conformance audit against the official Ruby API tutorials (2026-11-09), D5 Render readiness and the independent Cycles renderer (integrated 2026-11-09), MCP bridge: how to use it (integrated 2026-11-09), Next actions (in order), Stage 1: reverse-engineering and integration of six technologies (started 2026-11-09), Stage 2: reference photos and plain-language instructions (integrated 2026-11-09, no AI model), _ocl()
 
+### Community 449 - "checks"
+Cohesion: 0.29
+Nodes (3): checks(), open_reach(), swing()
+
+### Community 450 - "_fit_notes"
+Cohesion: 0.33
+Nodes (4): _fit_notes(), _fmt(), _part_table(), _short()
+
 ### Community 451 - "Owner's reference plans: what a correct plan looks like (2026-11-12)"
 Cohesion: 0.22
 Nodes (8): A. Homes (what the planner uses now), B. Other building types (for later typologies; not used by the planner yet), C. Checks the generated plans must pass (from both batches), D. Gaps the batches show (planner to-do), Flats, Independent houses on narrow, deep plots (8.75 x 23.5 m, 24 x 45 ft, 43 ft 9 in x 80 ft, 60 x 40 ft), Owner's reference plans: what a correct plan looks like (2026-11-12), Villas and row houses
+
+### Community 460 - "service_point"
+Cohesion: 0.47
+Nodes (5): shutter(), service_point(), box(), L(), P()
 
 ### Community 461 - "VOLUME IV: MEP, ARCHITECTURAL LIGHTING, HVAC, AUTOMATION, FIRE & ACOUSTICS"
 Cohesion: 0.29
@@ -2053,11 +2093,19 @@ Nodes (7): Ch 65. Renovation, Retrofit & Old-Building Engineering (India-Specifi
 
 ### Community 463 - "CI-001 Phase 2: the rebuilt planner (2026-11-12, in progress)"
 Cohesion: 0.07
-Nodes (26): CI-001 Phase 2: the rebuilt planner (2026-11-12, in progress), Known limits (not hidden), Milestone 11 (2026-11-13): column grid and room splitting, Milestone 12 (2026-11-13): reviewer pass after the grid, Milestone 13 (2026-11-14): CI-001 phase 3 scores, and the first roadmap items, Milestone 14 (2026-11-14): construction details, Milestone 15 (2026-11-14): roof drainage, Milestone 17 (2026-11-14): the site (+18 more)
+Nodes (24): CI-001 Phase 2: the rebuilt planner (2026-11-12, in progress), Known limits (not hidden), Milestone 11 (2026-11-13): column grid and room splitting, Milestone 12 (2026-11-13): reviewer pass after the grid, Milestone 13 (2026-11-14): CI-001 phase 3 scores, and the first roadmap items, Milestone 14 (2026-11-14): construction details, Milestone 15 (2026-11-14): roof drainage, Milestone 17 (2026-11-14): the site (+16 more)
 
-### Community 465 - "alternatives"
-Cohesion: 0.25
-Nodes (5): alternatives(), solve(), _spec(), Unsupported, SheetFitError
+### Community 465 - "_ceil_section"
+Cohesion: 0.40
+Nodes (4): _ceil_section(), R_(), Z(), _fan()
+
+### Community 466 - "_j"
+Cohesion: 0.33
+Nodes (3): _j(), _stipple(), _veins()
+
+### Community 469 - "test_add_by_words.py"
+Cohesion: 0.12
+Nodes (5): canon(), named(), rooms_named(), rule_add(), ReadByRule
 
 ### Community 470 - "AI11 — ADVANCED DESIGN AND QUALITY VALIDATION"
 Cohesion: 0.25
@@ -2068,8 +2116,8 @@ Cohesion: 0.40
 Nodes (6): F0-F3 furniture review package, 16 furniture prototypes (12 templates), F0-F3 corrections milestone, Approval of F0-F3 as LOD 2 prototypes, Review defects D1-D13, Furniture Studio tab
 
 ### Community 472 - "_doors"
-Cohesion: 0.29
-Nodes (4): _bays(), _doors(), _leaves(), _section_planes()
+Cohesion: 0.25
+Nodes (5): _bays(), _doors(), _leaves(), _section_planes(), tag()
 
 ### Community 473 - "SUAPP AI: public feature research (clean-room, public pages only)"
 Cohesion: 0.22
@@ -2087,9 +2135,9 @@ Nodes (7): 10.1 Material engine, 10.2 Lighting, 10.3 Camera and composition, 10.
 Cohesion: 0.33
 Nodes (6): Ch 20. Residential & Multi-Utility / Transformable Spaces, Ch 21. Commercial Offices, Co-Working & Executive Suites, Ch 22. Hospitality, Hotels, Restaurants & Commercial Kitchens (FOH & BOH), Ch 23. Retail, Healthcare, Wellness & Exhibition / Set Design, Ch 24. Interior Landscape, Terrace/Balcony & Biophilic Design, VOLUME VI: SPACE TYPOLOGIES & INTERIOR LANDSCAPE
 
-### Community 482 - "detail_upscale.py"
-Cohesion: 0.15
-Nodes (13): 1. GeoCalib (focal, gravity, roll from one photo), 2. Room parse (OneFormer ADE20K Swin-L: wall / floor / ceiling / window / curtain / bed / lamp ... masks), 3. Intrinsics (Marigold IID Appearance v1-1: albedo, roughness, metallic), 4. Normals (Lotus-G normal v1-1), 5. Inpaint (LaMa big-lama), 6. Detail upscale (SDXL + xinsir/controlnet-tile-sdxl-1.0), 7. Hunyuan3D-2.1 (FurniMaker backend alternative, shape only, licence gate), Seven more tools (2026-11-19, owner-approved): camera, room parse, intrinsics, normals, inpaint, detail pass, Hunyuan3D (+5 more)
+### Community 482 - "Seven more tools (2026-11-19, owner-approved): camera, room parse, intrinsics, normals, inpaint, detail pass, Hunyuan3D"
+Cohesion: 0.25
+Nodes (8): 1. GeoCalib (focal, gravity, roll from one photo), 2. Room parse (OneFormer ADE20K Swin-L: wall / floor / ceiling / window / curtain / bed / lamp ... masks), 3. Intrinsics (Marigold IID Appearance v1-1: albedo, roughness, metallic), 4. Normals (Lotus-G normal v1-1), 5. Inpaint (LaMa big-lama), 6. Detail upscale (SDXL + xinsir/controlnet-tile-sdxl-1.0), 7. Hunyuan3D-2.1 (FurniMaker backend alternative, shape only, licence gate), Seven more tools (2026-11-19, owner-approved): camera, room parse, intrinsics, normals, inpaint, detail pass, Hunyuan3D
 
 ### Community 485 - "ArchitectAI::DrawingsAI"
 Cohesion: 0.18
@@ -2100,12 +2148,16 @@ Cohesion: 0.40
 Nodes (4): Directive v2 (owner, 2026-12-04) — kept in full in `MASTER_DIRECTIVE.md`, Roadmap (each milestone ends with tests + review + honest report), Shape, Unified platform — architecture and roadmap
 
 ### Community 489 - "Assets library: panel actions (`assets_*`)"
-Cohesion: 0.25
-Nodes (7): Assets library: panel actions (`assets_*`), Drawer contract (furniture of the owner), Item fields (new), Previews: what the studio hides (thumb_render.rb `core_box`, `hide_junk`), Proof (2026-11-15), The screen (panel.js `#assets-root`, built 2026-11-15), Three libraries: `group`
+Cohesion: 0.22
+Nodes (8): Actions, Assets library: panel actions (`assets_*`), Drawer contract (furniture of the owner), Item fields (new), Previews: what the studio hides (thumb_render.rb `core_box`, `hide_junk`), Proof (2026-11-15), The screen (panel.js `#assets-root`, built 2026-11-15), Three libraries: `group`
 
-### Community 496 - "BuiltinPresets"
-Cohesion: 0.25
-Nodes (3): BuiltinPresets, library(), plan()
+### Community 493 - "options_fn"
+Cohesion: 0.10
+Nodes (10): score(), Cancelled, Job, compact_options(), run(), options_fn(), rank(), _score_key() (+2 more)
+
+### Community 495 - "_fluting"
+Cohesion: 0.50
+Nodes (3): clad(), top(), _fluting()
 
 ### Community 498 - "AI Studio test report (2026-12-03)"
 Cohesion: 0.08
@@ -2119,18 +2171,6 @@ Nodes (9): Independent review of AI Studio (2026-12-03), Re-review (second indep
 Cohesion: 0.40
 Nodes (4): Decisions, Findings, Limits found, Stage 01 - Environment audit
 
-### Community 508 - "read_labels.py"
-Cohesion: 0.46
-Nodes (6): kind(), load(), main(), ocr_tile(), read_labels(), selftest()
-
-### Community 509 - "facade.py"
-Cohesion: 0.23
-Nodes (10): AI7 modelling, _box(), canopy(), cladding(), face(), fins(), louvres(), _mat() (+2 more)
-
-### Community 511 - "Project baseline (Phase 0, read-only audit, 2026-11-09)"
-Cohesion: 0.33
-Nodes (5): Environment (verified on this machine), Feature status, Project baseline (Phase 0, read-only audit, 2026-11-09), Repository, Test baseline (all run 2026-11-09, latest code)
-
 ### Community 512 - "Hand-over: "AutoCAD MCP workspace (CAD project)" branch chat (merged 2026-11-17)"
 Cohesion: 0.40
 Nodes (4): Committed, Hand-over: "AutoCAD MCP workspace (CAD project)" branch chat (merged 2026-11-17), Not the branch's to clean up, Open (owner's last word: "Not at all good")
@@ -2143,10 +2183,6 @@ Nodes (5): Ch 16. Wall Paneling, Feature Walls, Dry Stone Cladding, Plasters, Pa
 Cohesion: 0.40
 Nodes (5): Ch 6. Demolition, Civil Works, Masonry, Acoustic Drywall & Structural Glass Partitions, Ch 7. Flooring Engineering — Substrates, Screeds, Stone, Wood, SPC, Microcement & Skirting, Ch 8. Ceilings, False Ceilings, Coves, Curtain Pelmets, Baffles & Exposed Service Ceilings, Ch 9. Fenestration — Doors, Windows, Glazing Physics (DGU/SHGC/U-Value) & Hardware Schedules, VOLUME III: ARCHITECTURAL ENVELOPE, CIVIL WORKS & FENESTRATION
 
-### Community 517 - "Architect AI Procedural Design Engine (SketchUp native)"
-Cohesion: 0.18
-Nodes (9): API (all sizes in mm), Architect AI Procedural Design Engine (SketchUp native), Casework (`procedural/casework.rb`), Design, Next (engine roadmap), Tests, build(), P3() (+1 more)
-
 ### Community 520 - "room_parse.py"
 Cohesion: 0.52
 Nodes (4): group_masks(), parse(), selftest(), short()
@@ -2156,8 +2192,8 @@ Cohesion: 0.33
 Nodes (5): F. SketchUp materials (assets / materials agent, 2026-11-15), From architecture (arch_treatments) to furniture, 2026-11-16, Modelling packages: hand-offs between agents, Package D/E/G, 2026-11-16 addendum (for the architecture / ceiling / lighting agent), Package D/E/G (furniture, kitchens, bathrooms, styling) - notes for the other agents
 
 ### Community 523 - "Model gaps found while tuning ARCHITECT AI Render (round 4, 2BHK scene)"
-Cohesion: 0.29
-Nodes (6): Bedroom 39 round (Warm evening preset): what the render now detects and what the model must provide, Missing or too plain in the model, Model gaps found while tuning ARCHITECT AI Render (round 4, 2BHK scene), Not yet judged against the 59 owner references, Translator facts the modelling agents need, stem()
+Cohesion: 0.40
+Nodes (4): Missing or too plain in the model, Model gaps found while tuning ARCHITECT AI Render (round 4, 2BHK scene), Not yet judged against the 59 owner references, Translator facts the modelling agents need
 
 ### Community 525 - "VOLUME I: FOUNDATIONS, ANTHROPOMETRICS & SPATIAL ENGINEERING"
 Cohesion: 0.50
@@ -2168,7 +2204,7 @@ Cohesion: 0.50
 Nodes (4): Ch 79. Marine, Aviation & Luxury RV Interiors, Ch 80. Museum, Gallery & Archival Conservation Interiors, Ch 81. Deep 1:5 Fabrication Detail Library (Millimeter-Exact Site Callouts), VOLUME XIV: HYPER-NICHE SPECIALIST FRONTIERS & DEEP 1:5 FABRICATION LIBRARY
 
 ### Community 527 - "meshes"
-Cohesion: 0.53
+Cohesion: 0.43
 Nodes (3): closed_outward(), meshes(), TestTreatments
 
 ### Community 533 - "SUAPP AI: public feature research (clean-room, public pages only)"
@@ -2187,40 +2223,28 @@ Nodes (5): CAD mastery: roadmap, progress tracker and knowledge-base index, Know
 Cohesion: 0.40
 Nodes (5): 1. Open the project in PowerShell, 2. Check the tools, 3. Run the MVP end to end, Getting started: architectural CAD/BIM automation, Preserve current installations
 
-### Community 561 - "test_intent.py"
-Cohesion: 0.25
-Nodes (4): system_prompt(), OwnLibrary, Tidy, Variation
-
-### Community 572 - "_bar_flutes"
-Cohesion: 0.67
-Nodes (3): _bar_flutes(), arc(), f()
-
 ### Community 582 - "chunks"
-Cohesion: 0.12
-Nodes (10): Actions, by_id(), chunks(), _df(), verify(), vocabulary(), words(), Kb (+2 more)
-
-### Community 584 - "detailing.py"
 Cohesion: 0.11
-Nodes (16): `presets_apply`, AI track - AI2b: profiled, mitred skirting; downlights clear of pendants (roadmap Q4, part 1) (2026-11-07), Results, What changed (`cad_house.py`, `design_spec.py`), _box(), ceiling(), cornice(), _cornice_profile() (+8 more)
+Nodes (14): Bedroom 39 round (Warm evening preset): what the render now detects and what the model must provide, block(), chunks(), cite(), _df(), _fetch(), _normalize(), stem() (+6 more)
 
 ## Knowledge Gaps
 - **33 isolated node(s):** `OL_DIR`, `OL_NAME`, `OL_PKG`, `OL_SKP`, `OL_TEX` (+28 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 4979 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **119 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5008 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **153 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `System architecture: the brief's modules mapped to what exists (2026-11-09)` connect `cad_house.py` to `ArchitectAI::Actions`, `ArchitectAI::House`, `world_meshes`?**
-  _High betweenness centrality (0.119) - this node is a cross-community bridge._
+  _High betweenness centrality (0.114) - this node is a cross-community bridge._
 - **Are the 54 inferred relationships involving `Rect` (e.g. with `_map_room()` and `_on_wall()`) actually correct?**
   _`Rect` has 54 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `OL_DIR`, `OL_NAME`, `OL_PKG` to the rest of the system?**
   _33 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ArchitectAI::Actions` be split into smaller, more focused modules?**
-  _Cohesion score 0.030572305088331746 - nodes in this community are weakly interconnected._
-- **Why does `7. Duplicated functionality and bottlenecks` connect `plan_edit.py` to `ArchitectAI::House`, `documents.py`, `llm.py`?**
-  _High betweenness centrality (0.050) - this node is a cross-community bridge._
+  _Cohesion score 0.033599783227204985 - nodes in this community are weakly interconnected._
+- **Why does `_decor()` connect `cad_house.py` to `documents.py`, `Implementation roadmap: natural-language interior design for AI4`, `math`, `Professional quality roadmap: live progress (Q0-Q11)`, `tree_bounds`?**
+  _High betweenness centrality (0.052) - this node is a cross-community bridge._
 - **Are the 67 inferred relationships involving `Building` (e.g. with `boq()` and `_doors_of()`) actually correct?**
   _`Building` has 67 INFERRED edges - model-reasoned connections that need verification._
 - **Should `Room Shell & Openings Docs` be split into smaller, more focused modules?**

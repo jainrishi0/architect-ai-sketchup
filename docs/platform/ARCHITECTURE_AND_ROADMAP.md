@@ -58,7 +58,7 @@ here. Status words follow the directive: Planned, In progress, Implemented, Test
 | SketchUp adapter, real execution (Part 15, Test H) | P1 extension + hidden-SketchUp runtime check | Verified for the drawing set (md30 50/50, renders inspected). Not checked in the owner's own SketchUp (not installed) |
 | CAD documentation: plans/sections/elevations, room data, opening marks (Team 04) | `model_drawings.rb`, `drawings_ai.rb` | Tested (41 + 17 unit tests) + runtime-checked |
 | Paperclip control plane (Parts 3, 17) | None here. Must stay replaceable; the gateway is its tool front door | Planned. Installing needs the owner's yes |
-| Competition / critique / jury / synthesis engines (Parts 9–12) | None here | Planned |
+| Competition / critique / jury / synthesis engines (Parts 9–12) | `engine/architect_engine/competition.py`: studios = genuinely different planner plans; measured peer critique, rebuttal and revision from own variants; 15 critics (aesthetics, originality, materials not scored: plans carry no renders or material spec) with mandatory gates; synthesis = winner's zoning at another's proportion, adopted only if it passes every gate and scores higher | In progress: tested on plans (13 unit tests); independent review 5 -> 7/10, round-2 findings fixed, not re-scored. Text/LLM studios, renders and material proposals not yet in |
 | Knowledge graph + research adapter (Parts 7–8) | Interior KB (`engine/architect_engine/interior_kb`). No graph and no provenance store | Planned (M3/M4 extend) |
 | Memory and error learning (Part 18) | Roadmap M4 | Planned |
 | Independent desktop app (System A) | Roadmap M7 | Planned |

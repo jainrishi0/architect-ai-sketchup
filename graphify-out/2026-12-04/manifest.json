@@ -1452,9 +1452,9 @@
     "semantic_hash": ""
   },
   "engine/architect_engine/mcp_stdio.py": {
-    "mtime": 1794481497.088109,
-    "seen": 1794495927.9812763,
-    "ast_hash": "fd54acadfb1319d43d3723bcd006de2a",
+    "mtime": 1796373532.2461574,
+    "seen": 1796373637.8511484,
+    "ast_hash": "c130765a496c3e4f70d9527ba518c3f1",
     "semantic_hash": ""
   },
   "engine/architect_engine/reference.py": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "engine/tests/test_mcp_stdio.py": {
-    "mtime": 1794481515.8462603,
-    "seen": 1794495927.9813573,
-    "ast_hash": "4cc44a3f6831f26846aade7616898858",
+    "mtime": 1796373182.378008,
+    "seen": 1796373637.85137,
+    "ast_hash": "6393eed42fe0968b69c606228925caec",
     "semantic_hash": ""
   },
   "engine/tests/test_opening_families.py": {
@@ -5298,9 +5298,9 @@
     "semantic_hash": ""
   },
   "replica/independent_review.md": {
-    "mtime": 1796372881.076552,
-    "seen": 1796372914.826765,
-    "ast_hash": "a3fd80b1640d5ac3e853b59088a60192",
+    "mtime": 1796373608.0600846,
+    "seen": 1796373637.852552,
+    "ast_hash": "b65cec783bbb1648ff4074bbf472fa35",
     "semantic_hash": ""
   },
   "replica/recon_suapp_full_ecosystem.md": {
@@ -5328,9 +5328,9 @@
     "semantic_hash": ""
   },
   "replica/test_report.md": {
-    "mtime": 1796372881.0745766,
-    "seen": 1796372914.8267744,
-    "ast_hash": "d9abffebb1a1982679003f2d9495b576",
+    "mtime": 1796376459.0952418,
+    "seen": 1796376507.3434732,
+    "ast_hash": "c86a9df7d02ee40245ac29ef34df6b7a",
     "semantic_hash": ""
   },
   "tools/ai_models/board.py": {
@@ -5352,9 +5352,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/model_drawings.rb": {
-    "mtime": 1796372274.4296324,
-    "seen": 1796372914.8262954,
-    "ast_hash": "c84aabc804f0469c1662af9aa6e58e5e",
+    "mtime": 1796373566.0431645,
+    "seen": 1796373637.8517547,
+    "ast_hash": "98d1d12e0073a11028f2c98d84d865f1",
     "semantic_hash": ""
   },
   "tools/test_model_drawings.rb": {
@@ -5382,15 +5382,15 @@
     "semantic_hash": ""
   },
   "engine/architect_engine/gateway.py": {
-    "mtime": 1796371949.1629832,
-    "seen": 1796372914.825883,
-    "ast_hash": "07645d5773b5f4581e70836fadc446ff",
+    "mtime": 1796373532.2461574,
+    "seen": 1796373637.8510704,
+    "ast_hash": "f80cbb25d4d17c2dc48c14d5cb01e09b",
     "semantic_hash": ""
   },
   "engine/tests/test_gateway.py": {
-    "mtime": 1796372036.9313483,
-    "seen": 1796372914.8260403,
-    "ast_hash": "a0f6f04d144ed42ddb1678d3e7df2a49",
+    "mtime": 1796373256.000336,
+    "seen": 1796373637.8513436,
+    "ast_hash": "b5be2cd8010c7e58575bfdff1dd44e30",
     "semantic_hash": ""
   },
   "extension/architect_ai/model_detail.rb": {
@@ -5412,9 +5412,9 @@
     "semantic_hash": ""
   },
   "docs/platform/ARCHITECTURE_AND_ROADMAP.md": {
-    "mtime": 1796372859.998783,
-    "seen": 1796372914.826661,
-    "ast_hash": "686687a0710f2e70e2c44db56bae10f3",
+    "mtime": 1796373608.0611494,
+    "seen": 1796373637.8523686,
+    "ast_hash": "e08adb75abe5153f11489a54e1aab1be",
     "semantic_hash": ""
   },
   "docs/platform/ECOSYSTEM_AUDIT.md": {
@@ -5427,6 +5427,18 @@
     "mtime": 1796372837.4934447,
     "seen": 1796372914.8266644,
     "ast_hash": "58fe68b8856e88f81dd127c35b573bcb",
+    "semantic_hash": ""
+  },
+  "platform/sketchup_tools.json": {
+    "mtime": 1796373112.933505,
+    "seen": 1796373637.8518953,
+    "ast_hash": "4c2a243f7ac5add53f07ecdf7b34f377",
+    "semantic_hash": ""
+  },
+  "tools/mcp_catalog.rb": {
+    "mtime": 1796373108.4268336,
+    "seen": 1796373637.8520272,
+    "ast_hash": "8b92624c9aee719bc6fbf53cf123c2a3",
     "semantic_hash": ""
   }
 }
