@@ -29,11 +29,14 @@ module ArchitectAI
       FurniMaker.start_job([FurniMaker.python, SCRIPT, action, *paths, out, '--kind', kind], FurniMaker::ENV_VARS, job, out, &on_done)
     end
 
-    # The current view as an image in the photo's proportions (the camera should stand where the photo's did).
+    # The current view as an image in the photo's proportions (the camera should stand where the photo's did);
+    # with no photo size known (Check before any Read), the view's own proportions.
     def self.view_image(model, size)
-      w, h = size.is_a?(Array) && size.size == 2 ? size.map(&:to_f) : [1600.0, 1000.0]
+      view = model.active_view
+      w, h = size.is_a?(Array) && size.size == 2 && size.all? { |v| v.to_f.positive? } ? size.map(&:to_f) : [view.vpwidth.to_f, view.vpheight.to_f]
+      w, h = [1600.0, 1000.0] unless w.positive? && h.positive?
       path = File.join(Dir.tmpdir, "architect_ai_view_#{Time.now.to_i}.png")
-      ok = model.active_view.write_image(filename: path, width: 1600, height: (1600 * h / w).round, antialias: true)
+      ok = view.write_image(filename: path, width: 1600, height: (1600 * h / w).round, antialias: true)
       raise 'the view could not be saved as an image' unless ok && File.file?(path)
 
       path
@@ -60,7 +63,10 @@ module ArchitectAI
       id, a = msg['id'], msg['args'] || {}
       case msg['action']
       when 'state'
-        reply(id, ready?, ready? ? 'Ready' : 'Needs the FurniMaker environment on A:', { 'kinds' => KINDS })
+        # a reopened window gets the last reading back (SketchUp still holds it) and hears if one is still running
+        last = @spec && { 'elements' => @spec['elements'], 'notes' => @spec['notes'], 'sheet' => @spec['sheet'], 'photo' => @spec_photo, 'kind' => @spec_kind,
+                          'url' => @spec_photo && AIStudio.file_url(@spec_photo) }
+        reply(id, ready?, ready? ? 'Ready' : 'Needs the FurniMaker environment on A:', { 'kinds' => KINDS, 'last' => last, 'busy' => @busy == true })
       when 'photo'
         path = UI.openpanel('Design photo', Models::DOWNLOADS.find { |dd| Dir.exist?(dd) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
         url = path && "file:///#{URI::DEFAULT_PARSER.escape(path.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"
@@ -76,7 +82,7 @@ module ArchitectAI
           next reply(id, false, "#{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
 
           if msg['action'] == 'read'
-            @spec = res
+            @spec, @spec_photo, @spec_kind = res, photo, a['kind'].to_s
             reply(id, true, "Read by #{res['reader']}: #{res['elements'].size} elements in #{res.dig('stats', 'seconds')} s. Spec sheet: #{res['sheet']}",
                   { 'done' => true, 'elements' => res['elements'], 'notes' => res['notes'], 'sheet' => res['sheet'] })
           else
@@ -86,7 +92,10 @@ module ArchitectAI
         end
         reply(id, true, msg['action'] == 'read' ? 'Reading the photo zone by zone, then every element close up (several minutes)…' : 'Checking this view against the photo, zone by zone…', { 'done' => false })
       when 'sheet'
-        @spec && File.file?(@spec['sheet'].to_s) ? UI.openURL("file:///#{@spec['sheet'].tr('\\', '/')}") : reply(id, false, 'Read a photo first')
+        return reply(id, false, 'Read a photo first') unless @spec && File.file?(@spec['sheet'].to_s)
+
+        UI.openURL("file:///#{@spec['sheet'].tr('\\', '/')}")
+        reply(id, true, 'Spec sheet opened in your browser')
       else reply(id, false, "Unknown action #{msg['action']}")
       end
     rescue StandardError => e

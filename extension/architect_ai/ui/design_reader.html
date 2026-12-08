@@ -53,13 +53,17 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const DR = {
-  seq: 0, handlers: {}, photo: null,
+  seq: Date.now(), handlers: {}, timers: {}, photo: null, // ids unique across reopens
   call(action, args, onReply) {
     const id = ++this.seq;
     this.handlers[id] = onReply || (() => {});
+    // a first answer ("working…" or the result) always comes; without one in 150 s the call is reported, not left hanging
+    this.timers[id] = setTimeout(() => this.reply({ id, ok: false, text: `No answer from SketchUp for "${action.replace(/_/g, " ")}"` }), 150000);
     sketchup.dr(JSON.stringify({ id, action, args: args || {} }));
   },
   reply(msg) { // a long job answers twice: "working…" (done false), then its result
+    clearTimeout(this.timers[msg.id]);
+    delete this.timers[msg.id];
     const h = this.handlers[msg.id];
     if (!h) return;
     if (!msg.data || msg.data.done !== false) delete this.handlers[msg.id];
@@ -78,18 +82,46 @@ function row(cells) { // text only: an AI's words never become markup
   return tr;
 }
 function busy(on) { ["#read", "#compare"].forEach((b) => ($(b).disabled = on || !DR.photo)); }
-DR.call("state", {}, (r) => { $("#state").textContent = r.text; $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad"); });
-$("#pick").addEventListener("click", () => DR.call("photo", {}, (r) => {
-  if (!r.ok) return log(false, r.text);
-  DR.photo = r.data.path;
-  $("#photo-name").textContent = r.text;
+function showPhoto(name, path, url) {
+  DR.photo = path;
+  $("#photo-name").textContent = name;
   const img = document.createElement("img");
   img.id = "photo-preview";
   img.alt = "The chosen photo";
-  img.src = r.data.url;
+  img.src = url;
   $("#photo-wrap").replaceChildren(img);
   busy(false);
-}));
+}
+function showSpec(d) {
+  $("#spec-title").textContent = `The specification: ${d.elements.length} elements`;
+  $("#spec").replaceChildren(...d.elements.map((e) => {
+    const colour = document.createElement("span");
+    const sw = document.createElement("span");
+    sw.className = "sw";
+    sw.style.background = `rgb(${e.colour.join(",")})`;
+    colour.append(sw, `${e.material || "?"}, ${e.finish}`);
+    return row([`${e.id} ${e.name} (x${e.count}) - ${e.type}`, `${e.form || e.shape}${e.parts.length ? " Parts: " + e.parts.join("; ") + "." : ""} Edges ${e.edges}; ${e.proportions || "?"}.`,
+                colour, `${e.fixing}; light: ${e.light}`]);
+  }));
+  $("#notes").textContent = (d.notes || []).join(" · ");
+  $("#spec-card").hidden = false;
+  $("#sheet").disabled = false;
+}
+try { const k = localStorage.getItem("aai-dr-kind"); if ($(`#kind option[value="${k}"]`)) $("#kind").value = k; } catch (e) {} // kept on this computer
+$("#kind").addEventListener("change", () => { try { localStorage.setItem("aai-dr-kind", $("#kind").value); } catch (e) {} });
+DR.call("state", {}, (r) => {
+  $("#state").textContent = r.text;
+  $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad");
+  const last = r.data && r.data.last; // a reopened window: the last reading is still held by SketchUp
+  if (last && last.elements) {
+    if (last.photo) showPhoto(last.photo.split(/[\\/]/).pop(), last.photo, last.url);
+    if ($(`#kind option[value="${last.kind}"]`)) $("#kind").value = last.kind; // Check reads the view as the photo was read
+    showSpec(last);
+    log(true, "The last reading is back: check a view against it, or read another photo.");
+  }
+  if (r.data && r.data.busy) log(true, "A reading started before this window was closed is still running: wait for it before starting another.");
+});
+$("#pick").addEventListener("click", () => DR.call("photo", {}, (r) => (r.ok ? showPhoto(r.text, r.data.path, r.data.url) : log(false, r.text))));
 $("#read").addEventListener("click", () => {
   busy(true);
   DR.call("read", { photo: DR.photo, kind: $("#kind").value }, (r) => {
@@ -97,19 +129,7 @@ $("#read").addEventListener("click", () => {
     if (r.data && r.data.done === false) return;
     busy(false);
     if (!r.ok || !r.data.elements) return;
-    $("#spec-title").textContent = `The specification: ${r.data.elements.length} elements`;
-    $("#spec").replaceChildren(...r.data.elements.map((e) => {
-      const colour = document.createElement("span");
-      const sw = document.createElement("span");
-      sw.className = "sw";
-      sw.style.background = `rgb(${e.colour.join(",")})`;
-      colour.append(sw, `${e.material || "?"}, ${e.finish}`);
-      return row([`${e.id} ${e.name} (x${e.count}) - ${e.type}`, `${e.form || e.shape}${e.parts.length ? " Parts: " + e.parts.join("; ") + "." : ""} Edges ${e.edges}; ${e.proportions || "?"}.`,
-                  colour, `${e.fixing}; light: ${e.light}`]);
-    }));
-    $("#notes").textContent = (r.data.notes || []).join(" · ");
-    $("#spec-card").hidden = false;
-    $("#sheet").disabled = false;
+    showSpec(r.data);
   });
 });
 $("#sheet").addEventListener("click", () => DR.call("sheet", {}, (r) => log(r.ok, r.text)));

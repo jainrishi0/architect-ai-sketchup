@@ -95,7 +95,7 @@
     </div>
     <div class="actions" style="margin-top:8px">
       <span class="muted" id="cmd-files"></span>
-      <label class="inline" style="margin-left: auto"><input type="checkbox" id="cmd-auto"> Autonomous: run at once</label>
+      <label class="inline" style="margin-left: auto"><input type="checkbox" id="cmd-auto"> Autonomous: run at once (steps that change the model still wait for Run)</label>
     </div>
     <div id="cmd-plan" hidden style="margin-top:8px">
       <div class="muted" id="cmd-reply"></div>
@@ -109,13 +109,17 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const RG = {
-  seq: 0, handlers: {}, photo: null, kinds: [], roles: [],
+  seq: Date.now(), handlers: {}, timers: {}, photo: null, kinds: [], roles: [], // ids unique across reopens
   call(action, args, onReply) {
     const id = ++this.seq;
     this.handlers[id] = onReply || (() => {});
+    // a first answer ("working…" or the result) always comes; without one in 150 s the call is reported, not left hanging
+    this.timers[id] = setTimeout(() => this.reply({ id, ok: false, text: `No answer from SketchUp for "${action.replace(/_/g, " ")}"` }), 150000);
     sketchup.rg(JSON.stringify({ id, action, args: args || {} }));
   },
   reply(msg) { // a long job answers twice: "working…" (done false), then its result
+    clearTimeout(this.timers[msg.id]);
+    delete this.timers[msg.id];
     const h = this.handlers[msg.id];
     if (!h) return;
     if (!msg.data || msg.data.done !== false) delete this.handlers[msg.id];
@@ -136,10 +140,29 @@ RG.call("state", {}, (r) => {
   RG.kinds = r.data.kinds || [];
   RG.roles = r.data.roles || [];
   [$("#w").value, $("#d").value, $("#h").value] = r.data.size || ["", "", ""];
-  showSpaces(r.data.spaces || []);
+  RG.defSize = r.data.size;
+  const last = keep.get() || {}; // a size the owner typed, the space, wall and renderer come back as they were left
+  if (Array.isArray(last.size) && last.size.length === 3) [$("#w").value, $("#d").value, $("#h").value] = last.size;
+  showSpaces(r.data.spaces || [], last.space);
+  [["#wall", last.wall], ["#renderer", last.renderer]].forEach(([s, v]) => { if (v && $(s).querySelector(`[value="${v}"]`)) $(s).value = v; });
+  const room = r.data.last; // a reopened window: the last room is still in the model, with its pieces and finishes
+  if (room) {
+    if (room.photo) showPhoto(room.photo.split(/[\\/]/).pop(), room.photo, room.url);
+    done({ ok: true, text: "The last room is back: change its pieces below and rebuild, or generate another.", data: room });
+  }
+  if (r.data.busy) log(true, "A room started before this window was closed is still being read: wait for it before starting another.");
 });
-function showSpaces(list) {
-  const keep = $("#space").value;
+const keep = { // this window's choices, kept on this computer
+  get() { try { return JSON.parse(localStorage.getItem("aai-rg")); } catch (e) { return null; } },
+  set() {
+    const size = [$("#w").value.trim(), $("#d").value.trim(), $("#h").value.trim()];
+    const typed = !RG.defSize || size.join() !== RG.defSize.join(); // the default follows the project unit, so it is not kept
+    try { localStorage.setItem("aai-rg", JSON.stringify({ size: typed ? size : null, space: $("#space").value, wall: $("#wall").value, renderer: $("#renderer").value })); } catch (e) { /* storage blocked */ }
+  },
+};
+["#w", "#d", "#h", "#space", "#wall", "#renderer"].forEach((s) => $(s).addEventListener("change", () => keep.set()));
+function showSpaces(list, want) {
+  const keep = want || $("#space").value;
   $("#space").replaceChildren(new Option("A new room of this size (below)", ""),
     ...list.map((s) => new Option(`${s.name} - ${s.storey || ""} (${s.id}, ${s.area_m2 || "?"} m², builds as ${s.generator_type || "the photo shows"})`, s.id)));
   $("#space").value = list.some((s) => s.id === keep) ? keep : "";
@@ -152,19 +175,19 @@ function spaceChanged() {
   $("#sel").disabled = on;
 }
 $("#space").addEventListener("change", spaceChanged);
-$("#spaces-refresh").addEventListener("click", () => RG.call("spaces", {}, (r) => showSpaces((r.data && r.data.spaces) || [])));
+$("#spaces-refresh").addEventListener("click", () => RG.call("spaces", {}, (r) => (r.ok ? showSpaces((r.data && r.data.spaces) || []) : log(false, r.text))));
 $("#reader").addEventListener("click", () => RG.call("design_reader", {}, () => {}));
-$("#pick").addEventListener("click", () => RG.call("photo", {}, (r) => {
-  if (!r.ok) return log(false, r.text);
-  RG.photo = r.data.path;
-  $("#photo-name").textContent = r.text;
+function showPhoto(name, path, url) {
+  RG.photo = path;
+  $("#photo-name").textContent = name;
   const img = document.createElement("img");
   img.id = "photo-preview";
   img.alt = "The chosen room photo";
-  img.src = r.data.url;
+  img.src = url;
   $("#photo-wrap").replaceChildren(img);
   $("#go").disabled = false;
-}));
+}
+$("#pick").addEventListener("click", () => RG.call("photo", {}, (r) => (r.ok ? showPhoto(r.text, r.data.path, r.data.url) : log(false, r.text))));
 function done(r) {
   log(r.ok, r.text);
   if (r.data && r.data.done === false) return;
@@ -244,9 +267,13 @@ const CMD = {
     if (!this.plan.length) return;
     $("#cmd-reply").textContent = r.data.reply || "";
     const e = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-    $("#cmd-steps").innerHTML = this.plan.map((s) => `<li><b>${e(s.action.replace(/_/g, " "))}</b> ${e(JSON.stringify(s.args))}${s.why ? " - " + e(s.why) : ""}</li>`).join("");
+    $("#cmd-steps").innerHTML = this.plan.map((s) => `<li><b>${e(s.action.replace(/_/g, " "))}</b>${s.changes ? " <em>(changes the model)</em>" : ""} ${e(JSON.stringify(s.args))}${s.why ? " - " + e(s.why) : ""}</li>`).join("");
     $("#cmd-plan").hidden = false;
-    if ($("#cmd-auto").checked) this.run();
+    if (!$("#cmd-auto").checked) return;
+    // autonomous runs at once only what leaves the model as it is; a step that changes it waits for the owner's Run
+    const n = this.plan.filter((s) => s.changes).length;
+    if (n) this.say(true, `${n} of these steps change the model: check them, then press Run these steps.`);
+    else this.run();
   },
   async run() {
     if (!this.plan) return;
@@ -259,7 +286,7 @@ const CMD = {
   },
 };
 $("#cmd-go").addEventListener("click", () => CMD.go());
-$("#cmd-text").addEventListener("keydown", (e) => { if (e.key === "Enter") CMD.go(); });
+$("#cmd-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#cmd-go").disabled) CMD.go(); }); // one plan at a time
 $("#cmd-run").addEventListener("click", () => CMD.run());
 $("#cmd-attach").addEventListener("click", async () => {
   const r = await CMD.ask("command_attach", {});
@@ -276,7 +303,7 @@ RG.call("asset_kinds", {}, (r) => { if (r.ok) $("#asset-kind").replaceChildren(.
 document.querySelectorAll("[data-asset]").forEach((b) => b.addEventListener("click", () =>
   RG.call("asset_source", { source: b.dataset.asset, kind: $("#asset-kind").value }, (r) => { $("#asset-text").textContent = r.text; })));
 $("#asset-add").addEventListener("click", () => RG.call("asset_add", { kind: $("#asset-kind").value }, (r) => { $("#asset-text").textContent = r.text; }));
-$("#asset-use").addEventListener("click", () => RG.call("asset_use", {}, (r) => { $("#asset-text").textContent = r.text; }));
+$("#asset-use").addEventListener("click", () => RG.call("asset_use", {}, (r) => { $("#asset-text").textContent = r.text; if (r.ok) done(r); })); // the rebuilt room's pieces and finishes shown
 </script>
 </body>
 </html>

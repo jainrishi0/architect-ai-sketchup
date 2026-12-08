@@ -19,16 +19,32 @@ module ArchitectAI
       CORNER = 22 * Math::PI / 180 # a sharper turn is a corner: it gets a post and bays restart (24-, 18-sided circles turn 15, 20)
 
       # ---- the owner's menu: a short dialog, then the same allow-listed tool the AI uses ----
+      # The menus show and read lengths in the project unit ("1.2 m", "4'"; a bare number is in that unit); the tools take mm.
+      def menu_mm(text, label)
+        s = text.to_s.strip
+        s.empty? || s.match?(/\A0*\.?0*\z/) ? 0.0 : Units.parse(s, label).to_mm # 0 keeps its meaning: the default, or none
+      end
+
       def menu_fence
-        r = UI.inputbox(['Style', 'Height mm (0 = default)', 'Largest post spacing mm (0 = default)', 'Gate centre along the run mm (0 = no gate)',
-                         'Gate opening mm'], ['picket', 0, 0, 0, 1000], [FENCE.keys.join('|'), '', '', '', ''], 'Railing / fence along the selected edges')
-        report(Tools.call('proc_fence', { 'style' => r[0], 'height' => r[1].to_f, 'spacing' => r[2].to_f, 'gate_at' => r[3].to_f, 'gate_width' => r[4].to_f })) if r
+        r = UI.inputbox(['Style', 'Height (0 = default)', 'Largest post spacing (0 = default)', 'Gate centre along the run (0 = no gate)', 'Gate opening'],
+                        ['picket', '0', '0', '0', Units.length(1000)], [FENCE.keys.join('|'), '', '', '', ''], 'Railing / fence along the selected edges')
+        return unless r
+
+        report(Tools.call('proc_fence', { 'style' => r[0], 'height' => menu_mm(r[1], 'Height'), 'spacing' => menu_mm(r[2], 'Post spacing'),
+                                          'gate_at' => menu_mm(r[3], 'Gate centre'), 'gate_width' => menu_mm(r[4], 'Gate opening') }))
+      rescue ArgumentError => e
+        UI.messagebox("ARCHITECT AI site tool: #{e.message}")
       end
 
       def menu_road
-        r = UI.inputbox(['Carriageway width mm', 'Each footpath mm (0 = none)', 'Kerbs', 'Centre line'], [7000, 1500, 'yes', 'yes'],
+        r = UI.inputbox(['Carriageway width', 'Each footpath (0 = none)', 'Kerbs', 'Centre line'], [Units.length(7000), Units.length(1500), 'yes', 'yes'],
                         ['', '', 'yes|no', 'yes|no'], 'Road along the selected edges')
-        report(Tools.call('proc_road', { 'width' => r[0].to_f, 'footpath' => r[1].to_f, 'kerb' => r[2] == 'yes', 'markings' => r[3] == 'yes' })) if r
+        return unless r
+
+        report(Tools.call('proc_road', { 'width' => menu_mm(r[0], 'Carriageway width'), 'footpath' => menu_mm(r[1], 'Footpath'),
+                                         'kerb' => r[2] == 'yes', 'markings' => r[3] == 'yes' }))
+      rescue ArgumentError => e
+        UI.messagebox("ARCHITECT AI site tool: #{e.message}")
       end
 
       def report(res)

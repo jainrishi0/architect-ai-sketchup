@@ -126,7 +126,9 @@ module ArchitectAI
 
     # Lengths shown in the panel, formatted in the project unit.
     def self.room_defaults
-      ROOM_DEFAULTS_MM.transform_values { |mm| Units.length(mm) }.merge('plan_cut' => Units.length(PLAN_CUT_MM))
+      # site fields too: their text carries its unit, so a feet project sees and edits feet (a bare number stays mm)
+      ROOM_DEFAULTS_MM.transform_values { |mm| Units.length(mm) }
+                      .merge('plan_cut' => Units.length(PLAN_CUT_MM), 'st-setback' => Units.length(3000), 'st-hmax' => Units.length(15_000))
     end
 
     MAX_MM = 100_000 # same limit as the engine (validate.LIMIT_MM), reported here in the project unit
@@ -951,6 +953,31 @@ module ArchitectAI
       guard(done) { House.budget(args, &done) }
     end
 
+    # Directive v2 Parts 9-12: studios, critique, jury and synthesis on a brief, in the engine; reads only, builds nothing
+    def self.plan_competition(args, &done)
+      brief = args['brief']
+      return done.call(false, 'plan_competition needs brief: an object such as {"bhk": 2, "carpet_sqft": 1000}') unless brief.is_a?(Hash)
+
+      params = { 'brief' => brief, 'rounds' => args['rounds'] || 2 }
+      params['style'] = args['style'].to_s if args['style']
+      Jobs.run('design.competition', params, label: 'Design competition') do |ok, d|
+        next done.call(false, d) unless ok
+
+        f = d['final']
+        head = f ? "winner #{f['source']} #{f['studio']}: #{f['score']}/10 on #{f['coverage_pct']} % of the jury weights" : 'the jury rejected every proposal'
+        rank = d['jury']['ranking'].to_h { |x| [x['studio'], x] }
+        studios = d['studios'].map do |s|
+          m = s['measured']
+          { 'id' => s['id'], 'arrangement' => s['arrangement'], 'palette' => s['palette'], 'score' => s['jury']['score'],
+            'passes_gates' => s['jury']['passes_gates'], 'failed_gates' => (rank[s['id']] || {})['failed_gates'] || [],
+            'footprint_mm' => m['footprint_mm'], 'carpet_m2' => m['carpet_m2'], 'max_span_mm' => m['max_span_mm'],
+            'downlights' => (s['lighting'] || {}).values.sum { |v| v['downlights'] }, 'floor_m2' => s['floor_m2'] }
+        end
+        done.call(true, "Design competition: #{d['studios'].size} studios; #{head}",
+                  'studios' => studios, 'final' => f, 'ranking' => d['jury']['ranking'], 'notes' => d['notes'], 'not_scored' => d['not_scored'], 'report_md' => d['report_md'])
+      end
+    end
+
     # AI5: AI Design from reference images (selected room / wall / piece), its assistant, furniture from a photo
     def self.ai_design_status(args, &done)
       guard(done) { AIDesign.status(args, &done) }
@@ -1033,7 +1060,7 @@ module ArchitectAI
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change
                 room_generator_spaces room_generator_generate room_refs_list room_refs_add room_refs_remove room_refs_generate command_plan command_run command_attach command_rules command_history command_context workspace ar_export ai_providers ai_review models_status models_library models_source models_add models_place ai_reference plan_edit plan_use plan_versions
                 ai_design_status ai_design_add_ref ai_design_clear ai_design_run ai_design_apply ai_design_chat ai_furniture_photo
-                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show model_snapshot concept_images panel_size house_layout
+                ai_design_set_ref ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_record project_budget plan_competition furniture_brief house_documents house_scenes project_pipeline dashboard navigator navigator_show model_snapshot concept_images panel_size house_layout
                 assets_list assets_add_material assets_add_furniture assets_import_folder assets_thumbs assets_use assets_update assets_materials
                 object_selected object_set object_material_replace object_material_adjust viewport_look
                 presets_list presets_add presets_remove presets_import_folder presets_apply presets_previews_build

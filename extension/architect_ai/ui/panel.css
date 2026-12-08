@@ -12,12 +12,12 @@
           radial-gradient(900px 560px at 104% -8%, rgba(74, 100, 160, .2), transparent 62%),
           radial-gradient(760px 520px at -10% 110%, rgba(52, 72, 124, .2), transparent 60%),
           linear-gradient(180deg, #0a0e18, #04060b);
-  --glass: linear-gradient(160deg, rgba(255, 255, 255, .125), rgba(255, 255, 255, .04) 58%, rgba(255, 255, 255, .065));
+  --glass: linear-gradient(160deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .03) 58%, rgba(255, 255, 255, .05));
   --inner: inset 0 0 30px rgba(255, 255, 255, .035); --card-shadow: 0 26px 44px -30px rgba(0, 0, 0, .95);
   --leaf: .7; --leaf-light: rgba(160, 182, 230, .3); --stage-light: rgba(150, 180, 235, .13);
   --art-line: #aab6cc; --art-top: #1b2334; --art-side: #121826; --art-glass: rgba(150, 180, 235, .1); --art-ring: rgba(255, 255, 255, .8); --lilac: #b9a6ff;
   --glass-hi: linear-gradient(155deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .06));
-  --edge: rgba(255, 255, 255, .13); --edge-hi: inset 0 1px 0 rgba(255, 255, 255, .17);
+  --edge: rgba(255, 255, 255, .15);
   --solid: #141924; --solid-2: #1d2331; --field: rgba(3, 5, 9, .55);
   --text: #eef1f6; --muted: #b1b9c6; --line: rgba(255, 255, 255, .085); --line-strong: rgba(255, 255, 255, .17); --field-line: #76819a;
   --accent: #f1f4f9; --accent-ink: #0a0d13; --accent-soft: rgba(255, 255, 255, .1);
@@ -33,29 +33,7 @@
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%238d95a5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
-@media not all /* light scheme is opt-in only: the dark glass look is the default */ {
-  :root { color-scheme: light;
-          --bg: #e3e7ee;
-          --room: radial-gradient(900px 520px at 82% -12%, rgba(255, 255, 255, .95), transparent 62%),
-                  radial-gradient(760px 520px at -12% 112%, rgba(176, 192, 222, .5), transparent 60%);
-          --glass: linear-gradient(155deg, rgba(255, 255, 255, .94), rgba(255, 255, 255, .66));
-          --inner: inset 0 0 0 transparent; --card-shadow: 0 22px 36px -28px rgba(19, 25, 38, .5);
-          --leaf: .1; --leaf-light: transparent; --stage-light: rgba(255, 255, 255, .7);
-          --art-line: #5d6b84; --art-top: #f4f6fa; --art-side: #dfe4ec; --art-glass: rgba(31, 98, 196, .08); --art-ring: rgba(22, 32, 54, .55); --lilac: #6a4fd6;
-          --glass-hi: linear-gradient(155deg, #ffffff, rgba(255, 255, 255, .86));
-          --edge: rgba(22, 32, 54, .14); --edge-hi: inset 0 1px 0 #ffffff;
-          --solid: #f6f8fb; --solid-2: #e8ecf2; --field: #ffffff;
-          --text: #131926; --muted: #4f596a; --line: rgba(22, 32, 54, .1); --line-strong: rgba(22, 32, 54, .22); --field-line: #768196;
-          --accent: #161d2c; --accent-ink: #ffffff; --accent-soft: rgba(22, 32, 54, .08);
-          --pill: linear-gradient(180deg, #232c40, #131926); --pill-edge: #131926; --pill-ink: #ffffff;
-          --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 8px 18px -10px rgba(19, 25, 38, .7);
-          --primary: linear-gradient(180deg, #2a344a, #131926); --glow: 0 8px 20px -6px rgba(19, 25, 38, .5);
-          --blue: #1f62c4; --amber: #9a5600;
-          --ok: #1a6b47; --ok-soft: rgba(26, 107, 71, .1); --err: #b3261a; --err-soft: rgba(179, 38, 26, .09); --info-soft: rgba(31, 98, 196, .09);
-          --warn-bg: rgba(154, 86, 0, .09); --warn-line: rgba(154, 86, 0, .35);
-          --zebra: rgba(22, 32, 54, .035);
-          --shadow: 0 18px 34px -22px rgba(19, 25, 38, .45); }
-}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -442,8 +420,10 @@ body.studio .glass { box-shadow: var(--edge-hi), var(--inner), var(--card-shadow
 body.studio .glass > h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; font: 500 15px/1.25 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--text); }
 body.studio .glass > h3 svg { width: 20px; height: 20px; }
 /* the lit pill: the open mode, the open rail item, the chosen view */
-body.studio :is(.mode, .rail button)[aria-current], body.studio .seg button:is([aria-pressed="true"], [aria-current]), body.studio .floors button[aria-pressed="true"],
+body.studio .floors button[aria-pressed="true"],
 body.studio .flowcard button[aria-current] { background: var(--pill); border-color: var(--pill-edge); box-shadow: var(--pill-shadow); color: var(--pill-ink); font-weight: 600; }
+body.studio :is(.mode, .rail button)[aria-current], body.studio .seg button:is([aria-pressed="true"], [aria-current]) {
+  background: rgba(255, 255, 255, .14); color: var(--text); border-color: rgba(255, 255, 255, .28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); font-weight: 600; }
 
 /* ---- top bar ---- */
 body.studio header { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 12px; padding: 0 16px 0 18px; min-height: 60px; z-index: 4; }
@@ -845,7 +825,7 @@ body.studio footer:not(.open):not(:has(.job, .progress:not([hidden]))) { width: 
 .ip-head h3 { margin: 0 0 2px; font-size: 15px; } .ip-head .hint { margin: 0; }
 .ip-row { display: grid; grid-template-columns: minmax(76px, 1fr) minmax(64px, 2fr) 98px 50px; gap: 8px; align-items: center; margin-bottom: 8px; }
 .ip-row > label { margin: 0; }
-.ip input[type="range"], .fp input[type="range"] { width: 100%; min-width: 0; min-height: 24px; padding: 0; border: 0; background: none; border-radius: 6px; }
+.ip input[type="range"], .fp input[type="range"] { width: 100%; min-width: 0; }
 .ip-num { position: relative; display: block; }
 .ip-num input { width: 100%; padding-right: 30px; font-variant-numeric: tabular-nums; }
 .ip-num small { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--muted); pointer-events: none; }
@@ -1004,12 +984,9 @@ body.strip #strip-bar button { writing-mode: vertical-rl; padding: 12px 8px; bor
 
 /* ---- refinements: one silver-white mark and wordmark in every state, lighter glass with a 1px edge highlight, no backdrop blur ---- */
 :root { --silver: #e9ecf1; }
-@media not all /* light scheme is opt-in only: the dark glass look is the default */ { :root { --silver: #4a5262; } }
+
 .brand, .brand strong, .brand .logo, .brand .logo svg, .brand:hover, .brand:focus-visible { color: var(--silver) !important; }
 .brand .logo svg, .brand .logo svg * { stroke: var(--silver) !important; fill: none; }
-@media all { body.studio :is(.mode, .rail button)[aria-current], body.studio .seg button:is([aria-pressed="true"], [aria-current]) { background: rgba(255, 255, 255, .14); color: var(--text); border-color: rgba(255, 255, 255, .28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); } }
-@media all { :root { --glass: linear-gradient(160deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .03) 58%, rgba(255, 255, 255, .05)); --edge: rgba(255, 255, 255, .15); --edge-hi: inset 0 1px 0 rgba(255, 255, 255, .22); } }
-nav, .glass, .cmdbar, .card, .concept-card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 .ask[hidden] { display: none !important; }
 
 /* ---- Render, Site & climate and the layer dock ---- */
@@ -1029,7 +1006,7 @@ nav, .glass, .cmdbar, .card, .concept-card { backdrop-filter: none !important; -
 .rn-types button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; min-height: 66px; font-size: 12.5px; border-radius: 14px; background: var(--glass); border: 1px solid var(--edge); box-shadow: var(--edge-hi); }
 .rn-types svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .rn-types button[aria-checked="true"] { background: rgba(255, 255, 255, .14); border-color: var(--pill-edge); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); }
-@media not all /* light scheme is opt-in only: the dark glass look is the default */ { .rn-types button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); } }
+
 .rn-types button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .rn-grid, .st-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 0; }
 .rn-wide { grid-column: 1 / -1; }
@@ -1236,3 +1213,178 @@ body.studio .proj-pop { left: auto; right: 0; width: min(360px, 92vw); }
 .aivr { margin-bottom: 12px; }
 .av-res { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
 .av-res img { width: 100%; display: block; }
+
+/* ---- LIQUID LIGHT: the same spatial-studio glass, with light that moves through it. Dark scheme only (the light scheme is
+   opt-in and unchanged). A slow ambient drift behind everything, a bevelled rim on every pane, a one-shot sheen when a
+   step opens or a primary action is hovered, and liquid-filled progress. Transform, opacity and small background moves
+   only; prefers-reduced-motion stills all of it. */
+:root { --sun: 125 160 230; /* the room's light: panel.js follows the time of day */
+        --edge-hi: inset 0 1px 0 rgba(255, 255, 255, .2), inset 1px 0 0 rgba(255, 255, 255, .045), inset 0 -1px 0 rgba(0, 0, 0, .28);
+        --sheen: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .3) 50%, transparent 62%); }
+body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+  background: radial-gradient(38% 30% at 30% 35%, rgb(var(--sun) / .13), transparent 70%),
+              radial-gradient(30% 26% at 72% 64%, rgba(185, 166, 255, .07), transparent 70%);
+  animation: drift 38s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate3d(6%, -4%, 0) scale(1.08); } }
+
+button.primary { background-image: var(--sheen), var(--primary); background-size: 260% 100%, 100% 100%; background-repeat: no-repeat;
+                 background-position: 130% 0, 0 0; transition: background-position .7s var(--ease); }
+button.primary:hover:not(:disabled) { background-image: var(--sheen), var(--primary); background-position: -30% 0, 0 0; }
+@keyframes sheen { from { background-position: 130% 0, 0 0; } to { background-position: -30% 0, 0 0; } }
+
+.th-icon { box-shadow: var(--edge-hi), 0 10px 24px -14px rgba(125, 160, 230, .55); }
+.tab.active .th-icon { animation: lens .5s var(--ease) both; }
+@keyframes lens { from { transform: scale(.86); opacity: 0; } }
+
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: rgb(var(--sun)); box-shadow: 0 0 0 3px rgb(var(--sun) / .2), inset 0 1px 0 rgba(255, 255, 255, .08); }
+
+progress { appearance: none; -webkit-appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .08); }
+progress::-webkit-progress-bar { background: rgba(255, 255, 255, .08); border-radius: 999px; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .4); }
+progress::-webkit-progress-value { border-radius: 999px; background: var(--sheen), linear-gradient(90deg, #5d93e6, var(--blue) 60%, #c4dcff);
+  background-size: 300% 100%, 100% 100%; background-repeat: no-repeat; animation: flow 1.8s linear infinite; }
+@keyframes flow { from { background-position: 150% 0, 0 0; } to { background-position: -50% 0, 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, .tab.active .th-icon, progress::-webkit-progress-value { animation: none; }
+  button.primary { transition: none; }
+}
+
+/* liquid pill: in each menu (top modes, rail, sub-tabs, side menu) one glass pill glides to the open item and stretches as
+   it travels. The script adds it; without the script each item's own active style above still shows. */
+.lq-on { position: relative; }
+.lq-on > button { position: relative; z-index: 1; }
+.lq-pill { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: 15px;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .22); }
+nav > .lq-pill { background: var(--pill); box-shadow: var(--pill-shadow); }
+body.studio .lq-on > button[aria-current], .lq-on > button.active, nav.lq-on > button.active:hover:not(:disabled) { background: none; border-color: transparent; box-shadow: none; }
+
+/* a soft light that follows the pointer across the glass (fine pointers only; set by the script) */
+.glass-light { position: fixed; left: 0; top: 0; width: 460px; height: 460px; margin: -230px 0 0 -230px; border-radius: 50%; z-index: 4;
+  pointer-events: none; background: radial-gradient(closest-side, rgb(var(--sun) / .09), transparent); mix-blend-mode: screen;
+  opacity: 0; transition: opacity .4s var(--ease); will-change: transform; }
+.glass-light.on { opacity: 1; }
+/* drafting paper under the glass: a faint 16/80 grid everywhere, and the pointer light shows it brighter, in the room's light */
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px),
+                    linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+  -webkit-mask-image: radial-gradient(120% 90% at 50% 40%, #000 30%, transparent 85%); mask-image: radial-gradient(120% 90% at 50% 40%, #000 30%, transparent 85%); }
+.glass-grid { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .5s var(--ease);
+  background-image: linear-gradient(rgb(var(--sun) / .3) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--sun) / .3) 1px, transparent 1px),
+                    linear-gradient(rgb(var(--sun) / .12) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--sun) / .12) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+  -webkit-mask-image: radial-gradient(200px at var(--gx, -999px) var(--gy, -999px), #000, transparent);
+  mask-image: radial-gradient(200px at var(--gx, -999px) var(--gy, -999px), #000, transparent); }
+.glass-grid.on { opacity: 1; }
+/* a tab arrives like glass settling: its blocks rise one after another and come out of a soft blur */
+.tab.active > * { animation: settle .42s var(--ease) backwards; } /* backwards: no filter or transform left behind, so fixed popups and glass blur inside stay right */
+.tab.active > :nth-child(2) { animation-delay: 35ms; } .tab.active > :nth-child(3) { animation-delay: 70ms; }
+.tab.active > :nth-child(4) { animation-delay: 105ms; } .tab.active > :nth-child(5) { animation-delay: 140ms; }
+.tab.active > :nth-child(6) { animation-delay: 175ms; } .tab.active > :nth-child(n+7) { animation-delay: 210ms; }
+@keyframes settle { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) { .tab.active > * { animation: none; } }
+/* liquid switches: a labelled checkbox is still a checkbox, drawn as a glass track whose knob slides with a little overshoot,
+   squashes like a drop while pressed, and fills the track with the room's light when on */
+:is(label, label.row) > input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 28px; height: 16px; margin: 0 8px 0 0;
+  vertical-align: -3px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; cursor: pointer;
+  background: radial-gradient(circle closest-side, #fff 78%, rgba(255, 255, 255, 0) 92%) no-repeat 0 50% / 14px 14px, rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
+  transition: background-position .34s cubic-bezier(.3, 1.6, .5, 1), background-size .18s var(--ease), background-color .25s var(--ease), border-color .25s var(--ease); }
+:is(label, label.row) > input[type="checkbox"]:checked { background-position: 100% 50%; background-color: rgb(var(--sun) / .55); border-color: rgb(var(--sun) / .75); }
+:is(label, label.row) > input[type="checkbox"]:active:not(:disabled) { background-size: 19px 13px; }
+:is(label, label.row) > input[type="checkbox"]:focus-visible { outline: 2px solid rgb(var(--sun)); outline-offset: 2px; }
+:is(label, label.row) > input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { :is(label, label.row) > input[type="checkbox"] { transition: none; } }
+@media (forced-colors: active) { :is(label, label.row) > input[type="checkbox"] { -webkit-appearance: auto; appearance: auto; width: auto; height: auto; } }
+/* liquid sliders: the track is a glass tube, the value is light poured in up to a white bead; the fill is the bead's own
+   shadow clipped by the tube, so it needs no script and follows every value change */
+input[type="range"] { -webkit-appearance: none; appearance: none; height: 14px; min-height: 14px; padding: 0; overflow: hidden; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35); }
+input[type="range"]::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff;
+  box-shadow: -100vw 0 0 calc(100vw - 6px) rgb(var(--sun) / .5); transition: width .18s var(--ease); }
+input[type="range"]:active:not(:disabled)::-webkit-slider-thumb { width: 17px; }
+input[type="range"]:focus-visible { outline: 2px solid rgb(var(--sun)); outline-offset: 2px; }
+input[type="range"]:disabled { opacity: .45; cursor: default; }
+@media (forced-colors: active) { input[type="range"] { -webkit-appearance: auto; appearance: auto; overflow: visible; } }
+@media (prefers-reduced-motion: reduce) { .glass-light, .glass-grid { display: none; } }
+
+/* glass sun dial in the header chips: a plan with north up, today's sun path and the sun in the room's light colour */
+.hchip.sundial svg, body.studio .hchip.sundial svg { width: 30px; height: 30px; overflow: visible; stroke: none; }
+.gd-ring { fill: rgba(255, 255, 255, .04); stroke: var(--edge); stroke-width: 1; }
+.gd-n { fill: var(--muted); stroke: none; }
+.gd-path { fill: none; stroke: rgb(var(--sun) / .55); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.5 2.2; }
+.gd-face { stroke: var(--amber); stroke-width: 1.4; stroke-linecap: round; }
+.gd-sun { fill: rgb(var(--sun)); filter: drop-shadow(0 0 3px rgb(var(--sun) / .9)); }
+.gd-sun.down { fill: var(--muted); opacity: .45; filter: none; }
+
+/* ---- PLAY: the glass answers the hand. A light ring where you press, cards that lean toward the pointer with the light
+   sliding over them, main buttons that lean toward the cursor, and a wave of light across the room when a job finishes
+   (a soft red pulse in the status bar when one fails). Pointer and motion only: nothing moves for prefers-reduced-motion. */
+.lq-ripple { position: fixed; left: 0; top: 0; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; z-index: 60; pointer-events: none;
+  border: 2px solid rgb(var(--sun) / .85); background: radial-gradient(closest-side, rgb(var(--sun) / .3), transparent);
+  box-shadow: 0 0 18px rgb(var(--sun) / .35); animation: lq-ring .7s cubic-bezier(.2, .7, .3, 1) forwards; }
+@keyframes lq-ring { from { transform: var(--at) scale(.15); opacity: 1; } 55% { opacity: .75; } to { transform: var(--at) scale(1); opacity: 0; } }
+
+.lq-tilt { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s var(--ease);
+  background-image: radial-gradient(260px 200px at var(--hx, 50%) var(--hy, 0%), rgba(255, 255, 255, .11), transparent 70%), var(--glass); }
+.lq-tilt.lq-live { transition: transform .12s linear; }
+.concept-card.lq-tilt:hover:not(:disabled) { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px); }
+
+button.primary { transition: background-position .7s var(--ease), translate .35s var(--ease); }
+
+.lq-wave { position: fixed; inset: 0; z-index: 59; pointer-events: none;
+  background: linear-gradient(100deg, transparent 38%, rgb(var(--sun) / .26) 47%, rgba(255, 255, 255, .2) 50%, rgb(var(--sun) / .26) 53%, transparent 62%);
+  background-size: 300% 100%; mix-blend-mode: screen; animation: lq-wave 1.3s cubic-bezier(.45, 0, .25, 1) forwards; }
+@keyframes lq-wave { from { background-position: 100% 0; } 80% { opacity: 1; } to { background-position: 0% 0; opacity: 0; } }
+.lq-fail { animation: lq-fail 1.2s var(--ease); }
+@keyframes lq-fail { 30% { box-shadow: inset 0 0 0 1px var(--err), 0 0 26px -4px var(--err); } }
+
+@media (prefers-reduced-motion: reduce) { .lq-ripple, .lq-wave { display: none; } .lq-tilt { transform: none; } .lq-fail { animation: none; } }
+
+/* ---- Ctrl+K glass search: one field finds any tab, section or button and takes you to it (it never presses it) ---- */
+.qk-open { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 8px 3px 11px; border-radius: 999px; color: var(--muted); font-size: 12.5px; }
+.qk-open svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.qk-open kbd, .qk kbd { font: 600 10.5px/1 "Segoe UI", system-ui, sans-serif; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, .06); color: var(--muted); }
+.qk-back { position: fixed; inset: 0; z-index: 70; background: rgba(2, 4, 9, .55); display: grid; justify-items: center; align-items: start;
+  padding-top: min(14vh, 120px); animation: fade .16s var(--ease); }
+.qk { width: min(620px, 92vw); border-radius: 22px; padding: 10px; background: var(--glass), #0b0f19; border: 1px solid var(--edge);
+  box-shadow: var(--edge-hi), 0 40px 80px -30px rgba(0, 0, 0, .95), 0 0 0 1px rgba(255, 255, 255, .04); animation: qk-in .26s var(--ease); }
+@keyframes qk-in { from { transform: translateY(-8px) scale(.97); opacity: 0; } }
+.qk-field { display: flex; align-items: center; gap: 10px; padding: 4px 8px 10px; border-bottom: 1px solid var(--line); }
+.qk-field svg { width: 19px; height: 19px; flex: none; fill: none; stroke: rgb(var(--sun)); stroke-width: 1.8; stroke-linecap: round; }
+.qk-field input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; font-size: 16px; padding: 6px 0; color: var(--text); }
+.qk-field input:focus-visible { box-shadow: none; outline: none; }
+.qk-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: min(52vh, 420px); overflow-y: auto; scrollbar-width: thin; }
+.qk-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; cursor: pointer; }
+.qk-list li[aria-selected="true"] { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.qk-list li b { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qk-list li b mark { background: none; color: rgb(var(--sun)); }
+.qk-list li small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.qk-list li .qk-kind { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: rgba(255, 255, 255, .07); color: var(--muted); min-width: 58px; text-align: center; }
+.qk-list li.off b { color: var(--muted); }
+.qk-head { padding: 6px 10px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.qk-foot { display: flex; gap: 14px; padding: 8px 10px 2px; border-top: 1px solid var(--line); margin-top: 8px; color: var(--muted); font-size: 11.5px; }
+.qk-empty { padding: 14px 10px; color: var(--muted); }
+.qk-flash { animation: qk-flash 1.4s var(--ease); }
+@keyframes qk-flash { 0%, 40% { box-shadow: 0 0 0 2px rgb(var(--sun)), 0 0 24px rgb(var(--sun) / .6); } }
+@media (prefers-reduced-motion: reduce) { .qk-back, .qk, .qk-flash { animation: none; } }
+
+/* liquid fields: typing pours the room's light along the field's floor, and the caret glows the same colour */
+:is(input:is(:not([type]), [type="text"], [type="number"], [type="search"], [type="email"], [type="url"]), textarea) {
+  caret-color: rgb(var(--sun));
+  background-image: linear-gradient(90deg, rgb(var(--sun) / .2), rgb(var(--sun) / .95));
+  background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 2px;
+  transition: background-size .45s var(--ease), border-color .2s, box-shadow .2s;
+}
+:is(input:is(:not([type]), [type="text"], [type="number"], [type="search"], [type="email"], [type="url"]), textarea):focus { background-size: 100% 2px; }
+body.studio #cmd #cmd-text { background-image: linear-gradient(90deg, rgb(var(--sun) / .2), rgb(var(--sun) / .95)); background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 2px; }
+body.studio #cmd #cmd-text:focus { background-size: 100% 2px; }
+@media (prefers-reduced-motion: reduce) {
+  :is(input, textarea) { transition: none; }
+}
+@media (forced-colors: active) {
+  :is(input, textarea), body.studio #cmd #cmd-text { background-image: none; }
+}

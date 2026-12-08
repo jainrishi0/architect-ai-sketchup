@@ -639,7 +639,8 @@ module ArchitectAI
         live = AIViewRender.jobs.values.select { |j| %w[queued running].include?(j['status']) }.map { |j| AIViewRender.public_job(j) }
         reply(id, true, AIViewRender.python ? 'Local AI ready' : "Local AI models not found (#{AIViewRender.models_root})",
               'groups' => PRESET_GROUPS, 'hd' => HD, 'tab' => @tab.tap { @tab = nil }, 'jobs' => live, 'disciplines' => DISCIPLINES, 'aspects' => ASPECTS, 'modes' => MODES, 'moves' => MOVES,
-              'moods' => AIViewRender::PRESETS, 'render_aspects' => AIViewRender::ASPECTS, 'ready' => !AIViewRender.python.nil?)
+              'moods' => AIViewRender::PRESETS, 'render_aspects' => AIViewRender::ASPECTS, 'ready' => !AIViewRender.python.nil?,
+              'tile_size' => Units.length(600)) # a material tile's default size, shown in the project unit
       when 'history' # finished results of earlier sessions (status.json in ArchitectAI Renders/<date>/<job>/)
         items = history
         items.each do |it| # known to the window (Open, Animate…); stable ids, so a later session does not add copies
@@ -697,8 +698,10 @@ module ArchitectAI
         j = AIViewRender.jobs.values.find { |x| x['dir'] && path.start_with?("#{File.expand_path(x['dir'])}/") }
         return reply(id, false, 'Only an AI Studio material result can be added') unless j && outputs_of(j).include?(path) && path =~ IMAGE && File.file?(path) && j.dig('result', 'op') == 'tile'
 
-        mat = add_material(path, a['size_mm'], a['name'].to_s.strip.empty? ? j.dig('result', 'brief') : a['name'])
-        reply(id, true, "#{mat.display_name} added to the model's materials (#{a['size_mm'].to_i} mm a tile): paint it with the Paint Bucket or the Inspector's Replace material",
+        # the window sends the tile size as typed, in the project unit ("600 mm", "2'"); scripts may still send size_mm
+        mm = a['size'].to_s.strip.empty? ? a['size_mm'].to_f : Units.parse(a['size'], 'Tile size').to_mm
+        mat = add_material(path, mm, a['name'].to_s.strip.empty? ? j.dig('result', 'brief') : a['name'])
+        reply(id, true, "#{mat.display_name} added to the model's materials (#{Units.length(mm)} a tile): paint it with the Paint Bucket or the Inspector's Replace material",
               'material' => mat.name)
       when 'urls' # file:// links for result thumbnails
         reply(id, true, '', 'urls' => Array(a['paths']).to_h { |p| [p, file_url(p.to_s)] })
@@ -721,6 +724,7 @@ module ArchitectAI
         end
       end
     rescue StandardError => e # a bad message included: the page's handler still gets an answer
+      id ||= json.to_s[/"id"\s*:\s*(\d+)/, 1]&.to_i # unparsable JSON: its id read from the text
       reply(id, false, "#{e.class}: #{e.message}")
     end
   end

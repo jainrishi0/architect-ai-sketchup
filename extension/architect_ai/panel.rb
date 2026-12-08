@@ -5,6 +5,7 @@ module ArchitectAI
   module Panel
     @dialog = nil
     @ready = false
+    @later = [] # scripts asked for before the page said ready (a reopened panel): sent from on_ready
 
     def self.ready?
       @ready
@@ -20,7 +21,12 @@ module ArchitectAI
 
     def self.show(tab = nil)
       dialog.visible? ? dialog.bring_to_front : dialog.show
-      js("App.openTab(#{JSON.generate(tab)})") if tab
+      later("App.openTab(#{JSON.generate(tab)})") if tab
+    end
+
+    # Runs now when the page is up, else once it says ready (js would drop it).
+    def self.later(code)
+      @ready && @dialog&.visible? ? js(code) : @later << code
     end
 
     def self.create
@@ -43,6 +49,7 @@ module ArchitectAI
       project_changed
       Inspector.push_selected rescue nil
       Jobs.active.each { |j| js("App.job(#{JSON.generate(id: j[:id], label: j[:label], status: 'running', progress: 0)})") }
+      @later.shift(@later.size).each { |code| js(code) }
     end
 
     def self.engine_status(status)
@@ -54,8 +61,8 @@ module ArchitectAI
                                   progress: snapshot['progress'], message: snapshot['message'])})")
     end
 
-    def self.job_done(job)
-      js("App.jobDone(#{JSON.generate(job[:id])})")
+    def self.job_done(job, ok = true) # ok: the panel shows a finished job (wave) or a failed one (red pulse)
+      js("App.jobDone(#{JSON.generate(job[:id])}, #{ok ? 'true' : 'false'})")
     end
 
     def self.ui_info

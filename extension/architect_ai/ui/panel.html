@@ -46,7 +46,7 @@
         <div class="row cmd-line">
           <textarea id="cmd-text" rows="2" maxlength="4000" placeholder="Describe what to do, how, and what to follow…" aria-label="Command" autocomplete="off"></textarea>
           <button id="cmd-attach" title="Attach a photo the steps may use">Attach photo…</button>
-          <select id="cmd-ai" aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
+          <select id="cmd-ai" data-keep aria-label="AI that plans the steps"><option value="local">Local AI</option></select>
           <button class="primary" id="cmd-go">Plan</button>
         </div>
         <div class="row cmd-line">
@@ -91,18 +91,8 @@
           <ul id="cmd-hist"></ul>
           <div class="row"><button id="cmd-hist-clear" type="button">Clear</button></div>
         </details>
-        <details>
+        <details id="ai-connections">
           <summary>AI connections</summary>
-          <p class="hint">The local AI (Ollama on this computer) plans by default. A cloud AI is used only when you pick it above,
-            after you add its key here; the key stays in this computer's ArchitectAI folder and is never shown again.
-            OpenAI-compatible covers OpenAI, OpenRouter, Groq, Together, LM Studio and vLLM (give its base URL).</p>
-          <div class="grid">
-            <label>AI<select id="cmd-p-kind"></select></label>
-            <label>Model<input id="cmd-p-model" autocomplete="off" placeholder="default"></label>
-            <label>Base URL<input id="cmd-p-url" autocomplete="off" placeholder="default"></label>
-            <label>Key<input id="cmd-p-key" type="password" autocomplete="off" placeholder="unchanged"></label>
-          </div>
-          <div class="row"><button id="cmd-p-save">Save connection</button><button id="cmd-p-clear" class="danger">Remove</button></div>
           <!-- cross-check: every connected AI scores the same plan or design -->
           <h3 class="sub">Cross-check with every connected AI</h3>
           <p class="hint">Each connected AI (the local ones, and every cloud AI with a key above) scores the open house's drafted plan or its
@@ -291,13 +281,13 @@
           placeholder="e.g. 2BHK 900 sq ft, plot 30x40 ft, north facing"></textarea>
         <div class="row"><button class="primary" id="brief-plan" data-needs-engine>Draft the plan</button><span id="brief-status" class="hint" role="status" aria-live="polite"></span></div>
         <div id="plan-options" class="cards"></div>
-        <h2 class="sub">House from a CAD plan</h2>
+        <h2 class="sub">Analyse a CAD plan, room by room</h2>
         <p class="hint">Import the plan (CAD import), then analyse it with its drawing profile:
           every room is listed with its use, finishes and ceiling. Change any room, build the house, and rebuild a
           single room later without touching the rest. One Ctrl+Z undoes each build.</p>
         <div class="row wrap">
           <button id="house-analyse" data-needs-engine>Analyse plan…</button>
-          <button id="house-build" data-needs-engine disabled>Build house</button>
+          <button id="house-build" data-needs-engine data-gate="house" disabled>Build house</button>
         </div>
         <div id="house-summary" class="hint"></div>
         <div id="house-rooms" class="rooms"></div>
@@ -317,7 +307,7 @@
             placeholder="e.g. travertine walls in the first bathroom">
             <button id="instruct-apply" data-needs-engine>Apply</button>
             <button id="instruct-new" class="link" title="Forget earlier instructions: the next one starts a new conversation">New conversation</button></div>
-          <label class="row"><input id="instruct-ai" type="checkbox"> Let the local AI read what fixed phrasing cannot
+          <label class="row"><input id="instruct-ai" type="checkbox" data-keep> Let the local AI read what fixed phrasing cannot
             (runs on this computer; <span id="ai-status">checking…</span>)</label>
           <!-- AI4 NL: a whole design request, read by the local AI, previewed room by room before anything changes -->
           <h2 class="sub">Design it in your own words</h2>
@@ -369,30 +359,28 @@
           <textarea id="aid-text" rows="2" maxlength="2000" aria-label="What the design should take from the photos"
             placeholder="e.g. take the ceiling from the first image, the wall panelling from the second and the colours from the third"></textarea>
           <div class="row wrap"><button id="aid-run" class="primary" data-needs-engine>Design</button>
-            <label class="row"><input id="aid-wall" type="checkbox"> Only the walls</label></div>
+            <label class="row"><input id="aid-wall" type="checkbox" data-keep> Only the walls</label></div>
           <div id="aid-result"></div>
           <div class="row wrap"><input id="aid-chat" type="text" maxlength="1000" aria-label="Message to the AI Design assistant"
             placeholder="e.g. make it more luxurious"><button id="aid-send" data-needs-engine>Send</button></div>
           <div id="aid-log" class="hint"></div>
           <div class="row wrap"><button id="aid-furniture" data-needs-engine>Furniture from a photo…</button>
-            <label class="row"><input id="aid-save" type="checkbox" checked> Save it to the model library</label></div>
+            <label class="row"><input id="aid-save" type="checkbox" checked data-keep> Save it to the model library</label></div>
           <div id="aid-furniture-form"></div>
           <div class="row wrap"><button id="aid-restyle" data-needs-engine>Restyle the selected piece from a photo…</button>
             <button id="aid-sheet" data-needs-engine>Piece sheet (views, parts, boards)</button></div>
-          <h2 class="sub">Design from a reference photo (local AI)</h2>
-          <p class="hint">A photo of a room you like restyles the house (style, floor, walls, panelling, ceiling); a photo of
-            one piece of furniture builds that piece in its forms and materials, at standard size. Colours are measured
-            from the photo; anything the engine cannot build yet is listed.</p>
+          <h2 class="sub">Whole-house look from a photo</h2>
+          <p class="hint">For one room or wall, use AI Design above. Here a photo sets the look of many rooms at once.
+            <b>Restyle</b>: a room photo restyles the rooms you pick (style, floor, walls, panelling, ceiling); a furniture photo
+            builds that piece at standard size. <b>Colours only</b>: matches the concepts and finishes to the photo's colours,
+            never sizes or layout. Photos are read on this computer; anything the engine cannot build yet is listed.</p>
           <div class="row wrap"><select id="ref-kind" aria-label="What the photo shows"><option value="room">Room photo</option>
             <option value="furniture">Furniture photo</option></select>
             <select id="ref-target" aria-label="Apply to"><option value="house">Whole house</option><option value="type:living">Living rooms</option>
               <option value="type:bedroom">Bedrooms</option><option value="type:dining">Dining</option><option value="type:kitchen">Kitchen</option>
               <option value="type:bathroom">Bathrooms</option><option value="type:study">Study</option></select>
-            <button id="ref-ai" data-needs-engine>Choose photo…</button></div>
-          <h2 class="sub">Match a reference photo</h2>
-          <p class="hint">Pick a photo you like: its colours are matched to the concepts and finishes. Only colours are read,
-            never sizes or layout; the house geometry stays as built from your drawing.</p>
-          <div class="row wrap"><button id="reference-pick" data-needs-engine>Choose photo…</button></div>
+            <button id="ref-ai" data-needs-engine>Restyle from photo…</button>
+            <button id="reference-pick" data-needs-engine>Colours only…</button></div>
           <div id="reference-result"></div>
           <div id="ideas" class="cards"></div>
           <h2 class="sub">Versions</h2>
@@ -485,10 +473,10 @@
         <p class="hint">Terrain: select contour lines (each at its height), optionally a boundary face and a pad face. Massing: select the plot face.</p>
         <div class="row">
           <button id="st-terrain">Terrain from contours</button>
-          <label>Setback mm <input id="st-setback" size="6" value="3000"></label>
+          <label>Setback <input id="st-setback" size="8" value="3000 mm" title="With its unit: 3 m, 10', 3000 mm (a bare number is read as mm)"></label>
           <label>FAR <input id="st-far" size="4" value="1.8"></label>
           <label>Coverage % <input id="st-cov" size="4" value="60"></label>
-          <label>Height mm <input id="st-hmax" size="6" value="15000"></label>
+          <label>Height limit <input id="st-hmax" size="8" value="15000 mm" title="With its unit: 15 m, 49', 15000 mm (a bare number is read as mm)"></label>
           <button id="st-massing">Massing on plot</button>
         </div>
       </section>

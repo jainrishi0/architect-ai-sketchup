@@ -58,19 +58,28 @@ module ArchitectAI
 
     # A specification saved beside the photo (<photo name>.spec.json: a reading with its finishes and pieces checked by a
     # person or a stronger reader) is used as it stands, with no new reading: the same photo gives the same room, at once.
+    # A malformed one is ignored (the photo is read again) and why is kept in @spec_skipped for the owner's notes.
     def self.spec_for(photo)
+      @spec_skipped = nil
       path = File.join(File.dirname(photo), "#{File.basename(photo, '.*')}.spec.json")
       return nil unless File.file?(path)
 
       spec = JSON.parse(File.read(path, encoding: 'utf-8'))
-      spec.is_a?(Hash) && spec['items'].is_a?(Array) && spec['finishes'].is_a?(Hash) ? spec.merge('ok' => true, 'notes' => ["built from the saved specification #{File.basename(path)}"] + (spec['notes'] || [])) : nil
-    rescue StandardError
+      ok = spec.is_a?(Hash) && spec['items'].is_a?(Array) && spec['finishes'].is_a?(Hash)
+      @spec_skipped = "#{File.basename(path)} was not used: it needs \"items\" (a list) and \"finishes\"" unless ok
+      ok ? spec.merge('ok' => true, 'notes' => ["built from the saved specification #{File.basename(path)}"] + Array(spec['notes'])) : nil
+    rescue StandardError => e
+      @spec_skipped = "#{File.basename(path)} was not used: #{e.class == JSON::ParserError ? 'it is not valid JSON' : e.message}"
       nil
     end
 
     def self.start(photo, type = nil, &on_done)
       if (spec = spec_for(photo))
-        UI.start_timer(0, false) { on_done.call(type ? spec.merge('room_type' => type) : spec, File.dirname(photo)) }
+        UI.start_timer(0, false) do # a saved specification: no job, so a failure while building is handed back here
+          on_done.call(type ? spec.merge('room_type' => type) : spec, File.dirname(photo))
+        rescue StandardError => e
+          on_done.call({ 'ok' => false, 'error' => "#{e.class}: #{e.message}" }, File.dirname(photo))
+        end
         return
       end
       FurniMaker.start_job(*command(photo, type), &on_done)
@@ -1393,7 +1402,10 @@ module ArchitectAI
       model = Sketchup.active_model
       photo, = FurniMaker.checked(args['photo'], [1000, 1000, 1000])
       saved = spec_for(photo)
-      room = args['space'].to_s.empty? ? target(model, args['size'] || (saved && saved['room_size']) || SIZE, false) : space_target(model, args['space'], args['wall'] || 'auto')
+      skipped = @spec_skipped
+      size = args['size'] # the specification's own room, unless a size was typed (the window always sends its default)
+      size = saved['room_size'] if saved && saved['room_size'] && (size.nil? || size.to_a.map(&:to_s) == FurniMaker.size_text(SIZE))
+      room = args['space'].to_s.empty? ? target(model, size || SIZE, args['selection'] == true) : space_target(model, args['space'], args['wall'] || 'auto')
       type = args['type'] || room[8]&.dig('type')
       raise ArgumentError, "type: one of #{(ANCHORS.keys).join(', ')}" if type && !ANCHORS.key?(type)
 
@@ -1403,6 +1415,7 @@ module ArchitectAI
         next done.call(false, "Reading the room: #{res['error']} (log: #{job})") unless res['ok']
         next done.call(false, 'The model changed while it was working: generate it again in this one') unless Sketchup.active_model.equal?(model)
 
+        res = res.merge('notes' => [skipped] + Array(res['notes'])) if skipped
         @reading = res.merge('photo' => photo, 'room' => room)
         out = make(model, @reading)
         # The wall chosen for the room's back can leave it too shallow for its main piece (a bed needs 2.9 m in front of
@@ -1485,30 +1498,23 @@ module ArchitectAI
       id, a = msg['id'], msg['args'] || {}
       case msg['action']
       when 'state'
+        # a reopened window gets the last room back while it is still in this model, and hears if a reading is still running
+        last = if @reading && @group&.valid? && @group.model.equal?(Sketchup.active_model)
+                 { 'done' => true, 'items' => @reading['items'].map { |i| i.slice('kind', 'role') }, 'finishes' => @reading['finishes'],
+                   'notes' => @reading['notes'], 'photo' => @reading['photo'], 'url' => AIStudio.file_url(@reading['photo']) }
+               end
         reply(id, ready?, ready? ? 'Ready: the local vision model reads the room' : 'Needs the FurniMaker environment on A:',
-              { 'size' => FurniMaker.size_text(SIZE), 'kinds' => KINDS, 'roles' => ROLES, 'spaces' => spaces(Sketchup.active_model), 'walls' => WALLS })
+              { 'size' => FurniMaker.size_text(SIZE), 'kinds' => KINDS, 'roles' => ROLES, 'spaces' => spaces(Sketchup.active_model), 'walls' => WALLS,
+                'last' => last, 'busy' => @busy == true })
       when 'photo'
         path = UI.openpanel('Room photo', Models::DOWNLOADS.find { |dd| Dir.exist?(dd) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
         url = path && "file:///#{URI::DEFAULT_PARSER.escape(path.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"
         path && path =~ FurniMaker::PHOTO ? reply(id, true, File.basename(path), { 'path' => path, 'url' => url }) : reply(id, false, 'No photo chosen')
-      when 'generate'
+      when 'generate' # the same path as the room_generator_generate action: one behaviour from the window and from the copilot
         return reply(id, false, 'Already reading a room: wait for it to finish') if @busy
 
-        model = Sketchup.active_model
-        photo, = FurniMaker.checked(a['photo'], [1000, 1000, 1000])
-        saved = spec_for(photo)
-        size = saved && saved['room_size'] && a['size'].to_a.map(&:to_s) == FurniMaker.size_text(SIZE) ? saved['room_size'] : a['size'] # the specification's own room, unless a size was typed
-        room = a['space'].to_s.empty? ? target(model, size, a['selection'] == true) : space_target(model, a['space'], a['wall'] || 'auto')
-        @busy = true
-        start(photo, room[8]&.dig('type')) do |res, job|
-          @busy = false
-          next reply(id, false, "Reading the room: #{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
-          next reply(id, false, 'The model changed while it was working: generate it again in this one', { 'done' => true }) unless Sketchup.active_model.equal?(model)
-
-          @reading = res.merge('photo' => photo, 'room' => room)
-          reply(id, *make(model, @reading))
-        end
-        reply(id, true, "Reading the room with the local vision model#{room[8] ? " for #{room[8]['name']} (back wall #{room[8]['wall']})" : ''}: its pieces, their places and its finishes (about 20-40 s)…", { 'done' => false })
+        reply(id, true, 'Reading the room with the local vision model: its pieces, their places and its finishes (about 20-40 s)…', { 'done' => false })
+        generate_action(a) { |ok, text, data = nil| reply(id, ok, text, (data || {}).merge('done' => true)) }
       when 'spaces'
         reply(id, true, '', { 'spaces' => spaces(Sketchup.active_model) })
       when 'design_reader'
@@ -1528,9 +1534,16 @@ module ArchitectAI
       when 'render_compare' # the room rendered from the photo's viewpoint and measured against the photo
         PhotoMatch.run(Sketchup.active_model, a['photo'] || @reading&.dig('photo'), renderer: a['renderer'].to_s) { |ok, text, data| reply(id, ok, text, data) }
       when 'command_plan', 'command_run', 'command_attach', 'ai_providers' # the window's prompt line: the Command bar's own actions
-        Actions::PUBLIC.fetch(msg['action']).call(a) { |ok, text, data = nil| reply(id, ok, text, data || {}) }
+        Actions::PUBLIC.fetch(msg['action']).call(a) do |ok, text, data = nil|
+          if msg['action'] == 'command_plan' && ok && data.is_a?(Hash) && data['steps'].is_a?(Array) # mark the steps that change the model, as AI Studio does
+            cat = Commander.catalog
+            data = data.merge('steps' => data['steps'].map { |s| s.is_a?(Hash) ? s.merge('changes' => cat.dig(s['action'], 1) == true) : s })
+          end
+          reply(id, ok, text, data || {})
+        end
       when 'rebuild'
         return reply(id, false, 'Generate a room first') unless @reading
+        return reply(id, false, 'Already reading a room: wait for it to finish') if @busy
 
         reply(id, *make(Sketchup.active_model, edited(@reading, a['items']), replace: @group))
       else reply(id, false, "Unknown action #{msg['action']}")

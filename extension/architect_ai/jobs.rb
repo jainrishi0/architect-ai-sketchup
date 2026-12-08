@@ -71,11 +71,11 @@ module ArchitectAI
 
       job[:finished] = true
       @active.delete(job[:id])
-      Panel.job_done(job)
       if ok && job[:model] != Sketchup.active_model
         ok = false
         payload = 'The active model changed while the job ran; result discarded'
       end
+      Panel.job_done(job, ok)
       begin
         job[:done].call(ok, payload)
       rescue StandardError => e

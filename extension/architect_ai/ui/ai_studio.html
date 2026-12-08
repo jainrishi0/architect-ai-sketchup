@@ -205,10 +205,21 @@ const ST = {
   asked: null, handlers: {}, jobs: {}, shown: new Set(), refs: {}, presets: [], plan: null, cur: "render",
   call(action, args, onReply) {
     const id = ++this.seq;
-    this.handlers[id] = onReply || (() => {});
+    let done = onReply || (() => {});
+    // a start button stays off until its job is queued: a double click must not queue two GPU jobs
+    // shortcut: the button is the focused one (CEF focuses a clicked button); a start from a key or script locks nothing
+    const b = document.activeElement;
+    if (b && b.tagName === "BUTTON" && !b.disabled && /_start$|_batch$/.test(action)) {
+      b.disabled = true;
+      const inner = done;
+      done = (msg) => { b.disabled = false; inner(msg); };
+    }
+    this.handlers[id] = done;
+    this.timers = this.timers || {};
+    this.timers[id] = setTimeout(() => this.reply({ id, ok: false, text: `No answer from SketchUp for "${action.replace(/_/g, " ")}"` }), 150000);
     sketchup.st(JSON.stringify({ id, action, args: args || {} }));
   },
-  reply(msg) { const h = this.handlers[msg.id]; delete this.handlers[msg.id]; if (h) h(msg); },
+  reply(msg) { clearTimeout((this.timers || {})[msg.id]); const h = this.handlers[msg.id]; delete this.handlers[msg.id]; if (h) h(msg); },
   tab(name) {
     this.cur = name;
     $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -239,6 +250,7 @@ ST.call("state", {}, (r) => {
   $("#state").textContent = r.text;
   $("#state").closest(".pill").classList.add(r.ok && r.data.ready ? "ok" : "bad");
   const d = r.data;
+  ST.tileSize = d.tile_size; // a material tile's default size, in the project unit
   opts("#r-mood", d.moods, "morning"); opts("#r-aspect", d.render_aspects, "view");
   opts("#c-disc", d.disciplines, "architecture"); opts("#c-aspect", d.aspects, "16:9"); opts("#c-mode", d.modes, "balanced");
   opts("#e-aspect", d.aspects, "21:9"); opts("#v-move", d.moves, "push_in");
@@ -299,7 +311,7 @@ function showResult(j, quiet) {
       fig.innerHTML = `<img src="${esc(u[isVid ? o.poster : o.path] || "")}" alt="${esc(j.kind)} result">` +
         `<figcaption>${isVid || isBoard ? "" : `<input type="checkbox" class="b-pick" value="${esc(o.path)}" aria-label="Put on the board">`}${esc(j.kind)}${isVid ? " (video)" : ""} <button data-a="open">Open</button><button data-a="folder">Folder</button>` +
         (isBoard && j.result && j.result.pdf ? '<button data-a="pdf">PDF</button>' : "") +
-        (j.result && j.result.op === "tile" ? '<button data-a="mat">Add as material</button><label class="inline">Tile <input type="number" class="m-size" min="50" max="10000" step="10" value="600" style="width:70px"> mm</label>' : "") +
+        (j.result && j.result.op === "tile" ? '<button data-a="mat">Add as material</button><label class="inline">Tile <input class="m-size" value="' + esc(ST.tileSize || "600 mm") + '" style="width:90px" title="The real size of one tile, with its unit: 600 mm, 60 cm, 2\'"></label>' : "") +
         (isVid || isBoard ? "" : (j.result && j.result.op === "tile" ? "" : '<button data-a="cmp">Compare</button>') + '<button data-a="animate">Animate</button><button data-a="edit">Edit</button><button data-a="vary">Variations</button><button data-a="model">Make model</button><button data-a="up">Upscale</button>') + "</figcaption>";
       const on = (a, f) => { const b = fig.querySelector(`[data-a="${a}"]`); if (b) b.onclick = f; };
       on("open", () => ST.call("open", { path: o.path }, (x) => x.ok || log(false, x.text)));
@@ -311,7 +323,7 @@ function showResult(j, quiet) {
         brief: r.brief || $("#c-brief").value || "the same design, refined", presets: r.presets || [], discipline: r.discipline || (j.kind === "render" ? "interior" : "architecture") }, started("concept")); });
       on("model", () => ST.call("model_from", { path: o.path }, (x) => log(x.ok, x.text)));
       on("cmp", () => ST.call("before", { path: o.path }, (x) => x.ok ? compare(x.data.url, u[o.path]) : log(false, x.text)));
-      on("mat", () => ST.call("material_from", { path: o.path, size_mm: Number(fig.querySelector(".m-size").value), name: (j.result || {}).brief || "" }, (x) => log(x.ok, x.text)));
+      on("mat", () => ST.call("material_from", { path: o.path, size: fig.querySelector(".m-size").value, name: (j.result || {}).brief || "" }, (x) => log(x.ok, x.text)));
       on("up", () => ST.call("ai_concept_start", { op: "upscale", init: o.path, hd: $("#g-up").value }, started("upscale")));
       $("#gallery").prepend(fig);
     });

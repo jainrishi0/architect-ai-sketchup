@@ -389,7 +389,7 @@ module ArchitectAI
     # Right-click in the model: the AI Design workflow on what is selected (room, wall or piece).
     def self.open_from_selection
       Panel.show('ai')
-      Panel.js("AIDesign.status(); var el = document.getElementById('aid-add'); if (el) el.scrollIntoView();")
+      Panel.later("AIDesign.status(); var el = document.getElementById('aid-add'); if (el) el.scrollIntoView();")
     end
 
     # ---- a furniture photo: the piece itself, once its sizes are known ----------------------------------------------

@@ -4,18 +4,28 @@ const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 const App = {
-  seq: 0,
+  seq: Date.now(), // ids stay unique across panel reopens, so a job from the old page cannot answer a new call
   pending: {},
   online: false,
   loaded: false,
 
   // Sends an action to Ruby; resolves with {ok, text, data}.
-  call(action, args = {}) {
+  // Long work runs as background jobs, so a reply that never comes means Ruby lost the call: the button must not stay busy.
+  call(action, args = {}, waitMs = 300000) {
     return new Promise((resolve) => {
       const id = ++this.seq;
-      this.pending[id] = resolve;
-      sketchup.action(JSON.stringify({ id, action, args }));
+      const timer = setTimeout(() => this.reply({ id, ok: false, text: `No answer from SketchUp for "${action.replace(/_/g, " ")}"` }), waitMs);
+      this.pending[id] = (msg) => { clearTimeout(timer); resolve(msg); };
+      try { sketchup.action(JSON.stringify({ id, action, args })); }
+      catch (e) { this.reply({ id, ok: false, text: "Could not reach SketchUp: " + e.message }); }
     });
+  },
+
+  // Buttons with their own condition (data-gate) are never switched on by the engine coming online alone.
+  gates: { house: () => typeof HouseUI !== "undefined" && !!HouseUI.design },
+  allowed(b) {
+    const gate = this.gates[b.dataset.gate];
+    return (!b.hasAttribute("data-needs-engine") || this.online) && (!gate || gate());
   },
 
   reply(msg) {
@@ -38,7 +48,7 @@ const App = {
     $("#engine").title = s.online ? `Connected (process ${s.pid})` : s.error || "";
     $("#engine-retry").hidden = s.state !== "failed";
     $$("[data-needs-engine]").forEach((b) => {
-      if (!b.classList.contains("busy")) b.disabled = !s.online;
+      if (!b.classList.contains("busy")) b.disabled = !this.allowed(b);
     });
     if (s.online && !this.loaded) this.loadData();
   },
@@ -46,7 +56,7 @@ const App = {
   async loadData() {
     this.loaded = true;
     const [cat, mats] = await Promise.all([this.call("catalog"), this.call("materials")]);
-    if (!cat.ok || !mats.ok) { this.loaded = false; return; }
+    if (!cat.ok || !mats.ok) { this.loaded = false; log(false, "Room types and materials not loaded: " + (cat.ok ? mats.text : cat.text)); return; }
     fill($("#room_type"), cat.data.room_types.map((t) => [t, t[0].toUpperCase() + t.slice(1)]));
     fill($("#item"), cat.data.items.map((i) => [i.id, `${i.name} (${i.size_text})`]));
     this.materials = mats.data.materials;
@@ -75,7 +85,7 @@ const App = {
         <span class="job-msg"></span><button class="link">Cancel</button>`;
       row.querySelector("button").addEventListener("click", (e) => {
         e.target.disabled = true;
-        this.call("cancel_job", { id: j.id });
+        this.call("cancel_job", { id: j.id }).then((r) => { if (!r.ok) { e.target.disabled = false; log(false, r.text); } });
       });
       $("#jobs").appendChild(row);
     }
@@ -92,6 +102,7 @@ const App = {
   modelChanged() {
     $("#boq-table").innerHTML = "";
     $("#boq-export").disabled = true;
+    $("#fs-schedule-export").disabled = true; // its schedule belonged to the old model
     log(true, "New model active");
   },
 
@@ -107,11 +118,16 @@ const App = {
       $("#boq-table").innerHTML = "";
       $("#boq-export").disabled = true;
     }
+    const unitChanged = !this.proj || this.proj.unit !== p.unit;
     this.proj = p;
     $("#units-badge").textContent = "Units: " + p.short;
     for (const [k, v] of Object.entries(p.defaults)) { // inputs get values, text spans get labels
       const el = $("#" + k);
-      if (el) el.tagName === "INPUT" ? (el.value = v) : (el.textContent = v);
+      if (!el) continue;
+      if (el.tagName !== "INPUT") { el.textContent = v; continue; }
+      // a size the user typed survives a model switch; a new unit resets it, as its number would mean something else
+      if (unitChanged || el.value === "" || el.value === el.dataset.def) el.value = v;
+      el.dataset.def = v;
     }
     if (p.state === "new") this.openUnits(true);
     else if (this.unitsMandatory) this.closeUnits();
@@ -167,7 +183,7 @@ const App = {
     const res = await this.call(action, args ?? this.argsFor(action));
     this.running--;
     button.classList.remove("busy");
-    button.disabled = button.hasAttribute("data-needs-engine") && !this.online;
+    button.disabled = !this.allowed(button);
     $("#progress").hidden = this.running === 0;
     log(res.ok, res.text);
     if (action === "boq" && res.ok) showBoq(res.data);
@@ -191,6 +207,24 @@ const App = {
     if (action === "house_qa" && res.ok) showQa(res.data);
   },
 };
+
+// The panel's one memory: localStorage, with an in-memory copy when storage is blocked.
+const Store = (() => {
+  const mem = {};
+  return {
+    get(k) { try { const v = localStorage.getItem(k); return v === null ? (k in mem ? mem[k] : null) : v; } catch (e) { return k in mem ? mem[k] : null; } },
+    set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: kept for this session only */ } },
+    del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) { /* nothing stored */ } },
+    json(k) { try { return JSON.parse(this.get(k)); } catch (e) { return null; } },
+  };
+})();
+
+// Preferences marked data-keep in panel.html come back as they were left when the panel reopens.
+document.addEventListener("DOMContentLoaded", () => $$("[data-keep]").forEach((el) => {
+  const key = "aai-keep-" + el.id, v = Store.get(key), box = el.type === "checkbox";
+  if (v !== null) box ? (el.checked = v === "1") : (el.value = v);
+  el.addEventListener("change", () => Store.set(key, box ? (el.checked ? "1" : "0") : el.value));
+}));
 
 function fill(select, options) {
   select.innerHTML = options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
@@ -230,8 +264,8 @@ function showQa(d) {
 }
 
 $$("nav button").forEach((b) => b.addEventListener("click", () => App.openTab(b.dataset.tab)));
-$("#engine-retry").addEventListener("click", () => App.call("restart_engine"));
-$("#new-project").addEventListener("click", () => App.call("new_project"));
+$("#engine-retry").addEventListener("click", (e) => App.run(e.currentTarget, "restart_engine", {}));
+$("#new-project").addEventListener("click", (e) => App.run(e.currentTarget, "new_project", {}));
 $("#units-badge").addEventListener("click", () => App.proj && App.openUnits(App.proj.state === "new"));
 $("#units-cancel").addEventListener("click", () => App.closeUnits());
 $("#units-dialog form").addEventListener("submit", async (e) => {
@@ -432,7 +466,7 @@ const DesignStudio = {
 
   async history() {
     const res = await App.call("house_history", {});
-    if (!res.ok) return;
+    if (!res.ok) { log(false, "House history not loaded: " + res.text); return; }
     const rows = res.data.history.slice().reverse();
     $("#history").innerHTML = `<table><tbody>${rows.map((h) => `<tr><td>${h.index + 1}</td><td>${esc(h.label)}</td><td>${esc(h.time)}</td>
       <td><button data-restore="${h.index}">Restore</button></td></tr>`).join("")}</tbody></table>`;
@@ -638,7 +672,7 @@ const AIDesign = {
   },
   async status() {
     const r = await App.call("ai_design_status", {});
-    if (!r.ok) return;
+    if (!r.ok) { log(false, "AI Design status not loaded: " + r.text); return; }
     this.context(r.data.context);
     this.refs(r.data.references);
   },
@@ -816,7 +850,7 @@ $("#lib-place").addEventListener("click", async () => {
 $("#lib-folder").addEventListener("click", () => DesignStudio.modelsStatus(true));
 $("#lib-add-file").addEventListener("click", () => Library.add("file"));
 $("#lib-add-selection").addEventListener("click", () => Library.add("selection"));
-$$('nav button[data-tab="library"]').forEach((b) => b.addEventListener("click", () => Library.load(Library.kind() || "sofa")));
+$$('nav button[data-tab="library"]').forEach((b) => b.addEventListener("click", () => Library.load(Library.kind() || "sofa"), { once: true })); // filled once: an add reloads it
 $("#instruct-text").addEventListener("keydown", (e) => { if (e.key === "Enter") DesignStudio.instruct($("#instruct-apply")); });
 $("#reference-pick").addEventListener("click", (e) => DesignStudio.reference(e.currentTarget));
 $("#concept").addEventListener("change", () => DesignStudio.describe());
@@ -831,7 +865,7 @@ const Studio = {
 
   async load() {
     const res = await App.call("furniture_catalog");
-    if (!res.ok) return;
+    if (!res.ok) { log(false, "Furniture Studio not loaded: " + res.text); return; }
     this.data = res.data;
     const cats = ["All", ...new Set(res.data.templates.map((t) => t.category))];
     fill($("#fs-category"), cats.map((c) => [c, c]));
@@ -943,7 +977,7 @@ $("#fs-schedule").addEventListener("click", (e) => App.run(e.target, "furniture_
 $("#fs-manufacturing").addEventListener("click", (e) => App.run(e.target, "furniture_manufacturing", { entity: Studio.last }));
 $("#fs-shop-sheet").addEventListener("click", (e) => App.run(e.target, "furniture_shop_sheet", { entity: Studio.last }));
 $("#fs-nl").addEventListener("click", (e) => App.run(e.target, "furniture_nl", { entity: Studio.last, text: $("#fs-nl-text").value }));
-const mtLoad = () => App.run($("#mt-run"), "modelling_tools_list", {});
+const mtLoad = () => App.run($("#mt-load") || $("#mt-run"), "modelling_tools_list", {}); // the Show button is gone once the list is in
 $("#mt-load").addEventListener("click", mtLoad);
 $("#mt-run").addEventListener("click", (e) => App.run(e.target, "recipe_run", { name: $("#mt-recipes").value }));
 $("#mt-examples").addEventListener("click", (e) => App.run(e.target, "recipe_examples", {}));
@@ -1006,8 +1040,13 @@ $("#project-record").addEventListener("click", async (e) => {
     `<li class="${x.severity === "major" || x.severity === "critical" ? "cons" : ""}"><b>${esc(x.severity)}</b>: ${esc(x.recommendation)} - ${esc(x.action)}</li>`).join("")}</ul>` : "<p class=\"hint\">No recommendations.</p>";
 });
 const Budget = {
-  async run(args) {
+  async run(args, button) {
+    const bs = $$("#budget-run, #budget-apply, #budget-compare");
+    bs.forEach((b) => (b.disabled = true)); // one estimate at a time: a double click must not apply a grade twice
+    button.classList.add("busy");
     const r = await App.call("project_budget", args);
+    bs.forEach((b) => (b.disabled = false));
+    button.classList.remove("busy");
     log(r.ok, r.text);
     if (!r.ok) return;
     const d = r.data;
@@ -1016,9 +1055,12 @@ const Budget = {
     $("#budget-result").innerHTML = `${esc(d.estimate.note)}${cmp}<table><thead><tr><th>Room</th><th>Floor m2</th><th>Walls m2</th><th>Skirting m</th><th>Wardrobe m</th><th>Floor finish</th></tr></thead><tbody>${rows}</tbody></table>`;
   },
 };
-$("#budget-run").addEventListener("click", () => Budget.run({ tier: $("#budget-tier").value }));
-$("#budget-apply").addEventListener("click", () => { if ($("#budget-tier").value) Budget.run({ tier: $("#budget-tier").value, apply: true }); });
-$("#budget-compare").addEventListener("click", () => Budget.run({ compare: ["economy", "luxury"] }));
+$("#budget-run").addEventListener("click", (e) => Budget.run({ tier: $("#budget-tier").value }, e.currentTarget));
+$("#budget-apply").addEventListener("click", (e) => {
+  if (!$("#budget-tier").value) { log(false, "Pick a grade first, then apply it."); $("#budget-tier").focus(); return; }
+  Budget.run({ tier: $("#budget-tier").value, apply: true }, e.currentTarget);
+});
+$("#budget-compare").addEventListener("click", (e) => Budget.run({ compare: ["economy", "luxury"] }, e.currentTarget));
 
 // AI Spatial Copilot: plain words (or a longer instruction) -> the AI plans whitelisted ARCHITECT AI steps -> shown in plain words,
 // then run one by one with progress and a result per step. Project rules, the conversation and questions back are kept per model.
@@ -1056,26 +1098,11 @@ const Command = {
   },
   async providersLoad(r) {
     r = r || await App.call("ai_providers", {});
-    if (!r.ok) return;
+    if (!r.ok) { this.say(false, "AI list not loaded: " + r.text); return; }
     this.providers = r.data.providers;
-    const pick = $("#cmd-ai").value || "local";
+    const pick = Store.get("aai-keep-cmd-ai") || $("#cmd-ai").value || "local"; // the AI chosen last time, once its key is still set
     fill($("#cmd-ai"), this.providers.filter((p) => p.configured).map((p) => [p.kind, p.kind === "local" ? "Local AI" : p.label + (p.internet ? " (uses the internet, your key)" : " (this computer)")]));
     $("#cmd-ai").value = this.providers.some((p) => p.configured && p.kind === pick) ? pick : "local";
-    fill($("#cmd-p-kind"), this.providers.map((p) => [p.kind, p.label + (p.key_set ? " - key set" : "")]));
-    this.showProvider();
-  },
-  showProvider() {
-    const p = this.providers.find((x) => x.kind === $("#cmd-p-kind").value) || {};
-    $("#cmd-p-model").value = p.model || "";
-    $("#cmd-p-url").value = p.base_url || "";
-    $("#cmd-p-key").value = "";
-    $("#cmd-p-key").disabled = p.kind === "local";
-  },
-  async saveProvider(clear) {
-    const r = await App.call("ai_providers", { set: true, clear, kind: $("#cmd-p-kind").value, model: $("#cmd-p-model").value,
-                                               base_url: $("#cmd-p-url").value, key: $("#cmd-p-key").value });
-    this.say(r.ok, r.text);
-    if (r.ok) this.providersLoad(r);
   },
   async attach() {
     const r = await App.call("command_attach", {});
@@ -1113,6 +1140,11 @@ const Command = {
 
   // -- the context chip: the selected room, object and material and the open screen, which short requests apply to
   async ctxLoad() {
+    if (this.ctxBusy) return; // a slow SketchUp must not pile up polls
+    this.ctxBusy = true;
+    try { await this.ctxFetch(); } finally { this.ctxBusy = false; }
+  },
+  async ctxFetch() {
     const tab = document.querySelector("nav button.active");
     const r = await App.call("command_context", { screen: tab ? tab.textContent.trim() : "" });
     const c = r.ok ? r.data : null, chip = $("#cmd-ctx");
@@ -1368,9 +1400,6 @@ $("#cmd-form-go").addEventListener("click", () => Command.formGo());
 $("#cmd-out-fix").addEventListener("click", () => Command.fixFindings());
 $("#cmd-rules-save").addEventListener("click", () => Command.rulesSave());
 $("#cmd-hist-clear").addEventListener("click", async () => { const r = await App.call("command_history", { clear: true }); if (r.ok) Command.histShow([]); });
-$("#cmd-p-kind").addEventListener("change", () => Command.showProvider());
-$("#cmd-p-save").addEventListener("click", () => Command.saveProvider(false));
-$("#cmd-p-clear").addEventListener("click", () => Command.saveProvider(true));
 // the engine's job progress shows under the running step
 {
   const was = App.job.bind(App);
@@ -1416,10 +1445,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
 // ---- Cleaner panel: long tabs fold into titled sections; long hints fold to two lines ----
 // Visual only: no id, class or handler the code above uses is changed. What is open is remembered on this computer.
 (function tidy() {
-  const store = {
-    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: nothing is remembered */ } },
-  };
+  const store = Store;
   $$("section.tab").forEach((tab) => {
     const heads = [...tab.querySelectorAll("h2.sub")]; // also the ones inside a wrapper (the Design tab's house block)
     heads.forEach((h, i) => {
@@ -1457,15 +1483,36 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
 //      the AI Spatial Copilot column and the status bar ----
 // Progressive: every original control stays in the page and working; the new parts press the existing menu buttons and
 // controls. Engine calls made here: model_snapshot, concept_images and panel_size (each guarded: no answer, nothing changes).
+// Sun position (about 1° accuracy): altitude and bearing (degrees from north, clockwise) at a moment and place.
+function sunAt(date, lat, lon) {
+  const k = Math.PI / 180, d = date.getTime() / 86400000 - 10957.5; // days since J2000.0
+  const g = (357.529 + 0.98560028 * d) * k, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * k, e = (23.439 - 0.00000036 * d) * k;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) * 15 * k;
+  const H = gmst + lon * k - ra, f = lat * k;
+  const alt = Math.asin(Math.sin(f) * Math.sin(dec) + Math.cos(f) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(f) - Math.tan(dec) * Math.cos(f)) / k + 180;
+  return { alt: alt / k, az: ((az % 360) + 360) % 360 };
+}
+// today's path above the horizon (every 10 minutes) and sunrise / sunset (-0.833°, to the minute). The day is the
+// site's own day when its UTC offset (hours) is given, else this computer's.
+function sunDay(date, lat, lon, off) {
+  let t0 = new Date(date); t0.setHours(0, 0, 0, 0);
+  if (off != null) { const s = date.getTime() + off * 3600000; t0 = new Date(s - (s % 86400000) - off * 3600000); }
+  const path = []; let rise = null, set = null, prev = null;
+  for (let m = 0; m <= 1440; m++) {
+    const t = new Date(t0.getTime() + m * 60000), a = sunAt(t, lat, lon);
+    if (prev) { if (prev.alt < -0.833 && a.alt >= -0.833) rise = rise || t; if (prev.alt >= -0.833 && a.alt < -0.833) set = t; }
+    if (m % 10 === 0 && a.alt > 0) path.push(a);
+    prev = a;
+  }
+  return { path, rise, set };
+}
+
 // The one network use is the weather chip, and only after a city is set (its name goes to open-meteo.com).
 (function look() {
-  const mem = {};
-  const store = {
-    get(k) { try { const v = localStorage.getItem(k); return v === null ? (k in mem ? mem[k] : null) : v; } catch (e) { return k in mem ? mem[k] : null; } },
-    set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: kept for this session only */ } },
-    del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) { /* nothing stored */ } },
-    json(k) { try { return JSON.parse(this.get(k)); } catch (e) { return null; } },
-  };
+  const store = Store;
   const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html) n.innerHTML = html; return n; };
   const svg = (d, cls) => `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ""}>${d}</svg>`;
   const I = { // thin-line icons, one path each
@@ -1632,6 +1679,49 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
   pop.setAttribute("role", "dialog");
   pop.setAttribute("aria-label", "Weather city");
   chips.append(wx, pop, clock, proj, ppop);
+
+  // -- glass sun dial: where the sun is now over the project's site (the site lookup, else the weather city), drawn as a
+  // plan with north up: today's sun path, the sun itself, and the plot's front facing. Worked out here; nothing is sent.
+  const dial = el("button", "hchip sundial");
+  dial.type = "button";
+  chips.insertBefore(dial, clock);
+  let sunPlace = null;
+  const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  // times in the site's own clock: its stored UTC offset, else this computer's (or, for a city far away, one hour per 15° of longitude)
+  const siteOff = (p) => p.off != null ? p.off : Math.abs(p.lon / 15 + new Date().getTimezoneOffset() / 60) > 2 ? Math.round(p.lon / 15) : null;
+  const hm = (t, off) => !t ? "—" : off == null ? t.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    : new Date(t.getTime() + off * 3600000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const sunDraw = () => {
+    const p = sunPlace || store.json("aai-wx-place");
+    if (!p || p.lat == null) {
+      dial.innerHTML = `<svg viewBox="-22 -22 44 44" aria-hidden="true"><circle r="18" class="gd-ring"/></svg><span class="two"><small>Sun</small><b>Set site</b></span>`;
+      dial.title = "Glass sun dial: run a site lookup in Site & climate (or set a weather city) to see the sun over your site.";
+      return;
+    }
+    const now = new Date(), off = siteOff(p), s = sunAt(now, p.lat, p.lon), day = sunDay(now, p.lat, p.lon, off);
+    const xy = (a) => { const r = 18 * (1 - Math.max(0, a.alt) / 90), t = a.az * Math.PI / 180; return [(r * Math.sin(t)).toFixed(1), (-r * Math.cos(t)).toFixed(1)]; };
+    const up = s.alt > 0, [sx, sy] = xy(s);
+    const path = day.path.length > 1 ? `<polyline class="gd-path" points="${day.path.map((a) => xy(a).join(",")).join(" ")}"/>` : "";
+    const face = p.facing != null ? (() => { const t = p.facing * Math.PI / 180; return `<line class="gd-face" x1="0" y1="0" x2="${(11 * Math.sin(t)).toFixed(1)}" y2="${(-11 * Math.cos(t)).toFixed(1)}"/>`; })() : "";
+    dial.innerHTML = `<svg viewBox="-22 -22 44 44" aria-hidden="true"><circle r="18" class="gd-ring"/><path class="gd-n" d="M0 -21 L1.8 -17.5 L-1.8 -17.5 Z"/>${path}${face}`
+      + `<circle class="gd-sun${up ? "" : " down"}" cx="${sx}" cy="${sy}" r="3.2"/></svg>`
+      + `<span class="two"><small>${up ? "Sun" : "Sunrise"}</small><b>${up ? `${Math.round(s.alt)}° ${COMPASS[Math.round(s.az / 45) % 8]}` : esc(hm(day.rise, off))}</b></span>`;
+    dial.title = `Sun over ${p.name || "the site"} now: ${Math.round(s.alt)}° high, bearing ${Math.round(s.az)}° (${COMPASS[Math.round(s.az / 45) % 8]}).`
+      + ` Sunrise ${hm(day.rise, off)}, sunset ${hm(day.set, off)}${off == null ? "" : ` (site time, UTC${off < 0 ? "−" : "+"}${Math.abs(off)})`}.${p.facing != null ? ` Plot front faces ${Math.round(p.facing)}°.` : ""}`
+      + ` Worked out on this computer (about 1° accuracy); north is up. Click for Site & climate.`;
+  };
+  const sunSite = (d) => {
+    const L = d && d.location;
+    sunPlace = L && L.lat != null ? { lat: L.lat, lon: L.lon, off: L.utc_offset_h != null ? +L.utc_offset_h : null, name: (L.display_name || "").split(",")[0],
+                                      facing: d.plot && d.plot.front_facing_deg != null ? d.plot.front_facing_deg : d.facing_deg != null ? +d.facing_deg : null } : null;
+    sunDraw();
+  };
+  dial.addEventListener("click", () => go("site"));
+  addEventListener("aai-site", (e) => sunSite(e.detail));
+  addEventListener("storage", sunDraw);
+  call("site_last", {}).then((r) => { if (r && r.ok && r.data) sunSite(r.data); else sunDraw(); });
+  sunDraw();
+  setInterval(sunDraw, 60000);
   const wxIn = pop.querySelector("input"), wxMsg = pop.querySelector(".wx-msg"), [wxSave, wxDel] = pop.querySelectorAll("button");
   let wxFailed = false, wxTried = 0;
   const wxDraw = () => {
@@ -4189,7 +4279,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
       const plotBack = (D) => { const p = D && D.plot; if (!p || !p.latlon || p.latlon.length < 3) return; M.pts = p.latlon.map((x) => [+x[0], +x[1]]); M.drawing = false; const f = sq(".st-form").elements;
         if (p.setbacks_m) { f.sb_front.value = p.setbacks_m.front; f.sb_rear.value = p.setbacks_m.rear; f.sb_side.value = p.setbacks_m.side; }
         if (M.map) { plotDraw(); if (p.front_rule === "chosen on the map") f.front_edge.value = String(p.front_edge); } };
-      stLoad = async () => { await initMap(); if (S.d || S.busy) return; const r = await rpc("site_last"); if (r.ok && r.data) { S.d = r.data; fillForm(S.d); if (M.map && S.d.location && S.d.location.lat != null) setPin(S.d.location.lat, S.d.location.lon, true); plotBack(S.d); draw(); say2(`Saved lookup from ${(r.data.generated_utc || "").slice(0, 10)}. Press Look up to refresh.`); } };
+      stLoad = async () => { await initMap(); if (S.d || S.busy) return; const r = await rpc("site_last"); if (r.ok && r.data) { S.d = r.data; dispatchEvent(new CustomEvent("aai-site", { detail: S.d })); fillForm(S.d); if (M.map && S.d.location && S.d.location.lat != null) setPin(S.d.location.lat, S.d.location.lon, true); plotBack(S.d); draw(); say2(`Saved lookup from ${(r.data.generated_utc || "").slice(0, 10)}. Press Look up to refresh.`); } };
       sq(".st-addr").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits(); } });
       sq('[name="query"]').addEventListener("input", (e) => { const sp = parseSpot(e.target.value); if (sp && M.map) { const v = e.target.value; setPin(sp.lat, sp.lon, true); e.target.value = v; say2(`Read as ${fmt6(sp.lat)}, ${fmt6(sp.lon)}: the pin is there. Press Look up the site.`); } });
       sq(".st-form").addEventListener("submit", async (e) => {
@@ -4215,6 +4305,7 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         say(r);
         if (!r.ok || !r.data) { say2(`${r.text || "The lookup did not work."}${S.d ? ` The last saved lookup (${(S.d.location || {}).name || ""},${(S.d.generated_utc || "").slice(0, 10)}) is still shown below.` : " Check the internet and try again; places looked up before open from the saved copy."}`, true); return; }
         S.d = r.data;
+        dispatchEvent(new CustomEvent("aai-site", { detail: S.d }));
         S.sun = null;
         if (M.map && S.d.location && S.d.location.lat != null) setPin(S.d.location.lat, S.d.location.lon, true);
         plotBack(S.d);
@@ -4687,10 +4778,10 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
     }
 
     // ---- AI keys: one field. A pasted key is enough: the provider, its models and the check are worked out by the engine side
-    //      (ai_providers connect: ai/key_connect.py). The old provider / model / base URL form stays out of sight (ai_providers.json
-    //      is there for a power user); the cross-check buttons move into this dialog.
+    //      (ai_providers connect: ai/key_connect.py). A model or base URL override is edited by hand in ai_providers.json;
+    //      the cross-check buttons move into this dialog.
     (function aiKeys() {
-      const src = $("#cmd-p-kind") && $("#cmd-p-kind").closest("details");
+      const src = $("#ai-connections");
       const bar2 = $("header .row-tight");
       if (!src || !bar2) return;
       Object.assign(I, { key: "M15.5 8.5a3.5 3.5 0 1 0-3.3 3.5L5 19.2V21h2v-2h2v-2h2l1.4-1.4a3.5 3.5 0 0 0 3.1-7.1zM16 9.3h.01" });
@@ -4699,16 +4790,13 @@ $("#nav-refresh").addEventListener("click", () => Navigator.list());
         <form class="ak-add row"><input type="password" class="ak-key" placeholder="Paste your API key" aria-label="API key" autocomplete="off" spellcheck="false"><button type="submit" class="primary ak-save">Save</button></form>
         <p class="ak-msg hint" role="status" aria-live="polite"></p>
         <ul class="ak-list" aria-label="Connected AI"></ul>
-        <p class="hint ak-consent">A plan, a photo or a render goes to a cloud AI only for the cross-check, critique and image-edit steps that need one. Keys stay in this computer's ArchitectAI folder and are never shown again.</p>
+        <p class="hint ak-consent">A plan, a photo or a render goes to a cloud AI only for the cross-check, critique and image-edit steps that need one. Keys are saved on this computer only, as plain text in ai_providers.json in the ArchitectAI folder, and are never shown again.</p>
         <div class="ak-more"></div>
         <div class="row end"><button type="button" class="primary ak-close">Done</button></div></div>`);
       dlg.hidden = true;
-      const hide = el("div", "", "");
-      hide.hidden = true; // the old per-provider form: still read by the copilot's AI picker, never shown
       const more = dlg.querySelector(".ak-more");
-      [...src.children].forEach((c) => { if (c.tagName === "SUMMARY") return; (c.matches("h3, #review-result") || c.querySelector("#review-plan") || (c.matches("p.hint") && /Cross-check|scores the open house/.test(c.textContent)) ? more : hide).appendChild(c); });
+      [...src.children].forEach((c) => { if (c.tagName !== "SUMMARY") more.appendChild(c); }); // the cross-check block
       src.remove();
-      dlg.querySelector(".dialog").appendChild(hide);
       document.body.appendChild(dlg);
       const msg = dlg.querySelector(".ak-msg"), keyIn = dlg.querySelector(".ak-key"), saveB = dlg.querySelector(".ak-save");
       const list = () => {
@@ -4811,8 +4899,16 @@ $("#nav-list").addEventListener("click", (e) => {
     const side = document.querySelector(".side");
     if (side) side.hidden = S.hide.includes("copilot") && S.hide.includes("flow");
   };
-  const tellRuby = () => {
-    try { App.call("workspace", { strip: !!S.strip, screen_w: window.screen.availWidth, screen_h: window.screen.availHeight, mode: localStorage.getItem("aai-size") || "half" }); } catch (e) { /* outside SketchUp */ }
+  // SketchUp keeps the slim-strip option (it acts on it); the page sends it only when the owner flips it, and takes it back otherwise
+  const tellRuby = async (flip) => {
+    const args = { screen_w: window.screen.availWidth, screen_h: window.screen.availHeight, mode: Store.get("aai-size") || "half" };
+    if (flip) args.strip = !!S.strip;
+    const r = await App.call("workspace", args);
+    if (r.ok && r.data && typeof r.data.strip === "boolean") {
+      S.strip = r.data.strip;
+      const box = document.querySelector('input[data-k="strip"]');
+      if (box) box.checked = S.strip;
+    }
   };
   // the floating restore pill (distraction-free) and the slim strip
   const pill = document.createElement("button");
@@ -4856,7 +4952,7 @@ $("#nav-list").addEventListener("click", (e) => {
   };
   pop.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.dataset.k) { S[t.dataset.k] = t.checked; if (t.dataset.k === "strip") tellRuby(); }
+    if (t.dataset.k) { S[t.dataset.k] = t.checked; if (t.dataset.k === "strip") tellRuby(true); }
     else if (t.dataset.card) S.hide = t.checked ? S.hide.filter((x) => x !== t.dataset.card) : S.hide.concat(t.dataset.card);
     else if (t.dataset.rail) S.rail = t.checked ? S.rail.filter((x) => x !== t.dataset.rail) : S.rail.concat(t.dataset.rail);
     write();
@@ -4876,4 +4972,249 @@ $("#nav-list").addEventListener("click", (e) => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); btn.focus(); } });
   // the cards are built when the page starts: apply the saved arrangement once they exist
   setTimeout(() => { apply(); tellRuby(); }, 600);
+})();
+
+// Liquid glass: in each menu one glass pill glides to the open item (stretching as it travels), and a soft light
+// follows the pointer. Visual only: the menus' own buttons, ids and handlers are untouched.
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const HOSTS = [["nav", "button.active"], [".modes", "button[aria-current]"], [".rail", "button[aria-current]"], [".subtabs", "button[aria-current]"]];
+  const last = new WeakMap();
+  const place = (host, sel) => {
+    const b = host.querySelector(":scope > " + sel);
+    if (!b || !host.getClientRects().length) { if (host.classList.contains("lq-on")) host.classList.remove("lq-on"); last.delete(host); return; }
+    if (!host.classList.contains("lq-on")) host.classList.add("lq-on"); // only on change: the observer below sees every write
+    let pill = host.querySelector(":scope > .lq-pill");
+    if (!pill) { pill = document.createElement("i"); pill.className = "lq-pill"; pill.setAttribute("aria-hidden", "true"); host.prepend(pill); }
+    if (b.offsetParent !== host) return;
+    const r = { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
+    const at = (q) => ({ transform: `translate(${q.x}px, ${q.y}px)`, width: q.w + "px", height: q.h + "px" });
+    pill.style.borderRadius = getComputedStyle(b).borderRadius;
+    Object.assign(pill.style, at(r));
+    const p = last.get(host);
+    last.set(host, r);
+    if (!p || still.matches || !pill.animate || (p.x === r.x && p.y === r.y && p.w === r.w)) return;
+    const dx = r.x - p.x, dy = r.y - p.y, across = Math.abs(dx) > Math.abs(dy);
+    const mid = at({ x: p.x + dx * 0.55, y: p.y + dy * 0.55,
+                     w: across ? Math.max(p.w, r.w) + Math.min(Math.abs(dx), r.w) * 0.4 : r.w,
+                     h: across ? r.h : Math.max(p.h, r.h) + Math.min(Math.abs(dy), r.h) * 0.4 });
+    pill.animate([at(p), { ...mid, offset: 0.5 }, at(r)], { duration: 520, easing: "cubic-bezier(.16, 1, .3, 1)" });
+  };
+  let queued = 0;
+  const all = () => { queued = 0; HOSTS.forEach(([q, sel]) => document.querySelectorAll(q).forEach((h) => place(h, sel))); };
+  const soon = () => { if (!queued) queued = requestAnimationFrame(all); };
+  const pillNode = (n) => n.classList && n.classList.contains("lq-pill");
+  const ours = (r) => r.type === "childList" ? [...r.addedNodes, ...r.removedNodes].every(pillNode)
+    : pillNode(r.target) || (r.attributeName === "class" && r.target.matches && r.target.matches("nav, .modes, .rail, .subtabs"));
+  new MutationObserver((recs) => { if (recs.some((r) => !ours(r))) soon(); })
+    .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-current", "hidden"] });
+  addEventListener("resize", soon);
+  soon();
+  if (matchMedia("(pointer: fine)").matches) {
+    const light = document.createElement("div");
+    light.className = "glass-light";
+    light.setAttribute("aria-hidden", "true");
+    const grid = document.createElement("div"); // the drafting grid the light reveals; its own layer, so moving it restyles nothing else
+    grid.className = "glass-grid";
+    grid.setAttribute("aria-hidden", "true");
+    document.body.append(light, grid);
+    let raf = 0, x = 0, yy = 0;
+    addEventListener("pointermove", (e) => {
+      x = e.clientX; yy = e.clientY;
+      if (!raf) raf = requestAnimationFrame(() => {
+        raf = 0; light.style.transform = `translate3d(${x}px, ${yy}px, 0)`;
+        grid.style.setProperty("--gx", x + "px"); grid.style.setProperty("--gy", yy + "px");
+        light.classList.add("on"); grid.classList.add("on");
+      });
+    }, { passive: true });
+    document.documentElement.addEventListener("pointerleave", () => { light.classList.remove("on"); grid.classList.remove("on"); });
+  }
+})();
+
+// Daylight glass: the light moving through the panel follows the local time of day (dawn rose, day white, golden
+// hour amber, night blue), so the studio feels like the room it sits in. Checked every 5 minutes; visual only.
+(() => {
+  const SUN = [[0, "110 135 225"], [5, "110 135 225"], [6.5, "245 170 150"], [8.5, "190 210 255"], [16, "190 210 255"],
+               [18, "255 184 107"], [19.5, "150 140 230"], [21, "110 135 225"], [24, "110 135 225"]];
+  const mix = (a, b, f) => a.split(" ").map((v, i) => Math.round(+v + (b.split(" ")[i] - v) * f)).join(" ");
+  const tick = () => {
+    const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+    const i = SUN.findIndex(([t]) => t > h), [t0, c0] = SUN[i - 1], [t1, c1] = SUN[i];
+    document.documentElement.style.setProperty("--sun", mix(c0, c1, (h - t0) / (t1 - t0)));
+  };
+  tick(); setInterval(tick, 300000);
+})();
+
+// Play: the glass answers the hand. A light ring where a button is pressed; cards lean toward the pointer with the light
+// sliding over them; main buttons lean toward a near cursor; a wave of light when a job finishes, a red pulse when one
+// fails. Visual only; off for reduced motion, and the leaning only for a fine pointer (mouse or pen).
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const fine = matchMedia("(pointer: fine)");
+  const fx = (cls, setup, ms) => { const n = document.createElement("i"); n.className = cls; n.setAttribute("aria-hidden", "true"); setup && setup(n); document.body.appendChild(n); setTimeout(() => n.remove(), ms); };
+
+  addEventListener("pointerdown", (e) => {
+    if (still.matches || !e.target.closest || !e.target.closest("button:not(:disabled), .mode, [role=button]")) return;
+    fx("lq-ripple", (n) => n.style.setProperty("--at", `translate(${e.clientX}px, ${e.clientY}px)`), 750);
+  }, { passive: true });
+
+  const TILT = ".card, .concept-card, .deck .glass";
+  let card = null, magnet = null, raf = 0, px = 0, py = 0;
+  const leave = (c) => { c.classList.remove("lq-live"); c.style.removeProperty("--rx"); c.style.removeProperty("--ry"); };
+  const frame = () => {
+    raf = 0;
+    if (card) {
+      const r = card.getBoundingClientRect(), x = (px - r.left) / r.width, y = (py - r.top) / r.height;
+      const k = Math.min(4, 900 / Math.max(r.width, r.height)); // big panels lean less
+      card.style.setProperty("--ry", ((x - 0.5) * 2 * k).toFixed(2) + "deg");
+      card.style.setProperty("--rx", ((0.5 - y) * 2 * k).toFixed(2) + "deg");
+      card.style.setProperty("--hx", (x * 100).toFixed(1) + "%");
+      card.style.setProperty("--hy", (y * 100).toFixed(1) + "%");
+    }
+    if (magnet) {
+      const r = magnet.getBoundingClientRect(), dx = px - (r.left + r.width / 2), dy = py - (r.top + r.height / 2);
+      const near = Math.abs(dx) < r.width / 2 + 36 && Math.abs(dy) < r.height / 2 + 28;
+      magnet.style.translate = near ? `${(dx * 0.12).toFixed(1)}px ${(dy * 0.18).toFixed(1)}px` : "";
+      if (!near) magnet = null;
+    }
+  };
+  addEventListener("pointermove", (e) => {
+    if (still.matches || !fine.matches) return;
+    px = e.clientX; py = e.clientY;
+    const t = e.target.closest ? e.target : null;
+    const c = t && t.closest(TILT);
+    if (c !== card) {
+      if (card) leave(card);
+      card = c;
+      if (card) card.classList.add("lq-tilt", "lq-live");
+    }
+    const m = t && t.closest("button.primary:not(:disabled)");
+    if (m && m !== magnet) { if (magnet) magnet.style.translate = ""; magnet = m; }
+    if (!raf) raf = requestAnimationFrame(frame);
+  }, { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => { if (card) leave(card); card = null; if (magnet) magnet.style.translate = ""; magnet = null; });
+
+  // jobs: SketchUp says whether each one finished or failed as its row leaves the status bar (no answer = finished)
+  const done0 = App.jobDone;
+  App.jobDone = function (id, ok) {
+    const r = done0.apply(this, arguments);
+    if (!still.matches) {
+      if (ok === false) { const f = document.querySelector("footer, .statusbar"); if (f) { f.classList.remove("lq-fail"); void f.offsetWidth; f.classList.add("lq-fail"); } }
+      else fx("lq-wave", null, 1400);
+    }
+    return r;
+  };
+})();
+
+// Ctrl+K glass search: type a few letters to find any tab, section or button, Enter to go there. It opens the tab and
+// section and highlights the button; it never presses it, so nothing changes the model without the owner's own click.
+(() => {
+  const cleanText = (n) => (n.textContent || "").replace(/\s+/g, " ").trim();
+  const tabOf = (n) => { const t = n.closest("section.tab"); return t ? t.id.replace(/^tab-/, "") : null; };
+  const tabName = (t) => { const b = document.querySelector(`nav button[data-tab="${t}"] span`); return b ? cleanText(b) : t; };
+  const index = () => {
+    const items = [], seen = new Set();
+    const add = (it) => { const k = it.kind + "|" + it.tab + "|" + it.label; if (it.label && !seen.has(k)) { seen.add(k); items.push(it); } };
+    document.querySelectorAll("nav button[data-tab]").forEach((b) => add({ kind: "Tab", label: tabName(b.dataset.tab), tab: b.dataset.tab }));
+    document.querySelectorAll("section.tab h2.sub").forEach((h) => add({ kind: "Section", label: cleanText(h), tab: tabOf(h), el: h }));
+    document.querySelectorAll("section.tab button").forEach((b) => {
+      const label = cleanText(b) || b.getAttribute("aria-label") || b.title || "";
+      if (label.length < 2 || label.length > 48 || b.closest("[hidden]") && !b.closest(".fold-body")) return;
+      add({ kind: "Button", label, tab: tabOf(b), el: b, off: b.disabled });
+    });
+    return items;
+  };
+  // fuzzy: every typed letter in order; whole-word and early hits score higher
+  const score = (q, s) => {
+    const t = s.toLowerCase(); let i = 0, sc = 0, last = -2, hits = [];
+    const at = t.indexOf(q);
+    if (at >= 0) return { sc: 1000 - at * 3 - t.length + (at === 0 || t[at - 1] === " " ? 300 : 0), hits: [...Array(q.length).keys()].map((k) => at + k) };
+    for (const ch of q) {
+      const j = t.indexOf(ch, i); if (j < 0) return null;
+      sc += (j === last + 1 ? 12 : 2) + (j === 0 || t[j - 1] === " " ? 10 : 0); hits.push(j); last = j; i = j + 1;
+    }
+    return { sc: sc - t.length * 0.5, hits };
+  };
+  const mark = (s, hits) => { const set = new Set(hits); return [...s].map((c, i) => set.has(i) ? `<mark>${esc(c)}</mark>` : esc(c)).join(""); };
+  const RECENT = "aai-qk-recent";
+  const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT) || "[]"); } catch (e) { return []; } };
+  const remember = (it) => { try { localStorage.setItem(RECENT, JSON.stringify([{ kind: it.kind, label: it.label, tab: it.tab }, ...recent().filter((r) => !(r.kind === it.kind && r.label === it.label && r.tab === it.tab))].slice(0, 6))); } catch (e) { /* not remembered */ } };
+
+  let back = null, items = [], shown = [], sel = 0, before = null;
+  const close = () => { if (!back) return; back.remove(); back = null; if (before && before.focus) before.focus(); };
+  const reveal = (n) => { // open every shut fold around it
+    for (let f = n.closest(".fold-body"); f; f = f.parentElement && f.parentElement.closest(".fold-body")) {
+      if (f.hidden && f.previousElementSibling && f.previousElementSibling.matches("h2.sub.fold")) f.previousElementSibling.click();
+    }
+  };
+  const goTo = (it) => {
+    close(); remember(it);
+    const nb = it.tab && document.querySelector(`nav button[data-tab="${it.tab}"]`);
+    if (nb && !nb.classList.contains("active")) nb.click();
+    const el = it.el || (it.kind !== "Tab" && index().find((x) => x.kind === it.kind && x.label === it.label && x.tab === it.tab) || {}).el;
+    if (!el) { const m = document.querySelector("main"); if (m) m.scrollTop = 0; return; }
+    reveal(el);
+    if (el.matches("h2.sub.fold") && el.getAttribute("aria-expanded") !== "true") el.click();
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      el.classList.remove("qk-flash"); void el.offsetWidth; el.classList.add("qk-flash");
+      if (el.matches("button") && !el.disabled) el.focus({ preventScroll: true });
+    });
+  };
+  const draw = () => {
+    const q = back.querySelector("input").value.trim().toLowerCase(), list = back.querySelector(".qk-list");
+    if (!q) {
+      const r = recent().map((x) => items.find((i) => i.kind === x.kind && i.label === x.label && i.tab === x.tab)).filter(Boolean);
+      shown = r.length ? r : items.filter((i) => i.kind === "Tab");
+      shown = shown.map((it) => ({ it, hits: [] }));
+    } else {
+      shown = items.map((it) => { const m = score(q, it.label); return m && { it, hits: m.hits, sc: m.sc + (it.kind === "Tab" ? 40 : it.kind === "Section" ? 20 : 0) - (it.off ? 30 : 0) }; })
+        .filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 40);
+    }
+    sel = Math.min(sel, Math.max(0, shown.length - 1));
+    const head = !q ? `<li class="qk-head" role="presentation">${recent().length ? "Recent" : "Tabs"}</li>` : "";
+    list.innerHTML = shown.length ? head + shown.map(({ it, hits }, i) =>
+      `<li role="option" id="qk-o${i}" data-i="${i}" aria-selected="${i === sel}"${it.off ? ' class="off"' : ""}><span class="qk-kind">${it.kind}</span><b>${mark(it.label, hits)}</b>`
+      + `<small>${it.kind === "Tab" ? "" : esc(tabName(it.tab))}${it.off ? " · not ready yet" : ""}</small></li>`).join("")
+      : `<li class="qk-empty" role="presentation">Nothing matches “${esc(q)}”.</li>`;
+    back.querySelector("input").setAttribute("aria-activedescendant", shown.length ? "qk-o" + sel : "");
+    const on = list.querySelector('[aria-selected="true"]'); if (on) on.scrollIntoView({ block: "nearest" });
+  };
+  const open = () => {
+    if (back) return;
+    before = document.activeElement; items = index(); sel = 0;
+    back = document.createElement("div");
+    back.className = "qk-back";
+    back.innerHTML = `<div class="qk" role="dialog" aria-modal="true" aria-label="Search ARCHITECT AI">
+      <div class="qk-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l4.5 4.5"/></svg>
+        <input type="text" role="combobox" aria-expanded="true" aria-controls="qk-list" aria-autocomplete="list" placeholder="Search tabs, sections and buttons…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <ul class="qk-list" id="qk-list" role="listbox" aria-label="Results"></ul>
+      <div class="qk-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> go there</span><span>It only takes you there: nothing is pressed for you.</span></div></div>`;
+    document.body.appendChild(back);
+    const inp = back.querySelector("input");
+    inp.addEventListener("input", () => { sel = 0; draw(); });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (shown.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length; draw(); } }
+      else if (e.key === "Enter") { e.preventDefault(); if (shown[sel]) goTo(shown[sel].it); }
+      else if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "Tab") e.preventDefault(); // focus stays in the search while it is open
+    });
+    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+    back.querySelector(".qk-list").addEventListener("click", (e) => { const li = e.target.closest("li[data-i]"); if (li) goTo(shown[+li.dataset.i].it); });
+    back.querySelector(".qk-list").addEventListener("mousemove", (e) => { const li = e.target.closest("li[data-i]"); if (li && +li.dataset.i !== sel) { sel = +li.dataset.i; draw(); } });
+    draw(); inp.focus();
+  };
+  addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); back ? close() : open(); }
+  });
+  // a button in the header so it can be found without knowing the shortcut
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "hchip qk-open"; btn.title = "Search every tab, section and button (Ctrl+K)";
+  btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l4.5 4.5"/></svg><span>Search</span><kbd>Ctrl K</kbd>`;
+  btn.addEventListener("click", open);
+  const place = () => {
+    const hb = [...document.querySelectorAll("header button")].find((b) => /^\s*Layout\s*$/.test(b.textContent));
+    if (hb) hb.before(btn); else (document.querySelector("header") || document.body).appendChild(btn);
+  };
+  setTimeout(place, 0);
 })();
