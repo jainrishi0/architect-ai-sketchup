@@ -212,6 +212,11 @@
       "changes_model": true
     },
     {
+      "name": "plan_competition",
+      "description": "Design competition on a brief: different plans critique each other, a 15-critic jury with mandatory gates, synthesis; aesthetics and originality not scored (args: brief e.g. {\"bhk\": 2, \"carpet_sqft\": 1000}, style e.g. \"warm oak, brighter\", rounds 1-3); builds nothing",
+      "changes_model": false
+    },
+    {
       "name": "plan_versions",
       "description": "List the drafted plan versions and options of the house",
       "changes_model": false

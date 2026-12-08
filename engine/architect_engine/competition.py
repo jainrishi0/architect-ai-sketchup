@@ -35,6 +35,7 @@ What each stage is, and what it is not (nothing here is claimed beyond what it m
 
 import math
 
+from . import material_spec as MS
 from . import plan_review as R
 from . import planner as N
 
@@ -82,6 +83,8 @@ def _in_range(rep):
     a, b = (int(x) for x in rep["quality"]["rooms_in_range"].split("/"))
     return a, b
 
+
+PALETTE_NAMES = list(MS.PALETTES)  # studio i proposes palette i: the proposals differ in material too
 
 # ---- the jury: 15 critics (Part 11) ----------------------------------------------------------------------------------------
 
@@ -148,7 +151,7 @@ CRITICS = [  # (critic, category, scorer)
     ("accessibility critic", "circulation / ergonomics", lambda ev: _from_ratio(ev, ("door", "passage", "reachable"), "door, passage and reach")),
     ("furniture / joinery critic", "space planning", lambda ev: _from_ratio(ev, ("furniture", "beds", "sanitary"), "furniture and fixture")),
     ("lighting critic", "materials / lighting", lambda ev: _from_ratio(ev, ("daylight", "window", "ventilation"), "daylight, window and ventilation")),
-    ("materials critic", "materials / lighting", _unscored("a plan proposal carries no material specification yet")),
+    ("materials critic", "materials / lighting", lambda ev: MS.score(ev.get("materials"), ev["plan"])),
     ("exhibition critic", "originality", _unscored("not applicable: a dwelling programme has no exhibition brief")),
     ("brief compliance critic", "brief", _c_brief),
 ]
@@ -304,7 +307,9 @@ def _public(ev):
             "max_span_mm": rep["spans"]["max_mm"], "review": ev["review"]["headline"], "rooms_in_range": rep["quality"]["rooms_in_range"]}
 
 
-def run(prog, rounds=2, weights=None, per=None, max_studios=MAX_STUDIOS):
+def run(prog, rounds=2, weights=None, per=None, max_studios=MAX_STUDIOS, style=None):
+    """style: one plain sentence ("warmer, oak, brighter"); every studio then uses the palette and light level it asks for."""
+    asked = MS.from_words(style) if style else None
     pool = _pool(prog, per or N.PER)
     picked = _studios(pool, max_studios)
     if not picked:
@@ -334,7 +339,12 @@ def run(prog, rounds=2, weights=None, per=None, max_studios=MAX_STUDIOS):
         log.append({"round": rnd, "critique": crit, "revision": revisions})
         if not any(v.startswith("revised") for v in revisions.values()):
             break
-    for s in studios:
+    for i, s in enumerate(studios):
+        s["palette"] = asked[0] if asked else PALETTE_NAMES[i % len(PALETTE_NAMES)]
+        s["ev"]["materials"] = MS.propose(s["ev"]["plan"], s["palette"])
+        s["materials"] = s["ev"]["materials"]
+        s["lighting"] = MS.lighting(s["ev"]["plan"], asked[1] if asked else None)
+        s["floor_m2"] = MS.quantities(s["materials"], s["ev"]["plan"])
         s["jury"] = judge(s["ev"], weights)
     ok = sorted((s for s in studios if s["jury"]["passes_gates"]), key=lambda s: -s["jury"]["score"])
     ranking = [{"studio": s["id"], "score": s["jury"]["score"], "passes_gates": s["jury"]["passes_gates"],
@@ -350,6 +360,8 @@ def run(prog, rounds=2, weights=None, per=None, max_studios=MAX_STUDIOS):
         else:
             ev, what = _synthesise(prog, win, other, weights)
             synth.update(tried=True, what=what)
+            if ev is not None:
+                ev["materials"] = MS.propose(ev["plan"], win["palette"])
             if ev is None:
                 synth["reason"] = what
             else:
@@ -369,6 +381,8 @@ def run(prog, rounds=2, weights=None, per=None, max_studios=MAX_STUDIOS):
             "the hard planning rules, so the proposals differ in proportion and room placement, not in zoning") if n > 1 and len(kinds) == 1 else None
     if note:
         notes.append(note)
+    if asked:
+        notes.append(f"style asked: palette {asked[0]}, light {asked[1] or 'normal'} (matched: {', '.join(asked[2]) or 'nothing: default palette'})")
     return {"notes": notes, "studios": [{k: v for k, v in s.items() if k != "ev"} | {"measured": _public(s["ev"])} for s in studios],
             "rounds": log, "jury": {"ranking": ranking, "rejected_all": not ok,
                                     "weights_requested": dict(weights or DEFAULT_WEIGHTS)},
@@ -383,7 +397,7 @@ def report_md(res):
         L += [f"## Studio {s['id']}: {s['arrangement']}", s["concept"], "",
               f"- versions: {len(s['versions'])} ({', '.join(str(v['variant']) for v in s['versions'])})",
               f"- {m['footprint_mm'][0]} x {m['footprint_mm'][1]} mm, carpet {m['carpet_m2']} m2, circulation {m['circulation_pct']} %, span {m['max_span_mm']} mm",
-              f"- review: {m['review']}", f"- jury: {s['jury']['score']}/10 on {s['jury']['coverage_pct']} % of the weights, gates {'pass' if s['jury']['passes_gates'] else 'FAIL'}", ""]
+              f"- review: {m['review']}", f"- materials: {s['palette']} palette; {sum(v['downlights'] for v in s['lighting'].values())} downlights by the lumen method", f"- jury: {s['jury']['score']}/10 on {s['jury']['coverage_pct']} % of the weights, gates {'pass' if s['jury']['passes_gates'] else 'FAIL'}", ""]
         for c in s["jury"]["critics"]:
             L.append(f"  - {c['critic']} ({c['category']}): {'not scored' if c['score'] is None else c['score']} - {c['reason']}")
         L.append("")

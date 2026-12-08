@@ -60,6 +60,7 @@ module ArchitectAI
       'ai_plan' => ['Draft a plan (options A-C, one or more floors) from a client brief and build it (args: text, read by the local AI; or brief, the form)', true],
       'plan_edit' => ['Edit the drafted plan in words, e.g. "make the kitchen bigger; move the sofa beside the window; add a balcony to the living room" (args: text, ai, floor, selected room id; apply: true builds it, else a preview version)', true],
       'plan_use' => ['Build a drafted plan version or option (args: folder from plan_versions or the draft options)', true],
+      'plan_competition' => ['Design competition on a brief: different plans critique each other, a 15-critic jury with mandatory gates, synthesis; aesthetics and originality not scored (args: brief e.g. {"bhk": 2, "carpet_sqft": 1000}, style e.g. "warm oak, brighter", rounds 1-3); builds nothing', false],
       'plan_versions' => ['List the drafted plan versions and options of the house', false],
       'project_record' => ['AI6: the whole-house project record (brief, rooms, relations: shared walls, links, rooms over rooms, furniture; decisions) saved as project.json; args changed: ["0:KIT"] also returns what a change to those plan rooms reaches', false],
       'project_budget' => ['AI6: room-wise quantities from the drafted plan and costs where the owner set rates (rates.json); args tier economy|standard|premium|luxury (apply: true rebuilds with it), compare: [tier, tier]', true],

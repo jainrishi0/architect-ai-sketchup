@@ -203,6 +203,24 @@ def _house(params, job):
     return cad_house.job(params, job.report)
 
 
+def _competition(params, job):
+    """Directive v2 Parts 9-12 on a brief: studios, critique, jury, synthesis; JSON-safe (plans dropped) plus the record."""
+    from . import competition, programme
+
+    brief = params.get("brief")
+    if not isinstance(brief, dict):
+        raise ValueError("competition needs 'brief': an object such as {\"bhk\": 2, \"carpet_sqft\": 1000}")
+    style = params.get("style")
+    if style is not None and not isinstance(style, str):
+        raise ValueError("'style' must be a sentence")
+    rounds = min(max(int(params.get("rounds", 2)), 1), 3)
+    res = competition.run(programme.from_brief(brief), rounds=rounds, style=style)
+    md = competition.report_md(res)
+    if res["final"]:
+        res["final"] = {k: v for k, v in res["final"].items() if k != "plan"}
+    return res | {"report_md": md}
+
+
 def _design(action):
     def run(params, job):
         from . import concepts  # imported on first use
@@ -371,6 +389,7 @@ def _design(action):
 
 KINDS = {
     "house.build": _house,
+    "design.competition": _competition,
     "design.concepts": _design("concepts"),
     "design.concept": _design("apply"),
     "design.alternatives": _design("alternatives"),
