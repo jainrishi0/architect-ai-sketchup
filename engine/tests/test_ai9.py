@@ -242,6 +242,9 @@ class IfcExport(unittest.TestCase):
             hosts = set(re.findall(r"IFCRELVOIDSELEMENT\('[^']+',\$,\$,\$,(#\d+),", text))
             self.assertEqual(len(hosts & sills), 0)  # a window never voids the low wall under it
             self.assertTrue(hosts)
+            # door and window sizes in the file are the schedule's (width x height, m2)
+            sizes = sorted(round(x["width_mm"] * x["height_mm"] / 1e6, 3) for x in out["report"]["schedule"] if x["kind"] in ("door", "window"))
+            self.assertEqual(sorted(float(x) for x in re.findall(r"IFCQUANTITYAREA\('Area',\$,\$,([0-9.]+),", text)), sizes)
             self.assertGreaterEqual(r["layer_sets"], 1)
             # every layer set's thicknesses add up to a wall thickness the model has, and every wall has a build-up
             layer = {m.group(1): float(m.group(2)) for m in re.finditer(r"(#\d+)=IFCMATERIALLAYER\(#\d+,([0-9.]+),", text)}

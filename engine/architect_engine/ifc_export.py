@@ -248,6 +248,9 @@ def export(out, path, name="Residence", wall_system=None):
         if not o:
             unhosted += 1
             continue
+        qto(e, "Qto_DoorBaseQuantities" if o["kind"] == "door" else "Qto_WindowBaseQuantities",
+            [("IFCQUANTITYLENGTH", "Width", o["width_mm"]), ("IFCQUANTITYLENGTH", "Height", o["height_mm"]),
+             ("IFCQUANTITYAREA", "Area", o["width_mm"] * o["height_mm"] / 1e6)])  # the schedule's own sizes
         cx, cy = o["centre"][:2]
         z0 = z_of[st] + o.get("sill_mm", 0)  # a host stands beside the opening's height: never the sill wall under a window
         near = [(max(b[0] - cx, 0, cx - b[2]) ** 2 + max(b[1] - cy, 0, cy - b[3]) ** 2, we) for we, ws, b, lo, hi in walls
