@@ -281,7 +281,7 @@ def trellis_script():
     return None
 
 
-def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048):
+def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42):
     """TRELLIS.2 (local, own venv on A:; about 6 to 7 minutes): the cut-out piece as a textured mesh. The cut-out is the
     mask. Returns (trimesh mesh with UVs, texture PNG path, the tool's answer)."""
     import subprocess
@@ -296,7 +296,7 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048):
     img.getchannel('A').save(mask)
     py = os.path.join(os.path.dirname(sys.executable), 'python.exe')  # pythonw has no stdout for the tool's JSON answer
     cmd = [py if os.path.isfile(py) else sys.executable, script, '--in', src, '--mask', mask, '--out-dir', d, '--name', 'piece', '--format', 'glb',
-           '--decimate', str(int(faces)), '--texture-size', str(texture)]
+           '--decimate', str(int(faces)), '--texture-size', str(texture), '--seed', str(int(seed))]
     if low_vram:
         cmd.append('--low-vram')
     if pipeline:
@@ -598,6 +598,7 @@ def main(argv=None):
     ap.add_argument('--size', type=float, nargs=3, required=True, metavar=('W', 'D', 'H'))
     ap.add_argument('--faces', type=int, default=25000)
     ap.add_argument('--colours', type=int, default=5)
+    ap.add_argument('--seed', type=int, default=42, help='seed of the generator: another seed is another try at the same photo')
     ap.add_argument('--resolution', type=int, default=256)
     ap.add_argument('--crop', type=float, nargs=4, metavar=('X0', 'Y0', 'X1', 'Y1'))
     ap.add_argument('--occluder-box', type=float, nargs=4, action='append', metavar=('X0', 'Y0', 'X1', 'Y1'),
@@ -619,7 +620,7 @@ def main(argv=None):
         if a.backend in ('auto', 'trellis') and trellis_script():
             try:
                 print(f'TRELLIS.2: about 6 to 7 minutes ({a.pipeline or "512, low VRAM"})', flush=True)
-                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
+                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
                        'face_mat': [0] * len(f), 'mats': [],
