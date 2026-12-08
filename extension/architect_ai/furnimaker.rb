@@ -30,7 +30,7 @@ module ArchitectAI
               'tv_unit' => [1800, 450, 500], 'bench' => [1400, 450, 450], 'vase' => [250, 250, 450], 'plant' => [600, 600, 1500], 'books' => [300, 220, 250],
               'floor_lamp' => [450, 450, 1650], 'table_lamp' => [350, 350, 600], 'decor' => [300, 300, 300], 'pendant' => [450, 450, 600],
               'art' => [900, 60, 700], 'mirror' => [800, 60, 1100] }.freeze
-    DETAIL = { 'light' => 10_000, 'standard' => 25_000, 'fine' => 60_000 }.freeze
+    DETAIL = { 'light' => 10_000, 'standard' => 25_000, 'fine' => 60_000, 'best' => 150_000 }.freeze # best: fabric and soft forms keep their surface; heavy in SketchUp
     MESH_KINDS = %w[sofa armchair dining_chair office_chair bench vase plant floor_lamp table_lamp decor pendant].freeze # route "auto"
     PHOTO = /\.(jpe?g|png|webp|bmp)\z/i
 
