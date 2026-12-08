@@ -21,10 +21,14 @@
     <h2><span class="n">1</span>Photo</h2>
     <div class="actions"><button id="pick">Choose a photo…</button>
       <button id="reader" title="Every element of the photo, close up, as a specification; then the model checked against it">Design Reader…</button></div>
+    <div class="actions" style="margin-top:8px"><input id="link" type="url" autocomplete="off" placeholder="or paste a shop's product link (https://…)" aria-label="Product link" style="flex:1;min-width:0">
+      <button id="link-go">Use link</button></div>
     <p class="muted" id="photo-name">No photo yet</p>
     <div id="photo-wrap"></div>
     <div class="actions" style="margin-top:10px"><span class="muted" id="crop-state">A room photo: drag a box round the piece to make.</span>
       <button id="crop-clear" disabled>Whole photo</button></div>
+    <div class="actions" style="margin-top:8px"><button id="front-mark" aria-pressed="false" disabled title="Something standing in front of the piece (a table, a glass, a plant): drag a box round it and it is painted out of the photo before the model is made">Mark something in front…</button>
+      <button id="front-clear" disabled>Clear marks</button><span class="muted" id="front-state"></span></div>
     <p class="hint">Best: one piece, front or front three-quarter, even light.</p>
   </section>
 
@@ -94,6 +98,14 @@
     <p class="muted" id="asset-text"></p>
   </section>
 
+  <section class="card" id="fit-card">
+    <h2>Does it match the photo?</h2>
+    <p class="hint">Checked by itself after every model: its outline and colours against the photo, from the best-fitting view. A model that differs is not finished.</p>
+    <div class="actions" style="margin-top:10px"><button id="fit" disabled>Check again</button><span class="muted" id="fit-verdict" role="status"></span></div>
+    <ul class="muted" id="fit-diffs"></ul>
+    <div id="fit-pic"></div>
+  </section>
+
   <section class="card" id="match-card">
     <h2><span class="n">4</span>Render and compare with the photo</h2>
     <p class="hint">The current view, rendered with the model's own lights and measured against the photo.</p>
@@ -102,18 +114,43 @@
     <p class="muted" id="match-text"></p>
     <div id="match-pics"></div>
   </section>
+
+  <section class="card" id="s3d-card">
+    <h2><span class="n">5</span>Studio 3D: take it further</h2>
+    <p class="hint">In Blender, in the background: split into parts, stood at its real size, made lighter or quad, restyled, animated, and written in the formats you tick. Your SketchUp model is not changed.</p>
+    <div class="grid2" style="margin-top:10px">
+      <label>Model<select id="s3d-src"><option value="last">The model made here (placed copy)</option><option value="file">A 3D file…</option></select></label>
+      <label>Shape<select id="s3d-shape"><option value="as_is">As it is</option><option value="lowpoly">Low-poly (lighter)</option><option value="quad">Quads (clean topology)</option></select></label>
+      <label>Style<select id="s3d-style"><option value="none">As it is</option><option value="voxel">Voxel blocks</option><option value="brick">Building bricks</option><option value="faceted">Faceted low-poly</option></select></label>
+      <label>Animation<select id="s3d-anim"><option value="none">None</option><option value="turntable">Turntable</option><option value="explode">Exploded view</option><option value="build">Assembly (parts arrive)</option><option value="open">Open doors and drawers</option><option value="rig_idle">Figure: rig + idle</option><option value="rig_wave">Figure: rig + wave</option><option value="rig_walk">Figure: rig + walk</option></select></label>
+      <label>Split into parts<select id="s3d-split"><option value="loose">Separate pieces</option><option value="crease">Also at creases (one-piece models)</option></select></label>
+    </div>
+    <p class="muted" id="s3d-file" hidden></p>
+    <div class="actions" style="margin-top:10px" id="s3d-formats" role="group" aria-label="File formats">
+      <label class="inline"><input type="checkbox" value="glb" checked> GLB</label><label class="inline"><input type="checkbox" value="fbx"> FBX</label>
+      <label class="inline"><input type="checkbox" value="obj"> OBJ</label><label class="inline"><input type="checkbox" value="stl"> STL (print)</label>
+      <label class="inline"><input type="checkbox" value="usdz"> USDZ (AR)</label><label class="inline"><input type="checkbox" value="3mf"> 3MF (print)</label>
+    </div>
+    <div class="actions" style="margin-top:10px"><button class="primary" id="s3d-go">Run Studio 3D</button><button id="s3d-open" disabled>Open folder</button></div>
+    <p class="muted" id="s3d-text"></p>
+    <div id="s3d-pic"></div>
+  </section>
 </main>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
 const FM = {
-  seq: 0, handlers: {}, photo: null, sizes: {}, crop: null,
+  seq: Date.now(), handlers: {}, timers: {}, photo: null, sizes: {}, crop: null, front: [], marking: false, working: false, // ids unique across reopens
   call(action, args, onReply) {
     const id = ++this.seq;
     this.handlers[id] = onReply || (() => {});
+    // a first answer ("working…" or the result) always comes; without one in 150 s the call is reported, not left hanging
+    this.timers[id] = setTimeout(() => this.reply({ id, ok: false, text: `No answer from SketchUp for "${action.replace(/_/g, " ")}"` }), 150000);
     sketchup.fm(JSON.stringify({ id, action, args: args || {} }));
   },
   reply(msg) { // a long job answers twice: "working…" (done false), then its result
+    clearTimeout(this.timers[msg.id]);
+    delete this.timers[msg.id];
     const h = this.handlers[msg.id];
     if (!h) return;
     if (!msg.data || msg.data.done !== false) delete this.handlers[msg.id];
@@ -131,6 +168,11 @@ function fillSize() {
   [$("#w").value, $("#d").value, $("#h").value] = s;
 }
 const sizeOf = (ids) => ids.map((i) => $(i).value.trim());
+const keep = { // this window's choices, kept on this computer
+  get() { try { return JSON.parse(localStorage.getItem("aai-fm")); } catch (e) { return null; } },
+  set() { try { localStorage.setItem("aai-fm", JSON.stringify({ kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value, size: sizeOf(["#w", "#d", "#h"]) })); } catch (e) { /* storage blocked */ } },
+};
+["#kind", "#route", "#detail", "#w", "#d", "#h"].forEach((s) => $(s).addEventListener("change", () => setTimeout(() => keep.set()))); // after the kind fills its sizes
 // the size card's text only when the owner changed it: shown sizes are rounded to the project's precision, so sending them
 // back unchanged would nudge the piece by a few mm
 // only the boxes the owner changed are sent (null = keep): re-sending a rounded shown size nudged the other sides by a few mm
@@ -140,10 +182,23 @@ FM.call("state", {}, (r) => {
   $("#state").closest(".pill").classList.add(r.ok ? "ok" : "bad");
   $("#kind").innerHTML = r.data.kinds.map((k) => `<option value="${k}">${k.replace(/_/g, " ")}</option>`).join("");
   FM.sizes = r.data.sizes;
-  $("#kind").value = "armchair";
-  fillSize();
   if (!r.data.mesh) { $("#route").value = "parametric"; $("#route").querySelector('[value="mesh"]').disabled = true; }
   if (!r.data.design) $("#route").querySelector('[value="design"]').disabled = true;
+  // the last kind, route, detail and size come back as they were left (a route that is not installed is skipped)
+  const last = keep.get() || {};
+  $("#kind").value = r.data.kinds.includes(last.kind) ? last.kind : "armchair";
+  fillSize();
+  if (last.kind === $("#kind").value && Array.isArray(last.size) && last.size.length === 3) [$("#w").value, $("#d").value, $("#h").value] = last.size;
+  const opt = last.route && $("#route").querySelector(`[value="${last.route}"]`);
+  if (opt && !opt.disabled) $("#route").value = last.route;
+  if (last.detail && $("#detail").querySelector(`[value="${last.detail}"]`)) $("#detail").value = last.detail;
+  const made0 = r.data.last; // a reopened window: the model made last is still in this model, with its size and design controls
+  if (made0) {
+    if (made0.photo) usePhoto({ text: made0.photo.split(/[\\/]/).pop(), data: { path: made0.photo, url: made0.url } });
+    made({ ok: true, text: "The last model is back: change its size or design below, place it again or save it.", data: made0 });
+    FM.madeKind = made0.kind;
+  }
+  if (r.data.busy) log(true, "A model started before this window was closed is still being made: it is placed when done.");
   if (r.data.photo) usePhoto(r.data.photo); // sent from AI Studio ("Make a model")
 });
 const label = (k) => k.replace(/_/g, " ");
@@ -177,6 +232,20 @@ function setCrop(c) {
   $("#crop-state").textContent = c ? "Making the piece in the box." : "A room photo: drag a box round the piece to make.";
   if (!c) $("#crop").style.display = "none";
 }
+function frontState() { // the things marked as standing in front of the piece (mesh route: painted out first)
+  const n = FM.front.length;
+  $("#front-clear").disabled = !n;
+  $("#front-state").textContent = FM.marking ? "Drag a box round the thing in front." : n ? `${n} thing${n > 1 ? "s" : ""} in front marked: painted out before the model is made (mesh route).` : "";
+  $("#front-mark").setAttribute("aria-pressed", String(FM.marking));
+  document.querySelectorAll("#photo-box .front-box").forEach((e) => e.remove());
+  FM.front.forEach((c) => {
+    const d = document.createElement("div");
+    d.className = "front-box";
+    Object.assign(d.style, { position: "absolute", pointerEvents: "none", border: "2px dashed #ff8a5c", background: "rgba(255,138,92,.18)",
+      left: `${c[0] * 100}%`, top: `${c[1] * 100}%`, width: `${(c[2] - c[0]) * 100}%`, height: `${(c[3] - c[1]) * 100}%` });
+    $("#photo-box").append(d);
+  });
+}
 function cropBox(box) { // drag a box on the photo: kept as fractions of the image
   const el = document.createElement("div");
   el.id = "crop";
@@ -194,6 +263,12 @@ function cropBox(box) { // drag a box on the photo: kept as fractions of the ima
     if (!a) return;
     const c = draw(a, at(e));
     a = null;
+    if (FM.marking) { // this drag marks something in front; the piece's own box stays as it was
+      if (c[2] - c[0] >= 0.02 && c[3] - c[1] >= 0.02 && FM.front.length < 8) FM.front.push(c);
+      FM.marking = false;
+      if (FM.crop) draw([FM.crop[0], FM.crop[1]], [FM.crop[2], FM.crop[3]]); else el.style.display = "none";
+      return frontState();
+    }
     if (c[2] - c[0] >= 0.05 && c[3] - c[1] >= 0.05) setCrop(c);
     else if (FM.crop) draw([FM.crop[0], FM.crop[1]], [FM.crop[2], FM.crop[3]]); // a click keeps the box
     else setCrop(null);
@@ -218,29 +293,120 @@ function usePhoto(r) { // r = {text, data: {path, url}}
   $("#photo-wrap").replaceChildren(box);
   cropBox(box);
   setCrop(null);
-  $("#make").disabled = false;
+  FM.front = []; FM.marking = false;
+  $("#front-mark").disabled = false;
+  frontState();
+  $("#make").disabled = FM.working; // a new photo during a make waits for it: one GPU job at a time
 }
 FM.usePhoto = usePhoto;
+function useLink() { // a product page: its picture, and its kind and sizes when the page states them
+  const url = $("#link").value.trim();
+  if (!/^https?:\/\//i.test(url)) return log(false, "Paste a product link starting with https://");
+  $("#link-go").disabled = true;
+  FM.call("product_link", { url }, (r) => {
+    if (r.data && r.data.done === false) return log(true, r.text);
+    $("#link-go").disabled = false;
+    log(r.ok, r.text);
+    if (!r.ok) return;
+    usePhoto({ text: r.data.name || "Product picture", data: r.data });
+    if (r.data.kind && $(`#kind option[value="${r.data.kind}"]`)) { $("#kind").value = r.data.kind; $("#kind").dispatchEvent(new Event("change")); }
+    if (Array.isArray(r.data.size)) setTimeout(() => { [$("#w").value, $("#d").value, $("#h").value] = r.data.size; ["#w", "#d", "#h"].forEach((s) => $(s).dispatchEvent(new Event("change"))); });
+  });
+}
+$("#link-go").addEventListener("click", useLink);
+$("#link").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#link-go").disabled) useLink(); });
+// ---- Studio 3D ----
+const S3D = { path: null, folder: null };
+const s3dKeep = { // its choices, kept on this computer
+  get() { try { return JSON.parse(localStorage.getItem("aai-s3d") || "null"); } catch (e) { return null; } },
+  set() { try { localStorage.setItem("aai-s3d", JSON.stringify({ shape: $("#s3d-shape").value, style: $("#s3d-style").value, anim: $("#s3d-anim").value, split: $("#s3d-split").value,
+    formats: [...document.querySelectorAll("#s3d-formats input:checked")].map((c) => c.value) })); } catch (e) { /* storage blocked */ } },
+};
+(() => {
+  const k = s3dKeep.get();
+  if (!k) return;
+  [["#s3d-shape", k.shape], ["#s3d-style", k.style], ["#s3d-anim", k.anim], ["#s3d-split", k.split]].forEach(([sel, v]) => { if ($(`${sel} option[value="${v}"]`)) $(sel).value = v; });
+  if (Array.isArray(k.formats) && k.formats.length) document.querySelectorAll("#s3d-formats input").forEach((c) => { c.checked = k.formats.includes(c.value); });
+})();
+["#s3d-shape", "#s3d-style", "#s3d-anim", "#s3d-split"].forEach((sel) => $(sel).addEventListener("change", () => s3dKeep.set()));
+$("#s3d-formats").addEventListener("change", () => s3dKeep.set());
+$("#s3d-src").addEventListener("change", () => {
+  if ($("#s3d-src").value !== "file") { $("#s3d-file").hidden = true; return; }
+  FM.call("studio3d_pick", {}, (r) => {
+    if (!r.ok) { $("#s3d-src").value = "last"; return log(false, r.text); }
+    S3D.path = r.data.path;
+    $("#s3d-file").textContent = r.text;
+    $("#s3d-file").hidden = false;
+  });
+});
+$("#s3d-go").addEventListener("click", () => {
+  const formats = [...document.querySelectorAll("#s3d-formats input:checked")].map((c) => c.value);
+  if (!formats.length) return log(false, "Tick at least one file format");
+  const src = $("#s3d-src").value;
+  if (src === "file" && !S3D.path) return log(false, "Choose a 3D file first");
+  $("#s3d-go").disabled = true;
+  FM.call("studio3d", { source: src, path: S3D.path, shape: $("#s3d-shape").value, style: $("#s3d-style").value, animate: $("#s3d-anim").value, split: $("#s3d-split").value, formats }, (r) => {
+    $("#s3d-text").textContent = r.text;
+    if (r.data && r.data.done === false) return log(true, r.text);
+    $("#s3d-go").disabled = false;
+    log(r.ok, r.text);
+    if (!r.ok) return;
+    S3D.folder = r.data.folder;
+    $("#s3d-open").disabled = !S3D.folder;
+    $("#s3d-text").textContent = `${r.data.text}. Files: ${r.data.files.map((f) => `${f.format.toUpperCase()} ${f.kb} KB`).join(", ")}`;
+    if (r.data.preview_url) {
+      const img = document.createElement("img");
+      img.src = r.data.preview_url; img.alt = "Studio 3D preview frame"; img.style.maxWidth = "100%";
+      $("#s3d-pic").replaceChildren(img);
+    }
+  });
+});
+$("#s3d-open").addEventListener("click", () => FM.call("studio3d_folder", { folder: S3D.folder }, (r) => log(r.ok, r.text)));
 $("#pick").addEventListener("click", () => FM.call("photo", {}, (r) => (r.ok ? usePhoto(r) : log(false, r.text))));
 $("#make").addEventListener("click", () => {
   $("#make").disabled = true;
+  FM.working = true;
+  ["#rebuild", "#resize", "#match"].forEach((s) => ($(s).disabled = true));
   const args = { photo: FM.photo, kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value,
-                 size: sizeOf(["#w", "#d", "#h"]), crop: FM.crop };
+                 size: sizeOf(["#w", "#d", "#h"]), crop: FM.crop, occluders: FM.front };
+  FM.making = args.kind; // saved under the kind it was made as, even if the select changes meanwhile
+  keep.set();
   $("#design-card").hidden = true;
   $("#size-card").hidden = true;
-  FM.call("make", args, made);
-  $("#match").disabled = false;
+  FM.call("make", args, (r) => { made(r); if (r.ok && r.data && r.data.done !== false && $("#fit").disabled === false) fitCheck(); });
 });
+function fitCheck() { // the model against its photo: a verdict and every difference, never a change
+  $("#fit").disabled = true;
+  $("#fit-verdict").textContent = "Checking against the photo…";
+  FM.call("match_check", { crop: FM.crop }, (r) => {
+    if (r.data && r.data.done === false) return;
+    $("#fit").disabled = false;
+    $("#fit-verdict").textContent = r.text;
+    log(r.ok, r.text);
+    const d = r.data || {};
+    $("#fit-diffs").replaceChildren(...(d.differences || []).map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+    if (d.url) {
+      const img = document.createElement("img");
+      img.src = d.url; img.alt = "The photo, the model, and where they differ (red: missing in the model, blue: extra)"; img.style.maxWidth = "100%";
+      $("#fit-pic").replaceChildren(img);
+    } else $("#fit-pic").replaceChildren();
+  });
+}
+$("#fit").addEventListener("click", fitCheck);
 function made(r, change) { // change: a resize or rebuild of the model already made, which stays usable if it fails
   log(r.ok, r.text);
   if (r.data && r.data.done === false) return;
-  $("#make").disabled = false;
+  if (!change) FM.working = false;
+  $("#make").disabled = !FM.photo;
   $("#rebuild").disabled = false;
   $("#resize").disabled = false;
   const ok = r.ok && r.data && (r.data.route === "mesh" || r.data.route === "design");
   if (ok || !change) {
     $("#place").disabled = !ok;
     $("#save").disabled = !ok;
+    $("#match").disabled = !ok; // render and compare needs a model
+    $("#fit").disabled = !ok;
+    if (ok && !change) FM.madeKind = FM.making;
   }
   if (ok && r.data.size_text) {
     FM.shown = r.data.size_text;
@@ -256,6 +422,8 @@ $("#resize").addEventListener("click", () => {
   FM.call("resize", { size }, (r) => made(r, true));
 });
 $("#crop-clear").addEventListener("click", () => setCrop(null));
+$("#front-mark").addEventListener("click", () => { FM.marking = !FM.marking; frontState(); });
+$("#front-clear").addEventListener("click", () => { FM.front = []; FM.marking = false; frontState(); });
 $("#rebuild").addEventListener("click", () => {
   $("#rebuild").disabled = true;
   const design = {}, colours = {};
@@ -265,7 +433,7 @@ $("#rebuild").addEventListener("click", () => {
   FM.call("rebuild", size ? { design, colours, size } : { design, colours }, (r) => made(r, true));
 });
 $("#place").addEventListener("click", () => FM.call("place", {}, (r) => log(r.ok, r.text)));
-$("#save").addEventListener("click", () => FM.call("save", { kind: $("#kind").value }, (r) => log(r.ok, r.text)));
+$("#save").addEventListener("click", () => FM.call("save", { kind: FM.madeKind || $("#kind").value }, (r) => log(r.ok, r.text)));
 
 $("#match").addEventListener("click", () => {
   $("#match").disabled = true;

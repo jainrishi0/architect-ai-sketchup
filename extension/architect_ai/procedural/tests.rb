@@ -1346,6 +1346,14 @@ module ArchitectAI
       def furnimaker_design_checks(model, out_dir)
         load File.expand_path('furniture.rb', __dir__)
         fm = ArchitectAI::FurniMaker
+        pl = ArchitectAI::ProductLink # a shop's product page, read offline: structured data first, then labelled text sizes
+        ld = pl.parse('<script type="application/ld+json">{"@graph":[{"@type":"Product","name":"Oslo Sofa","image":["https://c/s.jpg"],' \
+                      '"width":{"value":210,"unitCode":"CMT"},"depth":"92 cm","height":"82 cm"}]}</script>', 'https://shop.example/p')
+        tx = pl.parse('<title>Lounge chair</title><meta name="twitter:image" content="c.webp"><li>Width: 31.5 in</li><li>Depth: 33 in</li><li>Height: 30 in</li>', 'https://shop.example/p/1')
+        check('furnimaker product link: a shop page gives its picture, the kind and W x D x H in mm (schema.org data, else labelled text in any unit); nothing found is left nil',
+              ld.values_at('kind', 'size', 'image') == ['sofa', [2100, 920, 820], 'https://c/s.jpg'] &&
+                tx.values_at('kind', 'size', 'image') == ['armchair', [800, 838, 762], 'https://shop.example/p/c.webp'] &&
+                pl.parse('<title>Gift card</title>', 'https://a/').values_at('kind', 'size', 'image') == [nil, nil, nil], [ld, tx].inspect[0, 200])
         photo = File.join(fm::HOME, 'test', 'bench', 'bedroom_ref.jpg')
         return check('furnimaker design route (not installed here: skipped)', true, "ready #{fm.design_ready?}, photo #{File.file?(photo)}") unless fm.design_ready? && File.file?(photo)
 
@@ -1570,7 +1578,8 @@ module ArchitectAI
         File.write(File.join(spec_dir, 'bad.jpg'), 'x')
         File.write(File.join(spec_dir, 'bad.spec.json'), '{"items": 3}')
         check('room generator: a specification saved beside the photo is used as it stands (no new reading); a malformed one is ignored',
-              sp_ok && sp_ok['ok'] && sp_ok['finishes']['floor'] == 'marble' && sp_ok['room_size'] == [5000, 4000, 2800] && rg.spec_for(File.join(spec_dir, 'bad.jpg')).nil?, sp_ok.inspect[0, 160])
+              sp_ok && sp_ok['ok'] && sp_ok['finishes']['floor'] == 'marble' && sp_ok['room_size'] == [5000, 4000, 2800] && rg.spec_for(File.join(spec_dir, 'bad.jpg')).nil? &&
+                rg.instance_variable_get(:@spec_skipped).to_s.include?('bad.spec.json'), sp_ok.inspect[0, 160])
         bed = { 'ok' => true, 'room_type' => 'bedroom', 'notes' => [], 'finishes' => { 'floor' => 'plank wood', 'walls' => 'paint', 'feature_wall' => 'none', 'rug_shape' => 'none' },
                 'items' => [['bed', 'against the back wall'], ['bedside', 'left of the main piece'], ['bedside', 'right of the main piece'], ['wardrobe', 'against the left wall']]
                   .map { |kind, role| { 'kind' => kind, 'role' => role, 'box' => nil, 'colour' => [180, 160, 140] } } }

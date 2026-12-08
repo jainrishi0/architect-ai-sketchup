@@ -98,11 +98,24 @@ module ArchitectAI
     ENV_VARS = { 'HF_HOME' => File.join(HOME, 'hf'), 'U2NET_HOME' => File.join(HOME, 'u2net'), 'PYTHONIOENCODING' => 'utf-8' }.freeze
 
     # The mesh process for a photo: [command, env, job folder, out path].
-    def self.mesh_command(photo, size, faces, crop = nil)
+    # Things the owner marked as standing in front of the piece (up to 8 boxes, fractions x0 y0 x1 y1 of the photo): painted
+    # out of the photo before the model is made.
+    def self.occluder_args(boxes)
+      return [] if boxes.nil? || boxes == []
+
+      ok = boxes.is_a?(Array) && boxes.size <= 8 && boxes.all? do |b|
+        b.is_a?(Array) && b.size == 4 && b.all?(Numeric) && b.all? { |v| v.to_f.finite? && v.between?(0, 1) } && b[2] - b[0] >= 0.02 && b[3] - b[1] >= 0.02
+      end
+      raise ArgumentError, 'marks: up to 8 boxes, each as fractions x0 y0 x1 y1 (0-1)' unless ok
+
+      boxes.flat_map { |b| ['--occluder-box', *b.map { |v| v.to_f.round(4).to_s }] }
+    end
+
+    def self.mesh_command(photo, size, faces, crop = nil, occluders = nil)
       raise ArgumentError, 'the mesh route is not installed (A:/SKETCHUP/FurniMaker)' unless mesh_ready?
 
       photo, size = checked(photo, size)
-      args = crop_args(crop)
+      args = crop_args(crop) + occluder_args(occluders)
       job, out = new_job('mesh.json')
       [[python, SCRIPT, photo, out, '--size', *size.map { |v| v.round(1).to_s }, '--faces', faces.to_i.clamp(1000, 200_000).to_s] + args, ENV_VARS, job, out]
     end
@@ -118,7 +131,7 @@ module ArchitectAI
       [[python, DESIGN_SCRIPT, photo, kind, out] + args, ENV_VARS, job, out]
     end
 
-    def self.start_mesh(photo, size, faces, crop = nil, &on_done) = start_job(*mesh_command(photo, size, faces, crop), &on_done)
+    def self.start_mesh(photo, size, faces, crop = nil, occluders = nil, &on_done) = start_job(*mesh_command(photo, size, faces, crop, occluders), &on_done)
 
     def self.start_design(photo, kind, crop = nil, &on_done) = start_job(*design_command(photo, kind, crop), &on_done)
 
@@ -138,8 +151,13 @@ module ArchitectAI
           UI.stop_timer(timer)
           begin
             on_done.call(result, job)
-          rescue StandardError => e
+          rescue StandardError => e # the window must hear of it, or it stays busy: handed back as a failed result
             warn "FurniMaker: #{e.class}: #{e.message}"
+            begin
+              on_done.call({ 'ok' => false, 'error' => "#{e.class}: #{e.message}" }, job)
+            rescue StandardError => e2
+              warn "FurniMaker: #{e2.class}: #{e2.message}"
+            end
           end
         end
       end
@@ -443,6 +461,7 @@ module ArchitectAI
     end
 
     def self.reply(id, ok, text, data = {})
+      @busy = nil if @busy && @busy == id && (!ok || (data.is_a?(Hash) && data['done'] == true)) # the make's final answer
       @dialog&.execute_script("FM.reply(#{JSON.generate(id: id, ok: ok, text: text.to_s, data: data)})")
     end
 
@@ -464,28 +483,108 @@ module ArchitectAI
       when 'state'
         reply(id, true, mesh_ready? ? 'Mesh route ready (local GPU)' : 'Mesh route not installed: parametric only',
               { 'kinds' => Models::KINDS, 'sizes' => SIZES.transform_values { |s| size_text(s) }, 'detail' => DETAIL.keys, 'mesh' => mesh_ready?,
-                'design' => design_ready?, 'design_kinds' => DESIGN_KINDS, 'photo' => @pending_photo.tap { @pending_photo = nil } })
+                'design' => design_ready?, 'design_kinds' => DESIGN_KINDS, 'photo' => @pending_photo.tap { @pending_photo = nil },
+                'last' => last_state, 'busy' => !@busy.nil? })
       when 'photo'
         path = UI.openpanel('Furniture photo', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, 'Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp||')
         url = path && "file:///#{URI::DEFAULT_PARSER.escape(path.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"
         path && path =~ PHOTO ? reply(id, true, File.basename(path), { 'path' => path, 'url' => url }) : reply(id, false, 'No photo chosen')
-      when 'make' then make(id, a)
-      when 'rebuild'
-        return reply(id, false, 'Make a model from a design first') unless @design
+      when 'studio3d_pick'
+        path = UI.openpanel('3D model for Studio 3D', Models::DOWNLOADS.find { |d| Dir.exist?(d) }.to_s, '3D models|*.glb;*.gltf;*.fbx;*.obj;*.stl;*.ply||')
+        path && path =~ Studio3D::INPUTS ? reply(id, true, File.basename(path), { 'path' => path }) : reply(id, false, 'No 3D file chosen')
+      when 'studio3d' # the last model (or a 3D file) taken further in Blender: files out, the SketchUp model untouched
+        return reply(id, false, 'Studio 3D is already working: wait for it') if @s3d_busy
 
-        make_design(id, Sketchup.active_model, edited(@design, a), update: true)
-      when 'resize' # the last model made, to a new width, depth and height
         model = Sketchup.active_model
-        return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(model)
+        if a['source'] == 'last'
+          return reply(id, false, 'Make a model first, or choose a 3D file') unless @last&.valid? && @last.model.equal?(model)
 
-        size = size_mm(keep_sides(a['size'], @last_route == 'design' ? @design['size'] : mesh_size(@last)))
-        if @last_route == 'design' # rebuilt at the new size: arms, legs and rolls re-proportioned, never stretched
-          make_design(id, model, edited(@design, 'size' => size), update: true, controls: false)
+          dir = File.join(Dir.tmpdir, "architect_ai_s3d_#{Time.now.to_i}")
+          FileUtils.mkdir_p(dir)
+          src = Studio3D.export_component(model, @last, dir)
+          size = @last_route == 'design' && @design ? @design['size'] : mesh_size(@last)
+          a = a.merge('name' => a['name'] || @last.name)
         else
-          resize_mesh(model, @last, size)
-          reply(id, true, "Changed its size to #{size_text(size).join(' x ')}: every placed copy changed with it.",
-                { 'route' => @last_route, 'done' => true, 'size_text' => size_text(size) })
+          src, size = a['path'].to_s, nil
         end
+        a = a.merge('drop_ground' => false) if a['source'] == 'last' && @last_route != 'mesh' # built from parts: no generator plate
+        @s3d_busy = true
+        begin
+          start_s3d(id, src, a, size)
+        rescue StandardError
+          @s3d_busy = false # a refused option or a missing Blender must not leave it "already working"
+          raise
+        end
+        reply(id, true, 'Studio 3D: working in Blender…', { 'done' => false })
+      when 'match_check' # the model made last against its photo: outline and colour, every difference in words
+        return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(Sketchup.active_model) && @last_photo
+        return reply(id, false, 'A check is already running') if @fit_busy
+
+        # a generated mesh is checked as the generator wrote it, against the cut-out it was made from; a model built from
+        # parts is written out from its placed copy
+        glb = @last_job && Dir[File.join(@last_job, '**', '*.glb')].max_by { |f| File.basename(f) == 'piece_fit.glb' ? 1 : 0 } # the fitted one
+        cut = glb && %w[in.png mask.png].map { |n| File.join(@last_job, 'trellis', n) }
+        crop = a['crop'].is_a?(Array) && a['crop'].size == 4 ? a['crop'].map(&:to_f) : nil
+        src, photo, mask, crop = if glb && cut.all? { |f| File.file?(f) } then [glb, cut[0], cut[1], nil]
+                                 elsif glb then [glb, @last_photo, nil, crop]
+                                 else
+                                   dir = File.join(Dir.tmpdir, "architect_ai_fit_#{Time.now.to_i}")
+                                   FileUtils.mkdir_p(dir)
+                                   [Studio3D.export_component(Sketchup.active_model, @last, dir), @last_photo, nil, crop]
+                                 end
+        @fit_busy = true
+        begin
+          Studio3D.start_match(src, photo, mask: mask, crop: crop, drop_ground: @last_route == 'mesh') do |rep, _job|
+            @fit_busy = false
+            ok, text, data = Studio3D.match_summary(rep)
+            reply(id, ok, text, data.merge('done' => true))
+          end
+        rescue StandardError
+          @fit_busy = false
+          raise
+        end
+        reply(id, true, 'Checking the model against its photo…', { 'done' => false })
+      when 'studio3d_folder'
+        dir = a['folder'].to_s
+        return reply(id, false, 'No Studio 3D folder yet') unless File.directory?(dir) && File.expand_path(dir).start_with?(File.expand_path(File.join(HOME, 'jobs')))
+
+        UI.openURL("file:///#{dir.tr('\\', '/')}")
+        reply(id, true, 'Folder opened')
+      when 'product_link' # a shop's product page: its picture, kind and sizes (read off the UI thread)
+        return reply(id, false, 'Already reading a product page') if @link_thread&.alive?
+
+        url = a['url'].to_s
+        @link_thread = Thread.new { ProductLink.fetch_all(url) rescue $! } # rubocop:disable Style/RescueModifier
+        started = Time.now
+        timer = UI.start_timer(0.3, true) do
+          # join with a short wait, not alive?: SketchUp's Ruby runs other threads only while the main one waits in Ruby
+          next if @link_thread.join(0.05).nil? && Time.now - started < 90
+
+          UI.stop_timer(timer)
+          if @link_thread.alive?
+            @link_thread.kill
+            next reply(id, false, 'Product link: the site did not answer within 90 s', { 'done' => true })
+          end
+          res = @link_thread.value
+          next reply(id, false, "Product link: #{res.message}", { 'done' => true }) if res.is_a?(Exception)
+
+          facts, path = res
+          missing = [facts['kind'] ? nil : 'the kind', facts['size'] ? nil : 'the sizes'].compact
+          reply(id, true, "#{facts['name'] || 'Product'}: picture saved#{facts['kind'] ? ", kind: #{facts['kind'].tr('_', ' ')}" : ''}"                           "#{facts['size'] ? ", #{size_text(facts['size']).join(' x ')} (W x D x H)" : ''}"                           "#{missing.empty? ? '' : ". Not on the page: #{missing.join(' and ')} - check them"}",
+                { 'done' => true, 'path' => path, 'url' => AIStudio.file_url(path), 'name' => facts['name'], 'kind' => facts['kind'],
+                  'size' => facts['size'] && size_text(facts['size']), 'source' => url })
+        end
+        reply(id, true, 'Reading the product page…', { 'done' => false })
+      when 'make'
+        @busy = nil if @busy && Time.now - @busy_at > 1500 # a job that never answered (the 20-minute limit has passed)
+        return reply(id, false, 'Already making a model: wait for it to finish', { 'done' => true }) if @busy
+
+        @busy, @busy_at = id, Time.now # one GPU job at a time; cleared by that make's final reply
+        make(id, a)
+      when 'rebuild', 'resize'
+        return reply(id, false, 'A model is being made: wait for it to finish', { 'done' => true }) if @busy
+
+        msg['action'] == 'rebuild' ? rebuild(id, a) : resize(id, a)
       when 'place'
         return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(Sketchup.active_model)
 
@@ -500,6 +599,61 @@ module ArchitectAI
       end
     rescue StandardError => e
       reply(id, false, "#{e.class}: #{e.message}")
+    end
+
+    # The model made last, as the window shows it after a reopen (nil once it is gone or another model is open).
+    def self.last_state
+      return nil unless @last&.valid? && @last.model.equal?(Sketchup.active_model)
+
+      out = { 'route' => @last_route, 'done' => true, 'kind' => @last_kind, 'photo' => @last_photo, 'url' => @last_photo && AIStudio.file_url(@last_photo) }
+      return out.merge('size_text' => size_text(mesh_size(@last))) unless @last_route == 'design' && @design
+
+      out.merge('size_text' => size_text(@design['size']), 'design' => @design['design'], 'options' => @design['options'], 'notes' => @design['notes'],
+                'colours' => @design['colours'].transform_values { |rgb| format('#%02x%02x%02x', *rgb) })
+    end
+
+    # What the mesh route's fit to the photo did, in words (stats['fit'] from furnimaker_mesh.py); '' when there is none.
+    def self.fit_words(fit)
+      return '' unless fit.is_a?(Hash)
+      return " Not fitted to the photo: #{fit['why']}." unless fit['done']
+
+      did = []
+      did << "the generator's ground plate removed" if fit['ground_removed'].to_i.positive?
+      did << "#{fit['parts_not_in_photo_removed']} part(s) the photo does not show removed" if fit['parts_not_in_photo_removed'].to_i.positive?
+      did << 'colours corrected to the photo' if fit['colour_gain']
+      m = fit['match'] || {}
+      " Fitted to the photo#{did.empty? ? '' : ": #{did.join(', ')}"}. Photo check: #{m['verdict']} (outline #{m['outline_percent']} %)."
+    end
+
+    def self.start_s3d(id, src, a, size)
+      Studio3D.start(src, a, size) do |rep, job|
+        @s3d_busy = false
+        next reply(id, false, "Studio 3D: #{rep['error'] || 'failed'} (folder: #{job})", { 'done' => true }) unless rep['ok']
+
+        s = Studio3D.summary(rep)
+        reply(id, true, "Studio 3D: #{s['text']}. #{s['files'].size} file(s) in #{job}", s.merge('done' => true, 'folder' => job))
+      end
+    end
+
+    def self.rebuild(id, a)
+      return reply(id, false, 'Make a model from a design first') unless @design
+
+      make_design(id, Sketchup.active_model, edited(@design, a), update: true)
+    end
+
+    # the last model made, to a new width, depth and height
+    def self.resize(id, a)
+      model = Sketchup.active_model
+      return reply(id, false, 'Make a model first') unless @last&.valid? && @last.model.equal?(model)
+
+      size = size_mm(keep_sides(a['size'], @last_route == 'design' ? @design['size'] : mesh_size(@last)))
+      if @last_route == 'design' # rebuilt at the new size: arms, legs and rolls re-proportioned, never stretched
+        make_design(id, model, edited(@design, 'size' => size), update: true, controls: false)
+      else
+        resize_mesh(model, @last, size)
+        reply(id, true, "Changed its size to #{size_text(size).join(' x ')}: every placed copy changed with it.",
+              { 'route' => @last_route, 'done' => true, 'size_text' => size_text(size) })
+      end
     end
 
     def self.make(id, a)
@@ -527,21 +681,21 @@ module ArchitectAI
         end
       end
       model = Sketchup.active_model
-      start_mesh(photo, size, DETAIL.fetch(a['detail'].to_s, DETAIL['standard']), a['crop']) do |res, job|
+      start_mesh(photo, size, DETAIL.fetch(a['detail'].to_s, DETAIL['standard']), a['crop'], a['occluders']) do |res, job|
         next reply(id, false, "Mesh: #{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
         next reply(id, false, 'The model changed while it was working: make it again in this one', { 'done' => true }) unless Sketchup.active_model.equal?(model)
 
         begin
           name = "FurniMaker #{kind.tr('_', ' ')} #{File.basename(photo, '.*')}"
           @last = build(model, res, name)
-          @last_route = 'mesh'
+          @last_route, @last_kind, @last_photo, @last_job = 'mesh', kind, photo, job
           place(model, @last)
         rescue StandardError => e
           next reply(id, false, "Building it in SketchUp failed: #{e.class}: #{e.message}", { 'done' => true })
         end
         s = res['stats']
         reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['texture'] ? 'textured (TRELLIS.2)' : "#{res['mats'].size} colours"}, #{size_text(size).join(' x ')}, " \
-                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}. Click to place it; change its size below, then save it to the library.",
+                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])} Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
       wait = trellis_ready? ? 'TRELLIS.2 is making a textured model on the GPU from the photo: this takes about 6 to 7 minutes. SketchUp stays usable, and the model appears here when it is done…' :
@@ -555,7 +709,7 @@ module ArchitectAI
       old = @last if update && @last_route == 'design' && @last&.valid?
       defn = build_design(model, d, d['size'], "FurniMaker #{d['kind'].tr('_', ' ')} #{File.basename(d['photo'], '.*')}")
       moved = old ? swap(model, old, defn) : 0
-      @last, @last_route = defn, 'design'
+      @last, @last_route, @last_kind, @last_photo, @last_job = defn, 'design', d['kind'], d['photo'], nil
       @design = d # kept only once it builds: a failed rebuild leaves the last good design
       place(model, defn) if moved.zero?
       read = d['design'].map { |k, v| "#{k.tr('_', ' ')} #{v.tr('_', ' ')}" }.join(', ')

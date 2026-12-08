@@ -184,7 +184,7 @@ def inpaint_occluder(src, occluder):
             return src
         sys.path.insert(0, os.path.dirname(sam))
         from inpaint import inpaint_or_none
-        mk = Image.open(occluder).convert('L')
+        mk = occluder.convert('L') if hasattr(occluder, 'convert') else Image.open(occluder).convert('L')
         if mk.size != src.size:
             mk = mk.resize(src.size)
         with tempfile.TemporaryDirectory() as d:
@@ -197,11 +197,30 @@ def inpaint_occluder(src, occluder):
         return src
 
 
+def occluder_mask(size, boxes, mask_path=None):
+    """What stands in front of the piece, as one mask the photo's size (white = paint out): the boxes the owner marked
+    (fractions x0 y0 x1 y1 of the whole photo, each grown a little so the thing's edge goes too) and an optional mask file."""
+    from PIL import Image, ImageChops, ImageDraw
+    w, h = size
+    mk = Image.new('L', size, 0)
+    dr = ImageDraw.Draw(mk)
+    for x0, y0, x1, y1 in boxes or []:
+        if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+            raise ValueError(f'occluder box {[x0, y0, x1, y1]}: fractions 0-1, left < right, top < bottom')
+        g = 0.01 * max(w, h)
+        dr.rectangle((x0 * w - g, y0 * h - g, x1 * w + g, y1 * h + g), fill=255)
+    if mask_path:
+        mk = ImageChops.lighter(mk, Image.open(mask_path).convert('L').resize(size))
+    return mk
+
+
 def prepare_image(photo, crop=None, occluder=None):
     """The piece's photo ready for either backend: exif-turned, cut to the drawn box (crop: fractions x0 y0 x1 y1), its
     background off. Returns (RGBA image, how it was cut out)."""
     from PIL import Image, ImageOps
     src = ImageOps.exif_transpose(Image.open(photo)) # as the owner sees it (a phone photo's orientation)
+    if isinstance(occluder, dict): # boxes the owner marked, and/or a mask file
+        occluder = occluder_mask(src.size, occluder.get('boxes'), occluder.get('mask')) if occluder.get('boxes') or occluder.get('mask') else None
     if occluder: # on the whole photo, before the box is cut: the mask has the photo's size
         src = inpaint_occluder(src, occluder)
     if crop:
@@ -271,22 +290,84 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048):
         cmd.append('--low-vram')
     if pipeline:
         cmd += ['--pipeline-type', pipeline]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=3000, creationflags=0x08000000 if os.name == 'nt' else 0)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=3000,
+                       creationflags=0x08000000 if os.name == 'nt' else 0)  # utf-8: the tool's progress bars are not cp1252
     try:
         res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
     except ValueError:
         res = {}
     if not res.get('ok'):
         raise RuntimeError(res.get('error') or f'TRELLIS.2 failed (exit {r.returncode}): {(r.stderr or r.stdout)[-300:]}')
-    scene = trimesh.load(res['files'][0])
+    mesh, tex = load_textured(res['files'][0])
+    if mesh is None:
+        raise RuntimeError('TRELLIS.2 gave no texture')
+    # toward the photo by what it shows (studio3d.py in Blender): the generator's ground plate, pieces the photo's cut-out
+    # does not show, colours off from the photo's. Kept as the generator made it when that cannot run, and said so.
+    res['fit'] = {'done': False}
+    try:
+        fitted, note = studio3d_fit(res['files'][0], src, mask, d)
+        if fitted:
+            m2, t2 = load_textured(fitted)
+            if m2 is not None and len(m2.faces) >= 0.3 * len(mesh.faces):
+                mesh, tex, res['fit'] = m2, t2, dict(note, done=True)
+            else:
+                res['fit']['why'] = 'the fitted model lost its texture or most of its faces: kept as generated'
+        else:
+            res['fit']['why'] = note
+    except Exception as e:
+        res['fit']['why'] = f'{type(e).__name__}: {e}'
+    print(f"fit to photo: {res['fit']}", flush=True)
+    tpath = os.path.join(d, 'texture.png')
+    tex.convert('RGB').save(tpath)
+    return mesh, tpath, res
+
+
+def load_textured(path):
+    """The largest mesh of a GLB with its UVs and base-colour texture: (mesh, PIL image), or (None, None) without them."""
+    import trimesh
+    scene = trimesh.load(path)
     geoms = list(scene.geometry.values()) if hasattr(scene, 'geometry') else [scene]
     mesh = max(geoms, key=lambda g: len(g.faces))
     tex = getattr(getattr(mesh.visual, 'material', None), 'baseColorTexture', None)
     if tex is None or getattr(mesh.visual, 'uv', None) is None:
-        raise RuntimeError('TRELLIS.2 gave no texture')
-    tpath = os.path.join(d, 'texture.png')
-    tex.convert('RGB').save(tpath)
-    return mesh, tpath, res
+        return None, None
+    return mesh, tex
+
+
+def studio3d_fit(glb, photo, mask, d):
+    """studio3d.py (beside trellis2_run.py) in a background Blender: parts split, ground plate off, fitted to the photo,
+    joined again, written as piece_fit.glb. Returns (path, what it did) or (None, why not)."""
+    import glob
+    import subprocess
+    script = os.path.join(os.path.dirname(trellis_script() or ''), 'studio3d.py')
+    blender = os.environ.get('ARCHITECT_AI_BLENDER') or (sorted(glob.glob(r'C:\Program Files\Blender Foundation\Blender *\blender.exe')) or [None])[-1]
+    if not os.path.isfile(script) or not blender or not os.path.isfile(blender):
+        return None, 'Blender or studio3d.py not found'
+    out = os.path.join(d, 'fit')
+    os.makedirs(out, exist_ok=True)
+    ops = [{'op': 'segment', 'by': 'loose', 'min_faces': 200}, {'op': 'normalize', 'size_mm': None},
+           {'op': 'match', 'photo': photo, 'mask': mask, 'png_name': 'match_before.png'},
+           {'op': 'fit_photo', 'photo': photo, 'mask': mask}, {'op': 'match', 'photo': photo, 'mask': mask},
+           {'op': 'join'}, {'op': 'export', 'formats': ['glb'], 'name': 'piece_fit'}]
+    ops_file, report = os.path.join(out, 'ops.json'), os.path.join(out, 'report.json')
+    with open(ops_file, 'w', encoding='utf-8') as fh:
+        json.dump(ops, fh)
+    subprocess.run([blender, '-b', '--factory-startup', '-P', script, '--', glb, out, '--ops', ops_file, '--report', report],
+                   capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=900, creationflags=0x08000000 if os.name == 'nt' else 0)
+    if not os.path.isfile(report):
+        return None, 'Blender wrote no report'
+    with open(report, encoding='utf-8') as fh:
+        rep = json.load(fh)
+    if not rep.get('ok'):
+        return None, rep.get('error') or 'failed'
+    st = {}
+    for s_ in rep['steps']:
+        st.setdefault(s_['op'], []).append(s_)
+    fit, seg, m = st['fit_photo'][0], st['segment'][0], st['match']
+    path = st['export'][0]['files']['glb']['path']
+    return path, {'ground_removed': seg.get('ground_plates_removed', 0), 'parts_not_in_photo_removed': len(fit.get('removed', [])),
+                  'colour_gain': fit.get('gain'), 'match_before': {k: m[0].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent')},
+                  'match': {k: m[-1].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent', 'differences')}, 'match_png': m[-1].get('png')}
 
 
 TRELLIS_TURN = 0.0  # radians about z that puts TRELLIS.2's camera side at -y (measured on a test GLB)
@@ -508,6 +589,8 @@ def main(argv=None):
     ap.add_argument('--colours', type=int, default=5)
     ap.add_argument('--resolution', type=int, default=256)
     ap.add_argument('--crop', type=float, nargs=4, metavar=('X0', 'Y0', 'X1', 'Y1'))
+    ap.add_argument('--occluder-box', type=float, nargs=4, action='append', metavar=('X0', 'Y0', 'X1', 'Y1'),
+                    help='something in front of the piece, as a box in fractions of the whole photo; painted out first (repeatable)')
     ap.add_argument('--occluder', help='mask PNG (white = remove) of something crossing the piece; LaMa paints it out first (optional)')
     ap.add_argument('--backend', choices=['auto', 'trellis', 'triposr'], default=os.environ.get('FURNIMAKER_BACKEND', 'auto'))
     ap.add_argument('--pipeline', choices=['512', '1024', '1024_cascade'], help='TRELLIS.2 pipeline (default 512 in low-VRAM mode)')
@@ -519,7 +602,7 @@ def main(argv=None):
             raise ValueError(f'size {a.size} mm is not a furniture size (50-4000 each way)')
         if not 1000 <= a.faces <= 200000:
             raise ValueError('faces must be 1000-200000')
-        img, how = prepare_image(a.photo, a.crop, a.occluder)
+        img, how = prepare_image(a.photo, a.crop, {'boxes': a.occluder_box, 'mask': a.occluder})
         job = os.path.dirname(os.path.abspath(a.out))
         out = None
         if a.backend in ('auto', 'trellis') and trellis_script():
@@ -529,7 +612,7 @@ def main(argv=None):
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
                        'face_mat': [0] * len(f), 'mats': [],
-                       'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2',
+                       'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2', fit=res.get('fit'),
                                      trellis={k: res[k] for k in res if k.endswith('_s') or k in ('peak_vram_mb', 'pipeline_type', 'texture_size')},
                                      seconds=round(time.time() - t0, 1))}
             except Exception as e:
