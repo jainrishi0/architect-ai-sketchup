@@ -1,0 +1,5 @@
+picture,seed,verdict,outline_percent,colour_off_percent,pieces,open_edges_percent,backend,cut_out,seconds,note
+organic_chair,7,does not match,86,11,,,trellis2,sam,231.5,left: the model is lighter than the photo (#cac1b4 against #a69889); lower left: the model is lighter than the photo (#64493b against #362319); bottom: the model has more there than the photo shows (13 % extra)
+organic_chair,123,close,85,10,,,trellis2,sam,229.5,lower left: the model is lighter than the photo (#664a37 against #362319); bottom: the model has more there than the photo shows (16 % extra)
+shell_chair,7,matches,89,8,,,trellis2,sam,260.9,
+shell_chair,123,close,91,11,,,trellis2,sam,263.3,

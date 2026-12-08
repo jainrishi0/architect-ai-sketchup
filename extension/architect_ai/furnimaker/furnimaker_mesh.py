@@ -378,7 +378,7 @@ def studio3d_fit(glb, photo, mask, d):
     path = st['export'][0]['files']['glb']['path']
     return path, {'ground_removed': seg.get('ground_plates_removed', 0), 'parts_not_in_photo_removed': len(fit.get('removed', [])),
                   'colour_gain': fit.get('gain'), 'match_before': {k: m[0].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent')},
-                  'match': {k: m[-1].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent', 'differences')}, 'match_png': m[-1].get('png')}
+                  'match': {k: m[-1].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent', 'differences', 'solid')}, 'match_png': m[-1].get('png')}
 
 
 TRELLIS_TURN = 0.0  # radians about z that puts TRELLIS.2's camera side at -y (measured on a test GLB)
