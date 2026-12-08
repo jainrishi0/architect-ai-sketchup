@@ -1736,7 +1736,9 @@ def build(dump, profile, lod=2, design=None):
         elif k == "armchair":
             aw, ad = round(min(w, 950)), round(min(d, 950))
             # owner references: boucle swivel tub chairs in modern rooms, cane-sided chairs in japandi / scandi / mid-century
-            atpl = "armchair_swivel" if sty in ("contemporary", "modern") and min(aw, ad) >= 720 else                 "armchair_cane" if sty in ("japandi", "scandinavian", "mid_century") and aw >= 660 and ad >= 660 else "armchair"
+            atpl = "armchair_swivel" if sty in ("contemporary", "modern") and min(aw, ad) >= 720 else                 "armchair_cane" if sty in ("japandi", "scandinavian", "mid_century") and aw >= 660 and ad >= 660 else                 "armchair_tub" if aw >= 620 and ad >= 600 else "armchair"  # a curved tub chair wherever one fits: the block armchair only in a tight spot
+            if atpl == "armchair_tub":
+                aw, ad = min(aw, 800), min(ad, 780)
             r, item = _gen(atpl, {"width": aw, "depth": ad}, lod, sty)
             tgt = min(tables, key=lambda t: math.dist(t["c"], c)) if tables else None
             back = _unit((c[0] - tgt["c"][0], c[1] - tgt["c"][1])) if tgt and math.dist(tgt["c"], c) < 2500 else \

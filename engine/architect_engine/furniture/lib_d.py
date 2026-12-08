@@ -39,6 +39,29 @@ def armchair_swivel(b, width, depth, height):
 
 
 
+@lib("armchair_tub", "living", "chair", "Tub armchair on tapered legs", "lib", "Living",
+     size={"width": (620, 680, 800), "depth": (600, 660, 780), "height": (700, 780, 880)}, roles=["fabric", "legs"])
+def armchair_tub(b, width, depth, height):
+    """A tub chair as it is made (curves.py, no box in it): one curved band for the back running down into the arms,
+    a soft base and a cushion, four legs that taper to the foot and splay out."""
+    from . import curves as CV
+    cx, cy = width / 2, depth / 2
+    fab, wood = b.m("fabric", "fabric_boucle"), b.m("legs", "walnut")
+    seg = 36 if b.lod >= 2 else 14
+    leg_h, z0 = height * 0.30, height * 0.30 + 65
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            foot, top = (cx + sx * (width / 2 - 40), cy + sy * (depth / 2 - 45), 0), (cx + sx * (width / 2 - 90), cy + sy * (depth / 2 - 95), leg_h + 10)
+            ring = CV.superellipse(19, 19, 2.6, 14 if b.lod >= 2 else 8)  # level rings: the foot sits flat on the floor
+            b.mesh("Leg", CV.loft([[(p[0] + u * k, p[1] + v * k, p[2]) for u, v in ring] for p, k in ((foot, 0.5), (top, 1.0))]),
+                   (0, 0, 0), wood, "leg", smooth=True)
+    b.mesh("Seat base", g.translate(CV.pebble(width * 0.91, depth * 0.91, 120, 3.2, 3.0, seg=seg, z=leg_h - 10), cx, cy, 0), (0, 0, 0), fab, "upholstered body", smooth=True)
+    b.mesh("Seat cushion", g.translate(CV.pebble(width * 0.76, depth * 0.76, 130, 3.0, 2.4, seg=seg, z=leg_h + 85), cx, cy, 0), (0, 0, 0), fab, "seat cushion", smooth=True)
+    path = CV.arc_path(cx, cy, width / 2 - 55, 205, -25, seg, ry=depth / 2 - 55)  # a horseshoe, open to the front
+    b.mesh("Back and arms", CV.band(path, lambda f: (height - z0) * (0.68 + 0.32 * math.sin(math.pi * f) ** 1.5),
+                                    lambda f: 80 + 25 * math.sin(math.pi * f), z=z0), (0, 0, 0), fab, "back", smooth=True)
+
+
 @lib("armchair_cane", "living", "chair", "Cane-sided armchair", "lib", "Living",
      size={"width": (650, 720, 820), "depth": (650, 760, 850), "height": (700, 780, 900)}, roles=["frame", "fabric", "cane"], fields=[FOOT])
 def armchair_cane(b, width, depth, height):
