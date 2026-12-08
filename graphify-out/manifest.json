@@ -168,9 +168,9 @@
     "semantic_hash": "8e048f69ad111d30bc7156d5fdecaaec"
   },
   "engine/architect_engine/server.py": {
-    "mtime": 1795365599.3816338,
-    "seen": 1795366149.1695554,
-    "ast_hash": "6af0e1d4eea06dafb07bf5443ff4be5b",
+    "mtime": 1796395187.2106001,
+    "seen": 1796395431.5763705,
+    "ast_hash": "3860455f04aa3286b2bda359fc6226e9",
     "semantic_hash": ""
   },
   "engine/architect_engine/styling.py": {
@@ -252,9 +252,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/actions.rb": {
-    "mtime": 1796357450.6150885,
-    "seen": 1796358668.7688663,
-    "ast_hash": "c5f28ed7c2314df2568c36431f113387",
+    "mtime": 1796708185.8646262,
+    "seen": 1796708352.5163105,
+    "ast_hash": "69fc743b5d74d96406fe99aaab4e919d",
     "semantic_hash": ""
   },
   "extension/architect_ai/bridge.rb": {
@@ -282,21 +282,21 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/jobs.rb": {
-    "mtime": 1794741823.3114593,
-    "seen": 1794755541.1081803,
-    "ast_hash": "355aa1ece75773c299b84ec0b4cb16b2",
+    "mtime": 1796664837.3631494,
+    "seen": 1796665008.8879745,
+    "ast_hash": "8dbb14c06755c060a75e9ab5b015e7a3",
     "semantic_hash": ""
   },
   "extension/architect_ai/main.rb": {
-    "mtime": 1796367416.4406462,
-    "seen": 1796371416.745271,
-    "ast_hash": "16f9a9e5a6b6407d930d1c4ef21e2dea",
+    "mtime": 1796722337.4202785,
+    "seen": 1796722656.2150798,
+    "ast_hash": "e390ba31f2fc586b624652444552b5f0",
     "semantic_hash": ""
   },
   "extension/architect_ai/panel.rb": {
-    "mtime": 1794708025.0103767,
-    "seen": 1794708917.6537628,
-    "ast_hash": "565c64760f856adbe396e4ca2fc1c77e",
+    "mtime": 1796704051.2819142,
+    "seen": 1796708051.8551219,
+    "ast_hash": "293f9bef65e0619249c7fb095b822e10",
     "semantic_hash": ""
   },
   "extension/architect_ai/selftest.rb": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ui/panel.js": {
-    "mtime": 1796357484.4719603,
-    "seen": 1796358668.768978,
-    "ast_hash": "7a344ab44d46056c73333b855714c049",
+    "mtime": 1796708242.4846191,
+    "seen": 1796708352.5164597,
+    "ast_hash": "a15fa7173adca994f1a2b38598c7108a",
     "semantic_hash": ""
   },
   "extension/architect_ai/units.rb": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ui/panel.html": {
-    "mtime": 1795366660.9013782,
-    "seen": 1795369759.189956,
-    "ast_hash": "caa8e3ce1bb42e20a188defd9f1d9b0d",
+    "mtime": 1796708272.057369,
+    "seen": 1796708352.516911,
+    "ast_hash": "a7d8d32252cbb6700c9b59866b458dac",
     "semantic_hash": ""
   },
   "engine/architect_engine/cad_house.py": {
@@ -1536,9 +1536,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/mcp.rb": {
-    "mtime": 1794746576.5920079,
-    "seen": 1794755541.1081865,
-    "ast_hash": "a644b4b72fb55515a1b6f31d5e2ddbfc",
+    "mtime": 1796395709.397241,
+    "seen": 1796395861.9928215,
+    "ast_hash": "662fd0dbe8c41b94037f4fd5e94eeace",
     "semantic_hash": ""
   },
   "extension/architect_ai/motion.rb": {
@@ -1824,9 +1824,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ai_design.rb": {
-    "mtime": 1795365524.2581482,
-    "seen": 1795366149.1698973,
-    "ast_hash": "379c2f9c0338e3b1359bf8d2a6ec49fa",
+    "mtime": 1796704051.2829142,
+    "seen": 1796708051.8550408,
+    "ast_hash": "e71ad2e136e56fc083c830e27fcb7aba",
     "semantic_hash": ""
   },
   "extension/architect_ai/models.rb": {
@@ -1926,9 +1926,9 @@
     "semantic_hash": ""
   },
   "engine/architect_engine/documents.py": {
-    "mtime": 1794651969.7008607,
-    "seen": 1794673834.341595,
-    "ast_hash": "054852bf523857cfb9b4dd236f9e3052",
+    "mtime": 1796745742.5142193,
+    "seen": 1796753534.7004113,
+    "ast_hash": "43f1f9f87c3617a7f747d7206bd91441",
     "semantic_hash": ""
   },
   "engine/architect_engine/floors.py": {
@@ -2052,9 +2052,9 @@
     "semantic_hash": ""
   },
   "engine/tests/test_ai9.py": {
-    "mtime": 1794648075.7687078,
-    "seen": 1794673834.3417506,
-    "ast_hash": "1659e9d1ee2d03476a9d20aeb7486088",
+    "mtime": 1796753400.494969,
+    "seen": 1796753534.7006454,
+    "ast_hash": "5a726bacfcfb17e7569a7991283ef200",
     "semantic_hash": ""
   },
   "engine/tests/test_knowledge.py": {
@@ -2190,9 +2190,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/procedural/tests.rb": {
-    "mtime": 1796324205.03967,
-    "seen": 1796326963.6728365,
-    "ast_hash": "bcef65e338f08d1e643502c28d860383",
+    "mtime": 1796720953.0380027,
+    "seen": 1796721292.6440992,
+    "ast_hash": "d31926d74f3be28a0b4eff92ed808bc6",
     "semantic_hash": ""
   },
   "extension/architect_ai/procedural/tools.rb": {
@@ -2472,15 +2472,15 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/furnimaker.rb": {
-    "mtime": 1796288414.7597392,
-    "seen": 1796292494.1117673,
-    "ast_hash": "fd620c4f62b9212e9649659c9f6fae3e",
+    "mtime": 1796729968.9567776,
+    "seen": 1796730079.2675316,
+    "ast_hash": "82ec0b361bb4b0324212ffc85fca7575",
     "semantic_hash": ""
   },
   "extension/architect_ai/furnimaker/furnimaker_mesh.py": {
-    "mtime": 1795042749.9036489,
-    "seen": 1795071705.5615816,
-    "ast_hash": "387d48430dea5dcef8f3ab0acbd87092",
+    "mtime": 1796753185.9759781,
+    "seen": 1796753534.7010252,
+    "ast_hash": "eefce1bf84e4fc344e5e1ba8de744b98",
     "semantic_hash": ""
   },
   "extension/architect_ai/procedural/benchmark_residence.rb": {
@@ -2508,9 +2508,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ui/furnimaker.html": {
-    "mtime": 1796288052.1136513,
-    "seen": 1796292494.1131592,
-    "ast_hash": "f81900ae1d3b5b5866fe225cef7e1b7e",
+    "mtime": 1796746604.1851237,
+    "seen": 1796753534.7017076,
+    "ast_hash": "9f1f0d15b02899f3bf5b1dc09dfbbe7c",
     "semantic_hash": ""
   },
   "replica/recon.md": {
@@ -2544,9 +2544,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/room_generator.rb": {
-    "mtime": 1794685417.4999728,
-    "seen": 1794687062.4515474,
-    "ast_hash": "44bc01a696d5445f741afb67a1aba3eb",
+    "mtime": 1796720292.3054595,
+    "seen": 1796720735.5465734,
+    "ast_hash": "86d9c28779d600b312ff7c6a79bfc1b7",
     "semantic_hash": ""
   },
   "engine/architect_engine/knowledge/docs/CAD_BLOCKS.md": {
@@ -2556,9 +2556,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ui/room_generator.html": {
-    "mtime": 1794726296.5058823,
-    "seen": 1794729755.2339501,
-    "ast_hash": "79be4626690afa2ba74fbd26b6494c0a",
+    "mtime": 1796714846.2786248,
+    "seen": 1796714914.4452536,
+    "ast_hash": "b1d260241780f0ce92c9d6969d8f9be3",
     "semantic_hash": ""
   },
   "extension/architect_ai/icons/room_generator.svg": {
@@ -2610,9 +2610,9 @@
     "semantic_hash": ""
   },
   "engine/architect_engine/ifc_export.py": {
-    "mtime": 1794649895.7383635,
-    "seen": 1794673834.3416486,
-    "ast_hash": "bcc89d4b14c66ee3a2637080e4605b8d",
+    "mtime": 1796753400.4939547,
+    "seen": 1796753534.700487,
+    "ast_hash": "9c58a79ffbd84c254372a30b91ccb6da",
     "semantic_hash": ""
   },
   "engine/architect_engine/intent.py": {
@@ -2736,9 +2736,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/design_reader.rb": {
-    "mtime": 1794569447.2659135,
-    "seen": 1794673834.3418617,
-    "ast_hash": "5c13a5001558d4ab2575f1288d094545",
+    "mtime": 1796720560.650381,
+    "seen": 1796720735.5463593,
+    "ast_hash": "d69df2efcb7b9dd2732b5652a9b0a8f4",
     "semantic_hash": ""
   },
   "extension/architect_ai/furnimaker/design_reader.py": {
@@ -2838,9 +2838,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ui/design_reader.html": {
-    "mtime": 1794726187.4866326,
-    "seen": 1794729755.2339454,
-    "ast_hash": "888a274664557c695a8ea9eebdcfbf47",
+    "mtime": 1796720576.5336955,
+    "seen": 1796720735.5475807,
+    "ast_hash": "56a9235d39625544f3bf1ceef7f0bbf1",
     "semantic_hash": ""
   },
   "extension/architect_ai/textures/edge_wash.png": {
@@ -5232,9 +5232,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ai_studio.rb": {
-    "mtime": 1796319363.5360346,
-    "seen": 1796319673.5461206,
-    "ast_hash": "307a8594fc2f1f30378e390a8e1d6a2a",
+    "mtime": 1796716296.8063326,
+    "seen": 1796716382.629909,
+    "ast_hash": "bdba912532ee35cd2e7a9fefe40cf0e1",
     "semantic_hash": ""
   },
   "tools/ai_models/concept.py": {
@@ -5256,9 +5256,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/ui/ai_studio.html": {
-    "mtime": 1796318857.898875,
-    "seen": 1796319673.5466123,
-    "ast_hash": "1e3a742b36f9f3b7e1283db607a83f9f",
+    "mtime": 1796753113.777863,
+    "seen": 1796753534.7017038,
+    "ast_hash": "c1e2803b37321b16ddee62c703faefef",
     "semantic_hash": ""
   },
   "replica/recon_suapp_ai.md": {
@@ -5340,9 +5340,9 @@
     "semantic_hash": ""
   },
   "extension/architect_ai/procedural/site.rb": {
-    "mtime": 1796356564.8087425,
-    "seen": 1796356889.8074157,
-    "ast_hash": "bf45d24632a351b01e31f3dbdb26c10c",
+    "mtime": 1796716296.807332,
+    "seen": 1796716382.6299884,
+    "ast_hash": "ee73dc1052081b47862751c4c00c18f6",
     "semantic_hash": ""
   },
   "tools/test_site_geometry.rb": {
@@ -5412,9 +5412,9 @@
     "semantic_hash": ""
   },
   "docs/platform/ARCHITECTURE_AND_ROADMAP.md": {
-    "mtime": 1796377719.0449781,
-    "seen": 1796377750.6907938,
-    "ast_hash": "c9130e635b9840c498a7102f709ea0af",
+    "mtime": 1796395773.3742046,
+    "seen": 1796395861.9936278,
+    "ast_hash": "8400afcfb5aa577f2fbba67bf84f9beb",
     "semantic_hash": ""
   },
   "docs/platform/ECOSYSTEM_AUDIT.md": {
@@ -5430,9 +5430,9 @@
     "semantic_hash": ""
   },
   "platform/sketchup_tools.json": {
-    "mtime": 1796373112.933505,
-    "seen": 1796373637.8518953,
-    "ast_hash": "4c2a243f7ac5add53f07ecdf7b34f377",
+    "mtime": 1796395713.8287187,
+    "seen": 1796395861.9930084,
+    "ast_hash": "ab030c666ae69090ee5d2c05436d8445",
     "semantic_hash": ""
   },
   "tools/mcp_catalog.rb": {
@@ -5442,15 +5442,111 @@
     "semantic_hash": ""
   },
   "engine/architect_engine/competition.py": {
-    "mtime": 1796377664.82227,
-    "seen": 1796377750.6899693,
-    "ast_hash": "a5668339459329d8bd2a43cb310c700d",
+    "mtime": 1796395116.5047243,
+    "seen": 1796395431.576054,
+    "ast_hash": "6a32c028a2dda6a0671eee77f259a213",
     "semantic_hash": ""
   },
   "engine/tests/test_competition.py": {
-    "mtime": 1796377606.5902996,
-    "seen": 1796377750.6901712,
-    "ast_hash": "491e8b03d63bcd194f15b8198d4dd63c",
+    "mtime": 1796390499.6395166,
+    "seen": 1796390984.7965224,
+    "ast_hash": "7bfc9ef4b4be4b98045dd5acc919f26e",
+    "semantic_hash": ""
+  },
+  "engine/architect_engine/material_spec.py": {
+    "mtime": 1796622294.1748285,
+    "seen": 1796622529.3869946,
+    "ast_hash": "f309e2176d735490d26fb0848e19d6be",
+    "semantic_hash": ""
+  },
+  "engine/tests/test_material_spec.py": {
+    "mtime": 1796622294.184611,
+    "seen": 1796622529.387203,
+    "ast_hash": "99d5bc03425f4ae93401673148aa75e0",
+    "semantic_hash": ""
+  },
+  "PRODUCT.md": {
+    "mtime": 1796623293.012108,
+    "seen": 1796624050.2118664,
+    "ast_hash": "3fd57fd9da489472e1d5d9b3c4e17fcf",
+    "semantic_hash": ""
+  },
+  "engine/tests/test_panel_sundial.py": {
+    "mtime": 1796629496.140633,
+    "seen": 1796632860.8076653,
+    "ast_hash": "9a16e5148c2432276eecf18eea17c938",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/product_link.rb": {
+    "mtime": 1796721176.8487256,
+    "seen": 1796721292.6441035,
+    "ast_hash": "ae50bff38ca00fc097a5e6adfd2463b0",
+    "semantic_hash": ""
+  },
+  "extension/architect_ai/studio3d.rb": {
+    "mtime": 1796746604.1841245,
+    "seen": 1796753534.701154,
+    "ast_hash": "729578faba7cc4575baf3ea01cc438d8",
+    "semantic_hash": ""
+  },
+  "tools/ai_models/studio3d.py": {
+    "mtime": 1796753024.9421253,
+    "seen": 1796753534.7012177,
+    "ast_hash": "c6ea874bdc7e4f03b6d0977e7773ab7f",
+    "semantic_hash": ""
+  },
+  "replica/recon_tripo3d.md": {
+    "mtime": 1796723168.84753,
+    "seen": 1796723202.2778897,
+    "ast_hash": "8ad6931981372bd720d2827da52ee97b",
+    "semantic_hash": ""
+  },
+  "replica/research/chair_fitted_2026-12-08.png": {
+    "mtime": 1796726896.4817286,
+    "seen": 1796726933.0138893,
+    "ast_hash": "87d849a37d3bc568f5aac4a9d030fbf0",
+    "semantic_hash": ""
+  },
+  "replica/research/match_check_chair_2026-12-08.png": {
+    "mtime": 1796724925.6227944,
+    "seen": 1796726933.0138917,
+    "ast_hash": "9f17aafcea87cb93b089ce5d5f41d1f3",
+    "semantic_hash": ""
+  },
+  "replica/research/match_check_chair_fitted_2026-12-08.png": {
+    "mtime": 1796726896.5203717,
+    "seen": 1796726933.013893,
+    "ast_hash": "8d1dd578384aed847b62bf9c4c9196ef",
+    "semantic_hash": ""
+  },
+  "replica/research/chair_regenerated_check_2026-12-08.png": {
+    "mtime": 1796729057.0362477,
+    "seen": 1796729120.1646154,
+    "ast_hash": "b156ee877f5e0d00768b8fe0f4e1dd43",
+    "semantic_hash": ""
+  },
+  "replica/research/chair_regenerated_other_side_2026-12-08.png": {
+    "mtime": 1796729057.1113975,
+    "seen": 1796729120.164618,
+    "ast_hash": "b98e6af0a99de96c2d2a30e9382846ae",
+    "semantic_hash": ""
+  },
+  "replica/research/match_check_organic_chair_2026-12-08.png": {
+    "mtime": 1796751272.3452992,
+    "seen": 1796753534.7020633,
+    "ast_hash": "194d153aa05808ba5442746a869b8347",
+    "semantic_hash": ""
+  },
+  "replica/research/organic_chair_model_2026-12-08.png": {
+    "mtime": 1796751272.391352,
+    "seen": 1796753534.7020657,
+    "ast_hash": "cd704dc9c48b1a595da3fbc0fda57d28",
+    "semantic_hash": ""
+  },
+  "replica/research/organic_chair_reference_2026-12-08.png": {
+    "mtime": 1796746699.7275283,
+    "seen": 1796753534.7020674,
+    "ast_hash": "87711868d8f33368fdbb8752a6557099",
     "semantic_hash": ""
   }
 }
