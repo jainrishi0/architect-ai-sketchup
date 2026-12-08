@@ -265,31 +265,36 @@ def _hardware(out):
              "basis": "schedule", "note": v["note"]} for (c, i), v in sorted(tot.items())]
 
 
+def wall_strips(op):
+    """(thickness, plan area, top, foot) in mm of each solid of a wall operation, from its top faces."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    for vs, fs, _ in _meshes(op):
+        top = max(v[2] for v in vs)
+        plan = unary_union([Polygon([vs[i][:2] for i in f]) for f in fs if len(f) >= 3 and all(abs(vs[i][2] - top) < 0.5 for i in f)
+                            and Polygon([vs[i][:2] for i in f]).area > 0])
+        A, Pm = plan.area, plan.length
+        if A > 0:
+            # strip width from area and perimeter (as WAL-002)
+            yield (Pm - math.sqrt(max(Pm * Pm - 16 * A, 0.0))) / 4, A, top, min(v[2] for v in vs)
+
+
 def wall_layers(out, system=None):
     """AI7: the masonry walls' build-up quantities: each wall solid's length and height from its geometry, its system
     the owner's choice (`system`) or the usual one for its drawn thickness (wall_systems.classify)."""
-    from shapely.geometry import Polygon
-    from shapely.ops import unary_union
     from . import wall_systems as WS
     walls = collections.defaultdict(list)
     for o in out["operations"]:
         if not (o.get("category") or "").startswith("Wall - Masonry"):
             continue
-        for vs, fs, _ in _meshes(o):
-            top = max(v[2] for v in vs)
-            plan = unary_union([Polygon([vs[i][:2] for i in f]) for f in fs if len(f) >= 3 and all(abs(vs[i][2] - top) < 0.5 for i in f)
-                                and Polygon([vs[i][:2] for i in f]).area > 0])
-            A, Pm = plan.area, plan.length
-            if A <= 0:
-                continue
-            t = (Pm - math.sqrt(max(Pm * Pm - 16 * A, 0.0))) / 4  # strip width from area and perimeter (as WAL-002)
+        for t, A, top, foot in wall_strips(o):
             s = system or WS.classify(t)
             try:
                 WS.layers(s, t)
                 tt = t
             except ValueError:  # a junction piece or stub thinner than the system: counted at the system's own build-up
                 tt = None
-            walls[s].append({"system": s, "thickness": tt, "length": A / t, "height": top - min(v[2] for v in vs)})
+            walls[s].append({"system": s, "thickness": tt, "length": A / t, "height": top - foot})
     rows = []
     for s, ws in sorted(walls.items()):
         rows += [dict(q, system=s) for q in WS.quantities(ws)]

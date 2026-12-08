@@ -225,6 +225,42 @@ class IfcExport(unittest.TestCase):
         open(broken, "w", encoding="ascii").write(text.replace("IFCPROJECT(", "IFCPROJECT(#999999,", 1))
         self.assertFalse(X.read(broken)["refs_ok"])
 
+    def test_bim_data_layers_quantities_openings(self):
+        """Archeform-style BIM data: wall build-ups as material layer sets, base quantities from the geometry, and
+        every door and window filling an opening that voids a wall."""
+        import re
+        from architect_engine import ifc_export as X
+        for out in (built(BRIEFS["2bhk"]), built(DUPLEX)):
+            p = os.path.join(tempfile.mkdtemp(), "m.ifc")
+            r = X.export(out, p, "M")
+            self.assertTrue(all(c["ok"] for c in r["checks"]), r["checks"])
+            with open(p, encoding="ascii") as f:
+                text = f.read()
+            self.assertEqual(r["openings"] + r["openings_unhosted"], r["elements"]["IFCDOOR"] + r["elements"]["IFCWINDOW"])
+            self.assertEqual(r["openings_unhosted"], 0, r)
+            sills = set(re.findall(r"(#\d+)=IFCWALL\('[^']+',\$,'Sill wall", text))
+            hosts = set(re.findall(r"IFCRELVOIDSELEMENT\('[^']+',\$,\$,\$,(#\d+),", text))
+            self.assertEqual(len(hosts & sills), 0)  # a window never voids the low wall under it
+            self.assertTrue(hosts)
+            self.assertGreaterEqual(r["layer_sets"], 1)
+            # every layer set's thicknesses add up to a wall thickness the model has, and every wall has a build-up
+            layer = {m.group(1): float(m.group(2)) for m in re.finditer(r"(#\d+)=IFCMATERIALLAYER\(#\d+,([0-9.]+),", text)}
+            for m in re.finditer(r"IFCMATERIALLAYERSET\(\(([#0-9,]+)\)", text):
+                self.assertGreater(sum(layer[i] for i in m.group(1).split(",")), 70)
+            assoc = sum(len(m.group(1).split(",")) for m in re.finditer(r"IFCRELASSOCIATESMATERIAL\('[^']+',\$,\$,\$,\(([#0-9,]+)\)", text))
+            walls = sum(1 for o in out["operations"] if (o.get("category") or "").startswith("Wall - Masonry"))
+            self.assertEqual(assoc, walls)
+            # room areas in the file are the model's own
+            areas = sorted(float(x) for x in re.findall(r"IFCQUANTITYAREA\('NetFloorArea',\$,\$,([0-9.]+),", text))
+            self.assertEqual(areas, sorted(round(float(x["area_m2"]), 3) for x in out["report"]["rooms"] if len(x.get("outline") or []) >= 3))
+            # wall volumes in the file add up to the masonry the model built (m3)
+            from architect_engine import documents as D
+            built_m3 = sum(D._volume(vs, fs) for o in out["operations"] if X._kind(o)[0] == "IFCWALL" for vs, fs, _ in D._meshes(o)) / 1e9
+            qsets = {m.group(1): m.group(2).split(",") for m in re.finditer(r"(#\d+)=IFCELEMENTQUANTITY\('[^']+',\$,'Qto_WallBaseQuantities',\$,'[^']*',\(([#0-9,]+)\)", text)}
+            vols = {m.group(1): float(m.group(2)) for m in re.finditer(r"(#\d+)=IFCQUANTITYVOLUME\('NetVolume',\$,\$,([0-9.]+),", text)}
+            file_m3 = sum(vols[i] for ids in qsets.values() for i in ids if i in vols)
+            self.assertAlmostEqual(file_m3, built_m3, delta=0.001 * (walls + 5))
+
     def test_global_ids_are_valid_base64(self):
         from architect_engine import ifc_export as X
         g = {X.guid() for _ in range(500)}

@@ -14,11 +14,16 @@ the entity counts and that every #reference is defined. It has not been opened i
 """
 
 import collections
+import math
 import re
 import time
 import uuid
 
-from .documents import _meshes, _room
+from . import wall_systems as WS
+from .documents import _meshes, _room, _volume, wall_strips
+
+QTO = {"IFCWALL": "Qto_WallBaseQuantities", "IFCSLAB": "Qto_SlabBaseQuantities", "IFCCOLUMN": "Qto_ColumnBaseQuantities",
+       "IFCBEAM": "Qto_BeamBaseQuantities"}  # the standard sets that hold NetVolume; other kinds get a plain "BaseQuantities"
 
 _B64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 
@@ -97,8 +102,15 @@ class _W:
         return f"#{self.n}"
 
 
-def export(out, path, name="Residence"):
+def export(out, path, name="Residence", wall_system=None):
+    """`wall_system`: the owner's wall build-up (wall_systems key); otherwise the usual one for each wall's drawn thickness."""
     w = _W()
+    qto_of, mat_ent, set_ent, by_set, walls, fills = collections.defaultdict(list), {}, {}, collections.defaultdict(list), [], []
+
+    def qto(ent, qname, rows):
+        """An element quantity set: rows of (STEP type, name, value)."""
+        qs = [w.add(f"{t}({_s(n)},$,$,{_f(v)},$)") for t, n, v in rows]
+        qto_of[w.add(f"IFCELEMENTQUANTITY('{guid()}',$,{_s(qname)},$,'ARCHITECT AI model geometry',({','.join(qs)}))")].append(ent)
     o = w.add("IFCCARTESIANPOINT((0.,0.,0.))")
     z_up, x_dir = w.add("IFCDIRECTION((0.,0.,1.))"), w.add("IFCDIRECTION((1.,0.,0.))")
     axis = w.add(f"IFCAXIS2PLACEMENT3D({o},{z_up},{x_dir})")
@@ -150,6 +162,8 @@ def export(out, path, name="Residence"):
         pds = w.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,({rep}))")
         pl = w.add(f"IFCLOCALPLACEMENT({st_pl[r['storey']]},{axis})")
         spaces[r["storey"]].append(w.add(f"IFCSPACE('{guid()}',$,{_s(r['id'])},$,{_s(r['type'])},{pl},{pds},{_s(r.get('name') or r['type'])},.ELEMENT.,.INTERNAL.,$)"))
+        qto(spaces[r["storey"]][-1], "Qto_SpaceBaseQuantities", [("IFCQUANTITYAREA", "NetFloorArea", r["area_m2"]),
+                                                                 ("IFCQUANTITYLENGTH", "Height", top[r["storey"]] - z_of[r["storey"]])])
         n_space += 1
     elements, skipped = collections.Counter(), collections.Counter()
     for op in out["operations"]:
@@ -157,10 +171,14 @@ def export(out, path, name="Residence"):
         if ent is None:
             skipped[pre] += 1
             continue
-        items, zmin = [], None
+        items, zmin, ztop, vol, box = [], None, None, 0.0, None
         for vs, fs, _ in _meshes(op):
             if not fs:
                 continue
+            vol += _volume(vs, fs)
+            ztop = max([v[2] for v in vs] + ([ztop] if ztop is not None else []))
+            xs, ys = [v[0] for v in vs], [v[1] for v in vs]
+            box = [min(xs + box[:1]), min(ys + box[1:2]), max(xs + box[2:3]), max(ys + box[3:4])] if box else [min(xs), min(ys), max(xs), max(ys)]
             zmin = min([v[2] for v in vs] + ([zmin] if zmin is not None else []))
             ids = {}
             faces = []
@@ -195,6 +213,69 @@ def export(out, path, name="Residence"):
             e = w.add(f"{ent}({common},{pre})")
         contained[st].append(e)
         elements[ent] += 1
+        rows = [("IFCQUANTITYVOLUME", "NetVolume", vol / 1e9)] if vol > 0 else []
+        if ent == "IFCWALL" and pre == ".STANDARD.":
+            walls.append((e, st, box, zmin, ztop))
+            strips = list(wall_strips(op))
+            if strips:
+                t, A, wtop, foot = max(strips, key=lambda s: s[1])  # the element's largest solid sets its build-up
+                rows += [("IFCQUANTITYLENGTH", "Length", sum(s[1] / s[0] for s in strips)), ("IFCQUANTITYLENGTH", "Width", t),
+                         ("IFCQUANTITYLENGTH", "Height", wtop - foot)]
+                system = wall_system or WS.classify(t)
+                try:
+                    layers = WS.layers(system, t)
+                except ValueError:  # a junction piece or stub thinner than the system: its own build-up, as documents.wall_layers
+                    layers = WS.layers(system)
+                key = (system, tuple((l["material"], round(l["mm"], 1)) for l in layers))
+                if key not in set_ent:
+                    ls = []
+                    for l in layers:
+                        if l["material"] not in mat_ent:
+                            mat_ent[l["material"]] = w.add(f"IFCMATERIAL({_s(l['material'])},$,$)")
+                        ls.append(w.add(f"IFCMATERIALLAYER({mat_ent[l['material']]},{_f(l['mm'])},$,{_s(l['layer'])},$,$,$)"))
+                    set_ent[key] = w.add(f"IFCMATERIALLAYERSET(({','.join(ls)}),{_s(WS.get(system)['name'])},$)")
+                by_set[set_ent[key]].append(e)
+        if ent in ("IFCDOOR", "IFCWINDOW"):
+            fills.append((e, st, op))
+        if rows:
+            qto(e, QTO.get(ent, "BaseQuantities"), rows)
+    # openings: each door and window fills an opening that voids its nearest wall on the storey (the wall solids are
+    # already cut, so the opening carries the relation and its own box, not a subtraction)
+    sched = {o["ref"]: o for o in out["report"].get("schedule", [])}
+    n_open, unhosted = 0, 0
+    for e, st, op in fills:
+        o = sched.get(op["name"].split(" ", 1)[-1])
+        if not o:
+            unhosted += 1
+            continue
+        cx, cy = o["centre"][:2]
+        z0 = z_of[st] + o.get("sill_mm", 0)  # a host stands beside the opening's height: never the sill wall under a window
+        near = [(max(b[0] - cx, 0, cx - b[2]) ** 2 + max(b[1] - cy, 0, cy - b[3]) ** 2, we) for we, ws, b, lo, hi in walls
+                if ws == st and hi > z0 + 1 and lo < z0 + o["height_mm"]]
+        d2, host = min(near, default=(None, None))
+        if host is None or d2 > (o["width_mm"] / 2 + 100) ** 2:
+            unhosted += 1
+            continue
+        a = math.radians(op.get("rot") or 0)
+        ux, uy, hw, ht = math.cos(a), math.sin(a), o["width_mm"] / 2, o["wall_mm"] / 2
+        ring = [(cx + sx * hw * ux - sy * ht * uy, cy + sx * hw * uy + sy * ht * ux) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        pts = [w.add(f"IFCCARTESIANPOINT(({_f(x)},{_f(y)}))") for x, y in ring]
+        poly = w.add(f"IFCPOLYLINE(({','.join(pts + pts[:1])}))")
+        prof = w.add(f"IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,{poly})")
+        zp = w.add(f"IFCCARTESIANPOINT((0.,0.,{_f(z0)}))")
+        pos = w.add(f"IFCAXIS2PLACEMENT3D({zp},{z_up},{x_dir})")
+        solid = w.add(f"IFCEXTRUDEDAREASOLID({prof},{pos},{z_up},{_f(o['height_mm'])})")
+        rep = w.add(f"IFCSHAPEREPRESENTATION({body},'Body','SweptSolid',({solid}))")
+        pds = w.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,({rep}))")
+        pl = w.add(f"IFCLOCALPLACEMENT({st_pl[st]},{axis})")
+        oe = w.add(f"IFCOPENINGELEMENT('{guid()}',$,{_s('Opening ' + o['ref'])},$,$,{pl},{pds},$,.OPENING.)")
+        w.add(f"IFCRELVOIDSELEMENT('{guid()}',$,$,$,{host},{oe})")
+        w.add(f"IFCRELFILLSELEMENT('{guid()}',$,$,$,{oe},{e})")
+        n_open += 1
+    for ls, els in by_set.items():
+        w.add(f"IFCRELASSOCIATESMATERIAL('{guid()}',$,$,$,({','.join(els)}),{ls})")
+    for q, els in qto_of.items():
+        w.add(f"IFCRELDEFINESBYPROPERTIES('{guid()}',$,$,$,({','.join(els)}),{q})")
     for st, sp in spaces.items():
         w.add(f"IFCRELAGGREGATES('{guid()}',$,$,$,{st_ent[st]},({','.join(sp)}))")
     for st, els in contained.items():
@@ -205,12 +286,14 @@ def export(out, path, name="Residence"):
     with open(path, "w", encoding="ascii", newline="\n") as f:
         f.write("\n".join(head + w.lines + ["ENDSEC;", "END-ISO-10303-21;", ""]))
     back = read(path)
-    want = dict(elements, IFCSPACE=n_space, IFCBUILDINGSTOREY=len(st_ent))
+    want = dict(elements, IFCSPACE=n_space, IFCBUILDINGSTOREY=len(st_ent), IFCOPENINGELEMENT=n_open, IFCRELVOIDSELEMENT=n_open,
+                IFCRELFILLSELEMENT=n_open, IFCMATERIALLAYERSET=len(set_ent), IFCELEMENTQUANTITY=len(qto_of))
     checks = [{"check": "schema IFC4", "ok": back["schema"] == "IFC4"},
               {"check": "every #reference defined", "ok": back["refs_ok"]},
               {"check": "entity counts read back", "ok": all(back["counts"].get(k, 0) == n for k, n in want.items()),
                "detail": ", ".join(f"{k} {n}" for k, n in sorted(want.items()))}]
-    return {"path": path, "entities": w.n, "elements": dict(elements), "spaces": n_space, "skipped": dict(skipped), "checks": checks}
+    return {"path": path, "entities": w.n, "elements": dict(elements), "spaces": n_space, "skipped": dict(skipped), "checks": checks,
+            "openings": n_open, "openings_unhosted": unhosted, "layer_sets": len(set_ent), "quantity_sets": len(qto_of)}
 
 
 def read(path):
