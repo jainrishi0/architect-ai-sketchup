@@ -13,7 +13,7 @@ module ArchitectAI
   module Studio3D
     INPUTS = /\.(glb|gltf|fbx|obj|stl|ply)\z/i
     FORMATS = %w[glb fbx obj stl usdz 3mf].freeze
-    SPLITS = %w[loose crease].freeze
+    SPLITS = %w[loose crease colour].freeze
     SHAPES = %w[as_is lowpoly quad].freeze
     STYLES = %w[none voxel brick faceted].freeze
     ANIMS = %w[none turntable explode build open].freeze

@@ -23,6 +23,7 @@ IN: .glb .gltf .fbx .obj .stl .ply. OPS: a JSON list run in order, each {"op": .
         (photo | model | where they differ). A verdict only: matches, close, does not match, or not measured (and why)
   {"op": "fit_photo", "photo": path, "mask": path | null, "prune": true, "tint": true}
         toward the photo by what it shows: parts the photo does not show are removed, colours corrected to the photo's
+  {"op": "segment", "by": "colour"}                                    a one-skin textured model split by finish, read from its texture
   {"op": "join", "name": "Piece"}                                      the parts back into one mesh
   {"op": "repair", "hole_edges": 64, "scrap_percent": 0.5}           open scraps dropped, small holes filled, faces outward
   {"op": "preview", "frame": 1 | "mid", "px": 768}                    one Workbench frame as PNG (to check the result by eye)
@@ -156,9 +157,71 @@ def op_normalize(a):
     return {"size_mm": size_mm()}
 
 
+def colour_split(o, most=4, apart=0.22, rounds=8):
+    """A one-skin textured model split by what it is made of, read from its texture: the colour under each face, grouped
+    (at most `most` finishes, two that are closer than `apart` are one), then evened out between neighbours so a
+    speck of shadow does not become a part. Each finish gets its own material slot, so the split by material follows.
+    Returns the finishes found as [(name, faces)], or [] when the model has no texture or is one colour."""
+    import numpy as np
+    me = o.data
+    img = next((n.image for m in me.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
+    if img is None or not me.uv_layers.active or not me.polygons:
+        return []
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h, w, 4)[..., :3]
+    nl, nf = len(me.loops), len(me.polygons)
+    uv = np.empty(nl * 2, np.float32); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(nl, 2)
+    start = np.empty(nf, np.int32); total = np.empty(nf, np.int32)
+    me.polygons.foreach_get("loop_start", start); me.polygons.foreach_get("loop_total", total)
+    mid = np.add.reduceat(uv, start, axis=0) / total[:, None]
+    rgb = px[np.clip((mid[:, 1] % 1.0 * h).astype(int), 0, h - 1), np.clip((mid[:, 0] % 1.0 * w).astype(int), 0, w - 1)]
+    order = np.argsort(rgb.sum(axis=1))
+    cen = np.array([rgb[order[int((i + 0.5) * nf / most)]] for i in range(most)])  # seeded from dark to light: the same answer every run
+    for _ in range(12):
+        lab = np.argmin(((rgb[:, None, :] - cen[None]) ** 2).sum(axis=2), axis=1)
+        cen = np.array([rgb[lab == k].mean(axis=0) if (lab == k).any() else cen[k] for k in range(len(cen))])
+    group = list(range(len(cen)))  # finishes too close to tell apart are one
+    for i in range(len(cen)):
+        for j in range(i):
+            if np.linalg.norm(cen[i] - cen[j]) < apart:
+                group[i] = group[j]
+                break
+    lab = np.array(group)[lab]
+    bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+    near = [[g.index for e in f.edges for g in e.link_faces if g is not f] for f in bm.faces]
+    bm.free()
+    for _ in range(rounds):  # a face takes the finish most of its neighbours have
+        new = lab.copy()
+        for i, ns in enumerate(near):
+            if ns:
+                vals, counts = np.unique(lab[ns], return_counts=True)
+                if counts.max() * 2 > len(ns) and vals[counts.argmax()] != lab[i]:
+                    new[i] = vals[counts.argmax()]
+        if (new == lab).all():
+            break
+        lab = new
+    kinds = [k for k in np.unique(lab) if (lab == k).sum() >= max(0.01 * nf, 4)]
+    if len(kinds) < 2:
+        return []
+    lab = np.array([k if k in kinds else kinds[int(np.argmin([np.linalg.norm(cen[k] - cen[q]) for q in kinds]))] for k in lab])
+    kinds.sort(key=lambda k: -float(cen[k].sum()))  # lightest first
+    words = ["Light", "Dark"] if len(kinds) == 2 else ["Light"] + [f"Mid {i}" if len(kinds) > 3 else "Mid" for i in range(1, len(kinds) - 1)] + ["Dark"]
+    base = me.materials[0]
+    me.materials.clear()
+    out = []
+    for word, k in zip(words, kinds):
+        m = base.copy(); m.name = f"{word} finish"
+        me.materials.append(m)
+        out.append((word, int((lab == k).sum())))
+    slot = {k: i for i, k in enumerate(kinds)}
+    me.polygons.foreach_set("material_index", np.array([slot[k] for k in lab], np.int32))
+    me.update()
+    return out
+
+
 def op_segment(a):
     by, min_f = a.get("by", "loose"), int(a.get("min_faces", 50))
-    before = len(meshes())
+    before, finishes = len(meshes()), []
     generic = re.compile(r"^(mesh|object|model|geometry|group|component|source|piece|node|default|untitled|part)[\s_\d.-]*$|^\d+$", re.I)
     base = lambda n: re.sub(r"\.\d{3}$", "", n)
     # a model that arrives as several named parts is already split: a door with its handle stays one part
@@ -176,10 +239,12 @@ def op_segment(a):
             if cut:
                 bmesh.ops.split_edges(bm, edges=cut)
             bm.to_mesh(o.data); bm.free()
+        if by == "colour":
+            finishes += colour_split(o)
         select_only([o])
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.mesh.separate(type="MATERIAL" if by == "material" else "LOOSE")
+        bpy.ops.mesh.separate(type="MATERIAL" if by in ("material", "colour") else "LOOSE")
         bpy.ops.object.mode_set(mode="OBJECT")
     ms = meshes()
     # a crumb is small in size AND in faces: a 6-face door is a part, a 40-face speck of noise is not
@@ -242,15 +307,18 @@ def op_segment(a):
     for o in ms:
         counts[base(o.name)] = counts.get(base(o.name), 0) + 1
     for i, o in enumerate(ms):
-        mat = o.active_material.name if o.active_material else ""
+        used = o.data.materials[o.data.polygons[0].material_index] if o.data.materials and o.data.polygons else None
+        mat = used.name if used else ""  # the finish its faces carry (a split part keeps every slot, so not the first one)
         if by == "material" and mat:
             o.name = mat
+        elif by == "colour" and finishes and mat.endswith(" finish"):
+            o.name = mat[:-7] + " part"
         elif counts[base(o.name)] > 1 or generic.match(base(o.name)):
             o.name = f"Part {i + 1:02d}"
         else:
             o.name = base(o.name)
     fronts = name_fronts(ms) if by == "crease" else []
-    return {"parts_before": before, "parts": len(ms), "ground_plates_removed": dropped, "fronts_named": fronts, "names": [o.name for o in ms]}
+    return {"parts_before": before, "parts": len(ms), "ground_plates_removed": dropped, "fronts_named": fronts, "finishes": finishes, "names": [o.name for o in ms]}
 
 
 def name_fronts(ms):
@@ -1473,6 +1541,22 @@ def selftest(out_dir):
     build_cabinet(); kept = [weld_seams(o) for o in meshes()]
     check("load: a skin split at its texture seams is welded into one closed piece; a cabinet of separate parts is left alone",
           n0 == 320 and n1 == 1 and open1 == 0 and gone > 0 and not any(kept), (n0, n1, open1, gone, kept))
+    # split by colour: a ball textured light above and dark below, one skin, becomes a light part and a dark part
+    import numpy as np
+    clear_scene(); bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16); ball = bpy.context.active_object
+    tex = np.zeros((64, 64, 4), np.float32); tex[..., 3] = 1; tex[:32, :, :3] = (0.9, 0.86, 0.78); tex[32:, :, :3] = (0.25, 0.14, 0.08)
+    tpath = os.path.join(out_dir, "two_tone.png"); write_image(tpath, tex)
+    mat = bpy.data.materials.new("Skin"); mat.use_nodes = True
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage"); node.image = bpy.data.images.load(tpath)
+    mat.node_tree.links.new(node.outputs["Color"], next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
+    ball.data.materials.append(mat)
+    r = run(None, out_dir, [{"op": "segment", "by": "colour"}]); st = r["steps"][0]
+    zs = {o.name: (bounds([o])[0].z, bounds([o])[1].z) for o in meshes()} if r["ok"] else {}
+    check("segment by colour: a two-tone textured ball becomes a light part above and a dark part below, about half each",
+          r["ok"] and sorted(st["names"]) == ["Dark part", "Light part"] and zs["Light part"][0] > -0.15 and zs["Dark part"][1] < 0.15
+          and all(0.35 < n / 480 < 0.65 for _, n in st["finishes"]), (st.get("names"), st.get("finishes"), zs) if r["ok"] else st)
+    build_cabinet(); r = run(None, out_dir, [{"op": "segment", "by": "colour"}])
+    check("segment by colour: a model with no texture is left as it was", r["ok"] and r["steps"][0]["finishes"] == [] and r["steps"][0]["parts"] == 4, r["steps"][0])
     # repair: a ball with a small hole and a torn scrap beside it becomes one closed piece; a wide opening is left
     clear_scene(); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3); ball = bpy.context.active_object
     bm = bmesh.new(); bm.from_mesh(ball.data); bm.faces.ensure_lookup_table()
