@@ -24,6 +24,7 @@ IN: .glb .gltf .fbx .obj .stl .ply. OPS: a JSON list run in order, each {"op": .
   {"op": "fit_photo", "photo": path, "mask": path | null, "prune": true, "tint": true}
         toward the photo by what it shows: parts the photo does not show are removed, colours corrected to the photo's
   {"op": "join", "name": "Piece"}                                      the parts back into one mesh
+  {"op": "repair", "hole_edges": 64, "scrap_percent": 0.5}           open scraps dropped, small holes filled, faces outward
   {"op": "preview", "frame": 1 | "mid", "px": 768}                    one Workbench frame as PNG (to check the result by eye)
 Every op writes a line into the report (what it did, counts, sizes); the run stops at the first failure and says why.
 """
@@ -1145,6 +1146,48 @@ def op_fit_photo(a, out_dir):
             "view": {"yaw": fit["yaw"], "elevation": fit["elev"]}, "cut_out_from": how}
 
 
+def op_repair(a):
+    """Close what a generator leaves open. Loose scraps that are open shells and hold under `scrap_percent` of the faces
+    are dropped (a closed small piece is a real part and stays); holes with up to `hole_edges` edges round them are
+    filled; faces are turned outward. A wide opening (an open shelf back) is left: it is the piece's shape. Filled faces
+    take the colour at the texture's corner, so a large fill can show."""
+    hole, scrap = int(a.get("hole_edges", 64)), float(a.get("scrap_percent", 0.5))
+    before, filled, dropped = solidity(), 0, 0
+    total = max(faces(), 1)
+    for o in meshes():
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        seen = set()
+        for v in list(bm.verts):
+            if not v.is_valid or v.index in seen:
+                continue
+            comp, stack = [], [v]
+            seen.add(v.index)
+            while stack:
+                x = stack.pop(); comp.append(x)
+                for e in x.link_edges:
+                    y = e.other_vert(x)
+                    if y.index not in seen:
+                        seen.add(y.index); stack.append(y)
+            fs = {f for x in comp for f in x.link_faces}
+            if len(fs) < scrap / 100.0 * total and any(len(e.link_faces) == 1 for x in comp for e in x.link_edges):
+                dropped += 1
+                bmesh.ops.delete(bm, geom=comp, context="VERTS")
+        n0 = len(bm.faces)
+        rim = [e for e in bm.edges if len(e.link_faces) == 1]
+        if rim:
+            bmesh.ops.holes_fill(bm, edges=rim, sides=hole)
+            new = bm.faces[n0:] if len(bm.faces) > n0 else []
+            bm.faces.ensure_lookup_table()
+            filled += len(bm.faces) - n0
+            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        if bm.faces:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(o.data); o.data.update(); bm.free()
+    for o in [o for o in meshes() if not o.data.polygons]:
+        bpy.data.objects.remove(o)
+    return {"scraps_removed": dropped, "holes_filled": filled, "before": before, "after": solidity()}
+
+
 def op_join(a):
     ms = meshes()
     if len(ms) > 1:
@@ -1176,7 +1219,7 @@ def preview_eevee(a, out_dir, cam, engine, mid, span):
     return {"png": p, "frame": sc.frame_current, "engine": engine}
 
 
-OPS = {"normalize": op_normalize, "segment": op_segment, "retopo": op_retopo, "style": op_style, "animate": op_animate, "cut": op_cut, "rig": op_rig, "join": op_join, "paint": op_paint}
+OPS = {"normalize": op_normalize, "segment": op_segment, "retopo": op_retopo, "style": op_style, "animate": op_animate, "cut": op_cut, "rig": op_rig, "join": op_join, "paint": op_paint, "repair": op_repair}
 
 
 def run(inp, out_dir, ops):
@@ -1430,6 +1473,22 @@ def selftest(out_dir):
     build_cabinet(); kept = [weld_seams(o) for o in meshes()]
     check("load: a skin split at its texture seams is welded into one closed piece; a cabinet of separate parts is left alone",
           n0 == 320 and n1 == 1 and open1 == 0 and gone > 0 and not any(kept), (n0, n1, open1, gone, kept))
+    # repair: a ball with a small hole and a torn scrap beside it becomes one closed piece; a wide opening is left
+    clear_scene(); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3); ball = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(ball.data); bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[0], bm.faces[1]], context="FACES"); bm.to_mesh(ball.data); bm.free()
+    bpy.ops.mesh.primitive_plane_add(size=0.05, location=(1.3, 0, 0)); select_only([ball, bpy.context.active_object])
+    bpy.context.view_layer.objects.active = ball; bpy.ops.object.join()
+    r = run(None, out_dir, [{"op": "repair"}]); st = r["steps"][0]
+    check("repair: a small hole is filled and an open scrap dropped - one closed piece",
+          r["ok"] and st["scraps_removed"] == 1 and st["holes_filled"] >= 1 and st["before"]["open_edges_percent"] > 0
+          and st["after"] == {"open_edges_percent": 0.0, "pieces": 1}, st)
+    clear_scene(); bpy.ops.mesh.primitive_cube_add(); box = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(box.data); bm.faces.ensure_lookup_table(); bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=20, use_grid_fill=True)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().y < -0.99], context="FACES"); bm.to_mesh(box.data); bm.free()
+    r = run(None, out_dir, [{"op": "repair"}]); st = r["steps"][0]
+    check("repair: a wide opening (a box with no front) is the piece's shape and is left open",
+          r["ok"] and st["holes_filled"] == 0 and st["after"]["open_edges_percent"] > 0 and st["after"]["pieces"] == 1, st)
     # match: a "photo" of the cabinet (its own render from 30 degrees) against the cabinet, then against changed ones
     import numpy as np
     build_cabinet()

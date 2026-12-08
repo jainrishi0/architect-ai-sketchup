@@ -356,7 +356,7 @@ def studio3d_fit(glb, photo, mask, d):
         return None, 'Blender or studio3d.py not found'
     out = os.path.join(d, 'fit')
     os.makedirs(out, exist_ok=True)
-    ops = [{'op': 'segment', 'by': 'loose', 'min_faces': 200}, {'op': 'normalize', 'size_mm': None},
+    ops = [{'op': 'repair'}, {'op': 'segment', 'by': 'loose', 'min_faces': 200}, {'op': 'normalize', 'size_mm': None},
            {'op': 'match', 'photo': photo, 'mask': mask, 'png_name': 'match_before.png'},
            {'op': 'fit_photo', 'photo': photo, 'mask': mask}, {'op': 'match', 'photo': photo, 'mask': mask},
            {'op': 'join'}, {'op': 'export', 'formats': ['glb'], 'name': 'piece_fit'}]
@@ -619,7 +619,7 @@ def main(argv=None):
         if a.backend in ('auto', 'trellis') and trellis_script():
             try:
                 print(f'TRELLIS.2: about 6 to 7 minutes ({a.pipeline or "512, low VRAM"})', flush=True)
-                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=a.pipeline in (None, '512'))
+                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
                        'face_mat': [0] * len(f), 'mats': [],
