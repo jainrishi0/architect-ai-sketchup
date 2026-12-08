@@ -930,6 +930,20 @@ def solidity():
     return {"open_edges_percent": round(100.0 * opened / max(edges, 1), 1), "pieces": pieces}
 
 
+def op_match_many(a, out_dir):
+    """One model against several photos of the same piece (`photos`: paths, or {photo, mask, crop} each): every photo
+    measured on its own, the verdict the worst of them. A check only: the model is still made from one photo."""
+    order = ["matches", "close", "does not match", "not measured"]
+    rs = []
+    for i, ph in enumerate(a["photos"]):
+        one = ph if isinstance(ph, dict) else {"photo": ph}
+        rs.append(dict(op_match({**one, "png_name": f"match_{i + 1}.png"}, out_dir), photo=one.get("photo")))
+    worst = max(rs, key=lambda r: order.index(r["verdict"]))
+    sides = {(r["view"]["yaw"] // 45) for r in rs if r.get("view")}
+    return {"verdict": worst["verdict"], "matches": all(r["matches"] for r in rs), "photos": rs, "sides_seen": len(sides),
+            "limits": "each photo is measured on its own against the one model; photos that fit the same side add no new evidence"}
+
+
 def op_match(a, out_dir):
     """How far the model is from its photo: outline (the best-fitting view and placement) and colour, with every difference
     in words. A verdict, never a change. Needs the piece cut out: a mask image, the photo's own transparency, or a plain background."""
@@ -1135,7 +1149,7 @@ def run(inp, out_dir, ops):
             elif name == "preview":
                 out = op_preview(a, out_dir)
             elif name == "match":
-                out = op_match(a, out_dir)
+                out = op_match_many(a, out_dir) if a.get("photos") else op_match(a, out_dir)
             elif name == "fit_photo":
                 out = op_fit_photo(a, out_dir)
             elif name in OPS:
@@ -1372,7 +1386,19 @@ def selftest(out_dir):
     m = r["steps"][0]
     check("match: the cabinet against its own picture - matches, 30 degree view found, no differences", r["ok"] and m["verdict"] == "matches" and m["outline_percent"] >= 97
           and m["view"] == {"yaw": 30, "elevation": 15} and m["differences"] == [] and os.path.isfile(m["png"]), {k: v for k, v in m.items() if k != "limits"})
+    ref2 = os.path.join(out_dir, "ref_photo_side.png"); write_image(ref2, render_view(120, 15, 400, out_dir))
+    r = run(None, out_dir, [{"op": "match", "photos": [ref, {"photo": ref2}]}])
+    m = r["steps"][0]
+    check("match with two photos: both match, each finds its own side (30 and 120 degrees), two sides seen",
+          r["ok"] and m["matches"] and [p["view"]["yaw"] for p in m["photos"]] == [30, 120] and m["sides_seen"] == 2
+          and all(os.path.isfile(p["png"]) for p in m["photos"]) and m["photos"][0]["png"] != m["photos"][1]["png"],
+          [(p["verdict"], p["view"], p["outline_percent"]) for p in m.get("photos", [])] if r["ok"] else m)
     bpy.data.objects.remove(bpy.data.objects["Drawer"]); bpy.data.objects["Body"].scale = (1, 1, 0.6); apply_transforms([bpy.data.objects["Body"]])
+    r = run(None, out_dir, [{"op": "match", "photos": [ref, ref2]}])
+    m = r["steps"][0]
+    check("match with two photos on a changed model: the verdict is the worst photo's, not a match",
+          r["ok"] and not m["matches"] and m["verdict"] == "does not match" and len(m["photos"]) == 2,
+          [(p["verdict"], p["outline_percent"]) for p in m.get("photos", [])] if r["ok"] else m)
     r = run(None, out_dir, [{"op": "match", "photo": ref}])
     m = r["steps"][0]
     check("match: a cabinet without its drawer and with a short body - never 'matches'; the outline differences are named", r["ok"] and not m["matches"]

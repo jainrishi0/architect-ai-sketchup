@@ -17,6 +17,7 @@ module ArchitectAI
     SHAPES = %w[as_is lowpoly quad].freeze
     STYLES = %w[none voxel brick faceted].freeze
     ANIMS = %w[none turntable explode build open].freeze
+    CUTS = %w[door drawer lid].freeze
     RIGS = %w[idle wave walk].freeze # a two-legged figure: bones, skin weights and this clip
 
     def self.script
@@ -41,6 +42,13 @@ module ArchitectAI
 
       faces = a['faces'].to_i.between?(200, 500_000) ? a['faces'].to_i : 20_000
       list = [{ 'op' => 'segment', 'by' => split, 'min_faces' => 50, 'drop_ground' => a['drop_ground'] != false }, { 'op' => 'normalize', 'size_mm' => size }]
+      if (cut = a['cut']) # a door, drawer or lid marked by its box on a one-piece model, so 'open' has something to move
+        box = Array(cut['box_mm']).map { |v| Float(v) rescue nil }
+        raise ArgumentError, 'door box: six numbers in mm (x0, y0, z0, x1, y1, z1), from the middle of the piece on the floor: x left to right, y front (minus) to back, z up' unless box.length == 6 && box.all? && (0..2).all? { |i| box[i + 3] > box[i] }
+        raise ArgumentError, 'door box: name it door, drawer or lid' unless CUTS.include?(cut['name'].to_s)
+
+        list << { 'op' => 'cut', 'name' => cut['name'].capitalize, 'box_mm' => box }
+      end
       list << { 'op' => 'retopo', 'mode' => shape, 'faces' => faces } unless shape == 'as_is'
       list << { 'op' => 'style', 'kind' => style, 'size_mm' => a['block_mm'].to_f.positive? ? a['block_mm'].to_f : 40 } unless style == 'none'
       secs = (a['seconds'] || 4).to_f.clamp(1, 30)
