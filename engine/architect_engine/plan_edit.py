@@ -1154,11 +1154,12 @@ def parse(p, clause, selected=None):
         if m2:
             corner = (SIDE_WORDS[m2.group(1)] + SIDE_WORDS[m2.group(2)]) if m2.group(1) else m2.group(3).upper()
         return {"op": "chamfer", "room": room_from(), "corner": corner, "size": n}
-    m_rf = re.search(r"\b(gable|hip|hipped|sloped|sloping|pitched|flat|curved|barrel|vaulted|arched)\s+(?:vault\s+)?roof\b", low) or \
+    m_rf = re.search(r"\b(gable|hip|hipped|shed|lean to|mono pitch|mono pitched|single slope|sloped|sloping|pitched|flat|curved|barrel|vaulted|arched)\s+(?:vault\s+)?roof\b", low) or \
         re.search(r"\b(barrel)\s+vault\b", low)
     if m_rf:  # roadmap: sloped and curved roofs
         w_ = m_rf.group(1)
         kind = "gable" if w_ in ("gable", "sloped", "sloping", "pitched") else "hip" if w_ in ("hip", "hipped") else \
+            "shed" if w_ in ("shed", "lean to", "mono pitch", "mono pitched", "single slope") else \
             "barrel" if w_ in ("curved", "barrel", "vaulted", "arched") else "flat"
         if kind == "barrel" and re.search(r"\d+\s*(?:deg|degree|degrees)\b", low):
             raise Refuse("a barrel roof is set by its rise as a % of the span (12.5-20%), not by degrees")

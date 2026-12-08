@@ -95,7 +95,9 @@ def plan(footprint, roof=None):
         ex0, ey0, ex1, ey1 = roof["eaves"]
         area = (ex1 - ex0) * (ey1 - ey0) / 1e6  # plan area: rain falls on the roof's plan, not its slope
         x0, y0, x1, y1 = roof["rect"]
-        if roof["kind"] in ("gable", "barrel"):  # gutters on the two eaves; down pipes along each gutter
+        if roof["kind"] == "shed":  # one gutter, on the low eave
+            edges = [((ex0, ey0, ex1, ey0), "S")] if roof["along_x"] else [((ex0, ey0, ex0, ey1), "W")]
+        elif roof["kind"] in ("gable", "barrel"):  # gutters on the two eaves; down pipes along each gutter
             edges = [((ex0, ey0, ex1, ey0), "S"), ((ex0, ey1, ex1, ey1), "N")] if roof["along_x"] else \
                     [((ex0, ey0, ex0, ey1), "W"), ((ex1, ey0, ex1, ey1), "E")]
         else:  # hip: gutters all round

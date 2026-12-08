@@ -115,13 +115,51 @@ class SlopedRoof(unittest.TestCase):
         import collections
         from architect_engine import roofs as RF
         from architect_engine.furniture import parts as PT
-        for kind in ("gable", "hip", "barrel"):
+        for kind in ("gable", "hip", "shed", "barrel"):
             for rect in ((0, 0, 12000, 9000), (0, 0, 8000, 12000)):
                 roof = RF.plan(kind, rect, 18 if kind == "barrel" else 25)
                 for n, _ in PT.walk(RF.build(roof, 6000)):
                     for md in n["meshes"]:
                         e = collections.Counter((a, b) for f in md["f"] for a, b in zip(f, f[1:] + f[:1]))
                         self.assertTrue(all(c == 1 and e[(b, a)] == 1 for (a, b), c in e.items()), (kind, rect, n["name"]))
+
+    def test_a_shed_roof_is_one_slope_with_one_gutter_and_exports_as_an_ifc_roof(self):
+        import json
+        import math
+        import os
+        import tempfile
+        from architect_engine import cad_house as C
+        from architect_engine import ifc_export as X
+        from architect_engine import layout_solver as S
+        from architect_engine import plan_edit as E
+        from architect_engine import roofs as RF
+        from tests.test_project import DUPLEX
+        rf = RF.plan("shed", (0, 0, 12000, 9000), 25, 600)
+        self.assertEqual(rf["rise"], round((9000 + 1200) * math.tan(math.radians(25))))  # low eave to high eave
+        self.assertEqual(RF.outline(rf, "E"), [(-600, 0), (9600, 0), (9600, rf["rise"])])   # the end: high on the north
+        self.assertEqual(RF.outline(rf, "W"), [(-600, 0), (9600, 0), (-600, rf["rise"])])
+        d = tempfile.mkdtemp()
+        S.from_brief(DUPLEX, d)
+        b = E.load(d)
+        _, p = N.alternatives(P.from_brief(BRIEFS["1bhk"]))[0]
+        self.assertEqual(E.parse(p, "give it a shed roof at 25 degrees"), {"op": "roof", "type": "shed", "pitch": 25})
+        self.assertEqual(E.parse(p, "a lean-to roof"), {"op": "roof", "type": "shed", "pitch": None})
+        b["roof"] = {"type": "shed", "pitch": 25, "overhang": 600}
+        paths = E.save(b, tempfile.mkdtemp())
+        with open(paths["dump_path"]) as f1, open(paths["profile_path"]) as f2:
+            out = C.build(json.load(f1), json.load(f2))
+        names = [o["name"] for o in out["operations"]]
+        self.assertIn("Shed roof", names)
+        self.assertNotIn("Parapet", names)
+        from architect_engine import drainage as DR
+        self.assertEqual(len(DR.plan(None, rf)["gutters"]), 1)  # one gutter, on the low eave
+        self.assertEqual(len(DR.plan(None, RF.plan("gable", (0, 0, 12000, 9000), 25))["gutters"]), 2)
+        self.assertTrue(all(c["pass"] for c in out["report"]["drainage"]["checks"]), out["report"]["drainage"])
+        r = X.export(out, os.path.join(tempfile.mkdtemp(), "shed.ifc"), "Shed")
+        self.assertTrue(all(c["ok"] for c in r["checks"]), r["checks"])
+        self.assertEqual(r["elements"].get("IFCROOF"), 1)
+        with open(r["path"], encoding="ascii") as f:
+            self.assertIn(".SHED_ROOF.", f.read())
 
     def test_a_built_house_carries_the_roof_instead_of_a_parapet(self):
         import json

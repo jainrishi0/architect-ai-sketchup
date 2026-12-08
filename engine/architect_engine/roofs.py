@@ -1,4 +1,4 @@
-"""Roadmap: sloped and curved roofs over the top storey: gable, hip and barrel, in place of the flat terrace's parapet.
+"""Roadmap: sloped and curved roofs over the top storey: gable, hip, shed (one slope) and barrel, in place of the flat terrace's parapet.
 
     plan(kind, rect, pitch=25, overhang=600) -> {kind, pitch, overhang, rise, ridge, rect, eaves, checks}
     build(roof, z) -> P.node tree   (z: the top of the roof slab)
@@ -21,7 +21,7 @@ from .furniture import geom as g
 from .furniture import parts as P
 from .furniture.finishes import FINISHES
 
-KINDS = ("gable", "hip", "barrel")
+KINDS = ("gable", "hip", "shed", "barrel")
 SHELL, SEG = 100, 24      # barrel: shell thickness (mm), segments along the curve
 RISE_RANGE = (12.5, 20)   # barrel: rise as a % of the span, 1/8 to 1/5 (assumption: shallow RCC shell practice)
 SLAB, WALL = 150, 230
@@ -47,7 +47,7 @@ def plan(kind, rect, pitch=25, overhang=600):
                 "eaves": (x0 - overhang, y0 - overhang, x1 + overhang, y1 + overhang), "checks": checks}
     if not 5 <= pitch <= 60:
         raise ValueError(f"a {pitch} deg pitch is not a sloped roof this engine draws (5-60 deg)")
-    run = span / 2 + overhang
+    run = span + 2 * overhang if kind == "shed" else span / 2 + overhang  # a shed is one slope, low eave to high eave
     rise = round(run * math.tan(math.radians(pitch)))
     lo, hi = PITCH_RANGE
     checks = [{"id": "roof.pitch", "statement": f"clay tiles want a {lo}-{hi} deg pitch", "value": pitch,
@@ -85,6 +85,28 @@ def _gable(roof, z):
             prof = [(x0, z), (x1, z), (xm, z + hw)]
             kids.append(P.node("Gable wall", [(g.translate(g.extrude(prof, WALL, "XZ"), 0, ye, 0), False)], role="structure", material=wall))
     kids.append(P.node("Ridge", [(_ridge(roof, z), False)], role="structure", material=rcc))
+    return kids
+
+
+def _shed(roof, z):
+    """One slope across the short span, low on the south (or west) eave: the slab, two end walls and the wall under the
+    high edge, all up to the slope's underside."""
+    x0, y0, x1, y1 = roof["rect"]
+    o, h, tan = roof["overhang"], roof["rise"], math.tan(math.radians(roof["pitch"]))
+    t = SLAB / math.cos(math.radians(roof["pitch"]))
+    tile, wall = FINISHES.get("tile_terracotta", FINISHES["rcc"]), FINISHES["paint_warm_white"]
+    lo, hi = (y0, y1) if roof["along_x"] else (x0, x1)       # across the slope: wall lines
+    a, b = lo - o, hi + o                                    # eaves
+    plane, (l0, l1) = ("YZ", (x0, x1)) if roof["along_x"] else ("XZ", (y0, y1))  # along the slope's length
+    under = lambda u: z + (u - a) * tan                      # the slope's underside over u
+    move = (lambda m, d: g.translate(m, d, 0, 0)) if roof["along_x"] else (lambda m, d: g.translate(m, 0, d, 0))
+    kids = [P.node("Roof slope", [(move(g.extrude([(a, z), (b, z + h), (b, z + h + t), (a, z + t)], l1 - l0 + 2 * o, plane), l0 - o), False)],
+                   role="structure", material=tile)]
+    end = [(lo, z), (hi, z), (hi, under(hi)), (lo, under(lo))]
+    for le in (l0, l1 - WALL):
+        kids.append(P.node("End wall", [(move(g.extrude(end, WALL, plane), le), False)], role="structure", material=wall))
+    high = [(hi - WALL, z), (hi, z), (hi, under(hi)), (hi - WALL, under(hi - WALL))]
+    kids.append(P.node("High wall", [(move(g.extrude(high, l1 - l0 - 2 * WALL, plane), l0 + WALL), False)], role="structure", material=wall))
     return kids
 
 
@@ -181,7 +203,7 @@ def build(roof, z):
         return P.node("Barrel roof", children=_barrel(roof, z), role="structure",
                       bom=[{"type": "item", "item": "RCC barrel shell with a waterproof coating", "basis": "modelled",
                             "qty": round(_curve_area(roof) / 1e6, 1), "unit": "m2"}])
-    kids = _gable(roof, z) if roof["kind"] == "gable" else _hip(roof, z)
+    kids = {"gable": _gable, "shed": _shed}.get(roof["kind"], _hip)(roof, z)
     return P.node(f"{roof['kind'].capitalize()} roof", children=kids, role="structure",
                   bom=[{"type": "item", "item": "Clay roof tiles on a sloped RCC slab", "basis": "modelled",
                         "qty": round(_slope_area(roof) / 1e6, 1), "unit": "m2"}])
@@ -212,8 +234,10 @@ def outline(roof, side):
         lo = (roof["rect"][1] if roof["along_x"] else roof["rect"][0])
         across = [(-o + lo, 0)] + _arc(roof, 0) + [(L + o + lo, 0)]  # the lips out to the eaves, the curve between
         return [(t - lo, zz) for t, zz in across] if side in "SE" else [(L - (t - lo), zz) for t, zz in across]
-    if long_face:  # the slope faces you: gable or hip
-        if roof["kind"] == "gable":
+    if roof["kind"] == "shed" and not long_face:  # the end: one slope, high on the north (or east)
+        return [(-o, 0), (L + o, 0), (L + o, h)] if side in "SE" else [(-o, 0), (L + o, 0), (-o, h)]
+    if long_face:  # the slope faces you: gable, shed or hip
+        if roof["kind"] in ("gable", "shed"):
             return [(-o, 0), (L + o, 0), (L + o, h), (-o, h)]
         half = ((y1 - y0) if roof["along_x"] else (x1 - x0)) / 2 + o
         return [(-o, 0), (L + o, 0), (L + o - half, h), (-o + half, h)]

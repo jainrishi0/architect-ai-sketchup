@@ -852,6 +852,9 @@ def slab(poly, z0, z1):
     return g.translate(g.extrude(pts, z1 - z0, "XY"), 0, 0, z0)
 
 
+RF_KINDS = ("gable", "hip", "shed", "barrel")  # roofs.KINDS (imported where used)
+
+
 def _solid(name, category, mesh, mat, note=None, qty=None):
     op = {"op": "solid", "name": name, "category": category, "mesh": mesh.data(), "merge": True, "at": [0, 0, 0], "rot": 0,
           "material": FINISHES[mat]}
@@ -1226,7 +1229,7 @@ def build(dump, profile, lod=2, design=None):
     rz = top["z"] + H + SL
     pin, cout, cin = _offset(top["footprint"], 115), _offset(top["footprint"], -25), _offset(top["footprint"], 140)
     roof = profile.get("roof") or {}
-    if roof.get("type") in ("gable", "hip", "barrel"):  # roadmap: a sloped or curved roof over the top storey, in place of the parapet
+    if roof.get("type") in RF_KINDS:  # roadmap: a sloped or curved roof over the top storey, in place of the parapet
         from . import roofs as RF
         xs, ys = [q[0] for q in top["footprint"]], [q[1] for q in top["footprint"]]
         rf = RF.plan(roof["type"], (min(xs), min(ys), max(xs), max(ys)), roof.get("pitch", 25), roof.get("overhang", 600))
@@ -1254,7 +1257,7 @@ def build(dump, profile, lod=2, design=None):
                           "40 mm at the low edge, rising 10 mm per metre" + ("; falls both ways from a ridge at the middle" if two else "")))
     # roadmap: roof drainage: scuppers at the terrace's low edge, or eaves gutters, to 100 mm down pipes to the ground
     from . import drainage as DR
-    dr = DR.clear(DR.plan(top["footprint"], rf if roof.get("type") in ("gable", "hip", "barrel") else None), drain_avoid, top["footprint"])
+    dr = DR.clear(DR.plan(top["footprint"], rf if roof.get("type") in RF_KINDS else None), drain_avoid, top["footprint"])
     ops.append({"op": "furniture", "name": "Roof drainage", "at": [0, 0, 0], "rot": 0, "tag": "AI Structure",
                 "tree": DR.build(dr, rz, storeys[0]["z"] - 450), "item": {"type": "part", "category": "Rainwater pipes (visual)", "kind": "structure"}})
     dr["checks"].append({"id": "drainage.clear", "statement": "every down pipe runs clear of chajjas and balconies", "value": dr["blocked"],
@@ -2495,7 +2498,7 @@ def _system(op):
     n, item = op["name"], op.get("item") or {}
     tpl = str(item.get("template", ""))
     rules = (("Walls - ", "AI Walls"), ("Wall niche ", "AI Walls"), ("Sill wall ", "AI Walls"), ("Lintel ", "AI Structure"), ("Floor slab ", "AI Structure"),
-             ("Roof slab", "AI Structure"), ("Beam ", "AI Structure"), ("Doorway frame ", "AI Doors"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
+             ("Roof slab", "AI Structure"), ("Gable roof", "AI Structure"), ("Hip roof", "AI Structure"), ("Shed roof", "AI Structure"), ("Barrel roof", "AI Structure"), ("Beam ", "AI Structure"), ("Doorway frame ", "AI Doors"), ("Column ", "AI Structure"), ("Chajja ", "AI Structure"), ("Plinth", "AI Structure"),
              ("Facade ", "AI Facade"), ("Louvres over ", "AI Facade"), ("Entrance canopy", "AI Facade"),
              ("Parapet", "AI Structure"), ("Coping", "AI Structure"), ("Roof screed", "AI Structure"), ("Staircase", "AI Stairs"), ("Door ", "AI Doors"), ("Window ", "AI Windows"),
              ("Floor finish ", "AI Floor finishes"), ("Wall finish ", "AI Wall finishes"), ("External render ", "AI Wall finishes"), ("Ceiling ", "AI Ceilings"), ("Cove ceiling ", "AI Ceilings"), ("Cove centre board ", "AI Ceilings"), ("False ceiling ", "AI Ceilings"),

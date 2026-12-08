@@ -49,6 +49,8 @@ def _kind(op):
     """(IFC entity, predefined type) for an operation, or (None, why skipped)."""
     cat = op.get("category") or (op.get("item") or {}).get("category") or ""
     tag, nm = op.get("tag") or "", op["name"]
+    if cat.startswith(("Sloped roof", "Curved RCC shell roof")):
+        return "IFCROOF", {"Gable": ".GABLE_ROOF.", "Hip": ".HIP_ROOF.", "Shed": ".SHED_ROOF.", "Barrel": ".BARREL_ROOF."}.get(nm.split(" ")[0], ".NOTDEFINED.")
     if cat.startswith("Wall - Masonry"):
         return "IFCWALL", ".STANDARD."
     if cat.startswith("Parapet"):
