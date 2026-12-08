@@ -257,6 +257,7 @@ ST.call("state", {}, (r) => {
   $("#c-presets").innerHTML = Object.entries(d.groups).map(([c, list]) =>
     `<div class="cat">${esc(c)}</div><div class="chips">${list.map((p) => `<button aria-pressed="false" data-p="${esc(p)}">${esc(p.replace(/_/g, " "))}</button>`).join("")}</div>`).join("");
   $$("#c-presets button").forEach((b) => b.addEventListener("click", () => b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"))));
+  if (ST.keep) ST.keep.restore();
   if (d.tab) ST.tab(d.tab);
   (d.jobs || []).forEach((j) => { ST.jobs[j.id] = { kind: j.kind || "render", ...j }; poll(j.id); }); // jobs started before this window opened
   ST.call("presets", { op: "list" }, (p) => fillPresets(p.data.presets || []));
@@ -511,6 +512,33 @@ function runPlan(steps) {
     });
   });
 }
+// The window's choices come back as they were left (not the picture sources: their pictures are not kept). The menus
+// SketchUp fills are restored again once it has answered; a menu that is still empty never overwrites what was kept.
+ST.keep = (() => {
+  const ids = ["r-mood", "r-aspect", "r-var", "r-strength", "r-preserve", "r-match", "c-disc", "c-aspect", "c-mode", "c-count", "c-hd", "c-strength", "c-keep",
+    "e-aspect", "v-move", "v-fps", "v-sec", "v-amount", "v-int", "v-vol", "g-up", "b-per"];
+  const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
+  const read = () => { try { return JSON.parse(localStorage.getItem("aai-studio") || "{}") || {}; } catch (e) { return {}; } };
+  const restore = () => {
+    const kept = read();
+    els.forEach((el) => {
+      const v = kept[el.id];
+      if (v === undefined || v === null) return;
+      if (el.type === "checkbox") el.checked = v === true;
+      else if (el.tagName === "SELECT") { if (![...el.options].some((o) => o.value === String(v))) return; el.value = v; }
+      else el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const save = () => {
+    const kept = read();
+    els.forEach((el) => { if (el.tagName !== "SELECT" || el.options.length) kept[el.id] = el.type === "checkbox" ? el.checked : el.value; });
+    try { localStorage.setItem("aai-studio", JSON.stringify(kept)); } catch (e) { /* private mode: nothing kept */ }
+  };
+  els.forEach((el) => el.addEventListener("change", save));
+  restore();
+  return { restore };
+})();
 </script>
 </body>
 </html>
