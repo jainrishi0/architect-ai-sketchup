@@ -156,12 +156,23 @@ def sam_cutout(rgb, boxed):
 
 
 def cut_out(rgb, boxed=False):
-    """The piece without its background: a local rembg model when one is installed, else border_cutout. Returns (RGBA, how)."""
-    if boxed or not border_is_plain(rgb):  # a drawn box or a busy background: SAM when it is there, else the border cut
+    """The piece without its background: SAM when it is there (checked against the border cut on a plain backdrop), else a
+    local rembg model, else border_cutout. Returns (RGBA, how)."""
+    plain = not boxed and border_is_plain(rgb)
+    try:
+        sam = sam_cutout(rgb, boxed)
+        if not plain:  # a drawn box or a busy background: SAM's answer stands
+            return sam, 'sam'
+        # a plain backdrop: the border cut loses a pale piece on a pale backdrop (a cream chair on light grey kept only
+        # its dark legs and its shadow), SAM can take one part for the piece. The one that kept clearly more wins.
         try:
-            return sam_cutout(rgb, boxed), 'sam'
-        except Exception as e:
-            print(f'SAM unavailable ({type(e).__name__}: {e}); using the next cut-out')
+            border = border_cutout(rgb)
+        except ValueError:
+            return sam, 'sam'
+        share = lambda im: float((np.asarray(im)[..., 3] > 127).mean())
+        return (sam, 'sam') if share(sam) >= 0.5 * share(border) else (border, 'border')
+    except Exception as e:
+        print(f'SAM unavailable ({type(e).__name__}: {e}); using the next cut-out')
     name = local_cutout_model()
     if name:
         try:
