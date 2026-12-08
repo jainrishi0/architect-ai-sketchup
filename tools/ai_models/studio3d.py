@@ -74,6 +74,46 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def islands(bm):
+    """How many separate pieces a mesh is, by connected vertices."""
+    seen, n = set(), 0
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        n += 1
+        stack = [v]
+        seen.add(v.index)
+        while stack:
+            for e in stack.pop().link_edges:
+                for w in e.verts:
+                    if w.index not in seen:
+                        seen.add(w.index)
+                        stack.append(w)
+    return n
+
+
+def weld_seams(o):
+    """A textured GLB or OBJ repeats a vertex wherever the texture has a seam, so one skin arrives as thousands of loose
+    scraps: it then reads as a torn shell, splits into hundreds of false parts, and loses surface to the photo fit. The
+    repeats are welded (the texture is kept: it sits on the face corners) - but only when the mesh is shattered and
+    welding mends it. A piece built from a few touching solids stays as it was."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    before, nv = islands(bm), len(bm.verts)
+    if before <= 20:
+        bm.free()
+        return 0
+    lo, hi = bounds([o])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=max((hi - lo).length * 1e-6, 1e-9))
+    bm.verts.index_update()
+    gone = nv - len(bm.verts) if islands(bm) * 4 <= before else 0
+    if gone:
+        bm.to_mesh(o.data)
+        o.data.update()
+    bm.free()
+    return gone
+
+
 def load(path):
     ext = os.path.splitext(path)[1].lower()
     if ext not in IMPORT:
@@ -90,7 +130,8 @@ def load(path):
     for o in [o for o in bpy.context.scene.objects if o.type != "MESH"]:
         bpy.data.objects.remove(o)
     apply_transforms(ms)
-    return {"parts": len(ms), "faces": faces(), "size_mm": size_mm()}
+    welded = sum(weld_seams(o) for o in ms)
+    return {"parts": len(ms), "faces": faces(), "size_mm": size_mm(), "seam_vertices_welded": welded}
 
 
 # ---- ops ----
@@ -146,12 +187,16 @@ def op_segment(a):
     tiny = lambda o: (lambda lo, hi: (hi - lo).length < 0.05 * diag)(*bounds([o]))
     crumbs = [o for o in ms if len(o.data.polygons) < min_f and tiny(o)]
     keep = [o for o in ms if o not in crumbs] or ms[:1]
-    for c in crumbs:  # small loose pieces (a bolt, a crumb of noise) join the nearest kept part, never vanish
-        if c in keep:
-            continue
-        cc = c.matrix_world @ (sum((Vector(v) for v in c.bound_box), Vector()) / 8)
-        near = min(keep, key=lambda k: (k.matrix_world @ (sum((Vector(v) for v in k.bound_box), Vector()) / 8) - cc).length)
-        select_only([near, c])
+    # small loose pieces (a bolt, a crumb of noise) join the nearest kept part, never vanish. One join per kept part:
+    # a torn generator mesh has thousands of crumbs, and a join for each took over half an hour
+    mid = lambda o: o.matrix_world @ (sum((Vector(v) for v in o.bound_box), Vector()) / 8)
+    kept_mid, groups = [(k, mid(k)) for k in keep], {}
+    for c in crumbs:
+        if c not in keep:
+            cc = mid(c)
+            groups.setdefault(min(kept_mid, key=lambda km: (km[1] - cc).length)[0], []).append(c)
+    for near, cs in groups.items():
+        select_only([near] + cs)
         bpy.context.view_layer.objects.active = near
         bpy.ops.object.join()
     # a generator's ground plate (a thin slab under the piece, much wider than it) is not part of the furniture
@@ -1377,6 +1422,14 @@ def selftest(out_dir):
     clear_scene(); bpy.ops.mesh.primitive_cube_add(); bpy.context.active_object.scale = (2, 2, 0.2); apply_transforms(meshes())
     r = run(None, out_dir, [{"op": "rig"}])
     check("rig on something that is not an upright figure is refused with the reason", not r["ok"] and "upright" in r["steps"][0]["error"], r["steps"][0])
+    # a skin shattered at its texture seams (every face its own scrap) is welded back; a cabinet of touching boxes is not
+    clear_scene(); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3); ball = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(ball.data); bmesh.ops.split_edges(bm, edges=bm.edges); n0 = islands(bm); bm.to_mesh(ball.data); bm.free()
+    gone = weld_seams(ball)
+    bm = bmesh.new(); bm.from_mesh(ball.data); n1, open1 = islands(bm), sum(1 for e in bm.edges if len(e.link_faces) != 2); bm.free()
+    build_cabinet(); kept = [weld_seams(o) for o in meshes()]
+    check("load: a skin split at its texture seams is welded into one closed piece; a cabinet of separate parts is left alone",
+          n0 == 320 and n1 == 1 and open1 == 0 and gone > 0 and not any(kept), (n0, n1, open1, gone, kept))
     # match: a "photo" of the cabinet (its own render from 30 degrees) against the cabinet, then against changed ones
     import numpy as np
     build_cabinet()
