@@ -28,6 +28,7 @@ def png(w, h, rgb = [200, 180, 160])
 end
 
 # the entries of a ZIP, read from its central directory: {name => bytes}
+$methods = {}
 def unzip(b)
   eocd = b.rindex([0x06054b50].pack('V'))
   count, size, start = b.byteslice(eocd + 10, 10).unpack('vVV')
@@ -44,6 +45,7 @@ def unzip(b)
     raise "#{name}: crc" unless Zlib.crc32(data) == crc
 
     out[name] = data
+    $methods[name] = method
     at += 46 + nlen + xlen + clen
   end
   raise 'central directory size' unless at - start == size
@@ -68,14 +70,15 @@ Dir.mktmpdir('aai_deck') do |tmp|
             { title: 'STUDY — ELEVATIONS', image: tall },
             { title: 'RENDER', image: jpg },
             { title: 'A SLIDE WITH NO PICTURE' }]
-  n = D.pptx(deck, slides, title: 'Villa & Sons <test>', footer: 'Villa & Sons   ·   ARCHITECT AI')
-  ok 'five slides written, no part file left behind', [n, File.file?(deck), Dir.glob(File.join(tmp, 'out', '*.part'))], [5, true, []]
+  r = D.pptx(deck, slides, title: 'Villa & Sons <test>', footer: 'Villa & Sons   ·   ARCHITECT AI')
+  ok 'five slides written where asked, no part file left behind', [r, File.file?(deck), Dir.glob(File.join(tmp, 'out', '*.part'))], [{ slides: 5, path: deck }, true, []]
   z = unzip(File.binread(deck))
   ok 'the content types come first', z.keys.first, '[Content_Types].xml'
   need = %w[_rels/.rels ppt/presentation.xml ppt/_rels/presentation.xml.rels ppt/slideMasters/slideMaster1.xml ppt/slideLayouts/slideLayout1.xml ppt/theme/theme1.xml
             docProps/core.xml docProps/app.xml] + (1..5).map { |i| "ppt/slides/slide#{i}.xml" }
   ok 'every part is in the package', need - z.keys, []
-  ok 'four pictures, the JPEG as image/jpeg', z.keys.grep(%r{\Appt/media/}).sort, %w[ppt/media/image1.png ppt/media/image2.png ppt/media/image3.png ppt/media/image4.jpeg]
+  ok 'the cover and the next slide share one picture: three pictures stored, the JPEG as image/jpeg', z.keys.grep(%r{\Appt/media/}).sort, %w[ppt/media/image1.png ppt/media/image2.png ppt/media/image3.jpeg]
+  ok 'pictures are stored as they are (already packed), the XML deflated', [$methods['ppt/media/image3.jpeg'], $methods['ppt/slides/slide1.xml']], [0, 8]
   ct = z['[Content_Types].xml']
   ok 'every slide is named in the content types', (1..5).all? { |i| ct.include?("/ppt/slides/slide#{i}.xml") }, true
   bad = z.select { |k, _| k.end_with?('.xml', '.rels') }.filter_map do |k, v|
@@ -98,6 +101,39 @@ Dir.mktmpdir('aai_deck') do |tmp|
   D.pptx(File.join(tmp, 'odd.pptx'), odd, footer: "Caf\xC3\xA9 \xC2\xB7 ARCHITECT AI".b.force_encoding('IBM437'))
   x = unzip(File.binread(File.join(tmp, 'odd.pptx')))['ppt/slides/slide1.xml'].force_encoding('utf-8')
   ok 'text in another encoding is written as UTF-8 (a Windows-1252 name, UTF-8 bytes a console labelled otherwise)', [x.valid_encoding?, x.include?('Café lounge'), x.include?('Ground · 27 m²'), x.include?('Café · ARCHITECT AI')], [true, true, true, true]
+
+  # ---- the review's cases (2026-12-10)
+  edge = File.join(tmp, 'edge.pptx')
+  D.pptx(edge, [{ title: '' }, { title: "\n" }, { title: "line one\r\nline two", sub: "bad ￿ char ￾ and \u0007 bell" }, { cover: true, title: 'cover, no picture, no sub' },
+                { title: 'L' * 300, sub: 'S' * 400 }], footer: 'F' * 300)
+  e = unzip(File.binread(edge))
+  bad = e.select { |k, _| k.end_with?('.xml') }.filter_map do |k, v|
+    REXML::Document.new(v.force_encoding('utf-8'))
+    nil
+  rescue REXML::ParseException => x
+    "#{k}: #{x.message.lines.first}"
+  end
+  ok 'empty, blank, CR LF, U+FFFF and bell texts all make valid XML', bad, []
+  ok 'every text body has a paragraph, even an empty title', (1..5).all? { |i| e["ppt/slides/slide#{i}.xml"].scan('<p:txBody>').size == e["ppt/slides/slide#{i}.xml"].scan(/<p:txBody>.*?<a:p>/m).size }, true
+  ok 'no CR and no U+FFFF in the text', [e['ppt/slides/slide3.xml'].include?("\r"), e['ppt/slides/slide3.xml'].force_encoding('utf-8').include?("￿")], [false, false]
+  ok 'a 300-letter title is cut to the slide with an ellipsis', e['ppt/slides/slide5.xml'].force_encoding('utf-8')[%r{<a:t>(L+…)</a:t>}, 1]&.length, 80
+  broken = File.join(tmp, 'broken.png')
+  File.binwrite(broken, "\x89PNG\r\n\x1A\n".b + "\x00" * 8)
+  zero = File.join(tmp, 'zero.png')
+  File.binwrite(zero, png(1, 1).sub([1, 1].pack('NN'), [0, 0].pack('NN')))
+  webp = File.join(tmp, 'render.webp')
+  File.binwrite(webp, 'RIFF....WEBPVP8 ')
+  said = [broken, zero, webp].map { |f| begin; D.picture(f); 'read'; rescue ArgumentError => x; x.message; end }
+  ok 'a broken PNG, a PNG of no size and a WebP are refused in words, not crashes', said,
+     ['broken.png: a broken PNG (no size)', 'zero.png: a PNG of no size (0 x 0)', 'render.webp is not a PNG or JPEG picture']
+  held = File.join(tmp, 'held.pptx')
+  D.pptx(held, [{ title: 'first' }])
+  got = File.open(held, 'rb') { D.pptx(held, [{ title: 'second' }]) } # Windows will not replace a file that is open
+  ok 'a deck open elsewhere is left as it is: the new one is saved beside it as (2)', [got[:path].end_with?('held (2).pptx'), unzip(File.binread(held))['ppt/slides/slide1.xml'].include?('first'), Dir.glob(File.join(tmp, '*.part'))], [true, true, []]
+  big = File.join(tmp, 'big.pptx')
+  pics = [wide, tall, jpg]
+  n = D.pptx(big, (1..60).map { |i| { title: "SLIDE #{i}", image: pics[i % 3] } })[:slides]
+  ok 'sixty slides of mixed PNG and JPEG: three pictures stored once each', [n, unzip(File.binread(big)).keys.grep(%r{\Appt/media/}).size], [60, 3]
 
   py = ENV['ARCHITECT_AI_PPTX_PYTHON'].to_s
   if !py.empty? && File.file?(py)
@@ -127,8 +163,10 @@ Dir.mktmpdir('aai_deck') do |tmp|
         $p = New-Object -ComObject PowerPoint.Application
         try { $d = $p.Presentations.Open($f, -1, 0, 0); 'slides ' + $d.Slides.Count; $d.Close() } catch { 'PowerPoint: ' + $_.Exception.Message } finally { $p.Quit() }
       PS
-      out = IO.popen(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps, '-f', deck.tr('/', '\\')], err: %i[child out], &:read).to_s.strip
-      ok 'PowerPoint opens the deck: 5 slides', out, 'slides 5'
+      { deck => 5, File.join(tmp, 'odd.pptx') => 1, File.join(tmp, 'edge.pptx') => 5, File.join(tmp, 'big.pptx') => 60 }.each do |f, want|
+        out = IO.popen(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps, '-f', f.tr('/', '\\')], err: %i[child out], &:read).to_s.strip
+        ok "PowerPoint opens #{File.basename(f)}: #{want} slides", out, "slides #{want}"
+      end
     end
   end
 end

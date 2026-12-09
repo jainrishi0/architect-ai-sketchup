@@ -6,6 +6,7 @@
 # "FAIL name: why" lines, then "done", to ARCHITECT_AI_CHECK_OUT. Drawings go to ARCHITECT_AI_TEST_OUTDIR only.
 require 'json'
 require 'fileutils'
+require 'zlib'
 
 UI.start_timer(5, false) do
   dir = ENV['ARCHITECT_AI_CHECK_DIR'].to_s
@@ -411,7 +412,40 @@ UI.start_timer(5, false) do
       next [ok, text] unless ok
 
       z = File.binread(data['pptx'])
-      data['slides'] == 7 && data['skipped'].empty? && z.start_with?('PK') && z.include?('ppt/slides/slide7.xml') ? true : [data['slides'], data['skipped'], text]
+      data['slides'] == 7 && data['skipped'].empty? && z.start_with?('PK') && z.include?('ppt/slides/slide7.xml') && data['cover'] ? true : [data['slides'], data['skipped'], text]
+    end
+    check.call('present_deck leaves the model as it was: its scenes and its style; two rooms of one name get a drawing each') do
+      pages = model.pages.map(&:name)
+      look = a::Present.snapshot(model)
+      den = model.entities.grep(Sketchup::Group).find { |h| h.get_attribute(a::DICT, 'type') == 'house' }.entities.grep(Sketchup::Group)
+                  .flat_map { |st| st.entities.grep(Sketchup::Group) }.find { |z| z.get_attribute(a::DICT, 'room_id') == 'G-R3' }
+      den.name = 'Study' # the Den is a second Study for this check
+      ok, text, data = begin
+        act.call('present_deck', 'rooms' => %w[G-R1 G-R3], 'views' => false)
+      ensure
+        den.name = 'Den'
+      end
+      next [ok, text] unless ok
+
+      zf = data['pptx']
+      media = []
+      text = +''
+      b = File.binread(zf)
+      at = 0
+      while (at = b.index("PK".b, at)) # the deck's parts, one after another
+        method = b.byteslice(at + 8, 2).unpack1('v')
+        nlen, xlen = b.byteslice(at + 26, 4).unpack('vv')
+        name = b.byteslice(at + 30, nlen)
+        size = b.byteslice(at + 18, 4).unpack1('V')
+        part = b.byteslice(at + 30 + nlen + xlen, size)
+        part = Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(part) if method == 8
+        media << part.hash if name.start_with?('ppt/media/')
+        text << part.force_encoding('utf-8') if name.start_with?('ppt/slides/slide')
+        at += 30 + nlen + xlen + size
+      end
+      same_look = a::Present.snapshot(model) == look
+      titles = text.scan(/STUDY \(GROUND, G-R[13]\)/).uniq.size # (slide titles are in capitals)
+      [model.pages.map(&:name) == pages, same_look, media.size, media.uniq.size, titles == 2] == [true, true, 4, 4, true] ? true : [model.pages.map(&:name) == pages, same_look, media.size, media.uniq.size, titles]
     end
     check.call('present_deck: a room that does not exist is refused in words') do
       ok, text, = act.call('present_deck', 'rooms' => %w[Garage])

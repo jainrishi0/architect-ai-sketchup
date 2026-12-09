@@ -2315,7 +2315,7 @@ function sunDay(date, lat, lon, off) {
       clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.3l2.8 1.7",
       upload: "M12 15.5v-10M8 9l4-4 4 4M5 15v4h14v-4",
     });
-    const rpc = async (a, args) => (await call(a, args || {})) || { ok: false, text: "No answer from SketchUp", data: {} };
+    const rpc = async (a, args, waitMs) => (await call(a, args || {}, waitMs)) || { ok: false, text: "No answer from SketchUp", data: {} };
     const cap = (s) => { s = String(s == null ? "" : s).replace(/_/g, " "); return s ? s[0].toUpperCase() + s.slice(1) : ""; };
     const say = (r) => { if (r && r.text) log(!!r.ok, r.text); };
     const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -4737,15 +4737,17 @@ function sunDay(date, lat, lon, off) {
       const fig = (title, png, files) => `<figure class="rd-fig pr-fig">${png ? `<img src="${esc(fileUrl(png) + stamp())}" alt="${esc(title)}" loading="lazy">` : '<div class="rd-nopic">No picture</div>'}<figcaption><b>${esc(title)}</b><br>${opens(files || { png })}</figcaption></figure>`;
       const show = (a, d) => {
         const out = q(".pr-out");
-        const figs = a === "present_views" ? (d.images || []).filter((i) => i.ok).map((i) => fig(i.name, i.png)) : [fig((d.room && d.room.name) || d.piece || "Sheet", d.files && d.files.png, d.files)];
+        const figs = a === "present_views" ? (d.images || []).filter((i) => i.ok).map((i) => fig(i.name, i.png))
+          : a === "present_deck" ? [fig(`PowerPoint deck · ${d.slides} slides`, d.cover, d.files)]
+          : [fig((d.room && d.room.name) || d.piece || "Sheet", d.files && d.files.png, d.files)];
         out.hidden = false;
-        out.innerHTML = `<h3 class="rn-h">${a === "present_views" ? "Views" : "Sheet"}</h3><div class="rd-figs pr-figs">${figs.join("")}</div>${d.dir ? `<p class="hint">Saved in ${esc(d.dir)}${d.scenes && d.scenes.length ? ` · ${d.scenes.length} SketchUp scenes (AI Present - …)` : ""}</p>` : ""}`;
+        out.innerHTML = `<h3 class="rn-h">${a === "present_views" ? "Views" : a === "present_deck" ? "PowerPoint deck" : "Sheet"}</h3>${a === "present_deck" && (d.skipped || []).length ? `<p class="hint err">Left out: ${(d.skipped || []).map(esc).join("; ")}</p>` : ""}<div class="rd-figs pr-figs">${figs.join("")}</div>${d.dir ? `<p class="hint">Saved in ${esc(d.dir)}${d.scenes && d.scenes.length ? ` · ${d.scenes.length} SketchUp scenes (AI Present - …)` : ""}</p>` : ""}`;
         out.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
       };
       const run = async (b, a, args) => {
         b.disabled = true;
-        sayP("Working: 4K pictures and sheets take a minute or two…", false);
-        const r = await rpc(a, args);
+        sayP(a === "present_deck" ? "Making the deck: a minute or two a room, SketchUp is busy until it is done (its status bar says where it is)…" : "Working: 4K pictures and sheets take a minute or two…", false);
+        const r = await rpc(a, args, a === "present_deck" ? 3600000 : undefined); // a deck of many rooms takes longer than the usual five minutes
         b.disabled = false;
         say(r);
         sayP(r.text, !r.ok);

@@ -104,7 +104,12 @@ the same walls (portrait 3:4, whole wall in the picture, standpoint clear of fur
 | `dir` | where the deck and its pictures go (default `<model>_present/deck`) |
 
 A PowerPoint deck, 16:9: a cover (project, rooms, date, the dollhouse view), then a slide a picture, titled, with a footer
-and page numbers. Written by `deck.rb` in plain Ruby (zlib), no other program: `tools/test_deck.rb` checks the package and
+and page numbers. Each room's sheet and board are made in a folder of their own (two rooms of one name never overwrite
+each other; their slides say the storey). A picture that cannot be read, a view that failed, or a room that cannot be
+drawn is left out and named; the rest of the deck is made. The views are pictures only: the model's own scenes and
+style are left as they were. SketchUp is busy while the deck is made (its status bar says where it is; the panel waits
+up to an hour). A deck open in PowerPoint is not replaced: the new one is saved as `<name> (2).pptx`. Written by
+`deck.rb` in plain Ruby (zlib), no other program: `tools/test_deck.rb` checks the package and
 reopens it with python-pptx, and with PowerPoint when installed and not in use. A room that cannot be drawn is left out
 and named in the answer. Data: `pptx`, `slides`, `rooms`, `skipped`, `files`, `dir`.
 

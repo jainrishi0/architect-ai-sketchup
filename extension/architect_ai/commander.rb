@@ -75,7 +75,7 @@ module ArchitectAI
         'present_board' => ['Board of a room: its dimensioned wall elevations above matching eye-level views (images = rendered pictures to use instead, one per wall)', true,
                             o('room' => t, 'images' => { 'type' => 'array', 'items' => t })],
         'present_deck' => ['PowerPoint deck of the project (PPTX, 16:9): a cover, the plan and dollhouse views, and the A1 drawing sheet and the elevations-and-views board of every room, a slide each; rooms = ids or names (default the main rooms); images = renders to add; views / sheets / boards false leave those out', true,
-                           o('rooms' => { 'type' => 'array', 'items' => t }, 'images' => { 'type' => 'array', 'items' => t }, 'views' => b, 'sheets' => b, 'boards' => b)],
+                           o('rooms' => { 'type' => 'array', 'items' => t }, 'images' => { 'type' => 'array', 'items' => t }, 'views' => b, 'sheets' => b, 'boards' => b, 'dir' => t)],
         'cad_wardrobe_sheets' => ['CAD wardrobe drawing sheets (DXF + SVG + PNG): elevations, plan, sections, 1:5 details; sizes from the largest bedroom wardrobe unless width_mm / height_mm / depth_mm / preset are given', true,
                                   o('width_mm' => n, 'height_mm' => n, 'depth_mm' => n, 'preset' => t)],
         'cad_ceiling_halo' => ['CAD halo-tiers false-ceiling drawing set (22 sheets, fixed 4877 x 4572 mm room)', true, o],

@@ -20,22 +20,23 @@ module ArchitectAI
     XML = %(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n)
 
     # ---- the writer (plain Ruby) ----------------------------------------------------------------------------------
-    # slides: [{ title:, sub: (optional), image: path of a PNG or JPEG (optional), cover: true (optional) }]. Writes
-    # path; returns the number of slides. Raises on a picture it cannot read.
+    # slides: [{ title:, sub: (optional), image: path of a PNG or JPEG (optional), pic: Deck.picture of it (optional, read
+    # once by the caller), cover: true (optional) }]. Writes path, or "<name> (2).pptx" and on when path is open in
+    # PowerPoint (Windows will not replace it); returns { slides:, path: }. Raises on a picture it cannot read.
     def self.pptx(path, slides, title: 'ARCHITECT AI', footer: nil)
       raise ArgumentError, 'a deck needs at least one slide' if slides.empty?
 
-      media = []
+      media = {} # a picture used twice (the cover's) is stored once: path => [number, picture]
       parts = []
       slides.each_with_index do |s, i|
-        img = s[:image] && picture(s[:image])
-        media << img if img
-        parts << ["ppt/slides/slide#{i + 1}.xml", slide_xml(s, img && [media.size, img], footer, i + 1, slides.size)]
+        img = s[:pic] || (s[:image] && picture(s[:image]))
+        m = img && (media[s[:image] || img.object_id] ||= [media.size + 1, img])
+        parts << ["ppt/slides/slide#{i + 1}.xml", slide_xml(s, m, footer, i + 1, slides.size)]
         rels = [rel(1, 'slideLayout', '../slideLayouts/slideLayout1.xml')]
-        rels << rel(2, 'image', "../media/image#{media.size}.#{img[:ext]}") if img
+        rels << rel(2, 'image', "../media/image#{m[0]}.#{img[:ext]}") if m
         parts << ["ppt/slides/_rels/slide#{i + 1}.xml.rels", rels_xml(rels)]
       end
-      media.each_with_index { |m, i| parts << ["ppt/media/image#{i + 1}.#{m[:ext]}", m[:bytes]] }
+      media.each_value { |k, m| parts << ["ppt/media/image#{k}.#{m[:ext]}", m[:bytes]] }
       n = slides.size
       head = [['[Content_Types].xml', content_types(n)],
               ['_rels/.rels', rels_xml([%(<Relationship Id="rId1" Type="#{REL}/officeDocument" Target="ppt/presentation.xml"/>),
@@ -58,34 +59,50 @@ module ArchitectAI
       FileUtils.mkdir_p(File.dirname(path))
       tmp = "#{path}.part"
       File.binwrite(tmp, zip(head + parts))
-      File.rename(tmp, path) # a deck open in PowerPoint cannot be replaced: the error says so, the old deck stays whole
-      n
+      (1..9).each do |k|
+        to = k == 1 ? path : path.sub(/(\.pptx)?\z/i, " (#{k}).pptx")
+        begin
+          File.rename(tmp, to)
+          return { slides: n, path: to }
+        rescue Errno::EACCES, Errno::EBUSY # open in PowerPoint: that deck stays as it is, this one gets the next name
+          next
+        end
+      end
+      raise "#{File.basename(path)} and nine more of its names are open or locked: close them in PowerPoint and make the deck again"
     ensure
       File.delete(tmp) if tmp && File.file?(tmp)
     end
 
-    # a PNG's or JPEG's bytes and pixel size, from the file itself
+    # a PNG's or JPEG's bytes and pixel size, from the file itself; anything else, or a broken one, refused in words
     def self.picture(file)
       b = File.binread(file)
+      name = File.basename(file)
       if b.start_with?("\x89PNG".b)
+        raise ArgumentError, "#{name}: a broken PNG (no size)" unless b.bytesize >= 24 && b.byteslice(12, 4) == 'IHDR'
+
         w, h = b.byteslice(16, 8).unpack('NN')
+        raise ArgumentError, "#{name}: a PNG of no size (#{w} x #{h})" unless w.positive? && h.positive?
+
         return { bytes: b, ext: 'png', w: w, h: h }
       end
-      raise ArgumentError, "#{File.basename(file)} is not a PNG or JPEG picture" unless b.start_with?("\xFF\xD8".b)
+      raise ArgumentError, "#{name} is not a PNG or JPEG picture" unless b.start_with?("\xFF\xD8".b)
 
       i = 2
       while i + 9 < b.bytesize
         i += 1 while b.getbyte(i) != 0xFF && i < b.bytesize
         i += 1 while b.getbyte(i) == 0xFF && i < b.bytesize
         m = b.getbyte(i)
-        len = b.byteslice(i + 1, 2).unpack1('n')
+        len = b.byteslice(i + 1, 2).to_s.unpack1('n').to_i
         if (0xC0..0xCF).cover?(m) && ![0xC4, 0xC8, 0xCC].include?(m) # a start of frame: the size
-          h, w = b.byteslice(i + 4, 4).unpack('nn')
+          h, w = b.byteslice(i + 4, 4).to_s.unpack('nn')
+          raise ArgumentError, "#{name}: a JPEG of no size" unless w.to_i.positive? && h.to_i.positive?
+
+          # shortcut: EXIF orientation is not read (PowerPoint shows the pixels as stored); a phone photo saved sideways stays so
           return { bytes: b, ext: 'jpeg', w: w, h: h }
         end
         i += 1 + len
       end
-      raise ArgumentError, "#{File.basename(file)}: no size found in the JPEG"
+      raise ArgumentError, "#{name}: no size found in the JPEG"
     end
 
     # any text as UTF-8: bytes that already are UTF-8 kept (a console labels them otherwise), anything else converted
@@ -97,7 +114,7 @@ module ArchitectAI
       t.valid_encoding? ? t : s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
     end
 
-    def self.esc(s) = utf8(s).gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;').gsub('"', '&quot;').gsub(/[\x00-\x08\x0B\x0C\x0E-\x1F]/, '')
+    def self.esc(s) = utf8(s).gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;').gsub('"', '&quot;').gsub(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/, '') # (characters XML may not hold)
     def self.rel(i, type, target) = %(<Relationship Id="rId#{i}" Type="#{REL}/#{type}" Target="#{target}"/>)
     def self.rels_xml(list) = %(#{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">#{list.join}</Relationships>)
 
@@ -111,7 +128,7 @@ module ArchitectAI
       %(<p:sp><p:nvSpPr><p:cNvPr id="#{id}" name="Text #{id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>) +
         %(<p:spPr><a:xfrm><a:off x="#{x.round}" y="#{y.round}"/><a:ext cx="#{w.round}" cy="#{h.round}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>) +
         %(<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="#{anchor}"><a:normAutofit/></a:bodyPr><a:lstStyle/>) +
-        text.to_s.split("\n").map do |line|
+        (utf8(text).delete("\r").split("\n").then { |l| l.empty? ? [''] : l }).map do |line| # (a text body needs a paragraph, even an empty one)
           %(<a:p><a:r><a:rPr lang="en-GB" sz="#{(size * 100).round}" b="#{bold ? 1 : 0}" spc="#{spacing}" dirty="0"><a:solidFill><a:srgbClr val="#{color}"/></a:solidFill>) +
             %(<a:latin typeface="Arial"/></a:rPr><a:t>#{esc(line)}</a:t></a:r></a:p>)
         end.join + '</p:txBody></p:sp>'
@@ -128,7 +145,11 @@ module ArchitectAI
       [bx + ((bw - (w * k)) / 2), by + ((bh - (h * k)) / 2), w * k, h * k]
     end
 
+    def self.cut(s, n) = (t = utf8(s)).length > n ? "#{t[0, n - 1].rstrip}…" : t
+
     def self.slide_xml(s, img, footer, page, pages)
+      s = s.merge(title: cut(s[:title], s[:cover] ? 60 : 80), sub: s[:sub] && (s[:cover] ? s[:sub] : cut(s[:sub], 160)))
+      footer = footer && cut(footer, 140)
       m = 12 * MM
       body = +''
       if s[:cover]
@@ -213,11 +234,13 @@ module ArchitectAI
         data = data.b
         name = name.b
         crc = Zlib.crc32(data)
-        z = Zlib::Deflate.new(Zlib::BEST_COMPRESSION, -Zlib::MAX_WBITS)
-        packed = z.deflate(data, Zlib::FINISH)
-        z.close
+        # shortcut: no ZIP64, so a deck stops at 4 GB and 65535 parts (refused, never written wrong); far past any deck of drawings
+        raise ArgumentError, 'the deck is larger than 4 GB: make it in parts' if data.bytesize >= 0xFFFFFFFF || out.bytesize >= 0xFFFFFFFF
+        raise ArgumentError, 'the deck has more than 65535 parts' if entries.size > 65_535
+
+        packed = name.start_with?('ppt/media/') ? data : Zlib::Deflate.new(Zlib::BEST_COMPRESSION, -Zlib::MAX_WBITS).then { |z| z.deflate(data, Zlib::FINISH).tap { z.close } }
         method = 8
-        if packed.bytesize >= data.bytesize # stored as it is
+        if packed.bytesize >= data.bytesize # stored as it is (pictures are packed already)
           packed = data
           method = 0
         end
@@ -226,6 +249,8 @@ module ArchitectAI
         dir << [0x02014b50, 20, 20, 0, method, 0, 0x21, crc, packed.bytesize, data.bytesize, name.bytesize, 0, 0, 0, 0, 0, at].pack('VvvvvvvVVVvvvvvVV') << name
       end
       start = out.bytesize
+      raise ArgumentError, 'the deck is larger than 4 GB: make it in parts' if start + dir.bytesize >= 0xFFFFFFFF
+
       out << dir << [0x06054b50, 0, 0, entries.size, entries.size, dir.bytesize, start, 0].pack('VvvvvVVv')
     end
 
@@ -239,9 +264,12 @@ module ArchitectAI
       rooms = Present.pick_rooms(args)
       dir = Present.out_dir(args, 'deck')
       title = (Sketchup.active_model.title.to_s.empty? ? 'Untitled project' : Sketchup.active_model.title)
-      want = ->(k) { args[k] != false }
+      want = ->(k) { args[k] != false && args[k].to_s != 'false' }
       slides = []
       skipped = []
+      steps = rooms.size * ((want.call('sheets') ? 1 : 0) + (want.call('boards') ? 1 : 0)) + (want.call('views') ? 1 : 0)
+      step = 0
+      busy = ->(what) { Sketchup.status_text = "ARCHITECT AI deck: #{what} (#{step += 1} of #{steps}); SketchUp is busy until the deck is made" }
       run = lambda do |what| # an action of its own, answered before it returns: [ok, text, data]
         got = nil
         what.call(proc { |ok, text, data| got = [ok, text.to_s, data || {}] })
@@ -249,49 +277,75 @@ module ArchitectAI
       rescue StandardError => e
         [false, e.message, {}]
       end
+      add = lambda do |slide| # the picture read now: one that cannot be read is left out, not the whole deck
+        slide[:pic] = picture(slide[:image])
+        slides << slide
+      rescue StandardError => e
+        skipped << "#{slide[:title].to_s.downcase}: #{e.message}"
+      end
       cover = nil
       if want.call('views')
-        ok, text, d = run.call(->(cb) { Present.views({ 'kinds' => %w[dollhouse plan], 'width' => 2400, 'dir' => File.join(dir, 'views') }, &cb) })
-        if ok
-          (d['images'] || []).select { |i| i['ok'] && i['png'] && File.file?(i['png']) }.each do |i|
-            cover ||= i['png'] if i['name'].to_s =~ /dollhouse/i
-            slides << { title: i['name'].to_s.upcase, sub: 'View of the model', image: i['png'] }
-          end
-        else
-          skipped << "views: #{text}"
+        busy.call('the plan and dollhouse views')
+        # pictures only: the model's own scenes and style are left as they were (no Present scenes made or removed)
+        _ok, text, d = run.call(->(cb) { Present.views({ 'kinds' => %w[dollhouse plan], 'width' => 2400, 'dir' => File.join(dir, 'views'), 'pictures_only' => true }, &cb) })
+        imgs = d['images'] || []
+        skipped << "views: #{text}" if imgs.empty?
+        imgs.each do |i|
+          next skipped << "#{i['name']}: no picture" unless i['ok'] && i.dig('check', 'ok') != false && i['png'] && File.file?(i['png'])
+
+          n = slides.size
+          add.call({ title: i['name'].to_s.upcase, sub: 'View of the model', image: i['png'] })
+          cover ||= slides.last if slides.size > n && i['kind'] == 'dollhouse'
         end
+      end
+      twin = lambda do |r| # a Bedroom on each storey says its storey; two of one name on one storey say their ids
+        same = rooms.select { |o| o.label == r.label }
+        next r.label if same.size < 2
+
+        same.count { |o| o.storey == r.storey } > 1 ? "#{r.label} (#{r.storey}, #{r.id})" : "#{r.label} (#{r.storey})"
       end
       rooms.each do |r|
         base = { 'room_id' => r.id, 'pdf' => false }
+        own = DrawingsAI.safe(r.id.to_s).then { |x| x.empty? ? r.object_id.to_s : x } # each room in its own folder: two of one name never overwrite each other
         if want.call('sheets')
-          ok, text, d = run.call(->(cb) { DrawingsAI.room_sheet(base.merge('dir' => File.join(dir, 'sheets')), &cb) })
+          busy.call("#{twin.call(r)}: drawing sheet")
+          ok, text, d = run.call(->(cb) { DrawingsAI.room_sheet(base.merge('dir' => File.join(dir, 'sheets', own)), &cb) })
           png = d.dig('files', 'png')
-          ok && png && File.file?(png) ? slides << { title: "#{r.label.upcase} — ROOM DRAWINGS", sub: "#{r.storey} · #{DrawingsAI.area_text(r.area_m2)} · #{d['scale']} on A1", image: png } : skipped << "#{r.label} sheet: #{text}"
+          if ok && png && File.file?(png)
+            add.call({ title: "#{twin.call(r).upcase} — ROOM DRAWINGS", sub: "#{r.storey} · #{DrawingsAI.area_text(r.area_m2)} · #{d['scale']} on A1", image: png })
+          else
+            skipped << "#{twin.call(r)} sheet: #{text}"
+          end
         end
         next unless want.call('boards')
 
-        ok, text, d = run.call(->(cb) { Present.board(base.merge('dir' => File.join(dir, 'boards')), &cb) })
+        busy.call("#{twin.call(r)}: elevations and views board")
+        ok, text, d = run.call(->(cb) { Present.board(base.merge('dir' => File.join(dir, 'boards', own)), &cb) })
         png = d.dig('files', 'png')
-        ok && png && File.file?(png) ? slides << { title: "#{r.label.upcase} — ELEVATIONS AND VIEWS", sub: "#{r.storey} · wall elevations above eye-level views", image: png } : skipped << "#{r.label} board: #{text}"
-      rescue StandardError => e
-        skipped << "#{r.label}: #{e.message}"
+        if ok && png && File.file?(png)
+          add.call({ title: "#{twin.call(r).upcase} — ELEVATIONS AND VIEWS", sub: "#{r.storey} · wall elevations above eye-level views", image: png })
+        else
+          skipped << "#{twin.call(r)} board: #{text}"
+        end
       end
       Array(args['images']).each do |f|
         f = f.to_s
         next skipped << "#{File.basename(f)}: not found" unless File.file?(f)
 
-        slides << { title: File.basename(f, '.*').tr('_-', '  ').upcase, sub: 'Render', image: f }
+        add.call({ title: File.basename(f, '.*').tr('_-', '  ').upcase, sub: 'Render', image: f })
       end
       raise "Nothing to put in the deck: #{skipped.join('; ')}" if slides.empty?
 
       date = Time.now.strftime('%d %b %Y')
-      slides.unshift({ cover: true, title: title, image: cover,
-                       sub: "#{rooms.map(&:label).join(' · ')}\n\nDrawings and views from the model · #{date}\nARCHITECT AI" })
-      path = File.join(dir, "#{DrawingsAI.safe(title)}_deck.pptx")
-      n = pptx(path, slides, title: title, footer: "#{title}   ·   ARCHITECT AI   ·   #{date}")
-      done.call(true, "Deck of #{title}: #{n} slides (#{rooms.size} room(s))#{skipped.empty? ? '' : "; left out: #{skipped.join('; ')}"}. #{path}",
-                'pptx' => path, 'slides' => n, 'rooms' => rooms.map { |r| DrawingsAI.room_summary(r) }, 'skipped' => skipped, 'dir' => dir,
-                'files' => { 'pptx' => path })
+      slides.unshift({ cover: true, title: title, image: cover && cover[:image], pic: cover && cover[:pic],
+                       sub: "#{rooms.map { |r| twin.call(r) }.join(' · ')}\n\nDrawings and views from the model · #{date}\nARCHITECT AI" })
+      name = DrawingsAI.safe(title).then { |x| x.empty? ? 'project' : x } # a title in another script has no safe letters
+      r = pptx(File.join(dir, "#{name}_deck.pptx"), slides, title: title, footer: "#{title}   ·   ARCHITECT AI   ·   #{date}")
+      done.call(true, "Deck of #{title}: #{r[:slides]} slides (#{rooms.size} room(s))#{skipped.empty? ? '' : "; left out: #{skipped.join('; ')}"}. #{r[:path]}",
+                'pptx' => r[:path], 'slides' => r[:slides], 'cover' => cover && cover[:image], 'rooms' => rooms.map { |x| DrawingsAI.room_summary(x) },
+                'skipped' => skipped, 'dir' => dir, 'files' => { 'pptx' => r[:path] })
+    ensure
+      Sketchup.status_text = nil
     end
   end
 

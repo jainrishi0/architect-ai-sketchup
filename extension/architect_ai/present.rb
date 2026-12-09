@@ -123,17 +123,22 @@ module ArchitectAI
                 status_data.merge('set' => set, 'missing' => missing))
     end
 
+    # a look taken by snapshot, put back
+    def self.put_look(m, data)
+      ro, si = m.rendering_options, m.shadow_info
+      data['rendering'].each { |k, v| ro[k] = des(v) if ro.keys.include?(k) }
+      data['shadow'].each { |k, v| si[k] = k == 'ShadowTime' ? Time.at(v.to_i).utc : v if si.keys.include?(k) }
+      env = skydome(m)
+      env.use_as_skydome = data['skydome'] if env.respond_to?(:use_as_skydome=) && [true, false].include?(data['skydome'])
+    end
+
     def self.restore(_args, &done)
       prev = model.get_attribute(DICT, PREV_KEY)
       return done.call(true, 'Nothing to restore: the style was not changed by Present', status_data) unless prev
 
       data = JSON.parse(prev)
       Builder.operation(model, 'Restore my style') do
-        ro, si = model.rendering_options, model.shadow_info
-        data['rendering'].each { |k, v| ro[k] = des(v) if ro.keys.include?(k) }
-        data['shadow'].each { |k, v| si[k] = k == 'ShadowTime' ? Time.at(v.to_i).utc : v if si.keys.include?(k) }
-        env = skydome(model)
-        env.use_as_skydome = data['skydome'] if env.respond_to?(:use_as_skydome=) && [true, false].include?(data['skydome'])
+        put_look(model, data)
         model.attribute_dictionary(DICT)&.delete_key(PREV_KEY)
         model.attribute_dictionary(DICT)&.delete_key(CUR_KEY)
       end
@@ -431,12 +436,16 @@ module ArchitectAI
       view = model.active_view
       saved_cam = view.camera
       shots, scenes, notes = [], [], []
+      quiet = args['pictures_only'] == true # (present_deck) pictures only: no scenes made or removed, the style put back after
+      before = snapshot(model) if quiet
       model.start_operation('ARCHITECT AI: presentation views', true)
       begin
-        model.set_attribute(DICT, PREV_KEY, JSON.generate(snapshot(model))) unless model.get_attribute(DICT, PREV_KEY)
+        model.set_attribute(DICT, PREV_KEY, JSON.generate(snapshot(model))) unless quiet || model.get_attribute(DICT, PREV_KEY)
         apply_look(model, look)
-        model.pages.to_a.select { |pg| pg.name.start_with?(SCENE) }.each { |pg| model.pages.erase(pg) }
-        model.entities.grep(Sketchup::SectionPlane).select { |s| s.get_attribute(DICT, 'type') == 'present_cut' }.each(&:erase!)
+        unless quiet
+          model.pages.to_a.select { |pg| pg.name.start_with?(SCENE) }.each { |pg| model.pages.erase(pg) }
+          model.entities.grep(Sketchup::SectionPlane).select { |s| s.get_attribute(DICT, 'type') == 'present_cut' }.each(&:erase!)
+        end
         levels = House.read(house, 'storeys', []).reject { |s| s['name'].to_s =~ /roof/i }
         hb = DrawingsAI.bounds_mm(house.bounds, IDENTITY)
         levels.each do |st|
@@ -453,7 +462,7 @@ module ArchitectAI
             cam = fit_parallel(box_pts(box), [-1.0, 1.15, -1.05], w.to_f / h, 0.05)
             f = File.join(dir, "dollhouse_#{tag}.png")
             shots << { 'kind' => 'dollhouse', 'name' => "Dollhouse - #{st['name']}", 'png' => f, 'ok' => shoot(cam, f, w, h) }
-            scenes << scene("#{SCENE}Dollhouse #{st['name']}", cam, "Roof-off axonometric, walls cut at #{cut_mm.round} mm")
+            scenes << scene("#{SCENE}Dollhouse #{st['name']}", cam, "Roof-off axonometric, walls cut at #{cut_mm.round} mm") unless quiet
           end
           if kinds.include?('plan')
             cam = fit_parallel(box_pts(box), [0, 0, -1], w.to_f / h, 0.04, up: [0, 1, 0])
@@ -462,10 +471,11 @@ module ArchitectAI
             gp = si['DisplayOnGroundPlane']
             si['DisplayOnGroundPlane'] = false # straight down, the house's shadow on the ground is a grey slab beside the plan
             shots << { 'kind' => 'plan', 'name' => "Plan - #{st['name']}", 'png' => f, 'ok' => shoot(cam, f, w, h) }
-            scenes << scene("#{SCENE}Plan #{st['name']}", cam, 'Top-down plan with furniture and shadows')
+            scenes << scene("#{SCENE}Plan #{st['name']}", cam, 'Top-down plan with furniture and shadows') unless quiet
             si['DisplayOnGroundPlane'] = gp
           end
           model.entities.active_section_plane = nil
+          sp.erase! if quiet
         end
         # rooms of the same name on two storeys (Bedroom, Living) get the storey in their name: one file and one scene each
         rl = ->(r) { rooms.count { |o| o.label == r.label } > 1 ? "#{r.label} #{r.storey}" : r.label }
@@ -476,11 +486,12 @@ module ArchitectAI
             list.each_with_index do |cam, i|
               f = File.join(dir, "eye_#{DrawingsAI.safe(rl.call(room).downcase)}_#{i + 1}.png")
               shots << { 'kind' => 'eye', 'room' => room.id, 'name' => "#{rl.call(room)} - view #{i + 1}", 'png' => f, 'ok' => shoot(cam, f, w, h) }
-              scenes << scene("#{SCENE}#{rl.call(room)} view #{i + 1}", cam, "Eye level #{EYE_MM.round} mm, two-point perspective")
+              scenes << scene("#{SCENE}#{rl.call(room)} view #{i + 1}", cam, "Eye level #{EYE_MM.round} mm, two-point perspective") unless quiet
             end
           end
         end
         view.camera = saved_cam
+        put_look(model, before) if quiet
         model.commit_operation
       rescue StandardError
         model.abort_operation
