@@ -1097,10 +1097,21 @@ module ArchitectAI
       DrawingsAI.fresh!
       room = one_room(args)
       dir = out_dir(args, "sheets/#{DrawingsAI.safe(room.label)}")
-      walls = Array(args['walls'] || %w[N E S W]).map { |s| s.to_s.upcase[0] }.select { |s| %w[N E S W].include?(s) }
+      given = Array(args['walls'])
+      # a room four compass views cannot show (an L, a splayed wall): its walls by number, as the room's own elevations
+      numbered = given.empty? ? !DrawingsAI.compass_room?(room.outline) : given.all? { |x| Integer(x, exception: false) }
+      ea = { 'room_id' => room.id, 'dir' => File.join(dir, 'elevations'), 'scenes' => false, 'dxf' => false, 'bare' => true }
       elev = nil
-      DrawingsAI.room_elevations('room_id' => room.id, 'walls' => walls, 'dir' => File.join(dir, 'elevations'), 'scenes' => false, 'dxf' => false, 'bare' => true) { |ok, t, d| elev = [ok, t, d] }
+      if numbered
+        DrawingsAI.room_wall_elevations(ea.merge('walls' => given.map(&:to_i))) { |ok, t, d| elev = [ok, t, d] }
+      else
+        walls = (given.empty? ? %w[N E S W] : given).map { |s| s.to_s.upcase[0] }.select { |s| %w[N E S W].include?(s) }
+        DrawingsAI.room_elevations(ea.merge('walls' => walls)) { |ok, t, d| elev = [ok, t, d] }
+      end
       raise "Elevations failed: #{elev && elev[1]}" unless elev && elev[0]
+
+      walls = elev[2]['elevations'].map { |e| e['wall'] } if numbered
+      by_n = numbered ? DrawingsAI.walls_of(room.outline).to_h { |w| [w[:n], w] } : {}
 
       DrawingsAI.fresh!
       imgs = Array(args['images'])
@@ -1113,7 +1124,7 @@ module ArchitectAI
         given = imgs[k].to_s
         next views[side] = given if !given.empty? && File.file?(given)
 
-        cam = wall_cam(room, side, ch, solid, vw.to_f / vh)
+        cam = numbered ? wall_cam_n(room, by_n[side], ch, solid, vw.to_f / vh) : wall_cam(room, side, ch, solid, vw.to_f / vh)
         next unless cam
 
         f = File.join(dir, "#{DrawingsAI.safe(room.label)}_view_#{side}.png")
@@ -1127,7 +1138,8 @@ module ArchitectAI
       eh = colw / (420.0 / 297.0)
       vhh = [colw * vh / vw, sh - 70 - eh - 60].min
       body = +text(20, 22, "#{room.label.upcase}  —  WALL ELEVATIONS AND VIEWS", size: 8, weight: 600, spacing: 0.8)
-      names = { 'N' => 'NORTH', 'E' => 'EAST', 'S' => 'SOUTH', 'W' => 'WEST' }
+      names = { 'N' => 'NORTH WALL', 'E' => 'EAST WALL', 'S' => 'SOUTH WALL', 'W' => 'WEST WALL' }
+      by_n.each_value { |w| names[w[:n]] = "#{w[:curved] ? 'CURVED ' : ''}WALL #{w[:n]}, LOOKING #{w[:bearing]}" }
       walls.each_with_index do |side, k|
         x = 20 + (k * (colw + gx))
         e = elev[2]['elevations'].find { |el| el['wall'] == side }
@@ -1138,20 +1150,48 @@ module ArchitectAI
           body << %(<image href="#{esc(rel)}" x="#{f1(x)}" y="34" width="#{f1(colw)}" height="#{f1(eh)}" preserveAspectRatio="xMidYMid meet"/>)
         end
         body << %(<rect x="#{f1(x)}" y="34" width="#{f1(colw)}" height="#{f1(eh)}" fill="none" stroke="#ccc" stroke-width="0.3"/>)
-        body << text(x, 34 + eh + 9, "#{k + 1}  ELEVATION — #{names[side]} WALL", size: 4.2, weight: 600, spacing: 0.4)
+        body << text(x, 34 + eh + 9, "#{k + 1}  ELEVATION — #{names[side]}", size: 4.2, weight: 600, spacing: 0.4)
         vy = 34 + eh + 18
         if views[side]
           FileUtils.cp(views[side], File.join(dir, File.basename(views[side]))) unless File.dirname(File.expand_path(views[side])) == File.expand_path(dir)
           body << image(views[side], x, vy, colw, vhh)
         end
         body << %(<rect x="#{f1(x)}" y="#{f1(vy)}" width="#{f1(colw)}" height="#{f1(vhh)}" fill="none" stroke="#ccc" stroke-width="0.3"/>)
-        body << text(x, vy + vhh + 9, "#{k + 1}  VIEW — #{names[side]} WALL#{imgs[k].to_s.empty? ? '' : '  (render)'}", size: 4.2, weight: 600, spacing: 0.4)
+        body << text(x, vy + vhh + 9, "#{k + 1}  VIEW — #{names[side]}#{imgs[k].to_s.empty? ? '' : '  (render)'}", size: 4.2, weight: 600, spacing: 0.4)
       end
       body << %(<g transform="translate(#{sw - 420 + 10}, #{sh - 297}) scale(1)">#{title_block(420, 297, room.label, "#{room.storey}  ·  elevations from the model  ·  views: SketchUp viewport")}</g>)
       base = "#{DrawingsAI.safe(room.label)}_board"
       files = write_sheet(dir, base, sheet(sw, sh, body), sw, sh, pdf: args['pdf'] != false)
       done.call(files.key?('png'), "Board of #{room.label}: #{n} elevations above #{views.size} matching views in #{dir}",
                 'room' => DrawingsAI.room_summary(room), 'files' => files, 'views' => views, 'elevations' => elev[2]['elevations'], 'dir' => dir)
+    end
+
+    # wall_cam for a wall of any angle (DrawingsAI.walls_of): from inside, square on to it, clear of furniture
+    def self.wall_cam_n(room, w, ch, solid, aspect)
+      return nil unless w
+
+      z = room.z0 + EYE_MM
+      v = w[:v]
+      along = [-v[1], v[0]]
+      mid = [(w[:a][0] + w[:b][0]) / 2.0, (w[:a][1] + w[:b][1]) / 2.0]
+      span = (w[:strips].find { |t0, t1, _| (w[:len] / 2.0).between?(t0, t1) } || [0, 0, w[:depth]]).last
+      pts = [w[:a], w[:b]].flat_map { |x, y| [[x, y, room.z0], [x, y, room.z0 + ch]] }
+      best = nil
+      [0.92, 0.8, 0.68, 0.55].product([0, 500, -500, 900, -900]).each do |k, slide|
+        e = [mid[0] - (v[0] * span * k) + (along[0] * slide), mid[1] - (v[1] * span * k) + (along[1] * slide), z]
+        next unless DrawingsAI.in_poly?(e[0], e[1], room.outline)
+        next if solid.any? { |i| e[0] > i[:bb][0] - 150 && e[0] < i[:bb][3] + 150 && e[1] > i[:bb][1] - 150 && e[1] < i[:bb][4] + 150 }
+
+        tgt = [e[0] + (v[0] * 1000), e[1] + (v[1] * 1000), z]
+        fov = fov_for(e, tgt, pts, aspect, 0.03) or next
+        ratio = clear_mm(e, [v[0], v[1], 0]) / (span * k)
+        cam = Cam.new(e, tgt, [0, 0, 1], true, [fov, 75].min, nil, aspect)
+        return cam if ratio.between?(0.85, 1.25)
+
+        score = [ratio.between?(0.5, 3.0) ? 1 : 0, -(ratio - 1).abs]
+        best = [score, cam] if best.nil? || (score <=> best[0]).positive?
+      end
+      best && best[1]
     end
 
     # an eye-level view square on to one wall from the opposite side, clear of furniture, the whole wall in the picture

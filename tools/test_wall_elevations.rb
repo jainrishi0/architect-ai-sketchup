@@ -1,5 +1,5 @@
 # Plain-Ruby check of the wall-by-wall elevation geometry in extension/architect_ai/drawings_ai.rb (clean_outline, compass_room?,
-# walls_of, wall_strips, wall_depth, on_wall?, view_wall, key_plan). drawings_ai.rb needs SketchUp to load, so only that block is read out and evaluated.
+# walls_of, wall_strips, wall_depth, on_wall?, view_wall, key_plan, sheet_rows, inner_point, face_area_in). drawings_ai.rb needs SketchUp to load, so only that block is read out and evaluated.
 # Run: ruby tools/test_wall_elevations.rb
 src = File.read(File.join(__dir__, '..', 'extension', 'architect_ai', 'drawings_ai.rb'), encoding: 'utf-8')
 block = src[/    # ---- wall by wall\r?\n.*?(?=    # ---- end wall by wall)/m] or abort('wall-by-wall block not found')
@@ -98,6 +98,51 @@ ok 'sheet rows: a row breaks when the next drawing does not fit', rows.map { |r|
 ok 'sheet rows: each drawing sits after the one before, a gap apart', rows[0][:cells].map { |_, x| x.round }, [0, 106, 232]
 ok 'sheet rows: a row is as tall as its tallest drawing, the next starts under it', rows.map { |r| [r[:y].round, r[:h].round] }, [[0, 80], [86, 60]]
 ok 'sheet rows: a drawing wider than the sheet does not fit', D.sheet_rows([[400, 50]], 330.0, 6.0), nil
+
+# ---- the second review's cases (2026-12-09)
+thin = [[0, 0], [6000, 0], [6000, 900], [900, 900], [900, 6000], [0, 6000]]
+ok 'a thin L (a 900 corridor) is not a compass room: its notch is deep in the box though its corner is not', D.compass_room?(thin), false
+ok 'a thin L: six walls, the long outer ones 6000', D.walls_of(thin).map { |x| x[:len].round }.sort, [900, 900, 5100, 5100, 6000, 6000]
+fin = [[0, 0], [6000, 0], [6000, 5000], [3115, 5000], [3115, 2000], [2885, 2000], [2885, 5000], [0, 5000]]
+fw = D.walls_of(fin).select { |x| x[:len].round == 3000 }
+ok 'both faces of a 230 fin wall see the room before them (2885 deep), not nothing', fw.map { |x| x[:strips].map { |t| t[2].round } }, [[2885], [2885]]
+step = [[0, 0], [2000, 0], [2000, -200], [4000, -200], [4000, -400], [6000, -400], [6000, 3000], [3000, 3000], [3000, 6000], [0, 6000]]
+w = D.walls_of(step)
+ok 'a wall stepping back 200 twice does not wander: it breaks where it is 400 off its first plane', w.select { |x| x[:bearing] == 'S' }.map { |x| x[:len].round }, [4000, 2000]
+ok 'and no stretch of any wall of it is drawn empty (the least is the 2000 room beside the last step)', w.flat_map { |x| x[:strips].map(&:last) }.min.round, 2000
+slant = [[0, 0], [6000, 0], [6000, 3000], [4000, 3000], [3000, 6000], [0, 6000]]
+s1 = D.walls_of(slant)[0]
+past = s1[:strips].select do |t0, t1, dep|
+  [t0 + 1, t1 - 1].any? { |t| dep > D.wall_depth(D.clean_outline(slant), [s1[:a][0] + ((s1[:b][0] - s1[:a][0]) * t / s1[:len]), s1[:a][1]], s1[:v]) + 1 }
+end
+ok 'before a slanted wall no stretch looks deeper than the room is at either of its ends', past, []
+ok 'and the view still reaches the slanted wall where it is deep (more than 5000 at its near end)', s1[:strips].find { |t0, _, _| t0 < 3001 && t0 > 2999 }&.last.to_f > 5000, true
+closet = [[0, 0], [1800, 0], [1800, 550], [0, 550]]
+ok 'inner point: a 550 closet keeps the middle of its box', D.inner_point(closet), [900.0, 275.0]
+cor = [[0, 0], [8000, 0], [8000, 1100], [4200, 1100], [4200, 800], [3800, 800], [3800, 1100], [0, 1100]]
+ip = D.inner_point(cor)
+ok 'inner point: a corridor with a nib at its middle moves along it only as far as it must, on its centre line',
+   [ip[1].round, (ip[0] - 4000).abs < 1000], [550, true]
+round = [[0, 0], [3000, 0]] + (0..12).map { |q| a = Math::PI * q / 12; [1500 + (1500 * Math.cos(a)), 3000 + (1500 * Math.sin(a))] }
+w = D.walls_of(round)
+cw = w.find { |x| x[:curved] }
+ok 'a half-round end drawn as 12 facets is one curved wall, not 12', [w.size, cw && cw[:len].round, cw && cw[:back].round, cw && cw[:bearing]], [4, 3000, 1500, 'N']
+ok 'the curved wall is seen as deep as the room is from its chord (3000)', cw[:strips].map { |t| t[2].round }.uniq, [3000]
+ok 'a window on a facet of the curve is on the curved wall', D.on_wall?(cw, 1500 + (1580 * Math.cos(1.2)), 3000 + (1580 * Math.sin(1.2)), 120), true
+oct = [[0, 0], [4000, 0], [4000, 2000], [3300, 2700], [2300, 2700], [1700, 2700], [700, 2700], [0, 2000]]
+ok 'two 45-degree splays either side of a wall are not a curve', D.walls_of(oct).count { |x| x[:curved] }, 0
+
+# a wall face 6000 x 2700 running on past a partition at x 3000; the room in front of it is y > 0
+face = [[0, 0, 0], [6000, 0, 0], [6000, 0, 2700], [0, 0, 2700]]
+ra = [[0, 0], [3000, 0], [3000, 3000], [0, 3000]]
+rb = [[3000, 0], [6000, 0], [6000, 3000], [3000, 3000]]
+win = [[600, 0, 900], [1800, 0, 900], [1800, 0, 2400], [600, 0, 2400]]
+ok 'finish area: a window in one half is taken off that room only (6.30 and 8.10 m2)',
+   [D.face_area_in(face, [win], [0, 1, 0], ra), D.face_area_in(face, [win], [0, 1, 0], rb)].map { |x| (x / 1e6).round(2) }, [6.3, 8.1]
+door = [[0, 0, 0], [4000, 0, 0], [4000, 0, 2100], [4900, 0, 2100], [4900, 0, 0], [6000, 0, 0], [6000, 0, 2700], [0, 0, 2700]]
+ok 'finish area: a door cut into the face outline is taken off its own room only (8.10 and 6.21 m2)',
+   [D.face_area_in(door, [], [0, 1, 0], ra), D.face_area_in(door, [], [0, 1, 0], rb)].map { |x| (x / 1e6).round(2) }, [8.1, 6.21]
+ok 'finish area: a face looking away from the room counts nothing', D.face_area_in(face, [], [0, -1, 0], ra), 0.0
 
 puts "#{$n - $fails}/#{$n} passed"
 exit($fails.zero? ? 0 : 1)

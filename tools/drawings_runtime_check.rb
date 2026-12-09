@@ -150,6 +150,9 @@ UI.start_timer(5, false) do
       name, (x0, y0, x1, y1), h = things[r['id']]
       prism.call(z.entities, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 10, 10 + h, name, { 'type' => 'furniture', 'template' => 'check' }, wood)
     end
+    # a tall crate standing outside every room, in the Living's notch: no elevation of the Living may show it. Its
+    # material names a panelled finish, so wherever it is drawn its faces carry joints on an A-OTHER-PATTERN layer.
+    prism.call(storey.entities, [[8200, 4200], [8800, 4200], [8800, 4800], [8200, 4800]], 0, 2600, 'Crate', { 'type' => 'part', 'category' => 'Crate' }, mat.call('AI Panel crate', [200, 60, 200]))
     house.set_attribute(a::DICT, 'rooms', JSON.generate(rooms))
     house.set_attribute(a::DICT, 'storeys', JSON.generate([{ 'name' => 'Ground', 'z' => 0, 'top' => height }]))
     house.set_attribute(a::DICT, 'schedule', JSON.generate(opens))
@@ -373,6 +376,35 @@ UI.start_timer(5, false) do
 
       ok2, text2, = act.call('present_restore', {})
       ok2 && model.rendering_options['EdgeColorMode'] == before ? true : [ok2, text2]
+    end
+    check.call('the long south wall of the Living does not show the crate standing in its notch, though an outside elevation does') do
+      ok, text, data = act.call('drawings_room_wall_elevations', 'room' => 'Living', 'walls' => [1], 'scenes' => false)
+      next [ok, text] unless ok
+
+      e = data['elevations'][0]
+      seen = Dir.glob(File.join(work, '**', '*.dxf')).select { |f| File.read(f).include?('A-OTHER-PATTERN') }.map { |f| File.basename(f) }
+      next ['the crate is drawn nowhere: the check cannot tell', seen] if (seen - [File.basename(e['files']['dxf'])]).empty?
+
+      e['looking'] == 'S' && !File.read(e['files']['dxf']).include?('A-OTHER-PATTERN') ? true : [e['looking'], seen]
+    end
+    check.call('schedules_finish: the walls of the Study by side: east 7.11 m2 (3000 x 3000 less its door), north 12.0, though the east face runs on past it') do
+      ok, text, data = act.call('schedules_finish', 'room' => 'Study')
+      next [ok, text] unless ok
+
+      by = data['rooms'][0]['walls_by_side'].transform_values { |l| l.sum { |w| w['area_m2'].to_f }.round(2) }
+      (by['E'].to_f - 7.11).abs < 0.1 && (by['N'].to_f - 12.0).abs < 0.1 && (by['S'].to_f - 10.2).abs < 0.1 && (by['W'].to_f - 9.0).abs < 0.1 ? true : by
+    end
+    check.call('present_board: the board of the L-shaped Living has its six walls, each a bare drawing marked not to scale, every picture found') do
+      ok, text, data = act.call('present_board', 'room' => 'Living', 'pdf' => false)
+      next [ok, text] unless ok
+
+      svg = data['files']['svg']
+      t = File.read(svg, encoding: 'utf-8')
+      hrefs = t.scan(/<image[^>]*href="([^"]+)"/).flatten
+      lost = hrefs.reject { |h| File.file?(File.expand_path(h, File.dirname(svg))) }
+      els = data['elevations']
+      bad = els.reject { |el| (x = File.read(el['files']['svg'], encoding: 'utf-8')).include?('Not to scale') && !x.include?('Scale 1:') && !x.include?('ARCHITECT AI') }
+      els.size == 6 && els.all? { |el| el['wall'].is_a?(Integer) } && lost.empty? && bad.empty? && t.include?('WALL 1, LOOKING S') ? true : [els.size, lost, bad.map { |el| el['wall'] }]
     end
     check.call('feet and inches: the same plan reads 13\' 1 1/2" across, and no millimetre figure') do
       set_units.call(0, 1)
