@@ -90,3 +90,11 @@ Install and run are allowed (2026-12-09). No signing in, passwords, payments, pu
 - Look-dev: A:\SKETCHUP\FurniMaker\test\office\lookdev\ (cfg02.json, try02.png, side_try02.png).
 - Photo part polygons: A:\SKETCHUP\FurniMaker\test\office\parts_polygons.json.
 - Side-by-sides: side_v2b_20261209-150456.png, side_v3/v4/v5 *.png in test\office.
+
+## Status update 2 (photo-match agent, after look-dev fix)
+**Milestone 1 done: look-dev framing fixed.** Cause: the OBJ puts the room's left wall face at x=1768 mm (floor 1768..8368, y 0..7750). Room-relative coordinates need +1768 mm in x for the camera (eye_mm 4383, 293, 1750). Proof: A:\SKETCHUP\FurniMaker\test\office\lookdev\overlay_try03_v1.png (desk, chairs, low table, shelving aligned by eye; no pixel number yet).
+**Milestone 2 done: first Blender-only daylight try.** A:\SKETCHUP\FurniMaker\test\office\lookdev\v_j.png (cfg v_j_cfg.json: exposure 0.3, Filmic, Daylight panel x4, wall-wash and floor-fill area lights 500/300 W x0.12).
+Zone means (target from photo): ceiling 121/96/67 (98/84/73), back wall 50/31/18 (64/50/38), desk top 107/81/59 (90/66/48), floor 71/53/36 (62/50/41).
+**Metric:** tools/photo_match/part_masks.py (emission-only part masks, Cycles, black world) + tools/photo_match/part_iou.py (IoU vs traced polygons, overlay). Per-part IoU, v4 mask: stone 0.87, walnut_panels 0.71, desk 0.49, chairs 0.48, window 0.43, bulkheads 0.40, rug 0.38, cabinet 0.35, low_table 0.34, niche 0.33, shelving 0.27. The traced polygons are coarse rectangles, so low values are partly the trace, not only the model. Trace fix still open.
+**Open:** window backdrop not visible in the look-dev render; carpet texture noisy; pieces (tub chairs, low table, exec chair, dressing) still Room Generator's; no SketchUp build run yet; not at gate (score not computed).
+**Paths:** lookdev scripts in tools/photo_match/lookdev.py and part_masks.py; overlay of masks: A:\SKETCHUP\FurniMaker\test\office\lookdev\iou_v4_overlay.png.
