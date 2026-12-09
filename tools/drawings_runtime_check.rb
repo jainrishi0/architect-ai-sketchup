@@ -12,7 +12,10 @@ UI.start_timer(5, false) do
   out = ENV['ARCHITECT_AI_CHECK_OUT'].to_s
   work = ENV['ARCHITECT_AI_TEST_OUTDIR'].to_s
   lines = []
+  only = ENV['ARCHITECT_AI_CHECK_ONLY'].to_s
   check = lambda do |name, &blk|
+    next if !only.empty? && name !~ /#{only}/i # --only: just the checks whose name matches (the house is always built)
+
     File.write(out, (lines + ["RUNNING #{name}"]).join("\n")) # progress on disk: a hang shows where it stopped
     r = blk.call
     lines << (r == true ? "PASS #{name}" : "FAIL #{name}: #{r.inspect[0, 400]}")
@@ -176,7 +179,8 @@ UI.start_timer(5, false) do
         t = s.force_encoding('utf-8')
         return "#{base}: not an svg" unless t.include?('<svg') && t.rstrip.end_with?('</svg>')
         return "#{base}: NaN in it" if t =~ /NaN|Infinity/
-        return "#{base}: only #{t.scan(/<(?:path|line|polygon|polyline|rect|circle)\b/).size} shapes" if t.scan(/<(?:path|line|polygon|polyline|rect|circle)\b/).size < 12
+        n = t.scan(/<(?:path|line|polygon|polyline|rect|circle|image)\b/).size # (a board is a few pictures and their frames)
+        return "#{base}: only #{n} shapes" if n < 8
       when '.dxf'
         return "#{base}: no ENTITIES or EOF" unless s.include?('ENTITIES') && s.rstrip.end_with?('EOF')
         return "#{base}: NaN in it" if s =~ /NaN|Infinity/i
@@ -348,6 +352,27 @@ UI.start_timer(5, false) do
 
         data['drawings'].size == n ? all_of.call(files_ok.call(data, %w[.svg .dxf])) : [data['drawings'].size, text]
       end
+    end
+    # ---- presentation sheets and views of the same house
+    { 'present_board' => [{ 'room' => 'Study' }, 'the board of the Study: its wall elevations above matching views'],
+      'present_room_axon_sheet' => [{ 'room' => 'Study' }, 'the labelled axonometric section sheet of the Study'],
+      'present_furniture_sheet' => [{ 'object' => 'Table' }, 'the detail sheet of the table'],
+      'present_views' => [{ 'kinds' => %w[plan dollhouse], 'width' => 1200 }, 'plan and dollhouse views as scenes and pictures'] }.each do |name, (args, what)|
+      check.call("#{name}: #{what}") do
+        ok, text, data = act.call(name, args)
+        next [ok, text] unless ok
+
+        fs = files_in.call(data).uniq
+        fs.empty? ? ['no file in the result', data.keys] : all_of.call(*fs.map { |f| whole.call(f) })
+      end
+    end
+    check.call('present_style then present_restore: the view takes the presentation style and gives the old one back') do
+      before = model.rendering_options['EdgeColorMode']
+      ok, text, = act.call('present_style', 'variant' => 'clean_white')
+      next [ok, text] unless ok
+
+      ok2, text2, = act.call('present_restore', {})
+      ok2 && model.rendering_options['EdgeColorMode'] == before ? true : [ok2, text2]
     end
     check.call('feet and inches: the same plan reads 13\' 1 1/2" across, and no millimetre figure') do
       set_units.call(0, 1)

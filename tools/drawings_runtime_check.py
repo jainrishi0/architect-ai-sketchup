@@ -3,7 +3,8 @@ SketchUp windows are never touched; only the SketchUp started here is closed), o
 build, no install). The Ruby side builds a small house of known sizes and runs every drawing and schedule action on it.
 Then every file it wrote is opened again here by an independent reader: SVG by an XML parser, DXF by ezdxf with its audit,
 PNG by Pillow, PDF by its header. Prints the PASS / FAIL lines; exit code 1 on any FAIL.
-    python tools/drawings_runtime_check.py [--minutes 25] [--keep]
+    python tools/drawings_runtime_check.py [--minutes 25] [--keep] [--only REGEX]
+--only runs just the checks whose name matches (for example --only present_board).
 --keep leaves the work folder (drawings and check_house.skp) and prints where it is."""
 import os, shutil, subprocess, sys, tempfile, time
 import xml.etree.ElementTree as ET
@@ -60,11 +61,11 @@ def reopen(work):
     return lines
 
 
-def main(minutes=25, keep=False):
+def main(minutes=25, keep=False, only=""):
     stage = Path(tempfile.mkdtemp(prefix="aai_drawings_"))
     out, work = stage / "result.txt", stage / "work"
     env = dict(os.environ, ARCHITECT_AI_CHECK_DIR=str(HERE.parent / "extension" / "architect_ai").replace("\\", "/"), ARCHITECT_AI_CHECK_OUT=str(out),
-               ARCHITECT_AI_TEST_OUTDIR=str(work).replace("\\", "/"))
+               ARCHITECT_AI_TEST_OUTDIR=str(work).replace("\\", "/"), ARCHITECT_AI_CHECK_ONLY=only)
     for k in ("ARCHITECT_AI_PROCEDURAL_TEST", "ARCHITECT_AI_PROCEDURAL_QUIT", "ARCHITECT_AI_PROCEDURAL_ONLY", "ARCHITECT_AI_FLOW", "ARCHITECT_AI_SELFTEST"):
         env.pop(k, None)
     model = Path(os.environ.get("LOCALAPPDATA", "")) / "ArchitectAI" / "starter.skp"
@@ -100,4 +101,5 @@ def main(minutes=25, keep=False):
 
 
 if __name__ == "__main__":
-    sys.exit(main(int(sys.argv[sys.argv.index("--minutes") + 1]) if "--minutes" in sys.argv else 25, "--keep" in sys.argv))
+    sys.exit(main(int(sys.argv[sys.argv.index("--minutes") + 1]) if "--minutes" in sys.argv else 25, "--keep" in sys.argv,
+                  sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""))

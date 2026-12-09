@@ -1099,7 +1099,7 @@ module ArchitectAI
       dir = out_dir(args, "sheets/#{DrawingsAI.safe(room.label)}")
       walls = Array(args['walls'] || %w[N E S W]).map { |s| s.to_s.upcase[0] }.select { |s| %w[N E S W].include?(s) }
       elev = nil
-      DrawingsAI.room_elevations('room_id' => room.id, 'walls' => walls, 'dir' => File.join(dir, 'elevations'), 'scenes' => false, 'dxf' => false) { |ok, t, d| elev = [ok, t, d] }
+      DrawingsAI.room_elevations('room_id' => room.id, 'walls' => walls, 'dir' => File.join(dir, 'elevations'), 'scenes' => false, 'dxf' => false, 'bare' => true) { |ok, t, d| elev = [ok, t, d] }
       raise "Elevations failed: #{elev && elev[1]}" unless elev && elev[0]
 
       DrawingsAI.fresh!

@@ -1692,11 +1692,15 @@ module ArchitectAI
     end
 
     # one drawing on its own sheet
-    def self.single_svg(room, d, number, paper = [420.0, 297.0])
+    # bare: the drawing alone, as large as itself with a 4 mm margin, no sheet border or title block (to set on a board)
+    def self.single_svg(room, d, number, paper = [420.0, 297.0], bare: false)
       w, h = paper
       ex = d.extent
       ew = (ex[2] - ex[0]) / d.k
       eh = (ex[3] - ex[1]) / d.k
+      return [([svg_open(ew + 8, eh + 8)] + svg_shapes(d.shapes, d.k, ex[0], ex[3], 4, 4) + ['</svg>']).join("
+"), ew, eh] if bare
+
       tx = 12 + (((w - 24) - ew) / 2)
       ty = 12 + (((h - 24 - 40) - eh) / 2)
       s = [svg_open(w, h), %(<rect x="10" y="10" width="#{f(w - 20)}" height="#{f(h - 20)}" fill="none" stroke="#{INK}" stroke-width="0.7"/>)]
@@ -2691,7 +2695,7 @@ module ArchitectAI
     end
 
     def self.write_drawing(room, d, dir, base, number, args)
-      svg, = single_svg(room, d, number)
+      svg, = single_svg(room, d, number, bare: args['bare'] == true)
       files = {}
       files['svg'] = File.join(dir, "#{base}.svg")
       File.write(files['svg'], svg, encoding: 'utf-8')
