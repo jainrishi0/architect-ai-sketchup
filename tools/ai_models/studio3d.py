@@ -788,7 +788,7 @@ def op_preview(a, out_dir):
     mid, span = (lo + hi) / 2, max((hi - lo).length, 0.1)
     cam = bpy.data.objects.new("PreviewCam", bpy.data.cameras.new("PreviewCam"))
     sc.collection.objects.link(cam)
-    cam.location = mid + Vector((span * 0.9, -span * 1.3, span * 0.7))
+    cam.location = mid + Vector((0.9, -1.3, 0.7)).normalized() * span * 1.2  # the piece fills the frame (it was a quarter of it)
     cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = 40
     sc.camera = cam
@@ -1272,10 +1272,10 @@ def preview_eevee(a, out_dir, cam, engine, mid, span):
     sc.world = world
     world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.92, 0.92, 0.92, 1), 1.0
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.92, 0.92, 0.92, 1), 0.45  # soft fill: at 1.0 every pale finish burnt out to white
     sun = bpy.data.objects.new("PreviewSun", bpy.data.lights.new("PreviewSun", "SUN"))
     sc.collection.objects.link(sun)
-    sun.data.energy = 2.5
+    sun.data.energy = 2.2
     sun.rotation_euler = (math.radians(50), 0, math.radians(35))
     px = int(a.get("px", 768))
     sc.render.resolution_x = sc.render.resolution_y = px
