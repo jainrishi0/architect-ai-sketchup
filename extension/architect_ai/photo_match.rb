@@ -29,6 +29,19 @@ module ArchitectAI
       page
     end
 
+    # A camera read from the photo itself (spec 'camera': eye mm in the room, f, cx and horizon in photo pixels, photo
+    # [w, h]): a level camera with a shifted lens, as interior renders are shot. SketchUp has no lens shift, so the
+    # frame is drawn wider, centred on the vanishing point, and the photo is its `crop`. origin: the room's corner.
+    # Returns [camera, [frame w, frame h], [crop x, crop y, crop w, crop h]] in photo pixels (scale all three alike).
+    def self.photo_camera(spec, origin = ORIGIN)
+      pw, ph = spec['photo']
+      f, cx, hz = spec['f'].to_f, spec['cx'].to_f, spec['horizon'].to_f
+      half_w, half_h = [cx, pw - cx].max, [hz, ph - hz].max
+      eye = origin + Geom::Vector3d.new(*spec['eye'].map { |v| v.to_f.mm })
+      cam = Sketchup::Camera.new(eye, eye.offset(Y_AXIS, 5000.mm), Z_AXIS, true, 2 * Math.atan(half_h / f).radians) # fov: the frame's height
+      [cam, [(2 * half_w).round, (2 * half_h).round], [(half_w - cx).round, (half_h - hz).round, pw, ph]]
+    end
+
     # The picture's size: the photo's proportions, `width` across.
     def self.size_of(photo, width = 1100)
       rep = Sketchup::ImageRep.new(photo)

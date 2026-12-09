@@ -327,19 +327,28 @@ module ArchitectAI
           # it, two visitor chairs before it turned in toward it, a low table before them, a rug under the group
           dl = [[w - 1400, 2400.0].min, 2000.0].max
           yf = (d * 0.50).clamp(2000.0, back - 2350) # the desk's visitor edge
-          out << { 'kind' => 'desk', 'item' => take.call(anchor), 'x' => cx, 'y' => yf + 850, 'size' => [dl, 1700.0] }
-          if (oc = items.find { |i| i['kind'] == 'office_chair' && !used.include?(i.object_id) })
-            out << { 'kind' => 'office_chair', 'item' => take.call(oc), 'x' => cx - dl * 0.06, 'y' => yf + 1450 }
+          at = lambda do |pc| # a piece the reading measured in the photo stands where it was measured: 'at' [x, y] mm in the room, 'rot', 'size' on its item
+            it = pc['item']
+            pc['x'], pc['y'] = it['at'].map(&:to_f) if it['at'].is_a?(Array) && it['at'].size == 2
+            pc['rot'] = it['rot'] if it['rot']
+            pc['size'] = it['size'] if it['size'].is_a?(Array)
+            out << pc
           end
-          items.select { |i| i['kind'] == 'armchair' && !used.include?(i.object_id) }.first(2).each_with_index do |it, i|
+          at.call({ 'kind' => 'desk', 'item' => take.call(anchor), 'x' => cx, 'y' => yf + 470, 'size' => [dl, 940.0] })
+          if (oc = items.find { |i| i['kind'] == 'office_chair' && !used.include?(i.object_id) })
+            at.call({ 'kind' => 'office_chair', 'item' => take.call(oc), 'x' => cx - dl * 0.06, 'y' => yf + 1450 })
+          end
+          items.select { |i| i['kind'] == 'armchair' && !used.include?(i.object_id) }.each_with_index do |it, i|
+            next if i > 1 && !it['at'] # a third chair only where the photo places it
+
             s = i.zero? ? -1 : 1
-            out << { 'kind' => 'armchair', 'item' => take.call(it), 'x' => cx + s * [dl * 0.44, w / 2.0 - 550].min, 'y' => yf - 650, 'rot' => 180 + s * 28 }
+            at.call({ 'kind' => 'armchair', 'item' => take.call(it), 'x' => cx + s * [dl * 0.44, w / 2.0 - 550].min, 'y' => yf - 650, 'rot' => 180 + s * 28 })
           end
           if (ct = items.find { |i| i['kind'] == 'coffee_table' && !used.include?(i.object_id) })
-            out << { 'kind' => 'coffee_table', 'item' => take.call(ct), 'x' => cx, 'y' => yf - 1500, 'size' => [800.0, 800.0] }
+            at.call({ 'kind' => 'coffee_table', 'item' => take.call(ct), 'x' => cx, 'y' => yf - 1500, 'size' => [800.0, 800.0] })
           end
           if (rug = items.find { |i| i['kind'] == 'rug' && !used.include?(i.object_id) })
-            out << { 'kind' => 'rug', 'item' => take.call(rug), 'x' => cx, 'y' => yf - 500, 'size' => [[w - 600, 3800.0].min, [d - 800, 3200.0].min] }
+            at.call({ 'kind' => 'rug', 'item' => take.call(rug), 'x' => cx, 'y' => yf - 500, 'size' => [[w - 600, 3800.0].min, [d - 800, 3200.0].min] })
           end
         else # a small study: the desk against the back wall
           out << { 'kind' => anchor['kind'], 'item' => take.call(anchor), 'x' => cx, 'back' => back, 'library' => true }
@@ -540,7 +549,9 @@ module ArchitectAI
       wall = own.call('wall_material') || wall
       if shell
         Procedural::Furniture.part(g, 'Floor', Procedural::Furniture.blk(w, d, 20).translate(0, 0, -20), fl, board: "Floor: #{f['floor']}", t: 20)
-        [['Back wall', [-WALL, d, 0, w + 2 * WALL, WALL]], ['Left wall', [-WALL, 0, 0, WALL, d]], ['Right wall', [w, 0, 0, WALL, d]]].each do |nm, (wx, wy, _, ww, wd)|
+        walls = [['Back wall', [-WALL, d, 0, w + 2 * WALL, WALL]], ['Left wall', [-WALL, 0, 0, WALL, d]], ['Right wall', [w, 0, 0, WALL, d]]]
+        walls.reject! { |nm, _| nm == 'Left wall' } if OfficeRoom.wanted?(f) && OfficeRoom.window_left?(f) # the office builds its left wall with the window opening
+        walls.each do |nm, (wx, wy, _, ww, wd)|
           Procedural::Furniture.part(g, nm, Procedural::Furniture.blk(ww, wd, h).translate(wx, wy, -20), wall, board: "Wall: #{f['walls']}", t: WALL)
         end
         Procedural::Furniture.part(g, 'Ceiling', Procedural::Furniture.blk(w + 2 * WALL, d + WALL, 20).translate(-WALL, 0, h - 40),
@@ -549,7 +560,7 @@ module ArchitectAI
       end
       if OfficeRoom.wanted?(f) # an executive office's own back wall, window wall and dressing (office_room.rb)
         otop = shell ? h - 40 : h
-        built.concat(OfficeRoom.build(g, model, f, w, d, otop, plan))
+        built.concat(OfficeRoom.build(g, model, f, w, d, otop, plan, WALL))
         built << 'ceiling cove' if cove(g, model, f, w, d, otop)
       elsif feature?(f)
         set, rough = FEATURES.fetch(f['feature_wall'], [nil, 0.8])
@@ -705,7 +716,7 @@ module ArchitectAI
                 p['kind'] == 'bench' ? put(inst, x: p['x'], back: p['back']) : put(inst, x: p['x'], y: p['y'], rot: p['rot'].to_i)
               when 'rug'
                 rug = if f['rug_shape'] == 'rectangular'
-                        Procedural::Furniture.blk(p['size'][0], p['size'][1] * 0.75, 12)
+                        Procedural::Furniture.blk(p['size'][0], p['size'][1] * (p.dig('item', 'size') ? 1.0 : 0.75), 12) # a measured rug is its own size
                       else
                         rr = p['size'][0] / 2.0
                         outline = Procedural::Shapes.circle(rr, 96)
@@ -744,6 +755,7 @@ module ArchitectAI
                                               o + Geom::Vector3d.new(0, lb.height, 0), Geom::Point3d.new(0, 1, 0)], true)
                   end
                 end
+                OfficeRoom.rug_rings(rgp, model, p, f['rug_colour'] || c) if f['rug_pattern'] == 'rings'
                 rgp
               when 'pendant'
                 pendant(pe, model, p['x'], p['y'], shell ? h - 40 : h, p['z'], p['size'][0], c, tilt: p['tilt'].to_f)
@@ -799,12 +811,12 @@ module ArchitectAI
                 seats = [(p['size'][0] - 300) / 600.0, 2].max.floor
                 put(Procedural::Furniture.sofa(pe, 0, 0, seats: seats, materials: { fabric: finish(model, c, set: 'velour_velvet', roughness: 0.75) }).first, x: p['x'], back: p['back'])
               when 'desk' # the curved executive desk (curved.rb): walnut in a cream rim, a sculpted pylon, a side cabinet
-                put(Curved.build(pe, 'desk_executive', size: [p['size'][0], nil, nil], colours: { 'top' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'])
+                put(Curved.build(pe, 'desk_executive', size: p['size'], colours: { 'top' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'])
               when 'office_chair'
-                put(Curved.build(pe, 'executive_chair_shell', colours: { 'cushion' => c, 'back' => c, 'head' => c, 'arm pad' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'], rot: p['rot'].to_i)
+                put(Curved.build(pe, 'executive_chair_shell', size: p['size'], colours: { 'cushion' => c, 'back' => c, 'head' => c, 'arm pad' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'], rot: p['rot'].to_i)
               when 'coffee_table'
-                if p['size'] && p['size'][0] == p['size'][1] && Curved.have?('coffee_table_soft')
-                  put(Curved.build(pe, 'coffee_table_soft', size: p['size'] && [p['size'][0], p['size'][1], nil], finish: curved_finish(model)), x: p['x'], y: p['y'])
+                if p['size'] && (p['size'][0] == p['size'][1] || p.dig('item', 'size')) && Curved.have?('coffee_table_soft')
+                  put(Curved.build(pe, 'coffee_table_soft', size: [p['size'][0], p['size'][1], p['size'][2]], finish: curved_finish(model)), x: p['x'], y: p['y'])
                 else
                   put(Procedural::Furniture.coffee_table(pe, 0, 0, materials: { stone: finish(model, [222, 218, 210], set: 'marble_01', roughness: 0.2), frame: finish(model, c, roughness: 0.5) }).first, x: p['x'], y: p['y'])
                 end

@@ -86,14 +86,15 @@ def coffee_table_soft(b, width, depth, height):
 
 
 @lib("desk_executive", "study", "table", "Executive desk: walnut in a cream rim, sculpted pylon, side cabinet", "lib", "Home office",
-     size={"width": (2000, 2400, 2800), "depth": (1500, 1700, 1900), "height": (720, 750, 780)}, roles=["top", "body", "hardware"])
+     size={"width": (2000, 3110, 3200), "depth": (900, 940, 1900), "height": (720, 750, 780)}, roles=["top", "body", "hardware"])
 def desk_executive(b, width, depth, height):
-    """The visitor's side is y = 0. The desk top takes the front 1000 mm; the side cabinet runs back from it on the right."""
+    """The visitor's side is y = 0. Up to 1100 deep the top is the whole depth and the cabinet a pedestal under its right end (the owner's
+    reference, measured 2026-12-09: top 3040 x 940); deeper, the top takes the front 1000 mm and the cabinet runs back as a return."""
     W, D, H = width, depth, height
     wood, body, bronze = b.m("top", "walnut_panel"), b.m("body", "cream_paint"), b.m("hardware", "brass")
     seg = 12 if b.lod >= 2 else 6
-    dd = min(1000.0, D - 500)                 # the desk top's own depth
-    tw = W - 130                              # the top stops short of the cabinet's outer face
+    dd = D if D <= 1100 else min(1000.0, D - 500)  # the desk top's own depth
+    tw = W - 70                               # the top stops short of the cabinet's outer face
     tx, ty = tw / 2, dd / 2
     rim_t, top_t = 46.0, 22.0
     z_rim = H - top_t - rim_t
@@ -105,13 +106,13 @@ def desk_executive(b, width, depth, height):
     rings = []
     for i in range(15):
         f = i / 14
-        a = 150 + 60 * f ** 2.2 - 30 * math.sin(math.pi * f)   # half-width across: waisted, flaring under the rim
-        x = max(tw * 0.20 - tw * 0.115 * (1 - f) ** 1.7, a)    # centre line: out at the foot, in at the top
+        a = 130 + 35 * f ** 2.2 - 8 * math.sin(math.pi * f)    # half-width across: a little waisted, flaring under the rim
+        x = max(tw * 0.082 + tw * 0.041 * f ** 2, a)           # centre line: upright from the foot, turning in under the rim
         c = dd * (0.30 - 0.05 * math.sin(math.pi * f))         # half-length front to back
         rings.append([(x + u * a, ty + v * c, z_rim * f) for u, v in ring])
     b.mesh("Pylon", CV.loft(rings), (0, 0, 0), body, "leg", smooth=True)
     # the drawer box: its lower corners round, two pulls near its top
-    bw, bh, bd, br = tw * 0.48, 500.0, dd * 0.34, 60.0
+    bw, bh, bd, br = tw * 0.46, 436.0, dd * 0.34, 65.0
     bx0, bz0, by0 = tw * 0.49 - bw / 2, z_rim - bh, dd * 0.16
     prof = [(bx0, z_rim), (bx0, bz0 + br)] + [(bx0 + br - br * math.cos(math.radians(90 * k / seg)), bz0 + br - br * math.sin(math.radians(90 * k / seg))) for k in range(1, seg + 1)]
     prof += [(bx0 + bw - br + br * math.sin(math.radians(90 * k / seg)), bz0 + br - br * math.cos(math.radians(90 * k / seg))) for k in range(seg + 1)] + [(bx0 + bw, z_rim)]
@@ -119,7 +120,8 @@ def desk_executive(b, width, depth, height):
     for k in (0.14, 0.86):
         b.solid("Pull", (bx0 + bw * k - 7, by0 - 9, z_rim - 105), (14, 9, 75), bronze, "pull")
     # the side cabinet: lower than the desk, running back, its own walnut top
-    cw, ch = 650.0, 640.0
-    cy0, cl = dd * 0.12, D - dd * 0.12
+    cw, ch = 727.0, 640.0
+    cy0 = dd * 0.083
+    cl = min(D - cy0, 560.0) if D <= 1100 else D - cy0
     b.mesh("Cabinet", _at(g.rounded_box(cw, cl, ch - 30, 45), W - cw, cy0, 0), (0, 0, 0), body, "body", smooth=True)
     b.mesh("Cabinet top", _at(CV.slab(CV.rounded_outline(cw, cl, 45, seg), 30, z=ch - 30, edge=6), W - cw / 2, cy0 + cl / 2), (0, 0, 0), wood, "top", smooth=True)

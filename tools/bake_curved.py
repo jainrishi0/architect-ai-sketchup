@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "engine"))
 from architect_engine.furniture import catalog as K  # noqa: E402
 from architect_engine.furniture import geom as g  # noqa: E402
 
-PIECES = {"armchair_tub": {"width": 760, "depth": 740, "height": 820}, "executive_chair_shell": {}, "coffee_table_soft": {"width": 800, "depth": 800},
+PIECES = {"armchair_tub": {"width": 640, "depth": 620, "height": 820}, "executive_chair_shell": {}, "coffee_table_soft": {"width": 800, "depth": 800},
           "desk_executive": {}}
 OUT = os.path.join(ROOT, "extension", "architect_ai", "curved")
 
