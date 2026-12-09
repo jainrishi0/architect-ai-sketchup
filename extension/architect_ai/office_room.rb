@@ -151,8 +151,6 @@ module ArchitectAI
       box.call('Left wall, back', -t, y1, 0, 0, d, top, wallm)
       box.call('Left wall, below the window', -t, y0, 0, 0, y1, sill, wallm)
       box.call('Left wall, above the window', -t, y0, soffit, 0, y1, top, wallm)
-      # the glass: an area light in the opening (the rig lights a group named 'Window <mm> x <mm>' from the room)
-      box.call("Window #{(y1 - y0).round} x #{(soffit - sill).round}", 0, y0, sill, 4, y1, soffit, fin.call([200, 214, 224], roughness: 0.05, alpha: 0.25, label: 'glass'))
       box.call('Sill', 0, y0 - 40, sill, 200, y1 + 40, 150, black)
       mullions = [5625.0, 6505.0] + (1..5).map { |k| 5625.0 - 880.0 * k }.select { |v| v > y0 + 30 }
       mullions.sort.each { |m| box.call('Mullion', 8, m - 28, 150, 60, m + 28, soffit, black) }
@@ -175,7 +173,13 @@ module ArchitectAI
       sky = fin.call([176, 190, 196], roughness: 0.9, label: 'sky')
       tower = fin.call([118, 124, 128], roughness: 0.8, label: 'tower')
       leaf = fin.call([58, 78, 48], roughness: 0.9, label: 'leaf')
-      Procedural::Kitchen.blk(-9000, -4000, -300, -8950, d + 4000, 14000).to_group(e, material: sky, name: 'Sky')
+      # the sky is the daylight: a panel out past the window that Blender lights toward the room (blender_link light_rig)
+      Procedural::Kitchen.blk(-9000, -4000, -300, -8950, d + 4000, 14000).to_group(e, material: sky, name: 'Sky', smooth: false)
+      # the daylight and the sky fill: tiny marker groups (invisible) that Blender lights as area lights of this size (blender_link light_rig)
+      sun = Procedural::Kitchen.blk(-7905, d / 2.0 - 5, 1645, -7895, d / 2.0 + 5, 1655).to_group(e, material: sky, name: 'Daylight panel', smooth: false)
+      sun.set_attribute('architect_ai', 'size_mm', [d + 7000.0, 3300.0])
+      fill = Procedural::Kitchen.blk(-5005, d / 2.0 - 5, 1645, -4995, d / 2.0 + 5, 1655).to_group(e, material: sky, name: 'Sky fill', smooth: false)
+      fill.set_attribute('architect_ai', 'size_mm', [d + 8000.0, 10000.0])
       heights = [2600, 3400, 2100, 4200, 2900, 3700, 2400, 5000, 3100, 2300, 3900, 2700]
       heights.each_with_index do |h, i|
         yv = -3600 + i * ((d + 7600) / heights.size)
@@ -195,7 +199,7 @@ module ArchitectAI
     # The rug's rings: the generated ring tile (textures/rug_rings.png) laid once across the rug's top, in its colour.
     # rug: the rug's instance (built by the room generator); p: its plan item; rgb: the rug colour.
     def self.rug_rings(rug, model, p, rgb)
-      tex = RoomGenerator.own_texture(model, 'Rug rings', 'rug_rings.png', rgb, 1800)
+      tex = RoomGenerator.own_texture(model, 'Rug rings', 'rug_rings.png', rgb.map { |v| [v * 1.25, 255].min }, 1800) # a light greige: the tile's rings read as darker lines
       lb = rug.definition.bounds
       o = Geom::Point3d.new(lb.min.x, lb.min.y, lb.max.z)
       rug.definition.entities.grep(Sketchup::Face).select { |fc| fc.normal.z > 0.5 }.each do |fc|

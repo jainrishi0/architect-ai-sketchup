@@ -118,7 +118,7 @@ module ArchitectAI
             t = tr * e.transformation
             k = e.get_attribute('architect_ai', 'kelvin')
             k = k ? k.to_f : kel
-            if name =~ /\A(Recessed downlight|Table lamp|Window glass|LED strip|Backlight strip|Chandelier candle|Sconce candle|Pendant shade|Window \d+ x \d+)/
+            if name =~ /\A(Recessed downlight|Table lamp|Window glass|Daylight panel|Sky fill|LED strip|Backlight strip|Chandelier candle|Sconce candle|Pendant shade|Window \d+ x \d+)/
               b = Geom::BoundingBox.new
               e.definition.entities.each { |x| b.add(x.bounds) if x.respond_to?(:bounds) }
               found << [Regexp.last_match(1), t, b, e, k]
@@ -139,6 +139,9 @@ module ArchitectAI
             { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.min).z + Procedural.mm(110))), 'watts' => 30, 'kelvin' => 2700, 'radius_mm' => 40 }
           when 'Chandelier candle', 'Sconce candle' # a candle-lamp flame just over the candle
             { 'kind' => 'POINT', 'location_mm' => mm.call(Geom::Point3d.new(c.x, c.y, (t * b.max).z + Procedural.mm(20))), 'watts' => 12, 'kelvin' => 2200, 'radius_mm' => 12 }
+          when 'Daylight panel', 'Sky fill' # a tiny marker group with the light's size on it: the daylight comes in through the opening (facing the room); the sky fill lights the backdrop from the room's side
+            sz = e.get_attribute('architect_ai', 'size_mm') || [b.height.to_mm.round, b.depth.to_mm.round]
+            { 'kind' => 'AREA', 'location_mm' => mm.call(c), 'direction' => (kind == 'Sky fill' ? [-1, 0, 0] : [1, 0, 0]), 'watts' => (kind == 'Sky fill' ? 400 : 1200), 'kelvin' => 5800, 'size_mm' => sz }
           when 'Backlight strip' # a strip standing up behind a panel's edge: it shines the way its maker wrote on it (out past the edge, a little forward)
             shine = Geom::Vector3d.new(*(e.get_attribute('architect_ai', 'shine') || [1, 0, 0])).transform(t).normalize.to_a.map { |v| v.round(4) }
             { 'kind' => 'AREA', 'location_mm' => mm.call(c), 'direction' => shine, 'watts' => (b.depth.to_mm / 1000.0 * 14).round(1), 'kelvin' => 2700, # (a glow in a gap, not a wash: 40 W/m burnt the edge out in Cycles)
