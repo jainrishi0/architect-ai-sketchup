@@ -547,7 +547,11 @@ module ArchitectAI
                                    finish(model, f['ceiling_colour'] || [240, 237, 232], roughness: 0.9), board: 'Ceiling, plaster', t: 20)
         built << 'floor' << 'walls' << 'ceiling'
       end
-      if feature?(f)
+      if OfficeRoom.wanted?(f) # an executive office's own back wall, window wall and dressing (office_room.rb)
+        otop = shell ? h - 40 : h
+        built.concat(OfficeRoom.build(g, model, f, w, d, otop, plan))
+        built << 'ceiling cove' if cove(g, model, f, w, d, otop)
+      elsif feature?(f)
         set, rough = FEATURES.fetch(f['feature_wall'], [nil, 0.8])
         anchor = plan.find { |p| %w[bed bed_single sofa].include?(p['kind']) }
         aw = anchor ? anchor['size'][0] + (anchor['platform'] ? 300 : 160) : 2000
