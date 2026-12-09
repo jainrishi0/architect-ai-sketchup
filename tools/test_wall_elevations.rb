@@ -85,6 +85,14 @@ ok 'key plan: the whole outline (returns too), every wall numbered, one marked',
    [k[:outline].size, k[:walls].size, k[:walls].count { |_, _, this, _| this }, k[:walls].find { |_, _, this, _| this }[3]], [6, 4, 1, 3]
 ok 'key plan: fits its box', k[:outline].flat_map { |a, b| a + b }.minmax.map { |c| c.round(3) }, [0.0, 16.0]
 
+ok 'inner point: an ordinary room keeps the middle of its box', D.inner_point(rect), [2000.0, 1500.0]
+ok 'inner point: a room with a nib and a column corner keeps it too', D.inner_point(jogged), [2000.0, 1440.0]
+ip = D.inner_point(ell)
+ok 'inner point: the middle of an L is on its notch wall, so the point moves into the room, well clear of every wall',
+   [D.inside_outline?(ip[0], ip[1], ell), D.edge_distance(ip[0], ip[1], ell) >= 1500, D.edge_distance(3000, 3000, ell).round], [true, true, 0]
+ip = D.inner_point(splay)
+ok 'inner point: a room with a splayed corner keeps the middle of its box (it is inside and clear)', ip, [2500.0, 2000.0]
+
 rows = D.sheet_rows([[100, 50], [120, 80], [90, 40], [200, 60], [30, 30]], 330.0, 6.0)
 ok 'sheet rows: a row breaks when the next drawing does not fit', rows.map { |r| r[:cells].map(&:first) }, [[0, 1, 2], [3, 4]]
 ok 'sheet rows: each drawing sits after the one before, a gap apart', rows[0][:cells].map { |_, x| x.round }, [0, 106, 232]

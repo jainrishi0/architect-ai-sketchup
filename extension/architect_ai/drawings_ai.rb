@@ -93,6 +93,7 @@ module ArchitectAI
       def cx = (x0 + x1) / 2.0
       def cy = (y0 + y1) / 2.0
       def height = z1 - z0
+      def inner = (@inner ||= DrawingsAI.inner_point(outline)) # a point well inside the room: (cx, cy) is on the notch wall of an L
     end
 
     def self.rooms
@@ -166,7 +167,7 @@ module ArchitectAI
         next unless e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'type') == 'zone' && e.get_attribute(DICT, 'room_id')
 
         r = rooms.find { |q| q.id == e.get_attribute(DICT, 'room_id') }
-        return [r.cx, r.cy, (r.z0 + r.z1) / 2] if r
+        return [r.inner[0], r.inner[1], (r.z0 + r.z1) / 2] if r
       end
       tr = model.edit_transform
       bb = Geom::BoundingBox.new
@@ -322,7 +323,8 @@ module ArchitectAI
             c = ctx.merge(sym: sym, owner: (counter += 1), flip: det3(t).negative?)
             # the words that say what it is: its name, its component's name and its tag, with those of the groups around it
             nm = [e.name, (e.definition.name if e.is_a?(Sketchup::ComponentInstance)), (e.layer.name unless e.layer.name == 'Layer0')]
-            c[:hint] = ([ctx[:hint]] + nm).compact.reject(&:empty?).join(' ')
+            # (a house, a storey or a room is no material: a storey called "Ground" made every wall in it earth fill)
+            c[:hint] = %w[house storey zone].include?(ty) ? ctx[:hint].to_s : ([ctx[:hint]] + nm).compact.reject(&:empty?).join(' ')
             c[:near] = nm.compact.reject(&:empty?).join(' ')
             c[:mat] = e.material if e.material
             if %w[part furniture opening].include?(ty) && c[:cls].nil?
@@ -873,15 +875,27 @@ module ArchitectAI
         next if f.n[2].abs > 0.2
 
         c = [f.outer.sum { |p| p[0] } / f.outer.size, f.outer.sum { |p| p[1] } / f.outer.size]
-        next unless in_poly?(c[0] + (f.n[0] * 30), c[1] + (f.n[1] * 30), room.outline)
+        share = room_share(f, room.outline)
+        next unless share.positive?
 
-        a = (loop_area(f.outer) - f.holes.sum { |h| loop_area(h) }) / 1e6
+        a = share * (loop_area(f.outer) - f.holes.sum { |h| loop_area(h) }) / 1e6
         m = matname(f.mat || 'unfinished')
         by[m] += a
         side = if (c[1] - room.y1).abs < 60 then 'N' elsif (c[1] - room.y0).abs < 60 then 'S' elsif (c[0] - room.x1).abs < 60 then 'E' elsif (c[0] - room.x0).abs < 60 then 'W' end
         sides[side][m] += a if side
       end
       [by, sides, !lining.empty?]
+    end
+
+    # The share (0 to 1) of an upright face that stands on this room's side of its wall. One wall face often runs on past
+    # a partition: by its middle alone it went whole to one room and not at all to the next; by the length of it that
+    # faces each room, every room gets its own part.
+    def self.room_share(f, outline, n = 96)
+      a, b = f.outer.minmax_by { |p| (p[1] * f.n[0]) - (p[0] * f.n[1]) } # its two ends in plan
+      (0...n).count do |i|
+        t = (i + 0.5) / n
+        in_poly?(a[0] + ((b[0] - a[0]) * t) + (f.n[0] * 30), a[1] + ((b[1] - a[1]) * t) + (f.n[1] * 30), outline)
+      end / n.to_f
     end
 
     def self.finish_row(room) = memo([:fin, room.id]) { finish_calc(room) }
@@ -1258,6 +1272,40 @@ module ArchitectAI
       rows.each_cons(2) { |a, b| b[:y] = a[:y] + a[:h] + gap } # a row's height is only known once it is full
       rows
     end
+
+    def self.inside_outline?(x, y, o)
+      c = false
+      o.each_with_index do |a, i|
+        b = o[(i + 1) % o.size]
+        c = !c if (a[1] > y) != (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])) + a[0]
+      end
+      c
+    end
+
+    def self.edge_distance(x, y, o)
+      o.each_with_index.map do |a, i|
+        b = o[(i + 1) % o.size]
+        dx = b[0] - a[0]
+        dy = b[1] - a[1]
+        l2 = (dx * dx) + (dy * dy)
+        t = l2.zero? ? 0.0 : ((((x - a[0]) * dx) + ((y - a[1]) * dy)) / l2).clamp(0.0, 1.0)
+        Math.hypot(x - (a[0] + (dx * t)), y - (a[1] + (dy * t)))
+      end.min
+    end
+
+    # A point well inside the room, for its name on a plan and for where its sections cut: the middle of its bounding box
+    # when that is in the room and clear of the walls (every ordinary room: nothing moves); else, of a 24 x 24 grid over
+    # the box, the point furthest from any wall. The middle of an L's box is on its notch wall.
+    def self.inner_point(outline)
+      o = outline.map { |p| [p[0].to_f, p[1].to_f] }
+      xs = o.map(&:first).minmax
+      ys = o.map(&:last).minmax
+      mid = [xs.sum / 2.0, ys.sum / 2.0]
+      return mid if inside_outline?(mid[0], mid[1], o) && edge_distance(mid[0], mid[1], o) >= 300
+
+      grid = (1..23).to_a.product((1..23).to_a).map { |i, j| [xs[0] + ((xs[1] - xs[0]) * i / 24.0), ys[0] + ((ys[1] - ys[0]) * j / 24.0)] }
+      grid.select { |x, y| inside_outline?(x, y, o) }.max_by { |x, y| edge_distance(x, y, o) } || mid
+    end
     # ---- end wall by wall
 
     # an outside wall is thicker: one on an axis that lies on the house's own outer face; a slanted wall is taken as one
@@ -1325,8 +1373,8 @@ module ArchitectAI
         d.text([tx, ty - (0.7 * k)], o['ref'].to_s.sub(/\A[A-Z]+-/, ''), size: 1.9, halo: true, bold: true)
       end
       # room name and area in the middle, furniture names on the pieces
-      d.text([room.cx, room.cy + (2.0 * k)], room.label.upcase, size: 3.0, bold: true, halo: true)
-      d.text([room.cx, room.cy - (2.0 * k)], area_text(room.area_m2), size: 2.4, halo: true)
+      d.text([room.inner[0], room.inner[1] + (2.0 * k)], room.label.upcase, size: 3.0, bold: true, halo: true)
+      d.text([room.inner[0], room.inner[1] - (2.0 * k)], area_text(room.area_m2), size: 2.4, halo: true)
       items_of(room).select { |i| i['kind'] == 'Furniture' }.each do |i|
         b = i['bbox']
         d.text([(b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0], i['name'], size: 1.7, halo: true)
@@ -1358,8 +1406,8 @@ module ArchitectAI
         d.text([room.x0, y], "#{l.size} x #{n}", size: 2.0, anchor: 'start')
       end
       ceil = finish_row(room)['ceiling']
-      d.text([room.cx, room.cy + (1.5 * k)], room.label.upcase, size: 2.6, bold: true, halo: true)
-      d.text([room.cx, room.cy - (2.5 * k)], "Ceiling: #{ceil['finish']} / FCL +#{fmt(room.height)}", size: 2.0, halo: true)
+      d.text([room.inner[0], room.inner[1] + (1.5 * k)], room.label.upcase, size: 2.6, bold: true, halo: true)
+      d.text([room.inner[0], room.inner[1] - (2.5 * k)], "Ceiling: #{ceil['finish']} / FCL +#{fmt(room.height)}", size: 2.0, halo: true)
       north_arrow(d, room.x1 + (15 * k), room.y1 + (2 * k), k)
       d.add_title(room.y0 - (12 * k))
       d
@@ -2667,7 +2715,7 @@ module ArchitectAI
       given = args['at_mm']
       given = given[side] if given.is_a?(Hash)
       p = args['point_mm']
-      base = %w[N S].include?(side) ? (p ? p[1] : room.cy) : (p ? p[0] : room.cx)
+      base = %w[N S].include?(side) ? (p ? p[1] : room.inner[1]) : (p ? p[0] : room.inner[0]) # through the room itself, not along the notch wall of an L
       (given || base).to_f
     end
 
