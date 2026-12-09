@@ -116,3 +116,11 @@ Not done: pieces built from ceo_office.py builders; one shared look module; offi
 - Latest render: A:\SKETCHUP\FurniMaker\test\office\blender_match\side_om_try09.png (photo left, render right), full frame om_try09.png. Settings: OM_SAMPLES=32, OM_EXPO=-1.3, OM_DAY=400.
 - Open, ranked: (1) chairs are Room Generator-like cushions, not tall-back upholstered shells at 820 mm; (2) window canopy and skyline still read as a flat grey sheet; (3) floor still glossy/grey; rug rings not visible; (4) dressing sparse vs photo (books, reel, clapperboard, framed sign, trailing plant); (5) monitor is a flat box; (6) poster picture light and tripod head bigger; (7) blade leg not reading; (8) no SketchUp build yet.
 - Not done: SketchUp export (export_skp_inputs.py method), library components, Room Generator write-back, install load check.
+
+## Status update 5 (office_match, harsh self-score about 7/10)
+- Latest: A:\SKETCHUP\FurniMaker\test\office\blender_match\side_om_try10.png (photo left, render right). Full frame om_try10.png.
+- Window: CC0 Poly Haven HDRI modern_buildings_2 (2k HDR) as the world, rotation 120 deg, strength 2.5, seen through the glass; the procedural backdrop is hidden. Licence and source: A:\SKETCHUP\FurniMaker\assets\hdri\LICENCE_NOTE.txt (CC0). Blinds top band only; no palm frond yet.
+- Visitor chairs: new visitor_chair() builder (one-piece shell, back about 820 mm at the rear, arms about 620, tight cushion, four slim walnut legs), rotations 152 and 208 deg.
+- Decanter amber.
+- Open, ranked: floor and rug warmth (floor still cool grey-brown, rug rings faint); dressing shelf-by-shelf not yet matched; palm frond at glass; monitor flat; pendant downlight warmth; part IoU not re-measured since the window change.
+- Not started: step 6, SketchUp export (copy export_skp_inputs.py and build_aurelia_skp.rb method), run_wait.ps1 build, library components, Room Generator write-back, install load check.
