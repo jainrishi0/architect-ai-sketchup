@@ -1134,24 +1134,28 @@ module ArchitectAI
       sw, sh = 841.0, 594.0
       n = walls.size
       gx = 16.0
-      colw = (sw - 40 - ((n - 1) * gx)) / n
-      eh = colw / (420.0 / 297.0)
-      vhh = [colw * vh / vw, sh - 70 - eh - 60].min
+      cols = [n, 4].min # more than four walls: rows of four, an elevation over its view in each
+      bands = (n / cols.to_f).ceil
+      colw = (sw - 40 - ((cols - 1) * gx)) / cols
+      band = (sh - 34 - 30) / bands # the height one row of walls may take
+      eh = [colw / (420.0 / 297.0), (band - 36) * 0.45].min
+      vhh = [colw * vh / vw, band - eh - 36].min
       body = +text(20, 22, "#{room.label.upcase}  —  WALL ELEVATIONS AND VIEWS", size: 8, weight: 600, spacing: 0.8)
       names = { 'N' => 'NORTH WALL', 'E' => 'EAST WALL', 'S' => 'SOUTH WALL', 'W' => 'WEST WALL' }
       by_n.each_value { |w| names[w[:n]] = "#{w[:curved] ? 'CURVED ' : ''}WALL #{w[:n]}, LOOKING #{w[:bearing]}" }
       walls.each_with_index do |side, k|
-        x = 20 + (k * (colw + gx))
+        x = 20 + ((k % cols) * (colw + gx))
+        y0 = 34 + ((k / cols) * band)
         e = elev[2]['elevations'].find { |el| el['wall'] == side }
         svgf = e && e['files'] && e['files']['svg']
         if svgf
           # the elevation writer may add a folder (elevations/<room>/): point at the file where it really is
           rel = File.expand_path(svgf).tr('\\', '/').sub("#{File.expand_path(dir).tr('\\', '/')}/", '')
-          body << %(<image href="#{esc(rel)}" x="#{f1(x)}" y="34" width="#{f1(colw)}" height="#{f1(eh)}" preserveAspectRatio="xMidYMid meet"/>)
+          body << %(<image href="#{esc(rel)}" x="#{f1(x)}" y="#{f1(y0)}" width="#{f1(colw)}" height="#{f1(eh)}" preserveAspectRatio="xMidYMid meet"/>)
         end
-        body << %(<rect x="#{f1(x)}" y="34" width="#{f1(colw)}" height="#{f1(eh)}" fill="none" stroke="#ccc" stroke-width="0.3"/>)
-        body << text(x, 34 + eh + 9, "#{k + 1}  ELEVATION — #{names[side]}", size: 4.2, weight: 600, spacing: 0.4)
-        vy = 34 + eh + 18
+        body << %(<rect x="#{f1(x)}" y="#{f1(y0)}" width="#{f1(colw)}" height="#{f1(eh)}" fill="none" stroke="#ccc" stroke-width="0.3"/>)
+        body << text(x, y0 + eh + 9, "#{k + 1}  ELEVATION — #{names[side]}", size: 4.2, weight: 600, spacing: 0.4)
+        vy = y0 + eh + 18
         if views[side]
           FileUtils.cp(views[side], File.join(dir, File.basename(views[side]))) unless File.dirname(File.expand_path(views[side])) == File.expand_path(dir)
           body << image(views[side], x, vy, colw, vhh)

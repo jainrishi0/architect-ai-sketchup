@@ -130,6 +130,36 @@ ok 'a half-round end drawn as 12 facets is one curved wall, not 12', [w.size, cw
 ok 'the curved wall is seen as deep as the room is from its chord (3000)', cw[:strips].map { |t| t[2].round }.uniq, [3000]
 ok 'a window on a facet of the curve is on the curved wall', D.on_wall?(cw, 1500 + (1580 * Math.cos(1.2)), 3000 + (1580 * Math.sin(1.2)), 120), true
 oct = [[0, 0], [4000, 0], [4000, 2000], [3300, 2700], [2300, 2700], [1700, 2700], [700, 2700], [0, 2000]]
+midd = ->(x) { (x[:strips].find { |t0, t1, _| (x[:len] / 2.0).between?(t0, t1) } || [0, 0, 0]).last }
+circle = ->(r, n) { (0...n).map { |q| [r * Math.cos(2 * Math::PI * q / n), r * Math.sin(2 * Math::PI * q / n)] } }
+[[3000, 24], [2000, 16], [6000, 64]].each do |r, n|
+  w = D.walls_of(circle.(r, n))
+  ok "a round room of #{n} facets (r #{r}) is two half-round walls on their chords, bowing out (back r), seen deep into the room at the middle",
+     [w.size, w.all? { |x| x[:curved] }, w.map { |x| (x[:len] / (2.0 * r)).round(1) }, w.map { |x| (x[:back] / r).round(1) }, w.all? { |x| midd.(x) > r / 2 }], [2, true, [1.0, 1.0], [1.0, 1.0], true]
+end
+three = circle.(3000, 24).reject.with_index { |_, i| i == 5 }
+w = D.walls_of(three)
+ok 'a round room with one long facet: every curved wall bows out of the room, and every wall is seen deep into it at its middle',
+   [w.select { |x| x[:curved] }.all? { |x| x[:back] > 1000 }, w.all? { |x| midd.(x) > 1000 }], [true, true]
+l1 = [[0, 0], [6000, 0], [6000, 3000], [3000, 3000], [3000, 6000], [0, 6000]]
+l2 = [[0, 0], [6000, 0], [6000.001, 3000], [3000, 3000], [3000, 6000], [0, 6000]]
+ok 'wall numbers do not change when a corner moves 0.001 mm', D.walls_of(l1).map { |x| x[:bearing] }, D.walls_of(l2).map { |x| x[:bearing] }
+stad = [[0, 0], [4000, 0]] + (1..7).map { |q| a = -Math::PI / 2 + (Math::PI * q / 8); [4000 + (1500 * Math.cos(a)), 1500 + (1500 * Math.sin(a))] } +
+       [[4000, 3000], [0, 3000]] + (1..7).map { |q| a = Math::PI / 2 + (Math::PI * q / 8); [1500 * Math.cos(a), 1500 + (1500 * Math.sin(a))] }
+w = D.walls_of(stad)
+ok 'a stadium room: two straight walls and two curved ends, the second end across the outline start joined up', [w.size, w.count { |x| x[:curved] }], [4, 2]
+wrap = [[1000, -250], [2000, -250], [2000, -500], [3000, -500], [3000, 3000], [0, 3000], [0, 0], [1000, 0]]
+ok 'steps across the outline start do not add up either: no wall lies 300 or more off its plane', D.walls_of(wrap).map { |x| x[:back] }.max < 300, true
+conc = [[0, 0], [6000, 0], [6000, 3000]] + (1..7).map { |q| a = Math::PI * q / 16; [6000 - (2000 * Math.sin(a)), 3000 + (2000 * (1 - Math.cos(a)))] } + [[4000, 5000], [0, 5000]]
+cw = D.walls_of(conc).find { |x| x[:curved] }
+mid = [6000 - (2000 * Math.sin(Math::PI / 4)), 3000 + (2000 * (1 - Math.cos(Math::PI / 4)))]
+ok 'a window on a curve bowing into the room is on its curved wall', cw && D.on_wall?(cw, mid[0] + 80, mid[1] + 80, 120), true
+spl = [[0, 0], [5000, 0], [5000, 2000], [3000, 4000], [0, 4000]]
+ok 'a splayed room is a few renders, not dozens (strips in all)', D.walls_of(spl).sum { |x| x[:strips].size } <= 12, true
+wedge = [[0, 0], [20_000, 0], [20_000, 2000], [0, 12_000]]
+ok 'a long wedge too', D.walls_of(wedge).sum { |x| x[:strips].size } <= 40, true
+nib = [[0, 0], [4000, 0], [4000, 3000], [2100, 3000], [2100, 2700], [1900, 2700], [1900, 3000], [0, 3000]]
+ok 'inner point: a room with a small nib in its north wall keeps the middle of its box', D.inner_point(nib), [2000.0, 1500.0]
 ok 'two 45-degree splays either side of a wall are not a curve', D.walls_of(oct).count { |x| x[:curved] }, 0
 
 # a wall face 6000 x 2700 running on past a partition at x 3000; the room in front of it is y > 0
@@ -143,6 +173,9 @@ door = [[0, 0, 0], [4000, 0, 0], [4000, 0, 2100], [4900, 0, 2100], [4900, 0, 0],
 ok 'finish area: a door cut into the face outline is taken off its own room only (8.10 and 6.21 m2)',
    [D.face_area_in(door, [], [0, 1, 0], ra), D.face_area_in(door, [], [0, 1, 0], rb)].map { |x| (x / 1e6).round(2) }, [8.1, 6.21]
 ok 'finish area: a face looking away from the room counts nothing', D.face_area_in(face, [], [0, -1, 0], ra), 0.0
+
+ok 'finish area: a partition at 3010 splits a face exactly (8.127 and 8.073 m2)',
+   [D.face_area_in(face, [], [0, 1, 0], [[0, 0], [3010, 0], [3010, 3000], [0, 3000]]), D.face_area_in(face, [], [0, 1, 0], [[3010, 0], [6000, 0], [6000, 3000], [3010, 3000]])].map { |x| (x / 1e6).round(3) }, [8.127, 8.073]
 
 puts "#{$n - $fails}/#{$n} passed"
 exit($fails.zero? ? 0 : 1)

@@ -404,7 +404,7 @@ UI.start_timer(5, false) do
       lost = hrefs.reject { |h| File.file?(File.expand_path(h, File.dirname(svg))) }
       els = data['elevations']
       bad = els.reject { |el| (x = File.read(el['files']['svg'], encoding: 'utf-8')).include?('Not to scale') && !x.include?('Scale 1:') && !x.include?('ARCHITECT AI') }
-      els.size == 6 && els.all? { |el| el['wall'].is_a?(Integer) } && lost.empty? && bad.empty? && t.include?('WALL 1, LOOKING S') ? true : [els.size, lost, bad.map { |el| el['wall'] }]
+      els.size == 6 && data['views'].size == 6 && hrefs.size >= 12 && els.all? { |el| el['wall'].is_a?(Integer) && el['scale'] == 'NTS' } && lost.empty? && bad.empty? && t.include?('WALL 1, LOOKING S') ? true : [els.size, data['views'].size, hrefs.size, lost, bad.map { |el| el['wall'] }]
     end
     check.call('feet and inches: the same plan reads 13\' 1 1/2" across, and no millimetre figure') do
       set_units.call(0, 1)

@@ -1123,11 +1123,12 @@ module ArchitectAI
     COMPASS_REACH_MM = 1000.0 # a corner, or a stretch of the bounding box outside the room, further than this inside the box is a notch
     CURVE_FACET_MM = 1500.0 # facets shorter than this, each turning less than CURVE_TURN_DEG, three or more: one curved wall
     CURVE_TURN_DEG = 25.0
+    CURVE_MAX_DEG = 180.0 # an arc spans at most a half round (its bends and one facet's own): a round room is two curved walls
     BEARINGS = %w[N NE E SE S SW W NW].freeze
 
     # the outline counter-clockwise, without repeated points (a closed ring's last point, a doubled corner) and without
-    # points on a straight run (one point goes at a time, each checked against the neighbours it then has), starting at
-    # its sharpest corner (so no wall and no curve runs across the start)
+    # points on a straight run (one point goes at a time, each checked against the neighbours it then has); it keeps its
+    # own start, so a wall's number does not change when a corner moves a fraction of a millimetre
     def self.clean_outline(outline)
       o = outline.map { |p| [p[0].to_f, p[1].to_f] }
       o = o.each_with_index.reject { |p, i| o.size > 1 && Math.hypot(p[0] - o[i - 1][0], p[1] - o[i - 1][1]) < 1.0 }.map(&:first)
@@ -1142,13 +1143,7 @@ module ArchitectAI
         o.delete_at(i)
       end
       o.reverse! if (0.5 * o.each_with_index.sum { |a, i| (b = o[(i + 1) % o.size]) && ((a[0] * b[1]) - (b[0] * a[1])) }).negative?
-      turn = lambda do |i|
-        a = o[i - 1]
-        p = o[i]
-        b = o[(i + 1) % o.size]
-        Math.atan2(((p[0] - a[0]) * (b[1] - p[1])) - ((p[1] - a[1]) * (b[0] - p[0])), ((p[0] - a[0]) * (b[0] - p[0])) + ((p[1] - a[1]) * (b[1] - p[1]))).abs
-      end
-      o.rotate(o.each_index.max_by { |i| [turn.call(i).round(6), -i] } || 0)
+      o
     end
 
     # Can four compass views show the room? Yes when every wall is on an axis and nothing of the room's bounding box
@@ -1191,13 +1186,13 @@ module ArchitectAI
         e = { a: a, b: b, len: len, v: [(b[1] - a[1]) / len, (a[0] - b[0]) / len, 0.0] }
         same_wall?(runs.last, e) ? runs.last << e : runs << [e]
       end
-      runs.last.concat(runs.shift) if runs.size > 1 && same_wall?(runs.last, runs.first.first)
+      runs.last.concat(runs.shift) if runs.size > 1 && same_wall?(runs.last, runs.first.first) && runs.first.all? { |e| on_plane?(runs.last.first, e) }
       curves(runs).each_with_index.map do |parts, i|
         curved = parts.any? { |e| ((e[:v][0] * parts[0][:v][0]) + (e[:v][1] * parts[0][:v][1])) < 0.9995 }
-        if curved # drawn on its chord
+        if curved # drawn on its chord (curves() keeps a curve under CURVE_MAX_DEG, so the chord has a length and a side)
           a0 = parts.first[:a]
           b0 = parts.last[:b]
-          l = Math.hypot(b0[0] - a0[0], b0[1] - a0[1])
+          l = [Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), 1e-6].max
           ref = { a: a0, v: [(b0[1] - a0[1]) / l, (a0[0] - b0[0]) / l, 0.0] }
         else
           ref = parts.max_by { |e| e[:len] }
@@ -1206,7 +1201,8 @@ module ArchitectAI
         off = ->(p) { ((p[0] - ref[:a][0]) * v[0]) + ((p[1] - ref[:a][1]) * v[1]) }
         a, b = [parts.first[:a], parts.last[:b]].map { |p| [p[0] - (v[0] * off.call(p)), p[1] - (v[1] * off.call(p))] }
         w = { n: i + 1, a: a, b: b, len: Math.hypot(b[0] - a[0], b[1] - a[1]), v: v, bearing: BEARINGS[((Math.atan2(v[0], v[1]) * 4 / Math::PI).round) % 8],
-              back: [parts.flat_map { |e| [off.call(e[:a]), off.call(e[:b])] }.max, 0.0].max, curved: curved }
+              back: [parts.flat_map { |e| [off.call(e[:a]), off.call(e[:b])] }.max, 0.0].max, curved: curved,
+              front: [-parts.flat_map { |e| [off.call(e[:a]), off.call(e[:b])] }.min, 0.0].max } # how far a piece stands before its plane
         w[:strips] = wall_strips(o, w)
         w[:depth] = w[:strips].map(&:last).max
         w
@@ -1217,25 +1213,44 @@ module ArchitectAI
     # to a wall that wanders off), starting near where the last piece ended
     def self.same_wall?(run, e)
       l = run&.last or return false
-      f = run.first
-      par = ->(x) { ((x[:v][0] * e[:v][0]) + (x[:v][1] * e[:v][1])) > 0.9995 }
-      par.call(l) && par.call(f) && (((e[:a][0] - f[:a][0]) * f[:v][0]) + ((e[:a][1] - f[:a][1]) * f[:v][1])).abs < WALL_MIN_MM &&
-        Math.hypot(e[:a][0] - l[:b][0], e[:a][1] - l[:b][1]) < 3 * WALL_MIN_MM
+      ((l[:v][0] * e[:v][0]) + (l[:v][1] * e[:v][1])) > 0.9995 && on_plane?(run.first, e) && Math.hypot(e[:a][0] - l[:b][0], e[:a][1] - l[:b][1]) < 3 * WALL_MIN_MM
     end
 
-    # runs of three or more short single-edge walls that each turn a little the same way become one run (a curved wall)
+    # e is parallel to f and its plane within WALL_MIN_MM of f's
+    def self.on_plane?(f, e)
+      ((f[:v][0] * e[:v][0]) + (f[:v][1] * e[:v][1])) > 0.9995 && (((e[:a][0] - f[:a][0]) * f[:v][0]) + ((e[:a][1] - f[:a][1]) * f[:v][1])).abs < WALL_MIN_MM
+    end
+
+    # runs of three or more short single-edge walls that each turn a little the same way become one run (a curved wall),
+    # turning CURVE_MAX_DEG at most; a curve running across the outline's start is joined up as walls are
     def self.curves(runs)
       bend = ->(p, q) { Math.atan2((p[:v][0] * q[:v][1]) - (p[:v][1] * q[:v][0]), (p[:v][0] * q[:v][0]) + (p[:v][1] * q[:v][1])) * 180 / Math::PI }
+      fits = lambda do |g, e| # e carries the curve g on
+        t = bend.call(g[:parts].last, e)
+        t.abs.between?(0.5, CURVE_TURN_DEG) && (g[:sign].nil? || (t <=> 0) == g[:sign]) && g[:turn] + (2 * t.abs) <= CURVE_MAX_DEG + 1e-6
+      end
       groups = []
       runs.each do |r|
         g = groups.last
         facet = r.size == 1 && r[0][:len] < CURVE_FACET_MM
-        t = g && g[:facet] && facet ? bend.call(g[:parts].last, r[0]) : nil
-        if t && t.abs.between?(0.5, CURVE_TURN_DEG) && (g[:sign].nil? || (t <=> 0) == g[:sign])
+        if g && g[:facet] && facet && fits.call(g, r[0])
+          t = bend.call(g[:parts].last, r[0])
           g[:parts] << r[0]
           g[:sign] = t <=> 0
+          g[:turn] += t.abs
         else
-          groups << { parts: r, facet: facet, sign: nil }
+          groups << { parts: r, facet: facet, sign: nil, turn: 0.0 }
+        end
+      end
+      first = groups.first
+      last = groups.last
+      if groups.size > 1 && first[:facet] && last[:facet] && fits.call(last, first[:parts][0])
+        whole = last[:parts] + first[:parts]
+        turn = whole.each_cons(2).sum { |p, q| bend.call(p, q).abs }
+        signs = whole.each_cons(2).map { |p, q| bend.call(p, q) <=> 0 }.uniq
+        if turn + (turn / (whole.size - 1)) <= CURVE_MAX_DEG + 1e-6 && signs.size == 1 && whole.each_cons(2).all? { |p, q| bend.call(p, q).abs.between?(0.5, CURVE_TURN_DEG) }
+          last[:parts] = whole
+          groups.shift
         end
       end
       groups.flat_map { |g| g[:facet] && g[:parts].size < 3 ? g[:parts].map { |e| [e] } : [g[:parts]] }
@@ -1252,7 +1267,7 @@ module ArchitectAI
       strips = []
       split = lambda do |t0, t1, level|
         ds = [0.001, 0.25, 0.5, 0.75, 0.999].map { |f| at.call(t0 + ((t1 - t0) * f)) }
-        if ds.max - ds.min > 100 && t1 - t0 > 200 && level < 6
+        if ds.max - ds.min > 300 && t1 - t0 > 400 && level < 3
           m = (t0 + t1) / 2.0
           split.call(t0, m, level + 1)
           split.call(m, t1, level + 1)
@@ -1261,7 +1276,14 @@ module ArchitectAI
         end
       end
       ts.each_cons(2) { |t0, t1| split.call(t0, t1, 0) }
-      strips.each_with_object([]) { |s, out| out.any? && (out.last[2] - s[2]).abs < 1.0 ? out.last[1] = s[1] : out << s.dup }
+      strips.each_with_object([]) do |s, out| # each strip is one render: neighbours within 300 of each other are one, at the lesser depth
+        if out.any? && (out.last[2] - s[2]).abs < 300.0
+          out.last[1] = s[1]
+          out.last[2] = [out.last[2], s[2]].min
+        else
+          out << s.dup
+        end
+      end
     end
 
     # how far the room reaches back from a point of a wall's plane: a sight line from 1 mm outside the plane, along -v,
@@ -1290,7 +1312,7 @@ module ArchitectAI
       dx = x - w[:a][0]
       dy = y - w[:a][1]
       along = ((dx * (w[:b][0] - w[:a][0])) + (dy * (w[:b][1] - w[:a][1]))) / w[:len]
-      along.between?(-60.0, w[:len] + 60.0) && ((dx * w[:v][0]) + (dy * w[:v][1])).between?(-tol, tol + w[:back])
+      along.between?(-60.0, w[:len] + 60.0) && ((dx * w[:v][0]) + (dy * w[:v][1])).between?(-tol - w[:front].to_f, tol + w[:back])
     end
 
     # looking square at one wall from inside: thick = how far past the room face the view reaches (the wall itself);
@@ -1354,8 +1376,8 @@ module ArchitectAI
     end
 
     # A point well inside the room, for its name on a plan and for where its sections cut: the middle of its bounding box
-    # when that is in the room and nearly as clear of the walls as any point of it (every ordinary room, a closet, a
-    # corridor: nothing moves); else, of a 48 x 48 grid over the box, the clearest point, the one nearest the middle of
+    # when that is in the room and 300 clear of the walls, or nearly as clear as any point of it (every ordinary room,
+    # a closet, a corridor: nothing moves); else, of a 48 x 48 grid over the box, the clearest point, the one nearest the middle of
     # those. The middle of an L's box is on its notch wall.
     def self.inner_point(outline)
       o = outline.map { |p| [p[0].to_f, p[1].to_f] }
@@ -1365,7 +1387,7 @@ module ArchitectAI
       grid = (1..47).to_a.product((1..47).to_a).map { |i, j| [xs[0] + ((xs[1] - xs[0]) * i / 48.0), ys[0] + ((ys[1] - ys[0]) * j / 48.0)] }
                     .select { |x, y| inside_outline?(x, y, o) }.map { |x, y| [x, y, edge_distance(x, y, o)] }
       best = grid.map(&:last).max.to_f
-      return mid if grid.empty? || (inside_outline?(mid[0], mid[1], o) && edge_distance(mid[0], mid[1], o) >= 0.9 * best)
+      return mid if grid.empty? || (inside_outline?(mid[0], mid[1], o) && edge_distance(mid[0], mid[1], o) >= [300.0, 0.9 * best].min)
 
       grid.max_by { |x, y, dist| [(dist / 10).round, -Math.hypot(x - mid[0], y - mid[1])] }.first(2)
     end
@@ -1373,7 +1395,7 @@ module ArchitectAI
     # mm2 of an upright face (outer loop and holes as 3D points, normal n into the room) on this room's side of its wall:
     # one wall face often runs on past a partition, and a door or a window in it is in one room only. The face is cut
     # into the stretches along it that face the room; each stretch's area is the outline's less the holes'.
-    def self.face_area_in(outer, holes, n, outline, samples = 96)
+    def self.face_area_in(outer, holes, n, outline)
       e = [-n[1], n[0]]
       l = Math.hypot(e[0], e[1])
       return 0.0 if l < 1e-6
@@ -1384,12 +1406,22 @@ module ArchitectAI
       return 0.0 if hi - lo < 1e-6
 
       a = outer.min_by(&u)
-      step = (hi - lo) / samples
-      ins = (0...samples).map do |i|
-        t = (i + 0.5) * step
-        inside_outline?(a[0] + (e[0] * t) + (n[0] * 30), a[1] + (e[1] * t) + (n[1] * 30), outline)
+      at = ->(t) { [a[0] + (e[0] * t) + (n[0] * 30), a[1] + (e[1] * t) + (n[1] * 30)] } # 30 before the face, t along it from its start
+      # the face's line crosses the room's outline here: between two crossings it is in the room or out of it all the way
+      cuts = outline.each_with_index.filter_map do |c, i|
+        q = outline[(i + 1) % outline.size]
+        p0 = at.call(0.0)
+        dx = q[0] - c[0]
+        dy = q[1] - c[1]
+        den = (e[0] * dy) - (e[1] * dx)
+        next if den.abs < 1e-9
+
+        t = (((c[0] - p0[0]) * dy) - ((c[1] - p0[1]) * dx)) / den
+        s = (((c[0] - p0[0]) * e[1]) - ((c[1] - p0[1]) * e[0])) / den
+        t if s.between?(0.0, 1.0) && t > 0 && t < hi - lo
       end
-      spans = ins.each_with_index.chunk_while { |(p, _), (q, _)| p == q }.select { |c| c[0][0] }.map { |c| [lo + (c[0][1] * step), lo + ((c[-1][1] + 1) * step)] }
+      ts = ([0.0, hi - lo] + cuts).sort
+      spans = ts.each_cons(2).select { |t0, t1| t1 - t0 > 1e-6 && inside_outline?(*at.call((t0 + t1) / 2.0), outline) }.map { |t0, t1| [lo + t0, lo + t1] }
       spans.sum { |u0, u1| area3(clip_u(outer, u, u0, u1)) - holes.sum { |h| area3(clip_u(h, u, u0, u1)) } }
     end
 
@@ -2905,7 +2937,7 @@ module ArchitectAI
         k, d = fit_scale(room, ->(kk) { elevation_drawing(room, shapes, side, kk, number) }, [420.0, 297.0])
         name = "#{base}_elevation_#{SIDE_NAMES[side].downcase}"
         fs = write_drawing(room, d, dir, name, number, args)
-        files << { 'wall' => side, 'name' => d.title, 'scale' => "1:#{k}", 'files' => fs, 'openings' => openings_of(room).count { |o| o['side'] == side } }
+        files << { 'wall' => side, 'name' => d.title, 'scale' => nts ? 'NTS' : "1:#{k}", 'files' => fs, 'openings' => openings_of(room).count { |o| o['side'] == side } }
         specs << scene_spec(room, :elevation, side, view, nil, dir, base)
       end
       scenes = args['scenes'] == false ? [] : make_scenes(specs, png: args['png'] != false)
@@ -2949,7 +2981,7 @@ module ArchitectAI
         k, d = fit_scale(room, ->(kk) { wall_elevation_drawing(room, shapes, w, view, all, kk, number) }, [420.0, 297.0])
         name = "#{base}_elevation_wall_#{w[:n]}"
         fs = write_drawing(room, d, dir, name, number, args)
-        files << { 'wall' => w[:n], 'looking' => w[:bearing], 'length_mm' => w[:len].round, 'name' => d.title, 'scale' => "1:#{k}", 'files' => fs, 'openings' => openings_on(room, w).size }
+        files << { 'wall' => w[:n], 'looking' => w[:bearing], 'length_mm' => w[:len].round, 'name' => d.title, 'scale' => nts ? 'NTS' : "1:#{k}", 'files' => fs, 'openings' => openings_on(room, w).size }
         mid = [(w[:a][0] + w[:b][0]) / 2.0, (w[:a][1] + w[:b][1]) / 2.0]
         shallow = w[:strips].map(&:last).min # the scene has one cut plane: at the room's shallowest reach, so it stays inside the room
         near = [mid[0] - (w[:v][0] * (shallow - 1)), mid[1] - (w[:v][1] * (shallow - 1)), room.z0]
