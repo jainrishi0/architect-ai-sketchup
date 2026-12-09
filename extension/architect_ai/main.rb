@@ -3,7 +3,7 @@ require 'json'
 # runner) and the other files still load: one broken file never takes the whole extension down. The owner is told
 # which file failed once SketchUp is up. (tools/build_rbz.py --install checks every file before installing.)
 $architect_ai_load_errors = []
-%w[hidden_spawn bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai model_detail model_drawings simulation climate_sheets cad_sheets ai_design workspace render_studio render_ai ai_view_render ai_studio present actions panel furnimaker product_link studio3d curved room_generator office_room room_refs design_reader vray_lights photo_match mcp commander ar_export render_export motion package procedural/procedural modelling_tools].each do |f|
+%w[hidden_spawn bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai model_detail model_drawings simulation climate_sheets cad_sheets ai_design workspace render_studio render_ai ai_view_render ai_studio present deck actions panel furnimaker product_link studio3d curved room_generator office_room room_refs design_reader vray_lights photo_match mcp commander ar_export render_export motion package procedural/procedural modelling_tools].each do |f|
   begin
     require_relative f
   rescue ScriptError, StandardError => e

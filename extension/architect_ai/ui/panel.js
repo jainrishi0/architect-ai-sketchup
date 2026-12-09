@@ -4708,7 +4708,7 @@ function sunDay(date, lat, lon, off) {
           <p class="hint pr-sty-say" role="status"></p></section>
         <section class="glass rn-card"><h3 class="rn-h">${ic("layout")}Presentation views <small>SketchUp scenes and 4K pictures</small></h3>
           <div class="row wrap">${KIND.map(([k, l]) => `<label class="inline"><input type="checkbox" class="pr-kind" value="${k}" checked> ${l}</label>`).join("")}</div>
-          <div class="row wrap"><label>Rooms <select class="pr-rooms"><option value="">Main rooms</option></select></label><button type="button" class="primary pr-views">Create views</button></div></section>
+          <div class="row wrap"><label>Rooms <select class="pr-rooms"><option value="">Main rooms</option></select></label><button type="button" class="primary pr-views">Create views</button><button type="button" class="pr-deck" title="A cover, the plan and dollhouse views, and each room's drawing sheet and board, a slide each">PowerPoint deck</button></div></section>
         <section class="glass rn-card"><h3 class="rn-h">${ic("doc")}Sheets <small>SVG, PNG and PDF</small></h3>
           <div class="row wrap"><label>Room <select class="pr-room"><option value="">Selected room (or the main bedroom)</option></select></label>
             <button type="button" data-sheet="present_room_axon_sheet">Labelled room section</button><button type="button" data-sheet="present_board">Elevations + views board</button></div>
@@ -4733,7 +4733,7 @@ function sunDay(date, lat, lon, off) {
         if (!r.ok) sayP(r.text || "Build a house first: views and sheets are made from it.", false);
       };
       const stamp = () => `?v=${Date.now()}`; // the same file names are written again: never show a cached picture
-      const opens = (files) => Object.entries(files || {}).filter(([k, v]) => v && /^(png|pdf|svg)$/.test(k)).map(([k, v]) => `<button type="button" class="link" data-open="${esc(v)}">Open ${k.toUpperCase()}</button>`).join(" ");
+      const opens = (files) => Object.entries(files || {}).filter(([k, v]) => v && /^(png|pdf|svg|pptx)$/.test(k)).map(([k, v]) => `<button type="button" class="link" data-open="${esc(v)}">Open ${k.toUpperCase()}</button>`).join(" ");
       const fig = (title, png, files) => `<figure class="rd-fig pr-fig">${png ? `<img src="${esc(fileUrl(png) + stamp())}" alt="${esc(title)}" loading="lazy">` : '<div class="rd-nopic">No picture</div>'}<figcaption><b>${esc(title)}</b><br>${opens(files || { png })}</figcaption></figure>`;
       const show = (a, d) => {
         const out = q(".pr-out");
@@ -4761,6 +4761,10 @@ function sunDay(date, lat, lon, off) {
           sayP(r.text, !r.ok);
           if (r.ok) syncStyle(r.data);
           return;
+        }
+        if (b.classList.contains("pr-deck")) {
+          const v = q(".pr-rooms").value;
+          return run(b, "present_deck", v ? { rooms: [v] } : {});
         }
         if (b.classList.contains("pr-views")) {
           const kinds = [...pr.querySelectorAll(".pr-kind:checked")].map((x) => x.value);

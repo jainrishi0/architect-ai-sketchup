@@ -895,7 +895,7 @@ module ArchitectAI
 
     # Opens a drawing, sheet, render or video ARCHITECT AI wrote, in the default app: only files inside its own output folders.
     OPEN_DIRS = %r{/(ArchitectAI Renders|ArchitectAI|[^/]*_drawings|[^/]*_climate_sheets|[^/]*_cad_sheets|[^/]*_present)/}i
-    OPEN_EXT = %w[.svg .dxf .pdf .png .jpg .jpeg .mp4 .html .csv .exr].freeze
+    OPEN_EXT = %w[.svg .dxf .pdf .png .jpg .jpeg .mp4 .html .csv .exr .pptx].freeze
     def self.open_file(args, &done)
       guard(done) do
         path = File.expand_path(args['path'].to_s)
@@ -1032,7 +1032,7 @@ module ArchitectAI
     NEEDS_UNITS = %w[build_room build_demo_room upgrade_room furnish_room insert_furniture design_furniture furniture_variations update_furniture furniture_brief house_documents house_scenes project_pipeline
                      import_cad drawings presentation_views boq boq_export furniture_schedule furniture_schedule_export
                      house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
-                     floor_set floor_add plan_tool_apply presets_add presets_remove presets_import_folder presets_apply presets_previews_build object_flip object_rotate object_align object_duplicate object_replace object_delete layers_regenerate object_set object_material_replace object_material_adjust render_ai_cameras render_ai_walkthrough render_ai_storyboard sim_sun_set sim_shadow_study drawings_space_section drawings_room_elevations drawings_room_wall_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet house_apply_concept house_keep house_restore house_undo house_instruct house_design house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_budget room_refs_add room_refs_remove room_refs_generate assets_use present_views present_room_axon_sheet present_furniture_sheet present_board].freeze
+                     floor_set floor_add plan_tool_apply presets_add presets_remove presets_import_folder presets_apply presets_previews_build object_flip object_rotate object_align object_duplicate object_replace object_delete layers_regenerate object_set object_material_replace object_material_adjust render_ai_cameras render_ai_walkthrough render_ai_storyboard sim_sun_set sim_shadow_study drawings_space_section drawings_room_elevations drawings_room_wall_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet house_apply_concept house_keep house_restore house_undo house_instruct house_design house_rcp house_package house_coohom_export house_coohom_import ai_plan ai_reference plan_edit plan_use ai_design_apply ai_design_chat ai_furniture_photo ai_design_add_pieces ai_restyle_piece ai_piece_sheet project_budget room_refs_add room_refs_remove room_refs_generate assets_use present_views present_room_axon_sheet present_furniture_sheet present_board present_deck].freeze
 
     def self.house_documents(args, &done) = House.documents(args, &done)
     def self.house_scenes(args, &done) = House.scenes(args, &done)
@@ -1072,7 +1072,7 @@ module ArchitectAI
                 sim_report sim_sun_set sim_shadow_study climate_sheets_build climate_sheets_spec_from_prompt climate_sheets_list site_search site_sun_view
                 render_caps render_estimate render_start render_status render_cancel render_gallery render_open render_cameras render_pause render_resume
                 render_ai_caps render_ai_direct render_ai_status render_ai_cancel render_ai_cameras render_ai_walkthrough render_ai_storyboard render_ai_enhance ai_view_render_start ai_view_render_status ai_view_render_cancel ai_concept_start ai_video_start ai_day_night_start ai_render_batch ai_board_start ai_studio_open open_file project_open
-                present_style present_restore present_views present_room_axon_sheet present_furniture_sheet present_board
+                present_style present_restore present_views present_room_axon_sheet present_furniture_sheet present_board present_deck
                 cad_wardrobe_sheets cad_ceiling_halo cad_feature_walls cad_interior_sheets cad_plan_audit cad_block_library]
              .to_h { |n| [n, NEEDS_UNITS.include?(n) ? gated(n) : method(n)] }.freeze
   end

@@ -95,8 +95,21 @@ A1 landscape: the room's dimensioned wall elevations (`DrawingsAI.room_elevation
 the same walls (portrait 3:4, whole wall in the picture, standpoint clear of furniture). Data: `room`, `files`, `views`,
 `elevations`, `dir`.
 
+## present_deck
+| arg | meaning |
+|---|---|
+| `rooms` | room ids or names (default the main rooms, as `present_views`) |
+| `views` / `sheets` / `boards` | false leaves out the plan and dollhouse views / each room's A1 sheet / its board |
+| `images` | more pictures (renders, PNG or JPEG), a slide each |
+| `dir` | where the deck and its pictures go (default `<model>_present/deck`) |
+
+A PowerPoint deck, 16:9: a cover (project, rooms, date, the dollhouse view), then a slide a picture, titled, with a footer
+and page numbers. Written by `deck.rb` in plain Ruby (zlib), no other program: `tools/test_deck.rb` checks the package and
+reopens it with python-pptx, and with PowerPoint when installed and not in use. A room that cannot be drawn is left out
+and named in the answer. Data: `pptx`, `slides`, `rooms`, `skipped`, `files`, `dir`.
+
 ## Registration (applied)
-- `main.rb` load list: `... render_ai present actions panel ...` (present before actions: PUBLIC is built from `method`).
+- `main.rb` load list: `... render_ai present deck actions panel ...` (present and deck before actions: PUBLIC is built from `method`).
 - `actions.rb`: `PUBLIC` += `present_style present_restore present_views present_room_axon_sheet present_furniture_sheet present_board`;
   `NEEDS_UNITS` += `present_views present_room_axon_sheet present_furniture_sheet present_board`; `OPEN_DIRS` += `[^/]*_present`.
 - `commander.rb` catalogue: six rows after `house_scenes`.

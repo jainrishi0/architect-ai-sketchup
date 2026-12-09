@@ -406,6 +406,17 @@ UI.start_timer(5, false) do
       bad = els.reject { |el| (x = File.read(el['files']['svg'], encoding: 'utf-8')).include?('Not to scale') && !x.include?('Scale 1:') && !x.include?('ARCHITECT AI') }
       els.size == 6 && data['views'].size == 6 && hrefs.size >= 12 && els.all? { |el| el['wall'].is_a?(Integer) && el['scale'] == 'NTS' } && lost.empty? && bad.empty? && t.include?('WALL 1, LOOKING S') ? true : [els.size, data['views'].size, hrefs.size, lost, bad.map { |el| el['wall'] }]
     end
+    check.call('present_deck: a PowerPoint deck of the Study and the L-shaped Living: a cover, two views, a sheet and a board each') do
+      ok, text, data = act.call('present_deck', 'rooms' => %w[Study Living])
+      next [ok, text] unless ok
+
+      z = File.binread(data['pptx'])
+      data['slides'] == 7 && data['skipped'].empty? && z.start_with?('PK') && z.include?('ppt/slides/slide7.xml') ? true : [data['slides'], data['skipped'], text]
+    end
+    check.call('present_deck: a room that does not exist is refused in words') do
+      ok, text, = act.call('present_deck', 'rooms' => %w[Garage])
+      !ok && text.include?('Garage') ? true : [ok, text]
+    end
     check.call('feet and inches: the same plan reads 13\' 1 1/2" across, and no millimetre figure') do
       set_units.call(0, 1)
       ok, text, data = act.call('drawings_room_plan', 'room' => 'Study', 'scenes' => false, 'dxf' => false)

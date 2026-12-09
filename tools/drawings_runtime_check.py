@@ -17,7 +17,7 @@ import build_rbz as B  # noqa: E402
 
 def reopen(work):
     """Every drawing file under work opened by a reader that is not the code that wrote it. Returns PASS / FAIL lines."""
-    bad, n = [], {"svg": 0, "dxf": 0, "png": 0, "pdf": 0}
+    bad, n = [], {"svg": 0, "dxf": 0, "png": 0, "pdf": 0, "pptx": 0}
     try:
         import ezdxf
     except ImportError:
@@ -42,6 +42,19 @@ def reopen(work):
             elif ext == "png" and Image:
                 with Image.open(p) as im:
                     im.verify()
+            elif ext == "pptx":
+                import zipfile
+                with zipfile.ZipFile(p) as z:
+                    bad_part = z.testzip()
+                    names = z.namelist()
+                if bad_part or "ppt/presentation.xml" not in names or names[0] != "[Content_Types].xml":
+                    bad.append(f"{p.name}: a broken package ({bad_part or 'parts missing'})")
+                py = os.environ.get("ARCHITECT_AI_PPTX_PYTHON")  # python-pptx is no project dependency: a scratch venv
+                if py and os.path.isfile(py):
+                    r = subprocess.run([py, "-c", "import sys; from pptx import Presentation; print(len(Presentation(sys.argv[1]).slides))", str(p)],
+                                       capture_output=True, text=True)
+                    if r.returncode or not r.stdout.strip().isdigit():
+                        bad.append(f"{p.name}: python-pptx cannot open it: {(r.stderr or r.stdout)[-160:]}")
             elif ext == "pdf":
                 if not p.read_bytes().startswith(b"%PDF"):
                     bad.append(f"{p.name}: not a pdf")
