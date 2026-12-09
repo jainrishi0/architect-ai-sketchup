@@ -2718,6 +2718,16 @@ module ArchitectAI
                 'room' => room_summary(room), 'elevations' => files, 'scenes' => scenes, 'dir' => dir)
     end
 
+    # a wall's view and what is seen in it: each stretch of the wall only as deep as the room is there
+    def self.wall_shapes(geo, room, w)
+      thick = wall_thick(room, w)
+      shapes = w[:strips].flat_map do |t0, t1, depth|
+        sv = view_wall(w, thick, t0, t1, depth)
+        render(geo, sv, [sv[:lat][0], room.z0, sv[:lat][1], room.z1])
+      end
+      [view_wall(w, thick), shapes]
+    end
+
     # ---- action: one elevation for every wall of the room, at any angle (walls: their numbers, default all)
     def self.room_wall_elevations(args, &done)
       fresh!
@@ -2735,12 +2745,7 @@ module ArchitectAI
       files = []
       specs = []
       walls.each do |w|
-        thick = wall_thick(room, w)
-        view = view_wall(w, thick)
-        shapes = w[:strips].flat_map do |t0, t1, depth| # each stretch of the wall only as deep as the room is there
-          sv = view_wall(w, thick, t0, t1, depth)
-          render(geo, sv, [sv[:lat][0], room.z0, sv[:lat][1], room.z1])
-        end
+        view, shapes = wall_shapes(geo, room, w)
         number = sheet_number('A-2', 10 + w[:n])
         k, d = fit_scale(room, ->(kk) { wall_elevation_drawing(room, shapes, w, view, all, kk, number) }, [420.0, 297.0])
         name = "#{base}_elevation_wall_#{w[:n]}"
@@ -2789,7 +2794,8 @@ module ArchitectAI
     def self.room_ceiling(args, &done) = room_plans(args, [:rcp, :plan], &done)
     def self.room_plan(args, &done) = room_plans(args, [:plan], &done)
 
-    # ---- action: the whole sheet of the room: plan, ceiling plan, two sections, four elevations, three schedules, title block
+    # ---- action: the whole sheet of the room: plan, ceiling plan, two sections, its elevations (four compass views, or
+    # one per wall of a room they cannot show, in rows of four), three schedules, title block
     def self.room_sheet(args, &done)
       fresh!
       room = find_room(args)
@@ -2807,14 +2813,23 @@ module ArchitectAI
         t = wall_mm(room, %w[N S].include?(side) ? 'W' : 'N')
         [side, at, render(geo, view, [lat[0] - t, room.z0 - 205, lat[1] + t, room.z1 + 205], caps: true)]
       end
-      elev = SIDES.to_h { |side| [side, render(geo, view_elevation(room, side), [lateral(room, side)[0], room.z0, lateral(room, side)[1], room.z1])] }
+      walls = compass_room?(room.outline) ? nil : walls_of(room.outline)
+      elev = if walls
+               walls.to_h { |wl| [wl[:n], wall_shapes(geo, room, wl)] }
+             else
+               SIDES.to_h { |side| [side, render(geo, view_elevation(room, side), [lateral(room, side)[0], room.z0, lateral(room, side)[1], room.z1])] }
+             end
       tables = schedule_tables(room)
       w = 841.0
       h = 594.0
       builders = lambda do |kk|
         [plan_drawing(room, geo, plan_shapes, kk, 'A-101'), rcp_drawing(room, rcp_shapes, kk, 'A-102')] +
           secs.each_with_index.map { |(side, at, sh), i| section_drawing(room, sh, side, at, kk, "A-30#{i + 1}", %w[A B][i]) } +
-          SIDES.each_with_index.map { |side, i| elevation_drawing(room, elev[side], side, kk, "A-20#{i + 1}") }
+          (if walls
+             walls.map { |wl| wall_elevation_drawing(room, elev[wl[:n]][1], wl, elev[wl[:n]][0], walls, kk, "A-2#{10 + wl[:n]}") }
+           else
+             SIDES.each_with_index.map { |side, i| elevation_drawing(room, elev[side], side, kk, "A-20#{i + 1}") }
+           end)
       end
       tbl_svg = []
       tbl_h = 0.0
@@ -2828,10 +2843,10 @@ module ArchitectAI
         next if sizes.any? { |sw, _| sw > cw }
 
         rh1 = sizes[0..3].map(&:last).max
-        rh2 = sizes[4..7].map(&:last).max
+        rh2 = sizes[4..].each_slice(4).map { |row| row.map(&:last).max } # a row's height for every four elevations
         rows = tables.values.map { |_, r| [r.size, 18].min }.max + 1
         sh = (rows * 4.3) + 10
-        next if 18 + rh1 + 6 + rh2 + 8 + sh + 14 > h
+        next if 18 + rh1 + rh2.sum { |r| 6 + r } + 8 + sh + 14 > h
 
         layout = [kk, ds, exs, sizes, cw, rh1, rh2, sh]
         break
@@ -2840,14 +2855,15 @@ module ArchitectAI
 
       kk, ds, exs, _sizes, cw, rh1, rh2, sh = layout
       s = [svg_open(w, h), %(<rect x="10" y="10" width="#{f(w - 20)}" height="#{f(h - 20)}" fill="none" stroke="#{INK}" stroke-width="0.8"/>)]
-      cells = (0..3).map { |c| [18 + (c * (cw + 6)), 18] } + (0..3).map { |c| [18 + (c * (cw + 6)), 18 + rh1 + 6] }
+      cells = (0..3).map { |c| [18 + (c * (cw + 6)), 18] }
+      rh2.each_with_index { |_, r| (0..3).each { |c| cells << [18 + (c * (cw + 6)), 18 + rh1 + 6 + rh2.first(r).sum { |q| q + 6 }] } }
       ds.each_with_index do |d, i|
         cx, cy = cells[i]
         ex = exs[i]
         s.concat(svg_shapes(d.shapes, kk, ex[0], ex[3], cx, cy))
         s << %(<text x="#{f(cx)}" y="#{f(cy - 1.5)}" font-family="Arial" font-size="2.4" fill="#555">#{esc(d.number)}</text>)
       end
-      ty = 18 + rh1 + 6 + rh2 + 14
+      ty = 18 + rh1 + rh2.sum { |r| 6 + r } + 14
       x = 18.0
       tables.each do |title, (hdr, rows)|
         t, tw, = table_svg(x, ty, title == 'finish' ? 'FINISH SCHEDULE' : title == 'openings' ? 'DOOR AND WINDOW SCHEDULE' : 'FURNITURE AND FITTINGS SCHEDULE', hdr, rows)
