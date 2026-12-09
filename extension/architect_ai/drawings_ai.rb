@@ -1237,6 +1237,27 @@ module ArchitectAI
       to = ->(p) { [(p[0] - xs[0]) * s, (p[1] - ys[0]) * s] }
       { outline: o.each_with_index.map { |p, i| [to.call(p), to.call(o[(i + 1) % o.size])] }, walls: walls.map { |w| [to.call(w[:a]), to.call(w[:b]), w[:n] == n, w[:n]] } }
     end
+
+    # The room sheet's drawings set out in rows, in their order, each as wide as it is: sizes [[w, h], ...] in paper mm,
+    # `width` to fill, `gap` between. A row breaks when the next drawing does not fit. nil when one is wider than the
+    # sheet. Rows: { y:, h:, cells: [[index, x], ...] }.
+    def self.sheet_rows(sizes, width, gap)
+      return nil if sizes.any? { |sw, _| sw > width }
+
+      rows = []
+      sizes.each_with_index do |(sw, sh), i|
+        r = rows.last
+        x = r ? r[:cells].last[1] + sizes[r[:cells].last[0]][0] + gap : 0.0
+        if r && x + sw <= width
+          r[:cells] << [i, x]
+          r[:h] = [r[:h], sh].max
+        else
+          rows << { y: r ? r[:y] + r[:h] + gap : 0.0, h: sh, cells: [[i, 0.0]] }
+        end
+      end
+      rows.each_cons(2) { |a, b| b[:y] = a[:y] + a[:h] + gap } # a row's height is only known once it is full
+      rows
+    end
     # ---- end wall by wall
 
     # an outside wall is thicker: one on an axis that lies on the house's own outer face; a slanted wall is taken as one
@@ -2839,31 +2860,27 @@ module ArchitectAI
         ds = builders.call(kk)
         exs = ds.map(&:extent)
         sizes = exs.map { |e| [(e[2] - e[0]) / kk, (e[3] - e[1]) / kk] }
-        cw = (w - 36 - (3 * 6)) / 4.0
-        next if sizes.any? { |sw, _| sw > cw }
+        rows = sheet_rows(sizes, w - 36, 6.0) or next
+        trows = tables.values.map { |_, r| [r.size, 18].min }.max + 1
+        sh = (trows * 4.3) + 10
+        next if 18 + rows.sum { |r| r[:h] + 6 } + 8 + sh + 14 > h
 
-        rh1 = sizes[0..3].map(&:last).max
-        rh2 = sizes[4..].each_slice(4).map { |row| row.map(&:last).max } # a row's height for every four elevations
-        rows = tables.values.map { |_, r| [r.size, 18].min }.max + 1
-        sh = (rows * 4.3) + 10
-        next if 18 + rh1 + rh2.sum { |r| 6 + r } + 8 + sh + 14 > h
-
-        layout = [kk, ds, exs, sizes, cw, rh1, rh2, sh]
+        layout = [kk, ds, exs, rows]
         break
       end
       raise 'The room is too large for one A1 sheet at 1:200: draw its views separately' unless layout
 
-      kk, ds, exs, _sizes, cw, rh1, rh2, sh = layout
+      kk, ds, exs, rows = layout
       s = [svg_open(w, h), %(<rect x="10" y="10" width="#{f(w - 20)}" height="#{f(h - 20)}" fill="none" stroke="#{INK}" stroke-width="0.8"/>)]
-      cells = (0..3).map { |c| [18 + (c * (cw + 6)), 18] }
-      rh2.each_with_index { |_, r| (0..3).each { |c| cells << [18 + (c * (cw + 6)), 18 + rh1 + 6 + rh2.first(r).sum { |q| q + 6 }] } }
-      ds.each_with_index do |d, i|
-        cx, cy = cells[i]
-        ex = exs[i]
-        s.concat(svg_shapes(d.shapes, kk, ex[0], ex[3], cx, cy))
-        s << %(<text x="#{f(cx)}" y="#{f(cy - 1.5)}" font-family="Arial" font-size="2.4" fill="#555">#{esc(d.number)}</text>)
+      rows.each do |r|
+        r[:cells].each do |i, cx|
+          d = ds[i]
+          ex = exs[i]
+          s.concat(svg_shapes(d.shapes, kk, ex[0], ex[3], 18 + cx, 18 + r[:y]))
+          s << %(<text x="#{f(18 + cx)}" y="#{f(18 + r[:y] - 1.5)}" font-family="Arial" font-size="2.4" fill="#555">#{esc(d.number)}</text>)
+        end
       end
-      ty = 18 + rh1 + rh2.sum { |r| 6 + r } + 14
+      ty = 18 + rows.sum { |r| r[:h] + 6 } + 14
       x = 18.0
       tables.each do |title, (hdr, rows)|
         t, tw, = table_svg(x, ty, title == 'finish' ? 'FINISH SCHEDULE' : title == 'openings' ? 'DOOR AND WINDOW SCHEDULE' : 'FURNITURE AND FITTINGS SCHEDULE', hdr, rows)

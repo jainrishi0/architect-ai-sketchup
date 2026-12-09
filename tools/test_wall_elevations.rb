@@ -85,5 +85,11 @@ ok 'key plan: the whole outline (returns too), every wall numbered, one marked',
    [k[:outline].size, k[:walls].size, k[:walls].count { |_, _, this, _| this }, k[:walls].find { |_, _, this, _| this }[3]], [6, 4, 1, 3]
 ok 'key plan: fits its box', k[:outline].flat_map { |a, b| a + b }.minmax.map { |c| c.round(3) }, [0.0, 16.0]
 
+rows = D.sheet_rows([[100, 50], [120, 80], [90, 40], [200, 60], [30, 30]], 330.0, 6.0)
+ok 'sheet rows: a row breaks when the next drawing does not fit', rows.map { |r| r[:cells].map(&:first) }, [[0, 1, 2], [3, 4]]
+ok 'sheet rows: each drawing sits after the one before, a gap apart', rows[0][:cells].map { |_, x| x.round }, [0, 106, 232]
+ok 'sheet rows: a row is as tall as its tallest drawing, the next starts under it', rows.map { |r| [r[:y].round, r[:h].round] }, [[0, 80], [86, 60]]
+ok 'sheet rows: a drawing wider than the sheet does not fit', D.sheet_rows([[400, 50]], 330.0, 6.0), nil
+
 puts "#{$n - $fails}/#{$n} passed"
 exit($fails.zero? ? 0 : 1)
