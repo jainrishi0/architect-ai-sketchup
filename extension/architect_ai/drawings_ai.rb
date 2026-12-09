@@ -202,6 +202,18 @@ module ArchitectAI
     # the schedule rows (ref, kind, width ...) standing in a wall of this room, with the wall side and the position across it
     def self.openings_of(room) = memo([:ops, room.id]) { openings_calc(room) }
 
+    # every opening of the room's storey, with its centre
+    def self.openings_of_storey(room)
+      memo([:ops_storey, room.storey]) do
+        house = House.find
+        (house ? House.read(house, 'schedule', []) : []).filter_map do |o|
+          next unless o['storey'] == room.storey && o['centre']
+
+          o.merge('cx' => o['centre'][0].to_f, 'cy' => o['centre'][1].to_f)
+        end
+      end
+    end
+
     def self.openings_calc(room)
       house = House.find
       return [] unless house
@@ -1089,6 +1101,159 @@ module ArchitectAI
       end
     end
 
+    # ---- wall by wall
+    # A room that is not a rectangle on the N/E/S/W axes (an L, a bay, a splayed wall) has more than four walls, and no
+    # compass view shows a slanted one true to size. Here every wall of the outline is seen square-on from inside the
+    # room. Plain geometry on [x, y] mm, checked without SketchUp by tools/test_wall_elevations.rb.
+    WALL_MIN_MM = 300.0 # a shorter edge is a return, a nib or a jog: part of the wall it interrupts
+    COMPASS_REACH_MM = 1000.0 # a corner further than this inside the room's bounding box is a real notch, not a recess
+    BEARINGS = %w[N NE E SE S SW W NW].freeze
+
+    # the outline counter-clockwise, without repeated points (a closed ring's last point, a doubled corner) and without
+    # points on a straight run; one point goes at a time, each checked against the neighbours it then has
+    def self.clean_outline(outline)
+      o = outline.map { |p| [p[0].to_f, p[1].to_f] }
+      o = o.each_with_index.reject { |p, i| o.size > 1 && Math.hypot(p[0] - o[i - 1][0], p[1] - o[i - 1][1]) < 1.0 }.map(&:first)
+      while o.size > 3
+        i = o.each_index.find do |j|
+          a = o[j - 1]
+          b = o[(j + 1) % o.size]
+          (((o[j][0] - a[0]) * (b[1] - a[1])) - ((o[j][1] - a[1]) * (b[0] - a[0]))).abs < [Math.hypot(b[0] - a[0], b[1] - a[1]), 1e-6].max
+        end
+        break unless i
+
+        o.delete_at(i)
+      end
+      o.reverse! if (0.5 * o.each_with_index.sum { |a, i| (b = o[(i + 1) % o.size]) && ((a[0] * b[1]) - (b[0] * a[1])) }).negative?
+      o
+    end
+
+    # Can four compass views show the room? Yes when every wall is on an axis and no corner lies deep inside the room's
+    # bounding box (nibs, columns, jogs and a wardrobe recess still pass; the notch of an L does not).
+    def self.compass_room?(outline)
+      o = clean_outline(outline)
+      xs = o.map(&:first).minmax
+      ys = o.map(&:last).minmax
+      o.each_with_index.all? do |a, i|
+        b = o[(i + 1) % o.size]
+        dx = (a[0] - b[0]).abs
+        dy = (a[1] - b[1]).abs
+        on_axis = Math.hypot(dx, dy) < WALL_MIN_MM || [dx, dy].min < (0.02 * [dx, dy].max) + 1
+        on_axis && [a[0] - xs[0], xs[1] - a[0], a[1] - ys[0], ys[1] - a[1]].min <= COMPASS_REACH_MM
+      end
+    end
+
+    # The walls of an outline in its own order, numbered from 1. Pieces of one wall either side of a nib, a column or a
+    # jog (parallel, less than WALL_MIN_MM apart in plane) are one wall, on the plane of its longest piece. Each wall:
+    # ends a and b (the room on the left going a to b), len, v (unit, out of the room through the wall), the compass word
+    # of v, back (how far a piece of it lies behind its plane), and strips [[t0, t1, depth], ...] along a to b: how far the
+    # room reaches back from each stretch of the wall, so the view never looks through the notch of an L into the next room.
+    def self.walls_of(outline)
+      o = clean_outline(outline)
+      runs = []
+      o.each_with_index do |a, i|
+        b = o[(i + 1) % o.size]
+        len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        next if len < WALL_MIN_MM
+
+        e = { a: a, b: b, len: len, v: [(b[1] - a[1]) / len, (a[0] - b[0]) / len, 0.0] }
+        same_wall?(runs.last, e) ? runs.last << e : runs << [e]
+      end
+      runs.last.concat(runs.shift) if runs.size > 1 && same_wall?(runs.last, runs.first.first)
+      runs.each_with_index.map do |parts, i|
+        ref = parts.max_by { |e| e[:len] }
+        v = ref[:v]
+        off = ->(p) { ((p[0] - ref[:a][0]) * v[0]) + ((p[1] - ref[:a][1]) * v[1]) }
+        a, b = [parts.first[:a], parts.last[:b]].map { |p| [p[0] - (v[0] * off.call(p)), p[1] - (v[1] * off.call(p))] }
+        w = { n: i + 1, a: a, b: b, len: Math.hypot(b[0] - a[0], b[1] - a[1]), v: v, bearing: BEARINGS[((Math.atan2(v[0], v[1]) * 4 / Math::PI).round) % 8],
+              back: [parts.map { |e| off.call(e[:a]) }.max, 0.0].max }
+        w[:strips] = wall_strips(o, w)
+        w[:depth] = w[:strips].map(&:last).max
+        w
+      end
+    end
+
+    def self.same_wall?(run, e)
+      l = run&.last or return false
+      ((l[:v][0] * e[:v][0]) + (l[:v][1] * e[:v][1])) > 0.9995 && (((e[:a][0] - l[:a][0]) * l[:v][0]) + ((e[:a][1] - l[:a][1]) * l[:v][1])).abs < WALL_MIN_MM &&
+        Math.hypot(e[:a][0] - l[:b][0], e[:a][1] - l[:b][1]) < 3 * WALL_MIN_MM
+    end
+
+    # the stretches of a wall between the corners of the room that stand before it, each with the room's depth there
+    def self.wall_strips(o, w)
+      ex = (w[:b][0] - w[:a][0]) / w[:len]
+      ey = (w[:b][1] - w[:a][1]) / w[:len]
+      ts = ([0.0, w[:len]] + o.map { |p| ((p[0] - w[:a][0]) * ex) + ((p[1] - w[:a][1]) * ey) }.select { |t| t > 1.0 && t < w[:len] - 1.0 }).sort
+      ts = ts.each_with_object([]) { |t, out| out << t if out.empty? || t - out.last > 1.0 }
+      strips = ts.each_cons(2).map do |t0, t1|
+        [t0, t1, [0.2, 0.5, 0.8].map { |f| wall_depth(o, [w[:a][0] + (ex * (t0 + ((t1 - t0) * f))), w[:a][1] + (ey * (t0 + ((t1 - t0) * f)))], w[:v]) }.max]
+      end
+      strips.each_with_object([]) { |s, out| out.any? && (out.last[2] - s[2]).abs < 1.0 ? out.last[1] = s[1] : out << s.dup }
+    end
+
+    # how far the room reaches back from a point of a wall's plane: a sight line from just outside the wall, along -v,
+    # enters the room at its face there (on the plane, on a nib before it or in a recess behind it) and leaves at the far side
+    def self.wall_depth(o, p, v)
+      start = WALL_MIN_MM + 1.0
+      px = p[0] + (v[0] * start)
+      py = p[1] + (v[1] * start)
+      hits = o.each_with_index.filter_map do |c, i|
+        e = o[(i + 1) % o.size]
+        ex = e[0] - c[0]
+        ey = e[1] - c[1]
+        den = (ex * v[1]) - (ey * v[0])
+        next if den.abs < 1e-9
+
+        s = (((c[1] - py) * ex) - ((c[0] - px) * ey)) / -den
+        u = (((c[0] - px) * v[1]) - ((c[1] - py) * v[0])) / -den
+        s if s > 1e-6 && u.between?(0.0, 1.0)
+      end.sort
+      hits.size < 2 ? 0.0 : hits[1] - start
+    end
+
+    # is a plan point (an opening's centre, on its wall's centre line) in this wall, within tol of its room face
+    def self.on_wall?(w, x, y, tol)
+      dx = x - w[:a][0]
+      dy = y - w[:a][1]
+      along = ((dx * (w[:b][0] - w[:a][0])) + (dy * (w[:b][1] - w[:a][1]))) / w[:len]
+      along.between?(-60.0, w[:len] + 60.0) && ((dx * w[:v][0]) + (dy * w[:v][1])).between?(-tol, tol + w[:back])
+    end
+
+    # looking square at one wall from inside: thick = how far past the room face the view reaches (the wall itself);
+    # from t0 to t1 along the wall (default all of it), as deep as `depth`
+    def self.view_wall(w, thick, t0 = 0.0, t1 = w[:len], depth = w[:depth])
+      dw = (w[:a][0] * w[:v][0]) + (w[:a][1] * w[:v][1])
+      r = [w[:v][1], -w[:v][0], 0.0]
+      us = [t0, t1].map { |t| ((w[:a][0] + ((w[:b][0] - w[:a][0]) * t / w[:len])) * r[0]) + ((w[:a][1] + ((w[:b][1] - w[:a][1]) * t / w[:len])) * r[1]) }.minmax
+      { v: w[:v], up: [0.0, 0.0, 1.0], right: r, d0: dw - depth + 1.0, d1: dw + thick + w[:back] + 5, lat: us }
+    end
+
+    # the key plan in paper mm, fitted in a box, north up: the whole outline as [[a, b], ...] and each wall as [a, b, this wall?, number]
+    def self.key_plan(outline, walls, n, box)
+      o = clean_outline(outline)
+      xs = o.map(&:first).minmax
+      ys = o.map(&:last).minmax
+      s = box / [xs[1] - xs[0], ys[1] - ys[0], 1.0].max
+      to = ->(p) { [(p[0] - xs[0]) * s, (p[1] - ys[0]) * s] }
+      { outline: o.each_with_index.map { |p, i| [to.call(p), to.call(o[(i + 1) % o.size])] }, walls: walls.map { |w| [to.call(w[:a]), to.call(w[:b]), w[:n] == n, w[:n]] } }
+    end
+    # ---- end wall by wall
+
+    # an outside wall is thicker: one on an axis that lies on the house's own outer face; a slanted wall is taken as one
+    # (too deep a view shows a little of what stands against its far side, too shallow a one loses its window)
+    def self.wall_thick(room, w)
+      b = room.walls
+      return WALL_INT_MM unless b
+      return WALL_EXT_MM unless w[:v].first(2).all? { |c| c.abs > 0.999 || c.abs < 0.001 }
+
+      face = { [0, 1] => [w[:a][1], b[4]], [0, -1] => [w[:a][1], b[1]], [1, 0] => [w[:a][0], b[3]], [-1, 0] => [w[:a][0], b[0]] }[w[:v].first(2).all? { |c| c.abs > 0.999 || c.abs < 0.001 } ? w[:v].first(2).map(&:round) : nil]
+      face && (face[0] - face[1]).abs < 420 ? WALL_EXT_MM : WALL_INT_MM
+    end
+
+    def self.openings_on(room, w)
+      openings_of_storey(room).select { |o| on_wall?(w, o['cx'], o['cy'], ((o['wall_mm'] || 150).to_f / 2) + 45) }
+    end
+
     # world mm of (u, w) of a view: used to turn a plan point of an object into view coordinates
     def self.u_of(view, x, y, z = 0.0) = proj([x, y, z], view)
 
@@ -1212,8 +1377,8 @@ module ArchitectAI
     end
 
     # dimensions and tags of the openings in the wall that the view looks at
-    def self.annotate_openings(d, room, view, side, k)
-      openings_of(room).select { |o| o['side'] == side }.each do |o|
+    def self.annotate_openings(d, room, view, side, k, list = nil)
+      (list || openings_of(room).select { |o| o['side'] == side }).each do |o|
         u, = proj([o['cx'], o['cy'], 0.0], view)
         w = o['width_mm'].to_f
         sill = o['kind'] == 'window' ? o['sill_mm'].to_f : 0.0
@@ -1247,6 +1412,38 @@ module ArchitectAI
       d.dim_v(room.z0, room.z1, win[2], win[2] + (6 * k), fmt(room.height))
       level_mark(d, win[0] - (1.5 * k), room.z0, 'FFL +0', k)
       level_mark(d, win[0] - (1.5 * k), room.z1, "FCL +#{fmt(room.height)}", k)
+      n = finish_notes(d, room, room.z0 - (11.5 * k), k, win[0])
+      d.add_title(room.z0 - ((11.5 + (3.3 * n)) * k))
+      d
+    end
+
+    # one wall of the room, square-on (any angle): its openings dimensioned, the pieces before it named, and a key plan
+    # that says which wall this is
+    def self.wall_elevation_drawing(room, shapes, w, view, walls, k, number)
+      win = [view[:lat][0], room.z0, view[:lat][1], room.z1]
+      d = Drawing.new("WALL #{w[:n]} ELEVATION - #{room.label.upcase}", "Looking #{w[:bearing]}, wall #{fmt(w[:len])} long", win, k, shapes, number)
+      room_frame(d, room, win, k)
+      annotate_openings(d, room, view, nil, k, openings_on(room, w))
+      before = lambda do |i| # only a piece whose middle stands before this wall is named: its leader must land inside the frame
+        b = i['bbox']
+        proj([(b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0, 0.0], view)[0].between?(win[0], win[2])
+      end
+      label_items(d, room, view, win, k, side_filter: before)
+      d.dim_h(win[0], win[2], room.z0, room.z0 - (6 * k), fmt(win[2] - win[0]))
+      d.dim_v(room.z0, room.z1, win[2], win[2] + (6 * k), fmt(room.height))
+      level_mark(d, win[0] - (1.5 * k), room.z0, 'FFL +0', k)
+      level_mark(d, win[0] - (1.5 * k), room.z1, "FCL +#{fmt(room.height)}", k)
+      kx = win[2] + (16 * k)
+      kz = room.z0 + (6 * k)
+      key = key_plan(room.outline, walls, w[:n], 30.0)
+      key[:outline].each { |a, b| d.line([kx + (a[0] * k), kz + (a[1] * k)], [kx + (b[0] * k), kz + (b[1] * k)], sw: 0.18, layer: 'A-ANNO') }
+      key[:walls].each do |a, b, this, n|
+        pa = [kx + (a[0] * k), kz + (a[1] * k)]
+        pb = [kx + (b[0] * k), kz + (b[1] * k)]
+        d.line(pa, pb, sw: 0.7, layer: 'A-ANNO') if this
+        d.text([(pa[0] + pb[0]) / 2.0, ((pa[1] + pb[1]) / 2.0) + (0.6 * k)], n.to_s, size: this ? 2.8 : 1.9, bold: this, halo: true)
+      end
+      d.text([kx + (15 * k), kz - (4 * k)], 'KEY PLAN (north up)', size: 1.9)
       n = finish_notes(d, room, room.z0 - (11.5 * k), k, win[0])
       d.add_title(room.z0 - ((11.5 + (3.3 * n)) * k))
       d
@@ -2494,6 +2691,8 @@ module ArchitectAI
     def self.room_elevations(args, &done)
       fresh!
       room = find_room(args)
+      return room_wall_elevations(args, &done) if args['walls'].nil? && !compass_room?(room.outline) # an L or a splayed room: every wall, not four compass views
+
       walls = Array(args['walls'] || SIDES).map { |w| w.to_s.upcase[0] }.select { |w| SIDES.include?(w) }
       raise 'walls must be some of N, E, S, W' if walls.empty?
 
@@ -2516,6 +2715,47 @@ module ArchitectAI
       end
       scenes = args['scenes'] == false ? [] : make_scenes(specs, png: args['png'] != false)
       done.call(true, "#{files.size} elevation(s) of #{room.label}: #{files.map { |f| File.basename(f['files']['svg']) }.join(', ')} (folder #{dir})",
+                'room' => room_summary(room), 'elevations' => files, 'scenes' => scenes, 'dir' => dir)
+    end
+
+    # ---- action: one elevation for every wall of the room, at any angle (walls: their numbers, default all)
+    def self.room_wall_elevations(args, &done)
+      fresh!
+      room = find_room(args)
+      all = walls_of(room.outline)
+      asked = Array(args['walls'])
+      pick = asked.map { |x| Integer(x, exception: false) }
+      raise "walls must be numbers from 1 to #{all.size}" unless pick.all? { |x| x && x.between?(1, all.size) }
+
+      walls = asked.empty? ? all : all.select { |w| pick.include?(w[:n]) }
+
+      geo = geometry_checked(room)
+      dir = out_dir(args, room)
+      base = safe(room.label)
+      files = []
+      specs = []
+      walls.each do |w|
+        thick = wall_thick(room, w)
+        view = view_wall(w, thick)
+        shapes = w[:strips].flat_map do |t0, t1, depth| # each stretch of the wall only as deep as the room is there
+          sv = view_wall(w, thick, t0, t1, depth)
+          render(geo, sv, [sv[:lat][0], room.z0, sv[:lat][1], room.z1])
+        end
+        number = sheet_number('A-2', 10 + w[:n])
+        k, d = fit_scale(room, ->(kk) { wall_elevation_drawing(room, shapes, w, view, all, kk, number) }, [420.0, 297.0])
+        name = "#{base}_elevation_wall_#{w[:n]}"
+        fs = write_drawing(room, d, dir, name, number, args)
+        files << { 'wall' => w[:n], 'looking' => w[:bearing], 'length_mm' => w[:len].round, 'name' => d.title, 'scale' => "1:#{k}", 'files' => fs, 'openings' => openings_on(room, w).size }
+        mid = [(w[:a][0] + w[:b][0]) / 2.0, (w[:a][1] + w[:b][1]) / 2.0]
+        shallow = w[:strips].map(&:last).min # the scene has one cut plane: at the room's shallowest reach, so it stays inside the room
+        near = [mid[0] - (w[:v][0] * (shallow - 1)), mid[1] - (w[:v][1] * (shallow - 1)), room.z0]
+        zc = room.z0 + (room.height / 2)
+        specs << { name: "AI Elevation - #{room.label} - wall #{w[:n]}", plane_pt: near, plane_n: w[:v],
+                   eye: [near[0] - (w[:v][0] * 1500), near[1] - (w[:v][1] * 1500), zc], target: [near[0] + (w[:v][0] * 1500), near[1] + (w[:v][1] * 1500), zc],
+                   up: [0, 0, 1], width_mm: [w[:len], room.height / 2.0].max, height_mm: room.height, png: File.join(dir, "#{name}.png") } # (a narrow wall's picture is not a strip 16 000 px tall)
+      end
+      scenes = args['scenes'] == false ? [] : make_scenes(specs, png: args['png'] != false)
+      done.call(true, "#{files.size} wall elevation(s) of #{room.label} (#{all.size} walls): #{files.map { |f| File.basename(f['files']['svg']) }.join(', ')} (folder #{dir})",
                 'room' => room_summary(room), 'elevations' => files, 'scenes' => scenes, 'dir' => dir)
     end
 
@@ -2632,6 +2872,7 @@ module ArchitectAI
     def self.drawings_rooms(args, &done) = guard(done) { DrawingsAI.list_rooms(args, &done) }
     def self.drawings_space_section(args, &done) = guard(done) { DrawingsAI.space_section(args, &done) }
     def self.drawings_room_elevations(args, &done) = guard(done) { DrawingsAI.room_elevations(args, &done) }
+    def self.drawings_room_wall_elevations(args, &done) = guard(done) { DrawingsAI.room_wall_elevations(args, &done) }
     def self.drawings_room_ceiling(args, &done) = guard(done) { DrawingsAI.room_ceiling(args, &done) }
     def self.drawings_room_plan(args, &done) = guard(done) { DrawingsAI.room_plan(args, &done) }
     def self.drawings_room_sheet(args, &done) = guard(done) { DrawingsAI.room_sheet(args, &done) }

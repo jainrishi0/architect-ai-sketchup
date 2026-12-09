@@ -70,6 +70,10 @@ sill heights; levels `FFL +0` / `FCL`; labels of furniture and decor with size; 
   "scenes": [{"scene": "...", "png": "...", "section_plane": "..."}], "dir": "..."}}
 ```
 
+## drawings_room_wall_elevations `{room | point_mm, walls?}`
+
+One square-on elevation for every wall of a room at any angle: L-shaped, bayed and splayed rooms. `walls` = wall numbers (default all; numbered in the outline's order, shown on each sheet's key plan). Pieces of a wall either side of a nib, a column or a jog under 300 mm are one wall. Each stretch of a wall is drawn only as deep as the room is before it, so the long wall of an L does not show the next room through the notch. `drawings_room_elevations` without `walls` uses this for a room four compass views cannot show. Result `elevations[]`: `wall` (number), `looking` (N, NE, ...), `length_mm`, `scale`, `files`, `openings`. Not yet: `drawings_room_sheet` still draws four compass elevations for such a room.
+
 ## drawings_room_elevations `{room | point_mm, walls?}`
 
 The interior elevation (wall positioning view) of each wall, seen from inside the room, parallel projection, cropped to the

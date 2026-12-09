@@ -4570,7 +4570,7 @@ function sunDay(date, lat, lon, off) {
         const out = [];
         (d.drawings || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, s.scene && s.scene.png)));
         (d.sections || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, s.scene && s.scene.png)));
-        (d.elevations || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf(s.wall) > -1 && x.scene.indexOf("Elevation") > -1)?.png)));
+        (d.elevations || []).forEach((s) => out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf("Elevation") > -1 && (typeof s.wall === "number" ? x.scene.endsWith("wall " + s.wall) : x.scene.indexOf(s.wall) > -1))?.png)));
         [d.ceiling_plan, d.floor_plan].forEach((s) => { if (s) out.push(fig(s.name, s.scale, s.files, (d.scenes || []).find((x) => x.scene && x.scene.indexOf(s.name.split(" ")[0]) > -1)?.png)); });
         if (d.files) out.push(fig("Sheet", d.scale ? "1:" + String(d.scale).replace("1:", "") : "", d.files, d.files.png));
         return out;
