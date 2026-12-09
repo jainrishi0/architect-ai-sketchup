@@ -98,3 +98,13 @@ Zone means (target from photo): ceiling 121/96/67 (98/84/73), back wall 50/31/18
 **Metric:** tools/photo_match/part_masks.py (emission-only part masks, Cycles, black world) + tools/photo_match/part_iou.py (IoU vs traced polygons, overlay). Per-part IoU, v4 mask: stone 0.87, walnut_panels 0.71, desk 0.49, chairs 0.48, window 0.43, bulkheads 0.40, rug 0.38, cabinet 0.35, low_table 0.34, niche 0.33, shelving 0.27. The traced polygons are coarse rectangles, so low values are partly the trace, not only the model. Trace fix still open.
 **Open:** window backdrop not visible in the look-dev render; carpet texture noisy; pieces (tub chairs, low table, exec chair, dressing) still Room Generator's; no SketchUp build run yet; not at gate (score not computed).
 **Paths:** lookdev scripts in tools/photo_match/lookdev.py and part_masks.py; overlay of masks: A:\SKETCHUP\FurniMaker\test\office\lookdev\iou_v4_overlay.png.
+
+## Status update 3 (Blender-only loop, harsh self-score about 5.5/10; not at gate)
+Done since update 2 (lookdev only, SketchUp not run):
+- Real sources only: fill lights removed; daylight panel hidden from camera (visible_camera off), which had shown as a white sheet through the window.
+- Walnut shelf backs, warm LED strips (per-object override); smooth warm-grey tile floor (texture unlinked, 'flat'); soft tone-on-tone ring rug (textures/rug_rings_soft.png, generated, no diamond star); stone lighter; walnut panels lighter; beige boucle seats; silver monitor.
+- Window: sky plane hidden; generated equirect backplate (textures/window_view_backplate.png, procedural, not the photo) via world. The view is still mostly pale: skyline and canopy are not yet reading through the window. Direction mapping in Blender equirect: -X at u 0.5; open.
+- Polygons re-traced on a grid (parts_polygons_v2.json, A:). IoU on v4 masks: desk 0.72, cabinet 0.69, walnut 0.69, stone 0.87, bulkheads 0.53, chairs 0.47, window 0.41, niche 0.33, low table 0.34, rug 0.33, shelving 0.24 (model bookcase ~20 px wider and taller than the photo's bay: real geometry difference, to fix in office_room.rb).
+Files: lookdev\v_q.png, lookdev\v_u.png, lookdev\side_v_u.png (photo left, render right), lookdev\v_p_cfg.json and v_u_cfg.json (full settings).
+Look-dev options added to tools/photo_match/lookdev.py: objects{ colour, roughness, emission, emission_colour, flat, image, hide }, look, env_image, light visible_camera off.
+Not done: pieces built from ceo_office.py builders; one shared look module; office_room.rb / blender_link.rb write-back; SketchUp build via run_wait.ps1; score.py gate.
