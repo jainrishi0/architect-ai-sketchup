@@ -34,7 +34,8 @@ module ArchitectAI
         pm = Geom::PolygonMesh.new(part['v'].size, part['f'].size)
         part['v'].each { |v| pm.add_point(Geom::Point3d.new((v[0] * k[0]).mm, (v[1] * k[1]).mm, (v[2] * k[2]).mm)) }
         part['f'].each { |f| pm.add_polygon(f.map { |i| i + 1 }) }
-        mat = finish&.call(colour(part, colours), set: part['set'], roughness: part['roughness'].to_f, metallic: part['metallic'].to_f)
+        own = colour(part, {}) == colour(part, colours) # a recoloured part keeps no texture image: the image's own tone would win over the photo's colour
+        mat = finish&.call(colour(part, colours), set: own ? part['set'] : nil, roughness: part['roughness'].to_f, metallic: part['metallic'].to_f)
         pg = grp.entities.add_group
         pg.name = part['name']
         pg.entities.add_faces_from_mesh(pm, Geom::PolygonMesh::AUTO_SOFTEN | Geom::PolygonMesh::SMOOTH_SOFT_EDGES, mat, mat)

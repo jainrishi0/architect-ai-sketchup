@@ -13,7 +13,7 @@ module ArchitectAI
     # Everything of the room that is not loose furniture. plan: the layout (to find the desk and the low table).
     def self.build(g, model, f, w, d, top, plan)
       fin = ->(rgb, **o) { RoomGenerator.finish(model, rgb, **o) }
-      wood = fin.call(f['feature_colour'] || [62, 44, 32], set: 'walnut_veneer_02', roughness: 0.45)
+      wood = fin.call(f['feature_colour'] || [62, 44, 32], roughness: 0.45, label: 'dark walnut veneer') # plain: the library's veneer image runs across, the reference's grain runs up
       stone = fin.call(f['stone_colour'] || [112, 106, 98], set: 'concrete_floor_02', roughness: 0.8)
       black = fin.call([22, 22, 22], roughness: 0.5, label: 'black metal')
       brass = fin.call([181, 148, 82], roughness: 0.3, metallic: 1.0, label: 'brass')
@@ -79,6 +79,11 @@ module ArchitectAI
       box.call('Low cabinet top', xs[5] + 30, d - 480, 720, w - 20, d - 18, 750, wood)
       tripod(ents, model, fin, xs[5] + 260, d - 250, 750, black, glow)
       built << 'niche with framed art' << 'low cabinet' << 'tripod lamp'
+      [0.2, 0.5, 0.8].each do |fx| # the main ceiling's own row of downlights, in front of the band
+        dl = ents.add_group.tap { |q| q.name = 'Recessed downlight' }
+        Procedural::Shapes.extrude(Procedural::Shapes.circle(40, 16), 4).translate(w * fx, d - 1900, top - 4).to_group(dl.entities, material: glow, name: 'Lamp')
+      end
+      built << 'ceiling downlights'
       window_wall(ents, model, fin, d, zt, black) if f['window_wall'].to_s.include?('left')
       built << 'window wall with blinds' if f['window_wall'].to_s.include?('left')
       desk = plan.find { |p| p['kind'] == 'desk' && p['y'] }

@@ -1248,6 +1248,8 @@ module ArchitectAI
                             .to_group(dl.entities, material: finish(model, [255, 246, 226], roughness: 0.3, label: 'LED diffuser'), name: 'Lamp')
         end
       end
+      return true unless f['ceiling'].to_s.include?('slot') # the two dark slots are one bedroom's ceiling, not every room's
+
       slot = finish(model, [24, 24, 24], roughness: 0.5, label: 'slot diffuser')
       [w * 0.21, w * 0.21 + 135].each do |sx| # as the photo measures: 1115 and 1250 from the left wall in a 5350 room, stopping 1300 short of the back wall
         Procedural::Kitchen.blk(sx - 20, 300, top - 15, sx + 20, d - 1300, top).to_group(g.entities, material: slot, name: 'Ceiling slot', smooth: false) # dark, as the photo's: not lit (a renderer hangs no light here)
