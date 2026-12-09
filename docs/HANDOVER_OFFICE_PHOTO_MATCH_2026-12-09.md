@@ -124,3 +124,9 @@ Not done: pieces built from ceo_office.py builders; one shared look module; offi
 - Decanter amber.
 - Open, ranked: floor and rug warmth (floor still cool grey-brown, rug rings faint); dressing shelf-by-shelf not yet matched; palm frond at glass; monitor flat; pendant downlight warmth; part IoU not re-measured since the window change.
 - Not started: step 6, SketchUp export (copy export_skp_inputs.py and build_aurelia_skp.rb method), run_wait.ps1 build, library components, Room Generator write-back, install load check.
+
+## Status update 6 (office_match, harsh self-score about 6.5-7/10; not at gate)
+- Window: the procedural high-rise canopy backdrop (rounds 11-15) read as a flat green pattern or a camouflage graphic, so the default is back to the CC0 Poly Haven HDRI modern_buildings_2 (rotation 120, strength 2.5). Still not the photo's high-rise canopy view. A CC0 HDRI or 3D canopy from a higher viewpoint is the open item.
+- Palm frond added (not visible in the current crop; placement to check).
+- Floor and rug warmer (floor tint 0.20/0.17/0.14, rug base 0.50/0.47/0.43).
+- Open: window view; chairs (cylinder with flat cut ends); exec chair height; monitor white bezel; shelf dressing density; part IoU re-measure; step 6 SketchUp export not started.
