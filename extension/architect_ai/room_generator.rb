@@ -321,6 +321,29 @@ module ArchitectAI
         items.select { |i| i['kind'] == 'pendant' && !used.include?(i.object_id) }.first(1).each do |it|
           out << { 'kind' => 'pendant', 'item' => take.call(it), 'x' => cx, 'y' => d / 2.0, 'z' => h - 1000, 'size' => [600.0] }
         end
+      when 'desk'
+        if Curved.have?('desk_executive') && d >= 4400 && w >= 3800
+          # an executive office, as the owner's reference: the desk across the room facing the way in, its chair behind
+          # it, two visitor chairs before it turned in toward it, a low table before them, a rug under the group
+          dl = [[w - 1400, 2400.0].min, 2000.0].max
+          yf = (d * 0.50).clamp(2000.0, back - 2350) # the desk's visitor edge
+          out << { 'kind' => 'desk', 'item' => take.call(anchor), 'x' => cx, 'y' => yf + 850, 'size' => [dl, 1700.0] }
+          if (oc = items.find { |i| i['kind'] == 'office_chair' && !used.include?(i.object_id) })
+            out << { 'kind' => 'office_chair', 'item' => take.call(oc), 'x' => cx - dl * 0.06, 'y' => yf + 1450 }
+          end
+          items.select { |i| i['kind'] == 'armchair' && !used.include?(i.object_id) }.first(2).each_with_index do |it, i|
+            s = i.zero? ? -1 : 1
+            out << { 'kind' => 'armchair', 'item' => take.call(it), 'x' => cx + s * [dl * 0.44, w / 2.0 - 550].min, 'y' => yf - 650, 'rot' => 180 + s * 28 }
+          end
+          if (ct = items.find { |i| i['kind'] == 'coffee_table' && !used.include?(i.object_id) })
+            out << { 'kind' => 'coffee_table', 'item' => take.call(ct), 'x' => cx, 'y' => yf - 1500, 'size' => [800.0, 800.0] }
+          end
+          if (rug = items.find { |i| i['kind'] == 'rug' && !used.include?(i.object_id) })
+            out << { 'kind' => 'rug', 'item' => take.call(rug), 'x' => cx, 'y' => yf - 500, 'size' => [[w - 600, 3800.0].min, [d - 800, 3200.0].min] }
+          end
+        else # a small study: the desk against the back wall
+          out << { 'kind' => anchor['kind'], 'item' => take.call(anchor), 'x' => cx, 'back' => back, 'library' => true }
+        end
       else # a study: the desk against the back wall, a chair before it
         out << { 'kind' => anchor['kind'], 'item' => take.call(anchor), 'x' => cx, 'back' => back, 'library' => true }
       end
@@ -387,6 +410,11 @@ module ArchitectAI
         bad
       end
       out
+    end
+
+    # The finish maker handed to Curved.build: each baked part's colour and texture set as a room finish.
+    def self.curved_finish(model)
+      ->(rgb, set:, roughness:, metallic:) { finish(model, rgb, set: set, roughness: roughness, metallic: metallic) }
     end
 
     def self.finish(model, rgb, set: nil, roughness: 0.7, metallic: 0.0, alpha: nil, label: nil)
@@ -766,10 +794,23 @@ module ArchitectAI
               when 'sofa'
                 seats = [(p['size'][0] - 300) / 600.0, 2].max.floor
                 put(Procedural::Furniture.sofa(pe, 0, 0, seats: seats, materials: { fabric: finish(model, c, set: 'velour_velvet', roughness: 0.75) }).first, x: p['x'], back: p['back'])
+              when 'desk' # the curved executive desk (curved.rb): walnut in a cream rim, a sculpted pylon, a side cabinet
+                put(Curved.build(pe, 'desk_executive', size: [p['size'][0], nil, nil], colours: { 'top' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'])
+              when 'office_chair'
+                put(Curved.build(pe, 'executive_chair_shell', colours: { 'cushion' => c, 'back' => c, 'head' => c, 'arm pad' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'], rot: p['rot'].to_i)
               when 'coffee_table'
-                put(Procedural::Furniture.coffee_table(pe, 0, 0, materials: { stone: finish(model, [222, 218, 210], set: 'marble_01', roughness: 0.2), frame: finish(model, c, roughness: 0.5) }).first, x: p['x'], y: p['y'])
+                if p['size'] && p['size'][0] == p['size'][1] && Curved.have?('coffee_table_soft')
+                  put(Curved.build(pe, 'coffee_table_soft', size: p['size'] && [p['size'][0], p['size'][1], nil], finish: curved_finish(model)), x: p['x'], y: p['y'])
+                else
+                  put(Procedural::Furniture.coffee_table(pe, 0, 0, materials: { stone: finish(model, [222, 218, 210], set: 'marble_01', roughness: 0.2), frame: finish(model, c, roughness: 0.5) }).first, x: p['x'], y: p['y'])
+                end
               when 'armchair'
-                put(Procedural::Furniture.armchair(pe, 0, 0, materials: { fabric: finish(model, c, set: 'velour_velvet', roughness: 0.75), frame: finish(model, [70, 50, 35], roughness: 0.5) }).first, x: p['x'], y: p['y'], rot: p['rot'].to_i)
+                # a curved tub chair (curved.rb) in the photo's colour: the block armchair only when its file is missing
+                if Curved.have?('armchair_tub')
+                  put(Curved.build(pe, 'armchair_tub', colours: { 'back' => c, 'upholstered' => c }, finish: curved_finish(model)), x: p['x'], y: p['y'], rot: p['rot'].to_i)
+                else
+                  put(Procedural::Furniture.armchair(pe, 0, 0, materials: { fabric: finish(model, c, set: 'velour_velvet', roughness: 0.75), frame: finish(model, [70, 50, 35], roughness: 0.5) }).first, x: p['x'], y: p['y'], rot: p['rot'].to_i)
+                end
               when 'round_side_table'
                 put(Procedural::Furniture.side_table(pe, 0, 0, materials: { stone: finish(model, [222, 218, 210], set: 'marble_01', roughness: 0.2), frame: finish(model, c, roughness: 0.5) }), x: p['x'], y: p['y'])
               when 'dining_table'
@@ -796,7 +837,7 @@ module ArchitectAI
           end
         end
         built << p['kind'] unless built.last.to_s.start_with?("#{p['kind']} (library model")
-        taken << grp.bounds if %w[bed bed_single bedside bench floor_lamp sofa armchair coffee_table dining_table dining_chair round_side_table].include?(p['kind']) || (p['library'] && !p['on_top'])
+        taken << grp.bounds if %w[bed bed_single bedside bench floor_lamp sofa armchair coffee_table dining_table dining_chair round_side_table desk office_chair].include?(p['kind']) || (p['library'] && !p['on_top'])
       end
       g.transform!(Geom::Transformation.translation(Geom::Vector3d.new(x0.mm, y0.mm, z0.mm)) * Geom::Transformation.rotation(ORIGIN, Z_AXIS, turn.to_f.degrees))
       aside = space ? set_aside(model, space, data['room_type'], z0, h) : 0

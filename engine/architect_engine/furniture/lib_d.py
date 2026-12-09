@@ -60,7 +60,7 @@ def armchair_tub(b, width, depth, height):
                    (0, 0, 0), wood, "leg", smooth=True)
     b.mesh("Rail", g.translate(CV.slab(CV.superellipse(rx + 40, ry + 40, 2.9, seg), 22, z=leg_h, edge=7), cx, cy, 0), (0, 0, 0), wood, "rail", smooth=True)
     b.mesh("Seat deck", g.translate(CV.slab(CV.superellipse(rx + 36, ry + 36, 2.9, seg), 70, z=z0, edge=18), cx, cy, 0), (0, 0, 0), fab, "upholstered body", smooth=True)
-    b.mesh("Seat cushion", g.translate(CV.pebble(2 * rx - 70, 2 * ry - 20, 120, 3.4, 2.3, seg=seg, z=z0 + 55), cx, cy - 22, 0), (0, 0, 0), lining, "seat cushion", smooth=True)
+    b.mesh("Seat cushion", g.translate(CV.pebble(2 * rx - 120, 2 * ry - 90, 120, 2.7, 2.3, seg=seg, z=z0 + 55), cx, cy - 26, 0), (0, 0, 0), lining, "seat cushion", smooth=True)
     hb, ha = height - z0, (height - z0) * 0.60        # the back's height and the arms'
 
     def rim(f):  # flat behind, a curve down to the arms, and the arm fronts rolled over
