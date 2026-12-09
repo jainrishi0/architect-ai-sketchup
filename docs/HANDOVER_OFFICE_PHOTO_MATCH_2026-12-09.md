@@ -130,3 +130,16 @@ Not done: pieces built from ceo_office.py builders; one shared look module; offi
 - Palm frond added (not visible in the current crop; placement to check).
 - Floor and rug warmer (floor tint 0.20/0.17/0.14, rug base 0.50/0.47/0.43).
 - Open: window view; chairs (cylinder with flat cut ends); exec chair height; monitor white bezel; shelf dressing density; part IoU re-measure; step 6 SketchUp export not started.
+
+## Status update 7 (office_match_r2, harsh self-score about 4/10 overall; not at gate)
+- Script: A:\SKETCHUP\FurniMaker\test\office\blender_match\office_match_r2.py (copy of office_match.py; output gen folder gen_r2). Settings for the latest rounds: OM_SAMPLES=32 OM_EXPO=-1.3 OM_DAY=260.
+- Latest side-by-side (photo left, render right): A:\SKETCHUP\FurniMaker\test\office\blender_match\side_om_r2_try07.png (full frame om_r2_try07.png).
+- Window: camera rays now see a pale overcast sky (Light Path mix); the HDRI still lights the room, unchanged. Crowns are instanced (30000, 0.8-2.6 m, flattened, sight-wedge only, 160-1500 m). Towers are instanced at 0-20 px above the horizon. Still reads as pebble-like green mass and grey slabs, not a tree canopy and skyline. Open.
+- Visitor chairs: rebuilt as tub shells (cosine top-edge falloff 820 to 620 mm, solidify 70 mm, bevel, subdivision 2), backs at -31 and 34.3 deg. Chair silhouettes now match the photo's width and top height; shape of the top edge still simpler than the photo.
+- Exec chair: top lowered to about 1.40 m, back widened. Still a narrow column behind the desk.
+- Floor: dark grey-brown, roughness 0.55-0.70. Still reads pale near the window (daylight panel and window light). Rug: darker greige base with soft lighter rings.
+- Monitor: satin silver panel. Shelf dressing unchanged (sparse). Open.
+- Masks: non-part meshes are now black occluders (not hidden); the visitor chairs are in the chairs mask; canopy and towers are hidden in the mask pass only.
+- Part IoU (r2 masks at try06 geometry, photo polygons parts_polygons_r2.json; chairs re-traced, other parts still coarse v2 polygons): chairs 0.614, low_table 0.815, stone 0.685, niche_frame 0.683, desk 0.584, walnut_panels 0.493, bulkheads 0.461, shelving 0.314, cabinet 0.278, window 0.175, rug 0.211. score.py geometry only: 1.78/10 (fail).
+- SketchUp: v20 geometry exported (skp\office_geom_v20.txt, 375 objects, evaluated meshes so chairs are solid, material name per object). Builder skp\build_office_skp_v20.rb (material names, starter person removed if present, reopen check). NOT built: another SketchUp.exe (PID 62124, not started by this work) was open from 23:49 and was never stopped. Build with run_wait.ps1 once that process is gone, then preview with skp\preview_office_skp_v20.rb.
+- Not done: texture images on SketchUp materials (names and colours only), winding check (both sides carry the material), repo part_masks.py run, new polygons for the other parts.
