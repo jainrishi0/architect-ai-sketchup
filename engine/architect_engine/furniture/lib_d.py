@@ -40,26 +40,38 @@ def armchair_swivel(b, width, depth, height):
 
 
 @lib("armchair_tub", "living", "chair", "Tub armchair on tapered legs", "lib", "Living",
-     size={"width": (620, 680, 800), "depth": (600, 660, 780), "height": (700, 780, 880)}, roles=["fabric", "legs"])
+     size={"width": (620, 680, 800), "depth": (600, 660, 780), "height": (700, 780, 880)}, roles=["fabric", "lining", "legs"])
 def armchair_tub(b, width, depth, height):
-    """A tub chair as it is made (curves.py, no box in it): one curved band for the back running down into the arms,
-    a soft base and a cushion, four legs that taper to the foot and splay out."""
+    """A tub chair as it is made (curves.py, no box in it), read from the owner's office reference: one shell for the back
+    and arms, flat-topped behind and dropping in a curve to the arms, its outside in one cloth and its lining and cushion
+    in another; a thin timber rail under the shell; four slender round legs that taper to the foot and splay."""
     from . import curves as CV
     cx, cy = width / 2, depth / 2
-    fab, wood = b.m("fabric", "fabric_boucle"), b.m("legs", "walnut")
-    seg = 36 if b.lod >= 2 else 14
-    leg_h, z0 = height * 0.30, height * 0.30 + 65
+    fab, lining, wood = b.m("fabric", "fabric_weave"), b.m("lining", "leather_tan"), b.m("legs", "walnut_panel")
+    seg = 40 if b.lod >= 2 else 16
+    leg_h = height * 0.31
+    z0 = leg_h + 22                                   # the shell stands on the rail
+    rx, ry = width / 2 - 48, depth / 2 - 48           # the shell's centre line on plan
     for sx in (-1, 1):
         for sy in (-1, 1):
-            foot, top = (cx + sx * (width / 2 - 40), cy + sy * (depth / 2 - 45), 0), (cx + sx * (width / 2 - 90), cy + sy * (depth / 2 - 95), leg_h + 10)
-            ring = CV.superellipse(19, 19, 2.6, 14 if b.lod >= 2 else 8)  # level rings: the foot sits flat on the floor
-            b.mesh("Leg", CV.loft([[(p[0] + u * k, p[1] + v * k, p[2]) for u, v in ring] for p, k in ((foot, 0.5), (top, 1.0))]),
+            foot, top = (cx + sx * (width / 2 - 34), cy + sy * (depth / 2 - 38), 0), (cx + sx * (width / 2 - 105), cy + sy * (depth / 2 - 105), leg_h)
+            ring = CV.superellipse(20, 20, 2.0, 14 if b.lod >= 2 else 8)  # level rings: the foot sits flat on the floor
+            b.mesh("Leg", CV.loft([[(p[0] + u * k, p[1] + v * k, p[2]) for u, v in ring] for p, k in ((foot, 0.55), (top, 1.0))]),
                    (0, 0, 0), wood, "leg", smooth=True)
-    b.mesh("Seat base", g.translate(CV.pebble(width * 0.91, depth * 0.91, 120, 3.2, 3.0, seg=seg, z=leg_h - 10), cx, cy, 0), (0, 0, 0), fab, "upholstered body", smooth=True)
-    b.mesh("Seat cushion", g.translate(CV.pebble(width * 0.76, depth * 0.76, 130, 3.0, 2.4, seg=seg, z=leg_h + 85), cx, cy, 0), (0, 0, 0), fab, "seat cushion", smooth=True)
-    path = CV.arc_path(cx, cy, width / 2 - 55, 205, -25, seg, ry=depth / 2 - 55)  # a horseshoe, open to the front
-    b.mesh("Back and arms", CV.band(path, lambda f: (height - z0) * (0.68 + 0.32 * math.sin(math.pi * f) ** 1.5),
-                                    lambda f: 80 + 25 * math.sin(math.pi * f), z=z0), (0, 0, 0), fab, "back", smooth=True)
+    b.mesh("Rail", g.translate(CV.slab(CV.superellipse(rx + 40, ry + 40, 2.9, seg), 22, z=leg_h, edge=7), cx, cy, 0), (0, 0, 0), wood, "rail", smooth=True)
+    b.mesh("Seat deck", g.translate(CV.slab(CV.superellipse(rx + 36, ry + 36, 2.9, seg), 70, z=z0, edge=18), cx, cy, 0), (0, 0, 0), fab, "upholstered body", smooth=True)
+    b.mesh("Seat cushion", g.translate(CV.pebble(2 * rx - 70, 2 * ry - 20, 120, 3.4, 2.3, seg=seg, z=z0 + 55), cx, cy - 22, 0), (0, 0, 0), lining, "seat cushion", smooth=True)
+    hb, ha = height - z0, (height - z0) * 0.60        # the back's height and the arms'
+
+    def rim(f):  # flat behind, a curve down to the arms, and the arm fronts rolled over
+        s = math.sin(math.pi * f)
+        t = min(max((s - 0.38) / 0.50, 0.0), 1.0)
+        end = min(f, 1 - f) / 0.05
+        return (ha + (hb - ha) * t * t * (3 - 2 * t)) * (math.sqrt(max(1 - (1 - end) ** 2, 0.0)) * 0.45 + 0.55 if end < 1 else 1.0)
+    plan = lambda r1, r2: [(cx + r1 * math.cos(math.radians(a)), cy + r2 * math.sin(math.radians(a)))
+                           for a in (215 - 250 * k / seg for k in range(seg + 1))]  # a horseshoe, open to the front
+    b.mesh("Shell", CV.band(plan(rx, ry), rim, lambda f: 64 + 22 * math.sin(math.pi * f), z=z0), (0, 0, 0), fab, "back", smooth=True)
+    b.mesh("Lining", CV.band(plan(rx - 34, ry - 34), lambda f: rim(f) - 66, 14, z=z0 + 40), (0, 0, 0), lining, "lining", smooth=True)
 
 
 @lib("armchair_cane", "living", "chair", "Cane-sided armchair", "lib", "Living",

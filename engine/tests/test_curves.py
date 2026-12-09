@@ -88,5 +88,13 @@ class Curves(unittest.TestCase):
         self.assertEqual((round(lo[2]), round(hi[2])), (720, 760))
 
 
+    def test_rounded_outline_is_a_rectangle_less_its_corners(self):
+        ring = C.rounded_outline(2400, 1000, 300, 32)
+        self.assertAlmostEqual(poly_area(ring), 2400 * 1000 - (4 - math.pi) * 300 ** 2, delta=400)
+        xs, ys = zip(*ring)
+        self.assertEqual((round(max(xs) - min(xs)), round(max(ys) - min(ys))), (2400, 1000))
+        self.ok(C.slab(C.rounded_outline(2400, 1000, 500, 16), 46, z=680, edge=20))  # a stadium top with a bullnose
+
+
 if __name__ == "__main__":
     unittest.main()

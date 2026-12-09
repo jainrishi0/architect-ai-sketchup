@@ -26,6 +26,7 @@ IN: .glb .gltf .fbx .obj .stl .ply. OPS: a JSON list run in order, each {"op": .
   {"op": "segment", "by": "colour"}                                    a one-skin textured model split by finish, read from its texture
   {"op": "join", "name": "Piece"}                                      the parts back into one mesh
   {"op": "repair", "hole_edges": 64, "scrap_percent": 0.5}           open scraps dropped, small holes filled, faces outward
+  {"op": "preview", "frame": 1 | "mid", "px": 768, "yaw": 0, "elev": 15, "distance": 1.2}   (yaw / elev / distance optional)
   {"op": "preview", "frame": 1 | "mid", "px": 768}                    one Workbench frame as PNG (to check the result by eye)
 Every op writes a line into the report (what it did, counts, sizes); the run stops at the first failure and says why.
 """
@@ -788,9 +789,14 @@ def op_preview(a, out_dir):
     mid, span = (lo + hi) / 2, max((hi - lo).length, 0.1)
     cam = bpy.data.objects.new("PreviewCam", bpy.data.cameras.new("PreviewCam"))
     sc.collection.objects.link(cam)
-    cam.location = mid + Vector((0.9, -1.3, 0.7)).normalized() * span * 1.2  # the piece fills the frame (it was a quarter of it)
+    if "yaw" in a or "elev" in a:  # a chosen viewpoint: yaw 0 looks at the front (-y), elev above the horizon, degrees
+        y, e = math.radians(float(a.get("yaw", 0))), math.radians(float(a.get("elev", 15)))
+        view = Vector((math.sin(y) * math.cos(e), -math.cos(y) * math.cos(e), math.sin(e)))
+    else:
+        view = Vector((0.9, -1.3, 0.7)).normalized()
+    cam.location = mid + view * span * float(a.get("distance", 1.2))  # the piece fills the frame (it was a quarter of it)
     cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens = 40
+    cam.data.lens = float(a.get("lens", 40))
     sc.camera = cam
     # the real materials under soft light (metal and texture as they are); Workbench only where that engine is missing
     engines = [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
@@ -1276,6 +1282,9 @@ def preview_eevee(a, out_dir, cam, engine, mid, span):
     sun = bpy.data.objects.new("PreviewSun", bpy.data.lights.new("PreviewSun", "SUN"))
     sc.collection.objects.link(sun)
     sun.data.energy = 2.2
+    if a.get("light") == "warm":  # an evening interior: a dim warm fill and one warm key, to set beside a moody reference
+        bg.inputs[0].default_value, bg.inputs[1].default_value = (0.30, 0.23, 0.17, 1), 0.5
+        sun.data.energy, sun.data.color = 1.1, (1.0, 0.80, 0.58)
     sun.rotation_euler = (math.radians(50), 0, math.radians(35))
     px = int(a.get("px", 768))
     sc.render.resolution_x = sc.render.resolution_y = px

@@ -10,6 +10,7 @@ in section? - and built with the tool that answers them:
     pebble(w, d, h, n_plan, n_side)     a cushion, pouf or stone: soft in plan and in section
     band(path, height, thick)           an upright curved wall of changing height: a tub chair's back and arms
     slab(outline, t, edge)              a flat top of any outline with a rounded or chamfered edge: desk and table tops
+    rounded_outline(w, d, r)            a rectangle with round corners (r = d / 2: a stadium), as an outline or a path
 
 Every mesh is watertight with outward faces (geom.check), like the rest of the furniture kernel, so it carries a
 volume, a cut list and a clean SketchUp solid. Segment counts are arguments: 16-24 round a ring reads as a curve.
@@ -145,6 +146,16 @@ def slab(outline, t, z=0.0, edge=0.0, seg=4):
     lower = [ring(e * (1 - math.sin(a)), z + e * (1 - math.cos(a))) for a in (math.pi / 2 * s / seg for s in range(seg + 1))]
     upper = [ring(e * (1 - math.cos(a)), z + t - e * (1 - math.sin(a))) for a in (math.pi / 2 * s / seg for s in range(seg + 1))]
     return loft(lower + upper)
+
+
+def rounded_outline(w, d, r, seg=8):
+    """A rectangle w x d about the origin with corners of radius r, anticlockwise: straight sides, round ends. With
+    r = d / 2 it is a stadium (a desk top with straight long edges and fully rounded ends)."""
+    r = max(min(r, w / 2, d / 2), 0.0)
+    out = []
+    for cx, cy, a0 in ((w / 2 - r, d / 2 - r, 0), (-w / 2 + r, d / 2 - r, 90), (-w / 2 + r, -d / 2 + r, 180), (w / 2 - r, -d / 2 + r, 270)):
+        out += [(cx + r * math.cos(math.radians(a0 + 90 * k / seg)), cy + r * math.sin(math.radians(a0 + 90 * k / seg))) for k in range(seg + 1)]
+    return out
 
 
 def arc_path(cx, cy, r, a0, a1, seg=16, ry=None):
