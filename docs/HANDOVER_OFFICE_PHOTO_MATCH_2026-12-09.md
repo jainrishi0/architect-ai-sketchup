@@ -1,0 +1,92 @@
+# Hand-over: executive-office photo match (Room Generator), 2026-12-09
+
+Handed over from the "ECC project overview" chat on the owner's instruction ("GIVE THIS TASK TO AUTO CAD AUTOMATION CHAT"). That chat has stopped working on it.
+
+## Owner's request (verbatim)
+
+"KEEP FIXING UNTIL IT MATCHES SAME THIS AS WELL AS IMPORTANT IS ELEVATION AND REST UPGRADE TASK IGAVE KEEP UPGRADING THOSE ALSO SIMULTANEOUSLY AND MAKE YOUR COMETITOTR LEFT BEHIND DEVELOP THAT LEVEL OR ACCURACY PRECISION AND ALL"
+
+"This" is the executive-office reference photo built by the Room Generator in SketchUp. The owner rejected the last round ("STILL NOT CORRECT AT ALL"). Global rule: a build from an image is the same in real 3D, measured from the photo's own viewpoint, never the photo projected on the model; scores are reported honestly.
+
+"Elevation" was not defined. Reading used here (unconfirmed): the room's wall elevations, the back wall above all, plus the elevation drawings from the model (`model_drawings.rb` `.elevations()`, `drawings_ai.rb` `room_elevations`). It may instead mean the Aurelia Studio building elevation, which is a separate job (A:\SKETCHUP\projects\aurelia_garden).
+
+## Where things are
+
+- Repo: this one, branch `interior-design-expert-kb`, last commit `c26da4c`. Nothing pushed. No attribution lines in commits.
+- Reference: `A:\SKETCHUP\FurniMaker\test\office\office_ref.jpg` (832 x 760) and `office_ref.spec.json`.
+- Last render beside it: `replica/research/office_reference_vs_sketchup_build_round2_2026-12-09.png`.
+- Run script (temporary folder, copy it somewhere durable): `C:\Users\RISHIJ~1\AppData\Local\Temp\claude\s\822045084319\scratchpad\office\run_office.rb` (writes `su/result.json`, `view.png`, `blender.png`). It still uses the old pitched camera.
+- Install: `python tools/build_rbz.py --install`.
+- A leftover `blender_link_server` may hold port 9878: stop only a process you started.
+
+## Camera solved from the photo (measured)
+
+Level camera, shifted lens. Vanishing point (468.5, 290) from 91 blind-slat line segments; verticals parallel; back-wall horizontals level (no yaw). f = 841 px (downlight ellipses give 870 and 740; desk depth agrees). Scale set by desk height 750: eye height 1750, eye 2615 from the left wall, 7107 from the back wall's face.
+
+The photo is AI-made and not fully consistent (the low table reads 780 x 440 x 325, the executive chair about 1500 high), so one pinhole will not fit every piece. Say so with numbers.
+
+Render a symmetric frame 937 x 940 px (vertical fov 58.44 deg), eye looking straight along +y, then crop x 0..832, y 180..940. Helper `PhotoMatch.photo_camera(spec['camera'], origin)` in `extension/architect_ai/photo_match.rb` returns camera, frame and crop. The Blender link uses vertical fov; verify by projecting 3 known points.
+
+## Measured room (mm)
+
+x from the left wall, z up. Room 6600 x 7750 x 3750, ceiling 3711, eye y = 293, object y = 293 + distance from camera. Back wall FACE plane at y = d - 350, shelving recessed behind it.
+
+- Back wall, x at the face: dark upright 0-228; shelf bays 228-1157 and 1191-1985; upright to 2011; plain walnut panel 2011-3050; fluted panel 3050-3557 (pitch 21); stone 3557-4064, light slit at 4064, stone 4064-4757, joint at z 871; pier 4757-4893; niche 4893-6560 with poster frame x 5247-6207, z 1285-2722.
+- Shelf tops z 601 (base), 1268, 1961, 2646; boards 50; header 3347 up to soffit 3466.
+- Low cabinet x 4745 to right wall, 470 deep, 780 high; tripod lamp at x 5111, head z 1424. Wall lamp x 4453, disc z 2046 r 110, rod z 1581-2553.
+- Ceiling: back bulkhead 457 deep, left bulkhead 318 wide, both underside 3466; right AC bulkhead from x 5130, underside 3372, dark grille on its inner face. Bulkhead downlights x 828, 2668, 4386; main ceiling downlights x 889, 2710, 4320 at 1217 in front of the face.
+- Window wall (left): mullions at 5332 and 6212 from camera (pitch 880), end frame 6797-6862, transom/blind rail z 2180, blinds 2180-3160 (slat pitch 47, light grey), dark pelmet 3160-3466, sill ledge about 200 x 150. View outside: tree canopy below, skyline just under the horizon, sky. Planned: a real 3D backdrop (not a crop of the photo) as a separate top-level group so the room group's bounds stay the room, plus a new 'Daylight panel' fitting in `blender_link.rb` light_rig (edges only, attributes shine and watts); the server has no emission support.
+- Furniture: desk top 3040 x 940 x 750, top centre (2475, 5213); pedestal 727 wide x 603 high under the right end; drawer box 1406 wide, z 246-682; pylon foot 250 and top 375 from the top's left edge. Executive chair (2658, 5893) h 1500. Visitor chairs (1561, 3693) rot 152 and (3530, 3673) rot 208, about 624 x 607 x 820. Low table (2528, 3713). Rug 3550 x 2464 centre (2500, 4948), left edge x 725, ring pattern. Dark armchair near (5330, 5743).
+
+## Uncommitted edits left in the working tree (none tested in SketchUp, extension not reinstalled)
+
+- `engine/architect_engine/furniture/lib_e.py`: desk_executive re-proportioned (default 3110 x 940, pedestal cabinet when depth <= 1100, pylon, drawer box).
+- `tools/bake_curved.py`: armchair_tub baked 640 x 620 x 820; `extension/architect_ai/curved/*.json` re-baked.
+- `extension/architect_ai/room_generator.rb`: executive-office layout honours an item's 'at', 'rot', 'size'; third armchair only with 'at'; measured rug keeps its size; calls `OfficeRoom.rug_rings(g, model, p, colour)` when finishes rug_pattern == 'rings'. THAT METHOD DOES NOT EXIST YET: the build fails until `office_room.rb` has it or the call is removed.
+- `extension/architect_ai/photo_match.rb`: photo_camera helper.
+- `office_ref.spec.json` (on A:): room_size, camera, items' at/rot/size, ceiling "office bulkheads" (so RoomGenerator.cove builds nothing), rug_pattern "rings". Desk 'at' x is 2510 (piece centre, not top centre).
+- Rerun the engine tests: `cd engine && python -m pytest tests -q`.
+
+## Not done
+
+- `extension/architect_ai/office_room.rb` still has the old by-eye numbers (k = w/5400, shelving standing 350 proud, no bulkheads, opaque 'Sky' box). Rewrite to the measured numbers above.
+- Walnut needs vertical grain (rotate the veneer image; `RoomGenerator.own_texture` takes a file from `extension/architect_ai/textures`).
+- Desk and table dressing, palm fronds, light tuning.
+- No photo-match score has been measured (`tools/photo_match/score.py`; gate 9/10, no part under 8): trace part polygons in the photo, compare flat-colour masks at the frozen camera for IoU first, then Cycles, then an independent reviewer.
+- Then `graphify update .`, `git diff --check`, commit.
+- Other open upgrade items from the owner's lists: AI part splitting beyond finish, free-hand texture brush, generation from several photos, learned rigging, renovation phases, LayOut output, SUAPP gaps (image to CAD, background remover, PPTX boards, video filter), cad_house using more of the curved pieces.
+
+## Limits the owner set
+
+Install and run are allowed (2026-12-09). No signing in, passwords, payments, pushing, or uploading the owner's photos to outside services. DWG/PDF originals are read-only. Do not install p-e-w/heretic. Do not inflate scores.
+
+## Status (written 2026-12-09 by the photo-match agent; not at the gate)
+
+**Score: not at the gate.** Last honest read: about 4/10 (coordinator's harsh eye). No score.py result is trustworthy yet.
+
+**Done**
+- Camera: solved (f 841, cx 468.5, horizon 290, eye 2615, 293, 1750). Projection check: desk right end 1-2 px, desk left end 3-5 px, low-table corner ~3 px (SketchUp).
+- office_room.rb: measured geometry, scaled by room size; fluted/walnut/stone/bookcase/niche/cabinet/tripod/bulkheads; left wall built with a window opening; separate 'Window backdrop' group (sky, towers, canopy); daylight and sky-fill are tiny marker groups with 'size_mm' attributes; rug rings from textures/rug_rings.png.
+- blender_link.rb light_rig: 'Daylight panel' and 'Sky fill' cases (AREA, size from attribute).
+- Commits: f9f67cc (round 1-2 code), 9914f27 (daylight markers, rug rings, look-dev script).
+- Mask pass in run scripts (flat colours, black elsewhere), tools/photo_match analysis script lives in the scratchpad (analysis.py): IoU per part and render-minus-photo lightness per part.
+
+**Window: root cause (exported scene)**
+- Backdrop is exported (Daylight_panel, Tower, Canopy meshes in sketchup_model.obj).
+- No window glass material any more (removed in round 4).
+- Old daylight area light sat at the sky box centre, so the box occluded it: no daylight into the room; the sky face had no light, so rendered black.
+
+**Blocker (open)**
+- Headless look-dev (tools/photo_match/lookdev.py on sketchup_model.obj + the dumped light list, lights_<stamp>.json): framing is ~200 px off the photo, and the probe (tools/photo_match/probe in test/office/lookdev/probe.py) shows imported desk coordinates ~1.8 m off in x, while the room's x scale is right. Not resolved. Until this is fixed, the Blender-only loop and the IoU masks cannot be trusted.
+
+**Next**
+1. Resolve the look-dev framing (compare bounds of each named group in the OBJ with the SketchUp room coordinates; check the room group transform in the export).
+2. Re-trace polygons on overlays; fix until visibly aligned parts score >= 0.8.
+3. Lift materials, exposure, light values from A:\SKETCHUP\projects\aurelia_garden\scene\ceo_office.py (READ-ONLY; never edit or run in place) into lookdev and write back into office_room.rb / blender_link.rb.
+4. Generate the chair, low table, desk leg, executive chair and dressing meshes from that builder; save as an asset (OBJ/GLB + .skp component via the model-library path) and have the Room Generator place it at the measured position.
+
+**Paths**
+- Latest build (round 6): A:\SKETCHUP\FurniMaker\test\office\office_v2_20261209-154314.skp (and the _view / _blender / _masks PNGs of the same stamp).
+- Look-dev: A:\SKETCHUP\FurniMaker\test\office\lookdev\ (cfg02.json, try02.png, side_try02.png).
+- Photo part polygons: A:\SKETCHUP\FurniMaker\test\office\parts_polygons.json.
+- Side-by-sides: side_v2b_20261209-150456.png, side_v3/v4/v5 *.png in test\office.
