@@ -96,6 +96,20 @@ def include_hull(alpha, boxes):
     return out, used
 
 
+def add_polygons(alpha, polys):
+    """Parts no pixel of the cut-out kept (a thin rail, a mesh tray): each polygon the owner drew (flat fractions x1 y1 x2 y2 ...
+    of the whole picture, 3 or more points) is added to the subject."""
+    from PIL import Image, ImageDraw
+
+    h, w = alpha.shape
+    m = Image.new('L', (w, h), 0)
+    for p in polys:
+        if len(p) < 6 or len(p) % 2 or not all(0 <= v <= 1 for v in p):
+            raise ValueError(f'add {p}: 3 or more points as fractions 0-1: x1 y1 x2 y2 x3 y3 ...')
+        ImageDraw.Draw(m).polygon([(p[i] * (w - 1), p[i + 1] * (h - 1)) for i in range(0, len(p), 2)], fill=255)
+    return np.maximum(alpha, np.asarray(m))
+
+
 def tidy_alpha(alpha):
     """The cut-out's own soft mask, cleaned where it was clearly wrong: small gaps closed (padded, so the picture's edge is
     not eaten), islands under 1 % of the biggest piece removed, holes under 1 % of the subject filled. Pixels the cleaning did
@@ -141,7 +155,7 @@ def _normalised(src):
     return rgba, own
 
 
-def remove_background(photo, out_dir, crop=None, include=None):
+def remove_background(photo, out_dir, crop=None, include=None, add=None):
     """Writes <name>_cutout.png (RGBA) and <name>_mask.png (white = subject) in out_dir; returns the answer dict."""
     from PIL import Image, ImageOps
 
@@ -216,6 +230,9 @@ def remove_background(photo, out_dir, crop=None, include=None):
         cut.putalpha(Image.fromarray(new, 'L'))
         if not used:
             note = (note + '; ' if note else '') + 'the include box found no subject to join: draw it over the part, touching what was kept'
+    if add and how != 'photo':
+        cut = cut.copy()
+        cut.putalpha(Image.fromarray(add_polygons(np.asarray(cut.getchannel('A')), add), 'L'))
     alpha = np.asarray(cut.getchannel('A'))
     share = float((alpha > 127).mean())
     if share < 0.005:
@@ -246,10 +263,11 @@ def main(argv=None):
     ap.add_argument('out')
     ap.add_argument('--out-dir')
     ap.add_argument('--crop', type=float, nargs=4)
+    ap.add_argument('--add', type=float, nargs='+', action='append', help='a polygon (x1 y1 x2 y2 x3 y3 ... fractions) round a part nothing kept: a thin rail, a mesh tray')
     ap.add_argument('--include', type=float, nargs=4, action='append', help='a box round a part the cut-out missed (a mirror or glossy panel)')
     a = ap.parse_args(argv)
     try:
-        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop, a.include)
+        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop, a.include, a.add)
     except Exception as e:  # always an answer file: the extension waits on it
         res = {'ok': False, 'error': str(e) if isinstance(e, ValueError) else f'{type(e).__name__}: {e}'}
     _write_answer(a.out, res)

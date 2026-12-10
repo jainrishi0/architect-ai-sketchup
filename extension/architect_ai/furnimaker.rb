@@ -104,6 +104,18 @@ module ArchitectAI
       boxes.flat_map { |b| ['--include', *b.map { |v| v.to_f.round(4).to_s }] }
     end
 
+    # Polygons round parts nothing was kept of (a thin rail, a mesh tray): up to 8, each 3-16 points as flat fractions x1 y1 x2 y2 ... (0-1), as --add flags.
+    def self.add_args(polys)
+      return [] if polys.nil? || polys == []
+
+      ok = polys.is_a?(Array) && polys.size <= 8 && polys.all? do |p|
+        p.is_a?(Array) && p.size.even? && p.size.between?(6, 32) && p.all?(Numeric) && p.all? { |v| v.to_f.finite? && v.between?(0, 1) }
+      end
+      raise ArgumentError, 'add: up to 8 polygons, each 3-16 points as fractions x1 y1 x2 y2 ... (0-1)' unless ok
+
+      polys.flat_map { |p| ['--add', *p.map { |v| v.to_f.round(4).to_s }] }
+    end
+
     def self.new_job(file)
       job = File.join(HOME, 'jobs', "#{Time.now.strftime('%Y%m%d-%H%M%S')}-#{rand(1000)}")
       FileUtils.mkdir_p(job)

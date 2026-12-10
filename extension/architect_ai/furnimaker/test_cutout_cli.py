@@ -100,6 +100,15 @@ assert used == 1 and filled[150, 160] == 255 and filled[260, 160] == 0 and fille
 none, used0 = fc.include_hull(m, [[0.0, 0.9, 0.1, 0.99]])
 assert used0 == 0 and (none == m).all(), 'a box with no subject changes nothing'
 
+# 4e add polygons: a rail nothing kept is added as drawn; a polygon with 2 points is refused
+added = fc.add_polygons(np.zeros((100, 200), np.uint8), [[0.1, 0.5, 0.9, 0.5, 0.9, 0.6, 0.1, 0.6]])
+assert added[55, 100] == 255 and added[20, 100] == 0 and added[55, 5] == 0, 'the polygon is added, nothing around it'
+try:
+    fc.add_polygons(np.zeros((10, 10), np.uint8), [[0.1, 0.1, 0.5, 0.5]])
+    raise SystemExit('a 2-point polygon must be refused')
+except ValueError:
+    pass
+
 # 5 refused in words: a flat picture (no subject), a file that is no picture
 Image.fromarray(np.full((200, 200, 3), 120, np.uint8)).save(os.path.join(tmp, 'e.png'))
 open(os.path.join(tmp, 'f.png'), 'w').write('hello')
