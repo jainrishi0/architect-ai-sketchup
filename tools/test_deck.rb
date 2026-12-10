@@ -21,6 +21,17 @@ def ok(name, got, want)
 end
 
 # a plain RGB PNG of w x h
+# a JPEG header with a camera's EXIF orientation and a frame size (enough for Deck.picture: it reads, never decodes)
+def jpeg(w, h, orient, le: true)
+  u16 = le ? 'v' : 'n'
+  u32 = le ? 'V' : 'N'
+  tiff = (le ? 'II' : 'MM').b + [42].pack(u16) + [8].pack(u32) + [1].pack(u16) +
+         [0x0112, 3, 1].pack("#{u16}#{u16}#{u32}") + [orient, 0].pack("#{u16}#{u16}") + [0].pack(u32)
+  app1 = "Exif\0\0".b + tiff
+  sof = [8, h, w, 1, 1, 0x11, 0].pack('CnnCCCC')
+  "\xFF\xD8".b + "\xFF\xE1".b + [app1.bytesize + 2].pack('n') + app1 + "\xFF\xC0".b + [sof.bytesize + 2].pack('n') + sof + "\xFF\xD9".b
+end
+
 def png(w, h, rgb = [200, 180, 160])
   row = "\x00".b + (rgb.pack('C3') * w)
   chunk = ->(t, d) { [d.bytesize].pack('N') + t + d + [Zlib.crc32(t + d)].pack('N') }
@@ -62,6 +73,27 @@ Dir.mktmpdir('aai_deck') do |tmp|
   ok 'a PNG is read with its size', D.picture(wide).values_at(:ext, :w, :h), ['png', 1600, 900]
   pj = D.picture(jpg)
   ok 'a JPEG is read with its size', [pj[:ext], pj[:w] > 0, pj[:h] > 0], ['jpeg', true, true]
+  side = File.join(tmp, 'phone sideways.jpg')
+  File.binwrite(side, jpeg(400, 200, 6))
+  ps = D.picture(side)
+  ok 'a phone photo saved sideways (EXIF 6) is turned 90 degrees, its stored size kept', ps.values_at(:w, :h, :rot, :flip), [400, 200, 90, false]
+  ok 'a big-endian EXIF upside down (3) is turned 180', D.picture(File.join(tmp, 'ud.jpg').tap { |f| File.binwrite(f, jpeg(300, 200, 3, le: false)) }).values_at(:rot, :flip), [180, false]
+  ok 'a mirrored one (5) is mirrored and turned 270', D.picture(File.join(tmp, 'm.jpg').tap { |f| File.binwrite(f, jpeg(300, 200, 5)) }).values_at(:rot, :flip), [270, true]
+  xmp = "http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>".b
+  later = jpeg(400, 200, 6).sub("\xFF\xC0".b, "\xFF\xE1".b + [xmp.bytesize + 2].pack('n') + xmp + "\xFF\xC0".b)
+  ok 'an XMP block after the EXIF keeps its turn', D.picture(File.join(tmp, 'x.jpg').tap { |f| File.binwrite(f, later) }).values_at(:rot, :flip), [90, false]
+  broken = jpeg(300, 200, 6).sub("Exif\0\0II".b, "Exif\0\0XX".b)
+  ok 'a broken EXIF block leaves the picture as stored', D.picture(File.join(tmp, 'b.jpg').tap { |f| File.binwrite(f, broken) }).values_at(:w, :h, :rot), [300, 200, 0]
+  x = D.slide_xml({ title: 'Site photo' }, [1, ps], nil, 1, 1)
+  m = x.match(/<a:xfrm rot="(\d+)"><a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"/)
+  ok 'the slide turns the frame 90 degrees and lays it out unturned (2:1, as stored)', m && [m[1], (m[4].to_f / m[5].to_i).round(3)], ['5400000', 2.0]
+  if m
+    cx = m[2].to_i + (m[4].to_i / 2.0)
+    cy = m[3].to_i + (m[5].to_i / 2.0)
+    top = cy - (m[4].to_i / 2.0) # shown turned: as tall as the frame is wide
+    ok 'turned, it stands upright inside the picture area, centred across the slide', [top >= (31 * D::MM) - 1, cy + (m[4].to_i / 2.0) <= D::H - (14 * D::MM) + 1, (cx - (D::W / 2.0)).abs < 2], [true, true, true]
+  end
+  ok 'a picture with no turn has no rot', D.slide_xml({ title: 'Plan' }, [1, D.picture(wide)], nil, 1, 1).include?(' rot='), false
   ok 'anything else is refused in words', (begin; D.picture(__FILE__); rescue ArgumentError => e; e.message; end).include?('not a PNG or JPEG'), true
 
   deck = File.join(tmp, 'out', 'Villa & Sons_deck.pptx')

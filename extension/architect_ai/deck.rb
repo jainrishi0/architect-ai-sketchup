@@ -88,21 +88,56 @@ module ArchitectAI
       raise ArgumentError, "#{name} is not a PNG or JPEG picture" unless b.start_with?("\xFF\xD8".b)
 
       i = 2
+      turn = [0, false]
       while i + 9 < b.bytesize
         i += 1 while b.getbyte(i) != 0xFF && i < b.bytesize
         i += 1 while b.getbyte(i) == 0xFF && i < b.bytesize
         m = b.getbyte(i)
         len = b.byteslice(i + 1, 2).to_s.unpack1('n').to_i
+        turn = exif_turn(b.byteslice(i + 3, len - 2).to_s) || turn if m == 0xE1 && len > 2 # APP1: a camera's EXIF, how to stand it up (an XMP APP1 after it keeps it)
         if (0xC0..0xCF).cover?(m) && ![0xC4, 0xC8, 0xCC].include?(m) # a start of frame: the size
           h, w = b.byteslice(i + 4, 4).to_s.unpack('nn')
           raise ArgumentError, "#{name}: a JPEG of no size" unless w.to_i.positive? && h.to_i.positive?
 
-          # shortcut: EXIF orientation is not read (PowerPoint shows the pixels as stored); a phone photo saved sideways stays so
-          return { bytes: b, ext: 'jpeg', w: w, h: h }
+          return { bytes: b, ext: 'jpeg', w: w, h: h, rot: turn[0], flip: turn[1] }
         end
         i += 1 + len
       end
       raise ArgumentError, "#{name}: no size found in the JPEG"
+    end
+
+    # EXIF orientation (tag 0x0112) to [degrees clockwise, mirrored]: the turn PowerPoint gives the stored pixels so a
+    # phone photo saved sideways stands up as the camera saw it (a mirror applies before the turn, as DrawingML does)
+    TURNS = { 1 => [0, false], 2 => [0, true], 3 => [180, false], 4 => [180, true], 5 => [270, true], 6 => [90, false],
+              7 => [90, true], 8 => [270, false] }.freeze
+
+    def self.exif_turn(seg)
+      return nil unless seg.start_with?("Exif\0\0".b) && seg.bytesize >= 14 # not EXIF (XMP): says nothing about the turn
+
+      t = seg.byteslice(6..)
+      le = t.start_with?('II')
+      u16 = ->(o) { t.byteslice(o, 2).to_s.unpack1(le ? 'v' : 'n') }
+      u32 = ->(o) { t.byteslice(o, 4).to_s.unpack1(le ? 'V' : 'N') }
+      ifd = u32.call(4).to_i
+      (u16.call(ifd) || 0).times do |k|
+        e = ifd + 2 + (12 * k)
+        return TURNS[u16.call(e + 8)] || [0, false] if u16.call(e) == 0x0112
+      end
+      [0, false]
+    rescue StandardError # a broken EXIF block: the pixels as stored
+      [0, false]
+    end
+
+    # a picture placed to fit the box as it is shown (turned a quarter: its width and height swap), proportions kept
+    def self.place(id, img, bx, by, bw, bh, name)
+      p = img[1]
+      rot = p[:rot].to_i
+      side = [90, 270].include?(rot)
+      x, y, w, h = fit(side ? p[:h] : p[:w], side ? p[:w] : p[:h], bx, by, bw, bh)
+      return pic(id, img[0], x, y, w, h, name, rot: rot, flip: p[:flip]) unless side
+
+      # the frame is laid out unturned (width and height swapped back) and turned about its centre onto the shown box
+      pic(id, img[0], x + ((w - h) / 2.0), y + ((h - w) / 2.0), h, w, name, rot: rot, flip: p[:flip])
     end
 
     # any text as UTF-8: bytes that already are UTF-8 kept (a console labels them otherwise), anything else converted
@@ -158,16 +193,14 @@ module ArchitectAI
         body << rule(3, m, (H * 0.30) + (33 * MM), 60 * MM, '161616')
         body << text_box(4, m, (H * 0.30) + (37 * MM), tx - m, 60 * MM, s[:sub], size: 12, color: '555555')
         if img
-          x, y, w, h = fit(img[1][:w], img[1][:h], W * 0.46, m, (W * 0.54) - m, H - (2 * m))
-          body << pic(5, img[0], x, y, w, h, s[:title])
+          body << place(5, img, W * 0.46, m, (W * 0.54) - m, H - (2 * m), s[:title])
         end
       else
         body << text_box(2, m, 8 * MM, W - (2 * m), 11 * MM, s[:title], size: 20, bold: true, anchor: 'b', spacing: 40)
         body << text_box(3, m, 20 * MM, W - (2 * m), 6 * MM, s[:sub], size: 10, color: '666666') if s[:sub]
         body << rule(4, m, 28 * MM, W - (2 * m))
         if img
-          x, y, w, h = fit(img[1][:w], img[1][:h], m, 31 * MM, W - (2 * m), H - (31 * MM) - (14 * MM))
-          body << pic(5, img[0], x, y, w, h, s[:title])
+          body << place(5, img, m, 31 * MM, W - (2 * m), H - (31 * MM) - (14 * MM), s[:title])
         end
       end
       foot = [footer && utf8(footer), "#{page} / #{pages}"].compact.join('   ·   ')
@@ -175,10 +208,11 @@ module ArchitectAI
       %(#{XML}<p:sld #{NS}><p:cSld>#{tree(body)}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>)
     end
 
-    def self.pic(id, _n, x, y, w, h, name)
+    def self.pic(id, _n, x, y, w, h, name, rot: 0, flip: false)
+      turn = (rot.to_i.zero? ? '' : %( rot="#{rot.to_i * 60_000}")) + (flip ? ' flipH="1"' : '')
       %(<p:pic><p:nvPicPr><p:cNvPr id="#{id}" name="Picture #{id}" descr="#{esc(name)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>) +
         %(<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>) +
-        %(<p:spPr><a:xfrm><a:off x="#{x.round}" y="#{y.round}"/><a:ext cx="#{w.round}" cy="#{h.round}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>)
+        %(<p:spPr><a:xfrm#{turn}><a:off x="#{x.round}" y="#{y.round}"/><a:ext cx="#{w.round}" cy="#{h.round}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>)
     end
 
     def self.content_types(n)
