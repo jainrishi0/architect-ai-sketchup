@@ -22,6 +22,7 @@ module ArchitectAI
     HOME = (ENV['ARCHITECT_AI_FURNIMAKER'] || 'A:/SKETCHUP/FurniMaker').freeze
     SCRIPT = File.join(__dir__, 'furnimaker', 'furnimaker_mesh.py').freeze
     DESIGN_SCRIPT = File.join(__dir__, 'furnimaker', 'furnimaker_design.py').freeze
+    CUTOUT_SCRIPT = File.join(__dir__, 'furnimaker', 'furnimaker_cutout.py').freeze
     DESIGN_KINDS = %w[bench side_table].freeze # route "auto" builds these from a design
     # typical W x D x H (mm) to start from; the owner confirms the real ones
     SIZES = { 'sofa' => [2100, 900, 820], 'armchair' => [800, 850, 850], 'bed' => [1900, 2150, 1100], 'bed_single' => [1050, 2100, 1000],
@@ -41,6 +42,8 @@ module ArchitectAI
     end
 
     def self.design_ready? = File.file?(python) && File.file?(DESIGN_SCRIPT)
+
+    def self.cutout_ready? = File.file?(python) && File.file?(CUTOUT_SCRIPT)
 
     # TRELLIS.2 (tools/ai_models/trellis2_run.py, its own venv on A:) makes a textured model from the photo, about 6 to 7 minutes;
     # the mesh script uses it when it is all there and falls back to TripoSR otherwise (FURNIMAKER_BACKEND=triposr forces TripoSR).

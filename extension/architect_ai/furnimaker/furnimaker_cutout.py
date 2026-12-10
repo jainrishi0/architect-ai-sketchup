@@ -1,0 +1,183 @@
+"""Background remover: any picture -> the same picture with a transparent background, on this computer (nothing is uploaded).
+
+Uses FurniMaker's own cut-out (furnimaker_mesh.prepare_image): SAM 2.1 when it is there, a local rembg model, else the cut of a
+plain backdrop from the picture's own border. A picture that already has transparency keeps it. Runs in the FurniMaker
+environment on A: as a separate process, started by the extension (`image_remove_background`).
+
+    python furnimaker_cutout.py PICTURE OUT.json [--out-dir DIR] [--crop X0 Y0 X1 Y1]
+
+--crop: a box round the subject, fractions of the picture; the cut-out is made inside it and everything outside becomes
+transparent (the result keeps the picture's size, so it lines up with the original).
+OUT.json: {"ok", "png", "mask", "how", "share", "size", "warning"?} or {"ok": false, "error"}. Writes <name>_cutout.png
+and <name>_mask.png in the output folder, replacing earlier ones of the same name.
+"""
+import argparse
+import json
+import os
+import sys
+import tempfile
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+MAX_PIXELS = 80_000_000
+
+
+def _centre(alpha):
+    """How much of the middle fifth of a mask is kept (0-1)."""
+    h, w = alpha.shape
+    return float((alpha[int(h * 0.4):int(h * 0.6), int(w * 0.4):int(w * 0.6)] > 127).mean())
+
+
+def _ring(alpha):
+    """How much of the outer band of a mask (the box's edge) is kept: a cut that took the backdrop keeps most of it."""
+    h, w = alpha.shape
+    b = max(1, int(min(h, w) * 0.06))
+    band = np.ones((h, w), bool)
+    band[b:h - b, b:w - b] = False
+    return float((alpha[band] > 127).mean())
+
+
+def tidy_alpha(alpha):
+    """The cut-out's own soft mask, cleaned where it was clearly wrong: small gaps closed (padded, so the picture's edge is
+    not eaten), islands under 1 % of the biggest piece removed, holes under 1 % of the subject filled. Pixels the cleaning did
+    not touch keep their own alpha (glass, sheer cloth and fine edges stay soft)."""
+    from scipy import ndimage as ndi
+
+    h, w = alpha.shape
+    m = alpha > 127
+    if not m.any():
+        return alpha
+    r = int(np.clip(min(h, w) // 150, 2, 12))
+    padded = ndi.binary_closing(np.pad(m, r, mode='edge'), structure=np.ones((3, 3)), iterations=r)
+    closed = padded[r:r + h, r:r + w]
+    lab, n = ndi.label(closed)
+    sizes = np.bincount(lab.ravel(), minlength=n + 1)[1:]
+    keep_ids = np.zeros(n + 1, bool)
+    keep_ids[1:] = sizes >= max(0.01 * sizes.max(), 0.001 * h * w if sizes.max() > 0.001 * h * w else 0)
+    final = keep_ids[lab]
+    holes, hn = ndi.label(~final)
+    if hn:
+        hs = np.bincount(holes.ravel(), minlength=hn + 1)
+        on_edge = np.zeros(hn + 1, bool)
+        for side in (holes[0], holes[-1], holes[:, 0], holes[:, -1]):
+            on_edge[np.unique(side)] = True
+        fill = np.zeros(hn + 1, bool)
+        fill[1:] = (hs[1:] < 0.01 * int(final.sum())) & ~on_edge[1:]
+        final = final | fill[holes]
+    out = alpha.copy()
+    out[m & ~final] = 0  # an island the cleaning removed
+    out[final & ~m] = 255  # a gap or a hole the cleaning filled
+    return out
+
+
+def _normalised(src):
+    """The picture as 8-bit RGBA (16-bit greys scaled, palettes with transparency opened), and whether it carried transparency."""
+    from PIL import Image
+
+    if src.mode.startswith('I') or src.mode == 'F':  # 16- and 32-bit greys: scaled to 8 bits, never clipped to white
+        a = np.asarray(src).astype(np.float64)
+        src = Image.fromarray((a / (257.0 if a.max() > 255 else 1.0)).clip(0, 255).astype('uint8'))
+    rgba = src.convert('RGBA')
+    own = float((np.asarray(rgba.getchannel('A')) < 250).mean()) > 0.01
+    return rgba, own
+
+
+def remove_background(photo, out_dir, crop=None):
+    """Writes <name>_cutout.png (RGBA) and <name>_mask.png (white = subject) in out_dir; returns the answer dict."""
+    from PIL import Image, ImageOps
+
+    import furnimaker_mesh as fm
+
+    name = os.path.splitext(os.path.basename(photo))[0]
+    try:
+        with Image.open(photo) as probe:
+            if probe.width * probe.height > MAX_PIXELS:
+                raise ValueError('the picture is too large (over 80 megapixels)')
+        src = ImageOps.exif_transpose(Image.open(photo))
+        src.load()
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError(f'{os.path.basename(photo)} is not a readable picture ({type(e).__name__})') from e
+    rgba, own = _normalised(src)
+    W, H = rgba.size
+    box = None
+    if crop:
+        x0, y0, x1, y1 = crop
+        if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+            raise ValueError(f'crop {crop}: fractions 0-1, left < right, top < bottom')
+        box = (round(x0 * W), round(y0 * H), round(x1 * W), round(y1 * H))
+    note = None
+    if own:  # already cut out: its own transparency is the answer (inside the box, when there is one)
+        cut, how = (rgba.crop(box) if box else rgba), 'photo'
+    else:
+        rgb = rgba.convert('RGB')
+        if float(np.asarray(rgb.convert('L')).std()) < 2:
+            raise ValueError('there is no subject: the picture is one flat colour (nothing to tell from a background)')
+        with tempfile.TemporaryDirectory(prefix='fm_cut_') as d:
+            tmp = os.path.join(d, 'in.png')
+            rgb.save(tmp)
+            cut, how = fm.prepare_image(tmp, crop=list(crop) if crop else None)  # the box, the cut-out
+        if crop and _centre(np.asarray(cut.getchannel('A'))) < 0.5:
+            # a drawn box on a plain backdrop: SAM, given the whole box, can take the backdrop for the subject. Only a mask
+            # that kept most of the box's edge did that; a hollow subject (an open chair back, a ring) is left as it came.
+            if _ring(np.asarray(cut.getchannel('A'))) > 0.5:
+                try:
+                    region = rgb.crop(box)
+                    alt = fm.border_cutout(region) if fm.border_is_plain(region) else None
+                except ValueError:
+                    alt = None
+                if alt is not None and _centre(np.asarray(alt.getchannel('A'))) >= 0.5:
+                    cut, how = alt, 'border'
+            if how != 'border':
+                note = 'the middle of the box came out transparent: check the result, or draw the box tighter round the subject'
+        cut = cut.copy()
+        cut.putalpha(Image.fromarray(tidy_alpha(np.asarray(cut.getchannel('A'))), 'L'))
+    if box:  # back onto a canvas the picture's size, so the mask lines up with the original
+        full = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        full.paste(cut, box[:2])
+        cut = full
+    alpha = np.asarray(cut.getchannel('A'))
+    share = float((alpha > 127).mean())
+    if share < 0.005:
+        raise ValueError('nothing of a subject was found: draw a box round it (crop) or use a picture where it stands out')
+    os.makedirs(out_dir, exist_ok=True)
+    png, mask = (os.path.join(out_dir, f'{name}_{k}.png') for k in ('cutout', 'mask'))
+    cut.save(png)
+    Image.fromarray(((alpha > 127) * 255).astype('uint8'), 'L').save(mask)
+    res = {'ok': True, 'png': png, 'mask': mask, 'how': how, 'share': round(share, 4), 'size': list(cut.size)}
+    if note:
+        res['warning'] = note
+    if share > 0.97 and not crop and how != 'photo':
+        res['warning'] = 'almost the whole picture was kept: no background was told apart; draw a box round the subject (crop)'
+    return res
+
+
+def _write_answer(path, res):
+    """The answer file, written whole before it appears (the extension polls for it)."""
+    tmp = path + '.part'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(res, f)
+    os.replace(tmp, path)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument('photo')
+    ap.add_argument('out')
+    ap.add_argument('--out-dir')
+    ap.add_argument('--crop', type=float, nargs=4)
+    a = ap.parse_args(argv)
+    try:
+        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop)
+    except Exception as e:  # always an answer file: the extension waits on it
+        res = {'ok': False, 'error': str(e) if isinstance(e, ValueError) else f'{type(e).__name__}: {e}'}
+    _write_answer(a.out, res)
+    print(json.dumps(res))
+    return 0 if res['ok'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

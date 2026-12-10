@@ -341,6 +341,33 @@ module ArchitectAI
       end
     end
 
+    # Background remover: a picture without its background (transparent PNG + a mask), cut out on this computer by FurniMaker's
+    # own cut-out (SAM, a local rembg model, or the cut of a plain backdrop). box = the subject's box as fractions
+    # [x0, y0, x1, y1] of the picture: the cut-out is made inside it, everything outside is transparent.
+    def self.image_remove_background(args, &done)
+      guard(done) do
+        path = args['image'] || UI.openpanel('Picture to remove the background from', '', 'Pictures|*.png;*.jpg;*.jpeg;*.webp;*.bmp||')
+        next done.call(false, 'Cancelled') unless path
+
+        raise ArgumentError, 'the background remover needs the FurniMaker environment (A:/SKETCHUP/FurniMaker)' unless FurniMaker.cutout_ready?
+
+        photo, = FurniMaker.checked(path, [1000, 1000, 1000])
+        dir = File.expand_path(args['dir'].to_s.strip.empty? ? File.join(File.dirname(photo), "#{File.basename(photo, '.*')}_cutout") : args['dir'].to_s)
+        job, out = FurniMaker.new_job('cutout.json')
+        cmd = [FurniMaker.python, FurniMaker::CUTOUT_SCRIPT, photo, out, '--out-dir', dir] + FurniMaker.crop_args(args['box'])
+        FurniMaker.start_job(cmd, FurniMaker::ENV_VARS, job, out) do |res, j|
+          next done.call(false, "Background remover: #{res['error'] || 'failed'} (log: #{j})") unless res['ok']
+
+          text = "Background removed (#{res['how']}): #{(res['share'] * 100).round}% of the picture kept. #{res['warning']} #{res['png']}".squeeze(' ')
+          begin
+            done.call(true, text, res.merge('files' => { 'png' => res['png'], 'mask' => res['mask'] }))
+          rescue StandardError => e # the caller's own fault: said once, never answered twice
+            warn "image_remove_background: #{e.class}: #{e.message}"
+          end
+        end
+      end
+    end
+
     def self.measure(entities)
       bb = Geom::BoundingBox.new
       entities.each { |e| bb.add(e.bounds) }
@@ -1072,7 +1099,7 @@ module ArchitectAI
 
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
-                furniture_schedule furniture_schedule_export furniture_manufacturing furniture_shop_sheet furniture_nl furniture_fit terrain_from_contours site_massing_build modelling_tools_list modelling_tool recipe_run recipe_list recipe_save recipe_examples import_cad cad_from_image apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
+                furniture_schedule furniture_schedule_export furniture_manufacturing furniture_shop_sheet furniture_nl furniture_fit terrain_from_contours site_massing_build modelling_tools_list modelling_tool recipe_run recipe_list recipe_save recipe_examples import_cad cad_from_image image_remove_background apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change
