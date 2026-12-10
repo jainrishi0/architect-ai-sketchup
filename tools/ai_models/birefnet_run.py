@@ -33,8 +33,8 @@ def load(weights=DEFAULT):
     return _MODEL[weights]
 
 
-def mask_of(img, weights=DEFAULT, size=1024):
-    """PIL RGB image -> PIL 'L' mask the image's size."""
+def _one(img, weights, size):
+    """One pass: PIL RGB image -> float mask 0-1 the image's size."""
     import numpy as np
     import torch
     from PIL import Image
@@ -49,7 +49,23 @@ def mask_of(img, weights=DEFAULT, size=1024):
     with torch.inference_mode():
         pred = model(t)[-1].sigmoid().float().cpu()[0, 0].numpy()
     m = Image.fromarray((np.clip(pred, 0, 1) * 255).astype("uint8"), "L")
-    return m.resize(rgb.size, Image.BILINEAR)
+    return np.asarray(m.resize(rgb.size, Image.BILINEAR)).astype(np.float32) / 255.0
+
+
+def mask_of(img, weights=DEFAULT, size=1024, boost=True):
+    """PIL image -> PIL 'L' mask the image's size. boost: a second look at the picture with its contrast stretched, the two
+    masks joined, so a subject close to its backdrop in tone (a dark slab on grey, a leather top, pale wood) is not left half
+    transparent; then the haze below 10 % and above 90 % is flattened (a faint ghost of a shadow goes, a faint subject firms)."""
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    rgb = img.convert("RGB")
+    m = _one(rgb, weights, size)
+    if boost:
+        m = np.maximum(m, _one(ImageOps.autocontrast(ImageOps.equalize(rgb), cutoff=1), weights, size))
+        t = np.clip((m - 0.1) / 0.8, 0, 1)
+        m = t * t * (3 - 2 * t)
+    return Image.fromarray((np.clip(m, 0, 1) * 255).astype("uint8"), "L")
 
 
 def main(argv=None):
@@ -58,12 +74,13 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--weights", default=DEFAULT)
     ap.add_argument("--size", type=int, default=1024)
+    ap.add_argument("--plain", action="store_true", help="one pass, no contrast boost")
     a = ap.parse_args(argv)
     t = time.time()
     try:
         from PIL import Image
 
-        m = mask_of(Image.open(a.inp), a.weights, a.size)
+        m = mask_of(Image.open(a.inp), a.weights, a.size, boost=not a.plain)
         m.save(a.out)
         res = {"ok": True, "mask": a.out, "seconds": round(time.time() - t, 1), "device": load(a.weights)[1]}
     except Exception as e:

@@ -24,10 +24,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 MAX_PIXELS = 80_000_000
 
 
-def birefnet_mask(rgb):
+def birefnet_mask(rgb, boost=False):
     """BiRefNet's soft mask of the picture's subject (tools/ai_models/birefnet_run.py, run in the TRELLIS.2 environment that has
     its libraries; weights on A:, MIT licence, on this computer): a PIL 'L' mask the picture's size, or None when it is not
-    installed or fails (the other cut-outs then take over). BIREFNET_PYTHON overrides the interpreter."""
+    installed or fails (the other cut-outs then take over). boost: the contrast-stretched second look, for a subject close to a
+    plain backdrop in tone (on a busy picture it also picks up dark clutter, so it is not used there). BIREFNET_PYTHON overrides
+    the interpreter."""
     import subprocess
 
     from PIL import Image
@@ -42,7 +44,7 @@ def birefnet_mask(rgb):
         src, out = os.path.join(d, 'in.png'), os.path.join(d, 'mask.png')
         rgb.save(src)
         try:
-            r = subprocess.run([py, script, '--in', src, '--out', out], capture_output=True, text=True, timeout=300,
+            r = subprocess.run([py, script, '--in', src, '--out', out] + ([] if boost else ['--plain']), capture_output=True, text=True, timeout=300,
                                creationflags=0x08000000 if os.name == 'nt' else 0)
             res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
         except Exception as e:  # not installed, timed out, unreadable answer: the other cut-outs take over
@@ -149,7 +151,11 @@ def remove_background(photo, out_dir, crop=None):
         if float(np.asarray(rgb.convert('L')).std()) < 2:
             raise ValueError('there is no subject: the picture is one flat colour (nothing to tell from a background)')
         region = rgb.crop(box) if box else rgb
-        bm = birefnet_mask(region)  # the best cut-out first: it finds the subject on a busy picture too
+        try:
+            plain = fm.border_is_plain(region)
+        except Exception:
+            plain = False
+        bm = birefnet_mask(region, boost=plain)  # the best cut-out first: it finds the subject on a busy picture too
         if bm is not None and 0.005 < float((np.asarray(bm) > 127).mean()) < 0.995:
             cut, how = region.convert('RGBA'), 'birefnet'
             cut.putalpha(bm)
