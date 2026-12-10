@@ -419,6 +419,7 @@ KINDS = {
     "site.terrain": _direct(_w5_terrain), "site.massing": _direct(_w5_massing),  # W5 (also direct POST routes)
     "furniture.rebuild": _furniture_rebuild,
     "cad.inventory": _cad_inventory,
+    "cad.from_image": lambda params, job: __import__("architect_engine.image_to_cad", fromlist=["job"]).job(params, job.report),  # image to CAD
     "knowledge.query": _knowledge,
     "interior.review": _direct(lambda d: __import__("architect_engine.interior_review", fromlist=["review_room"]).review_room(d)),  # archtmpl ceiling / lighting / millwork checks
     "architecture.room": _direct(lambda d: _room(d)),

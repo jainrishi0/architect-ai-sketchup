@@ -189,6 +189,8 @@ module ArchitectAI
         'layers_toggle' => ['Hide or show one building layer (roof, walls, structure, openings, finishes, ceilings, furniture, decor, lighting, landscape): visible true shows, false hides; storey or room_id optional', true,
                             o({ 'layer' => t, 'visible' => b, 'storey' => t, 'room_id' => t }, %w[layer visible])],
         'floor_add' => ['Add a floor above or below the drafted plan (where above|below). Not available yet: it explains why and what to do (draft the plan again with more floors)', false, o({ 'where' => e('above', 'below') }, ['where'])],
+        'cad_from_image' => ['Image to CAD: a PNG or JPEG plan drawing (dark lines on a light page) becomes an editable DXF: walls as closed polylines on A-WALL, thin lines on A-LINE, what it cannot read (arcs, text, hatching) boxed on A-UNCLASSIFIED. Scale is never guessed: mm_per_px, or known_mm with known_px, or overall_width_mm; without one the DXF is in pixels. Writes the DXF, an overlay picture and a report', true,
+                             o('image' => t, 'mm_per_px' => n, 'known_mm' => n, 'known_px' => n, 'overall_width_mm' => n, 'dir' => t)],
         'drawings_rooms' => ['List the rooms that drawings and schedules can be made for', false, o],
         'drawings_space_section' => ['Section drawing through a room (the selected one, or room = id or name), looking N, E, S, W or both directions: scenes + SVG/DXF', true,
                                      o('room' => t('room id like F-R1 or name; default the selected room'), 'direction' => e('both', 'N', 'E', 'S', 'W'))],

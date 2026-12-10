@@ -209,3 +209,20 @@ Run with `run_wait.ps1 -script ...drawings_test.rb -done ...drawings_result.json
 - Wall thickness for the margins is 230 mm on an outer wall, 150 mm inside (read from the wall block's position), not measured per wall.
 - The DXF holds outlines on layers (no hatch fill); the SVG / PDF hold the fills.
 - The PDF / PNG of a sheet need Chrome or Edge installed (looked up in the usual Windows folders); without one the SVG is still written.
+
+## Image to CAD: cad_from_image `{image, mm_per_px | known_mm + known_px | overall_width_mm, dir}`
+A PNG or JPEG plan drawing (dark lines on a light page; light on dark is turned over) becomes an editable DXF, made
+in the engine (`image_to_cad.py`), local, no AI model. Scale is never guessed: give `mm_per_px`, or one measured length
+as `known_mm` with `known_px`, or the plan's width as `overall_width_mm`; without one the DXF is in pixels (units unset)
+and the answer says so.
+- Thick horizontal and vertical strokes become closed `LWPOLYLINE` wall outlines on `A-WALL` (corners merged; the rings
+  inside are the rooms, counted with their areas only where the walls close, so a door gap opens a room).
+- Thin straight strokes become `LINE`s on `A-LINE`.
+- Everything else (arcs, text, hatching, diagonals, furniture) is counted and boxed on `A-UNCLASSIFIED`; `ink_explained`
+  is the share of the ink the geometry explains, and a warning says when it is low. Not read at all: perspective
+  photos, coloured renders, hand sketches, PDFs.
+Writes `<name>.dxf`, `<name>_overlay.png` (the DXF over the faded picture: check it) and `<name>_report.json` in `dir`
+(default `<picture>_cad`). Measured on the owner's own images: the VANA plan 3 plot (3974 x 2807 px, busy with curves and
+text) 42 % of the ink explained in 3 s (116 lines, the rest boxed), no walls because its walls are paired thin lines; the coloured concept plan `ref_plan.webp` 32 %, as expected.
+Tests: `engine/tests/test_image_to_cad.py` (a plan drawn here, where the rooms are known: areas within 3 %, size within
+1 %, DXF reopened by ezdxf and `cad.inventory`, refusals in words).

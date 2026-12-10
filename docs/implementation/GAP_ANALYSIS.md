@@ -10,7 +10,7 @@ Status values: have (tested), partial, missing.
 | Capability (brief) | Status | Evidence / gap |
 |--------------------|--------|----------------|
 | **A.** Floor plan from CAD / DXF | have | one-click DWG; profile inference (storeys, stair, rooms, blocks) |
-| **A.** Floor plan from PDF / JPG / PNG / sketch | missing | needs a vectorisation pipeline (raster to walls). An AI vision model needs owner approval |
+| **A.** Floor plan from PDF / JPG / PNG / sketch | v1 (2026-12-10): PNG / JPEG, straight strokes | `cad_from_image`: horizontal and vertical walls and lines to an editable DXF, local, no AI; arcs, text, hatching and diagonals are boxed, not read; PDF and hand sketches still open. Spec: specs/001-image-to-cad |
 | **A.** Written requirements | partial | plain-language edits (fixed phrasing); no programme-to-plan |
 | **A.** User correction before build | partial | Analyse (room table, design spec) before Build; no wall-level correction UI |
 | **B.** Walls, junctions, openings, frames | have | walls per element, columns at junctions, 14 opening families |

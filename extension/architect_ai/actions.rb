@@ -323,6 +323,24 @@ module ArchitectAI
       end
     end
 
+    # Image to CAD: a PNG or JPEG plan drawing becomes an editable DXF (engine cad.from_image). Scale is never guessed:
+    # mm_per_px, or known_mm with known_px, or overall_width_mm; without one the DXF is in pixels and the answer says so.
+    def self.cad_from_image(args, &done)
+      path = args['image'] || UI.openpanel('Plan picture to turn into a CAD drawing', '', 'Pictures|*.png;*.jpg;*.jpeg||')
+      return done.call(false, 'Cancelled') unless path
+      return done.call(false, 'Only .png and .jpg pictures can be read') unless %w[.png .jpg .jpeg].include?(File.extname(path).downcase)
+
+      params = args.slice('mm_per_px', 'known_mm', 'known_px', 'overall_width_mm', 'dir').merge('image' => path)
+      Jobs.run('cad.from_image', params, label: 'Image to CAD') do |ok, d|
+        next done.call(false, d) unless ok
+
+        text = "#{d['walls']} wall outline(s), #{d['lines']} line(s), #{d['rooms_found']} closed room(s); #{(d['ink_explained'] * 100).round}% of the ink explained, " \
+               "#{d['unclassified_boxes']} piece(s) left on A-UNCLASSIFIED#{d['boxes_omitted'].to_i.positive? ? " (#{d['boxes_omitted']} smaller ones counted, not drawn)" : ''}. " \
+               "#{d['scaled'] ? "Scale #{d['mm_per_px']} mm per pixel." : 'UNSCALED: the DXF is in pixels.'} #{d['warnings'].join(' ')} #{d['dxf']}"
+        done.call(true, text.strip, d.merge('files' => { 'dxf' => d['dxf'], 'overlay' => d['overlay'], 'report' => d['report'] }))
+      end
+    end
+
     def self.measure(entities)
       bb = Geom::BoundingBox.new
       entities.each { |e| bb.add(e.bounds) }
@@ -1054,7 +1072,7 @@ module ArchitectAI
 
     PUBLIC = %w[status materials catalog project set_project_units new_project build_room build_demo_room upgrade_room furnish_room
                 insert_furniture design_furniture furniture_catalog furniture_variations furniture_selected update_furniture
-                furniture_schedule furniture_schedule_export furniture_manufacturing furniture_shop_sheet furniture_nl furniture_fit terrain_from_contours site_massing_build modelling_tools_list modelling_tool recipe_run recipe_list recipe_save recipe_examples import_cad apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
+                furniture_schedule furniture_schedule_export furniture_manufacturing furniture_shop_sheet furniture_nl furniture_fit terrain_from_contours site_massing_build modelling_tools_list modelling_tool recipe_run recipe_list recipe_save recipe_examples import_cad cad_from_image apply_material drawings presentation_views boq boq_export render render_photoreal cancel_job restart_engine
                 house_analyse house_build house_rebuild_room house_from_drawing house_import_and_build
                 house_concepts house_apply_concept house_alternatives house_keep house_history house_restore house_undo
                 house_reference house_instruct house_design house_rcp house_package house_coohom_export house_qa house_coohom_import ai_status ai_brief ai_plan furnimaker_open room_generator_open design_reader_open room_generator_change
