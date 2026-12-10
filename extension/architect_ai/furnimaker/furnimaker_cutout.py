@@ -6,6 +6,8 @@ environment on A: as a separate process, started by the extension (`image_remove
 
     python furnimaker_cutout.py PICTURE OUT.json [--out-dir DIR] [--crop X0 Y0 X1 Y1]
 
+--include: a box round a part the cut-out missed (a glossy or mirror panel); repeatable. The subject's own pixels inside it are
+joined by their convex hull.
 --crop: a box round the subject, fractions of the picture; the cut-out is made inside it and everything outside becomes
 transparent (the result keeps the picture's size, so it lines up with the original).
 OUT.json: {"ok", "png", "mask", "how", "share", "size", "warning"?} or {"ok": false, "error"}. Writes <name>_cutout.png
@@ -73,6 +75,35 @@ def _ring(alpha):
     return float((alpha[band] > 127).mean())
 
 
+def include_hull(alpha, boxes):
+    """Parts of the subject the cut-out took for background (a mirror or glossy panel reflects the room, so it looks like the room):
+    inside each box the owner drew (fractions x0 y0 x1 y1 of the whole picture) the subject's own pixels are joined by their convex
+    hull, so a metal table's panel between its legs and its top is filled. Returns the new alpha and how many boxes did anything."""
+    from PIL import Image, ImageDraw
+    from scipy.spatial import ConvexHull
+
+    h, w = alpha.shape
+    out, used = alpha.copy(), 0
+    for x0, y0, x1, y1 in boxes:
+        bx0, by0, bx1, by1 = round(x0 * w), round(y0 * h), round(x1 * w), round(y1 * h)
+        ys, xs = np.nonzero(alpha[by0:by1, bx0:bx1] > 127)
+        if len(xs) < 10:
+            continue
+        pts = np.stack([xs + bx0, ys + by0], 1)
+        try:
+            hull = pts[ConvexHull(pts).vertices]
+        except Exception:  # all on one line: nothing to fill
+            continue
+        m = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(m).polygon([tuple(map(int, p)) for p in hull], fill=255)
+        filled = np.asarray(m) > 127
+        filled[:by0], filled[by1:], filled[:, :bx0], filled[:, bx1:] = False, False, False, False
+        if (filled & (out <= 127)).any():
+            out[filled & (out <= 127)] = 255
+            used += 1
+    return out, used
+
+
 def tidy_alpha(alpha):
     """The cut-out's own soft mask, cleaned where it was clearly wrong: small gaps closed (padded, so the picture's edge is
     not eaten), islands under 1 % of the biggest piece removed, holes under 1 % of the subject filled. Pixels the cleaning did
@@ -118,7 +149,7 @@ def _normalised(src):
     return rgba, own
 
 
-def remove_background(photo, out_dir, crop=None):
+def remove_background(photo, out_dir, crop=None, include=None):
     """Writes <name>_cutout.png (RGBA) and <name>_mask.png (white = subject) in out_dir; returns the answer dict."""
     from PIL import Image, ImageOps
 
@@ -184,6 +215,15 @@ def remove_background(photo, out_dir, crop=None):
         full = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         full.paste(cut, box[:2])
         cut = full
+    if include and how != 'photo':
+        for b in include:
+            if not (len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1):
+                raise ValueError(f'include {b}: fractions 0-1 as x0 y0 x1 y1, left < right, top < bottom')
+        new, used = include_hull(np.asarray(cut.getchannel('A')), include)
+        cut = cut.copy()
+        cut.putalpha(Image.fromarray(new, 'L'))
+        if not used:
+            note = (note + '; ' if note else '') + 'the include box found no subject to join: draw it over the part, touching what was kept'
     alpha = np.asarray(cut.getchannel('A'))
     share = float((alpha > 127).mean())
     if share < 0.005:
@@ -214,9 +254,10 @@ def main(argv=None):
     ap.add_argument('out')
     ap.add_argument('--out-dir')
     ap.add_argument('--crop', type=float, nargs=4)
+    ap.add_argument('--include', type=float, nargs=4, action='append', help='a box round a part the cut-out missed (a mirror or glossy panel)')
     a = ap.parse_args(argv)
     try:
-        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop)
+        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop, a.include)
     except Exception as e:  # always an answer file: the extension waits on it
         res = {'ok': False, 'error': str(e) if isinstance(e, ValueError) else f'{type(e).__name__}: {e}'}
     _write_answer(a.out, res)

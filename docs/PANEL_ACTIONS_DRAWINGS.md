@@ -235,7 +235,7 @@ BiRefNet first (`tools/ai_models/birefnet_run.py`, MIT weights in `A:/AI_MODELS/
 environment; it finds the subject on a busy picture too), else SAM 2.1, a local rembg model, or the cut of a plain backdrop from
 the picture's own border. A picture that already
 has transparency (also a palette picture with a transparent colour) keeps it. A sideways phone photo is stood up first;
-16-bit greys are read. `box` = `[x0, y0, x1, y1]` fractions of the picture round the subject: the cut-out is made inside it
+16-bit greys are read. `include` = boxes (fractions) round a part the cut-out took for background, typically a metal or mirror panel, which reflects the room and so looks like it: inside each box the subject's own pixels are joined by their convex hull (the bench's metal side table: `include: [[0.66, 0.15, 0.83, 0.9]]`). No model sees a mirror panel by itself. `box` = `[x0, y0, x1, y1]` fractions of the picture round the subject: the cut-out is made inside it
 and everything outside is transparent (the result keeps the picture's size, so it lines up with the original). The mask is
 cleaned where it was clearly wrong (small gaps closed without eating the picture's edge, specks gone, small holes filled);
 the cut-out's own soft edge (glass, sheer cloth) is kept. Refused in words: a flat picture, a file that is no picture, a

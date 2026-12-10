@@ -92,6 +92,18 @@ module ArchitectAI
       ['--crop', *c.map { |v| v.round(4).to_s }]
     end
 
+    # Boxes round parts the cut-out missed (a mirror or glossy panel): up to 8, fractions x0 y0 x1 y1 (0-1), as --include flags.
+    def self.include_args(boxes)
+      return [] if boxes.nil? || boxes == []
+
+      ok = boxes.is_a?(Array) && boxes.size <= 8 && boxes.all? do |b|
+        b.is_a?(Array) && b.size == 4 && b.all?(Numeric) && b.all? { |v| v.to_f.finite? && v.between?(0, 1) } && b[2] - b[0] >= 0.02 && b[3] - b[1] >= 0.02
+      end
+      raise ArgumentError, 'include: up to 8 boxes, each as fractions x0 y0 x1 y1 (0-1)' unless ok
+
+      boxes.flat_map { |b| ['--include', *b.map { |v| v.to_f.round(4).to_s }] }
+    end
+
     def self.new_job(file)
       job = File.join(HOME, 'jobs', "#{Time.now.strftime('%Y%m%d-%H%M%S')}-#{rand(1000)}")
       FileUtils.mkdir_p(job)

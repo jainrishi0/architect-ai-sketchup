@@ -90,6 +90,16 @@ soft[100:200, 100:300] = 255
 soft[100:200, 90:100] = 90  # a soft fringe
 assert (fc.tidy_alpha(soft)[100:200, 90:100] == 90).all(), 'a soft edge keeps its own alpha'
 
+# 4d include boxes: a panel between two legs that the cut-out took for background is joined by the hull of what was kept
+m = np.zeros((300, 300), np.uint8)
+m[50:70, 100:220] = 255  # the top
+m[50:250, 100:120] = 255  # left leg
+m[50:250, 200:220] = 255  # right leg
+filled, used = fc.include_hull(m, [[0.3, 0.1, 0.8, 0.9]])
+assert used == 1 and filled[150, 160] == 255 and filled[260, 160] == 0 and filled[150, 60] == 0, 'the panel is filled, nothing outside the legs'
+none, used0 = fc.include_hull(m, [[0.0, 0.9, 0.1, 0.99]])
+assert used0 == 0 and (none == m).all(), 'a box with no subject changes nothing'
+
 # 5 refused in words: a flat picture (no subject), a file that is no picture
 Image.fromarray(np.full((200, 200, 3), 120, np.uint8)).save(os.path.join(tmp, 'e.png'))
 open(os.path.join(tmp, 'f.png'), 'w').write('hello')
