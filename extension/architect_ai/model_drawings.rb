@@ -819,9 +819,9 @@ module ArchitectAI
   end
 
   module Actions
-    def self.model_elevations(args, &done) = guard(done) { ModelDrawings.elevations(args, &done) }
-    def self.model_section(args, &done) = guard(done) { ModelDrawings.section(args, &done) }
-    def self.model_plan(args, &done) = guard(done) { ModelDrawings.plans(args, &done) }
-    def self.model_drawing_set(args, &done) = guard(done) { ModelDrawings.set(args, &done) }
+    def self.model_elevations(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { ModelDrawings.elevations(args, &done) } }
+    def self.model_section(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { ModelDrawings.section(args, &done) } }
+    def self.model_plan(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { ModelDrawings.plans(args, &done) } }
+    def self.model_drawing_set(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { ModelDrawings.set(args, &done) } }
   end
 end

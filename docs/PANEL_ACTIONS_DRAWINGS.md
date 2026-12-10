@@ -70,6 +70,20 @@ sill heights; levels `FFL +0` / `FCL`; labels of furniture and decor with size; 
   "scenes": [{"scene": "...", "png": "...", "section_plane": "..."}], "dir": "..."}}
 ```
 
+## Renovation phases: phase_set `{phase}`, phase_list, and `phase` on every drawing
+`phase_set` marks the selected groups and components `existing`, `demolish` or `new` (`clear` removes it; no phase reads
+as existing; a group's phase holds for everything inside it). Every `drawings_*` and `model_*` drawing action then takes
+`phase`:
+| phase | what is drawn |
+|---|---|
+| `existing` | the building before the work: new work left out |
+| `demolition` | what stays, with what is removed drawn dashed and grey on `<layer>-DEMO` layers |
+| `proposed` | the building after the work: removals left out, new work heavier on `<layer>-NEW` layers |
+
+Without `phase` everything is drawn as it is (as before). A phase drawing goes in a folder of its own (`.../<room>/<phase>/`),
+its scenes are named with the phase, its title says the phase, and a piece the phase leaves out is neither named on the
+drawing nor scheduled. Not phased yet: doors and windows from the house schedule (they are drawn in every phase).
+
 ## drawings_room_wall_elevations `{room | point_mm, walls?}`
 
 One square-on elevation for every wall of a room at any angle: L-shaped, bayed and splayed rooms. `walls` = wall numbers (default all; numbered in the outline's order, shown on each sheet's key plan). Pieces of a wall either side of a nib, a column or a jog under 300 mm are one wall (measured from its first piece, so steps do not add up); three or more short facets turning a little each (a round room, a curved bay) are one curved wall, drawn on its chord. Each stretch of a wall is drawn only as deep as the room is before it (a stretch facing a slanted wall is halved until its depth is even, and keeps its least), so the long wall of an L does not show the next room through the notch. `present_board` draws such a room wall by wall too, its elevations bare and marked not to scale. The finish schedule takes a wall face that runs on past a partition, and a door or window in it, to the room each part faces. `drawings_room_elevations` without `walls` uses this for a room four compass views cannot show. Result `elevations[]`: `wall` (number), `looking` (N, NE, ...), `length_mm`, `scale`, `files`, `openings`. `drawings_room_sheet` puts these on the sheet too, in rows of four.

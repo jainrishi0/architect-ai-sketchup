@@ -212,8 +212,16 @@ module ArchitectAI
         'schedules_doors_windows' => ['Door and window schedule (sizes, sill heights, counts) of a room (room = id or name) or the house (all true)', false, o('room' => t, 'all' => b)],
         'schedules_furniture' => ['Furniture, decor and lighting schedule of a room (room = id or name) or the house (all true)', false, o('room' => t, 'all' => b)],
         'site_sun' => ['Sun position (altitude, azimuth, compass) for a place and time: lat, lon (or the last site lookup), date YYYY-MM-DD, time HH:MM, utc_offset_h; read-only', false,
-                       o('lat' => n, 'lon' => n, 'date' => t, 'time' => t, 'utc_offset_h' => n)]
-      }
+                       o('lat' => n, 'lon' => n, 'date' => t, 'time' => t, 'utc_offset_h' => n)],
+        'phase_set' => ['Renovation phase of the selected groups and components: existing, demolish or new (clear: no phase). Drawings then take phase = existing | demolition | proposed', true,
+                        o({ 'phase' => e('existing', 'demolish', 'new', 'clear') }, ['phase'])],
+        'phase_list' => ['How many objects in the model are phased existing, demolish or new', false, o]
+      }.tap do |all| # every drawing can be drawn for a renovation phase
+        %w[drawings_space_section drawings_room_elevations drawings_room_wall_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet
+           model_elevations model_section model_plan model_drawing_set].each do |k|
+          all[k][2]['properties']['phase'] = e('existing', 'demolition', 'proposed') if all[k]
+        end
+      end
     end
 
     # What the AI may know of the open model: its house and rooms, the selection, the attached files' names, the project rules.

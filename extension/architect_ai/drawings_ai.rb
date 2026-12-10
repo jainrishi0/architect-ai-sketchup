@@ -246,7 +246,7 @@ module ArchitectAI
     end
 
     # ------------------------------------------------------------------ reading the model's geometry
-    Face3 = Struct.new(:outer, :holes, :n, :rgb, :alpha, :cls, :owner, :cull, :name, :mat, :cat, :soft, :parts, :hint, :near) # hint: names and tags of the groups it sits in (for its hatch); near: the name and tag of its own group and its own tag; soft: keys of its soft/smooth edges; parts: the facets a merged patch was made of (cut exactly)
+    Face3 = Struct.new(:outer, :holes, :n, :rgb, :alpha, :cls, :owner, :cull, :name, :mat, :cat, :soft, :parts, :hint, :near, :phase) # hint: names and tags of the groups it sits in (for its hatch); near: the name and tag of its own group and its own tag; soft: keys of its soft/smooth edges; parts: the facets a merged patch was made of (cut exactly)
 
     def self.classify(e, ty)
       cat = e.get_attribute(DICT, 'category').to_s
@@ -319,7 +319,7 @@ module ArchitectAI
             end
             tag = e.layer.name == 'Layer0' ? '' : e.layer.name
             out[:faces] << Face3.new(outer, holes, n, rgb, m ? m.alpha : 1.0, ctx[:cls] || :other, ctx[:owner], ctx[:cull], ctx[:name],
-                                     m && (m.display_name || m.name), ctx[:cat], soft, nil, "#{ctx[:hint]} #{tag}", "#{ctx[:near]} #{tag}")
+                                     m && (m.display_name || m.name), ctx[:cat], soft, nil, "#{ctx[:hint]} #{tag}", "#{ctx[:near]} #{tag}", ctx[:phase])
           when Sketchup::Edge
             out[:symbols] << [pt(e.start.position, tr), pt(e.end.position, tr)] if ctx[:sym] && !e.hidden?
           when Sketchup::Group, Sketchup::ComponentInstance
@@ -331,6 +331,7 @@ module ArchitectAI
 
             ty = e.get_attribute(DICT, 'type')
             c = ctx.merge(sym: sym, owner: (counter += 1), flip: det3(t).negative?)
+            c[:phase] = e.get_attribute(DICT, 'phase') || ctx[:phase] # a renovation phase holds for everything inside
             # the words that say what it is: its name, its component's name and its tag, with those of the groups around it
             nm = [e.name, (e.definition.name if e.is_a?(Sketchup::ComponentInstance)), (e.layer.name unless e.layer.name == 'Layer0')]
             # (a house or a storey is no material: a storey called "Ground" made every wall in it earth fill; a room's
@@ -440,7 +441,7 @@ module ArchitectAI
           # its soft boundary: seams to the next patch of the same curved surface, drawn only where they are an outline
           seams = cnt.select { |k, c| c == 1 && ids.any? { |i| list[i].soft&.include?(k.hash) } }.keys.map(&:hash)
           keep << Face3.new(loops[0], loops[1..], f0.n, f0.rgb, f0.alpha, f0.cls, f0.owner, f0.cull, f0.name, f0.mat, f0.cat, seams.empty? ? nil : seams,
-                            ids.map { |i| list[i] }, f0.hint, f0.near)
+                            ids.map { |i| list[i] }, f0.hint, f0.near, f0.phase)
         end
       end
       keep
@@ -533,7 +534,62 @@ module ArchitectAI
     end
 
     # Hidden surfaces by depth order (far to near), cut faces filled on top. Returns drawing shapes in model mm of the view.
+    # ---- renovation phases
+    # A group or component tagged with a phase (phase_set: existing, demolish, new; untagged is existing) is drawn as
+    # the drawing's phase asks (drawings_* and model_* actions, phase = existing | demolition | proposed): existing, the
+    # building before the work (new work left out); demolition, what is removed dashed on -DEMO layers over what stays;
+    # proposed, the building after it (removals left out), new work heavier on -NEW layers. No phase: everything, as is.
+    PHASE_VIEWS = { 'existing' => { 'existing' => :plain, 'demolish' => :plain },
+                    'demolition' => { 'existing' => :plain, 'demolish' => :demo },
+                    'proposed' => { 'existing' => :plain, 'new' => :new } }.freeze
+    PHASES = %w[existing demolish new].freeze
+
+    def self.phase_view = @phase_view
+
+    def self.with_phase(view)
+      v = view.to_s.strip.downcase
+      raise "phase must be one of #{PHASE_VIEWS.keys.join(', ')} (or none)" unless v.empty? || PHASE_VIEWS.key?(v)
+
+      before = @phase_view
+      @phase_view = v.empty? ? nil : v
+      yield
+    ensure
+      @phase_view = before
+    end
+
+    # each face's look in the drawing's phase: :plain, :demo, :new, or nil (not drawn)
+    def self.phase_style(face_phase, view = @phase_view)
+      return :plain unless view
+
+      PHASE_VIEWS[view][PHASES.include?(face_phase) ? face_phase : 'existing']
+    end
+
     def self.render(geo, view, win, caps: false, plan: false)
+      return render_plain(geo, view, win, caps: caps, plan: plan) unless @phase_view
+
+      groups = geo[:faces].group_by { |f| phase_style(f.phase) }
+      out = render_plain(geo.merge(faces: groups[:plain] || []), view, win, caps: caps, plan: plan)
+      %i[demo new].each do |style|
+        next unless groups[style]
+
+        part = render_plain({ faces: groups[style], symbols: [] }, view, win, caps: caps, plan: plan)
+        out.concat(part.map { |sh| phase_look(sh, style) })
+      end
+      out
+    end
+
+    # what is removed: outlines only, grey and dashed; what is new: heavier. Each on its own CAD layer.
+    def self.phase_look(sh, style)
+      sh = sh.merge(layer: "#{sh[:layer]}-#{style == :demo ? 'DEMO' : 'NEW'}")
+      if style == :demo
+        return sh.merge(color: '#6a6a6a', dash: '1.6 0.9') if sh[:t] == :line
+
+        return sh.merge(fill: nil, stroke: '#6a6a6a', sw: [sh[:sw].to_f, 0.18].max, dash: '1.6 0.9', pattern: nil, hatch: nil, cls: :demo) if sh[:t] == :poly
+      end
+      sh[:sw] ? sh.merge(sw: sh[:sw].to_f * 1.6) : sh
+    end
+
+    def self.render_plain(geo, view, win, caps: false, plan: false)
       v = view[:v]
       items = []
       segs = Hash.new { |h, k| h[k] = [] }
@@ -767,7 +823,8 @@ module ArchitectAI
       def add_title(y_base)
         cx = (@win[0] + @win[2]) / 2.0
         text([cx, y_base - (5.5 * @k)], @title, size: 3.4, bold: true, layer: 'A-TEXT')
-        text([cx, y_base - (9.2 * @k)], "#{@sub}   #{DrawingsAI.nts ? 'Not to scale' : "Scale 1:#{@k.round}"}", size: 2.2, layer: 'A-TEXT')
+        ph = { 'existing' => 'Existing', 'demolition' => 'Demolition: removed work dashed', 'proposed' => 'Proposed: new work heavy' }[DrawingsAI.phase_view]
+        text([cx, y_base - (9.2 * @k)], "#{@sub}   #{DrawingsAI.nts ? 'Not to scale' : "Scale 1:#{@k.round}"}#{ph ? "   #{ph}" : ''}", size: 2.2, layer: 'A-TEXT')
         line([cx - (30 * @k), y_base - (7.1 * @k)], [cx + (30 * @k), y_base - (7.1 * @k)], sw: 0.35, layer: 'A-TEXT')
       end
 
@@ -842,6 +899,8 @@ module ArchitectAI
 
       room.zone.entities.filter_map do |e|
         next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+
+        next unless phase_style(e.get_attribute(DICT, 'phase')) # a piece the drawing's phase leaves out is not named or scheduled either
 
         ty = e.get_attribute(DICT, 'type')
         cat = e.get_attribute(DICT, 'category').to_s
@@ -931,6 +990,7 @@ module ArchitectAI
     def self.out_dir(args, room = nil)
       d = args['dir'] || (model.path.empty? ? File.join(Dir.tmpdir, 'ArchitectAI', 'drawings') : File.join(File.dirname(model.path), "#{model.title}_drawings"))
       d = File.join(d, safe(room.label)) if room && !args['dir_exact']
+      d = File.join(d, @phase_view) if @phase_view # an existing and a proposed plan of one room never overwrite each other
       FileUtils.mkdir_p(d)
       d
     end
@@ -1770,7 +1830,7 @@ module ArchitectAI
         when :poly
           dd = s[:loops].map { |l| "M#{l.map { |x, y| "#{mx.call(x)} #{my.call(y)}" }.join('L')}Z" }.join('')
           fill = s[:fill] || 'none'
-          st = s[:stroke] ? %( stroke="#{s[:stroke]}" stroke-width="#{f(s[:sw])}" stroke-linejoin="round") : ' stroke="none"'
+          st = s[:stroke] ? %( stroke="#{s[:stroke]}" stroke-width="#{f(s[:sw])}" stroke-linejoin="round"#{s[:dash] ? %( stroke-dasharray="#{s[:dash]}") : ''}) : ' stroke="none"'
           op = s[:op] && s[:op] < 0.99 ? %( fill-opacity="#{f(s[:op])}") : ''
           out << %(<path d="#{dd}" fill="#{fill}"#{op}#{st} fill-rule="evenodd"/>)
         when :line
@@ -2751,6 +2811,7 @@ module ArchitectAI
       saved_ro = SCENE_RO.to_h { |k| [k, (model.rendering_options[k] rescue nil)] }
       saved_page = model.pages.selected_page
       made = []
+      specs = specs.map { |s| s.merge(name: "#{s[:name]} (#{@phase_view})") } if @phase_view # its own scenes, beside the unphased ones
       Builder.operation(model, op_name) do
         (model.active_path || []).size.times { model.close_active } if model.active_path
         specs.each do |s|
@@ -3111,15 +3172,56 @@ module ArchitectAI
     end
   end
 
+  module DrawingsAI
+    # ---- actions: renovation phases on the model
+    # phase_set: the selected groups and components become existing, demolish or new (clear: no phase, read as existing).
+    def self.phase_set(args, &done)
+      ph = args['phase'].to_s.strip.downcase
+      raise "phase must be one of #{PHASES.join(', ')} or clear" unless PHASES.include?(ph) || ph == 'clear'
+
+      sel = model.selection.to_a.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+      raise 'Select the groups or components to mark (walls, partitions, fittings) first' if sel.empty?
+
+      model.start_operation("Phase: #{ph}", true)
+      sel.each { |e| ph == 'clear' ? e.delete_attribute(DICT, 'phase') : e.set_attribute(DICT, 'phase', ph) }
+      model.commit_operation
+      done.call(true, "#{sel.size} object(s) #{ph == 'clear' ? 'no longer phased' : "marked #{ph}"}. Draw with phase = existing, demolition or proposed.",
+                'phase' => ph, 'count' => sel.size, 'counts' => phase_counts)
+    end
+
+    def self.phase_list(_args, &done)
+      c = phase_counts
+      done.call(true, c.empty? ? 'Nothing in the model is phased: every drawing shows it as existing' : c.map { |k, v| "#{v} #{k}" }.join(', '), 'counts' => c)
+    end
+
+    # groups and components with a phase of their own, anywhere in the model: { 'demolish' => 3, 'new' => 5 }
+    def self.phase_counts
+      out = Hash.new(0)
+      walk = lambda do |ents|
+        ents.each do |e|
+          next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+
+          ph = e.get_attribute(DICT, 'phase')
+          out[ph] += 1 if ph
+          walk.call(e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities)
+        end
+      end
+      walk.call(model.entities)
+      out
+    end
+  end
+
   module Actions
     def self.drawings_rooms(args, &done) = guard(done) { DrawingsAI.list_rooms(args, &done) }
-    def self.drawings_space_section(args, &done) = guard(done) { DrawingsAI.space_section(args, &done) }
-    def self.drawings_room_elevations(args, &done) = guard(done) { DrawingsAI.room_elevations(args, &done) }
-    def self.drawings_room_wall_elevations(args, &done) = guard(done) { DrawingsAI.room_wall_elevations(args, &done) }
-    def self.drawings_room_ceiling(args, &done) = guard(done) { DrawingsAI.room_ceiling(args, &done) }
-    def self.drawings_room_plan(args, &done) = guard(done) { DrawingsAI.room_plan(args, &done) }
-    def self.drawings_room_sheet(args, &done) = guard(done) { DrawingsAI.room_sheet(args, &done) }
+    def self.drawings_space_section(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.space_section(args, &done) } }
+    def self.drawings_room_elevations(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_elevations(args, &done) } }
+    def self.drawings_room_wall_elevations(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_wall_elevations(args, &done) } }
+    def self.drawings_room_ceiling(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_ceiling(args, &done) } }
+    def self.drawings_room_plan(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_plan(args, &done) } }
+    def self.drawings_room_sheet(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_sheet(args, &done) } }
     def self.schedules_finish(args, &done) = guard(done) { DrawingsAI.schedules_finish(args, &done) }
+    def self.phase_set(args, &done) = guard(done) { DrawingsAI.phase_set(args, &done) }
+    def self.phase_list(args, &done) = guard(done) { DrawingsAI.phase_list(args, &done) }
     def self.schedules_doors_windows(args, &done) = guard(done) { DrawingsAI.schedules_doors_windows(args, &done) }
     def self.schedules_furniture(args, &done) = guard(done) { DrawingsAI.schedules_furniture(args, &done) }
   end

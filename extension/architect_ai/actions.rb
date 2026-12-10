@@ -1068,7 +1068,7 @@ module ArchitectAI
                 object_flip object_rotate object_align object_duplicate object_replace object_visibility object_delete
                 site_lookup site_last site_sun site_apply_sun site_open_map
                 layers_list layers_isolate layers_toggle layers_show_all layers_select layers_regenerate
-                drawings_rooms drawings_space_section drawings_room_elevations drawings_room_wall_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet model_elevations model_section model_plan model_drawing_set schedules_finish schedules_doors_windows schedules_furniture
+                phase_set phase_list drawings_rooms drawings_space_section drawings_room_elevations drawings_room_wall_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet model_elevations model_section model_plan model_drawing_set schedules_finish schedules_doors_windows schedules_furniture
                 sim_report sim_sun_set sim_shadow_study climate_sheets_build climate_sheets_spec_from_prompt climate_sheets_list site_search site_sun_view
                 render_caps render_estimate render_start render_status render_cancel render_gallery render_open render_cameras render_pause render_resume
                 render_ai_caps render_ai_direct render_ai_status render_ai_cancel render_ai_cameras render_ai_walkthrough render_ai_storyboard render_ai_enhance ai_view_render_start ai_view_render_status ai_view_render_cancel ai_concept_start ai_video_start ai_day_night_start ai_render_batch ai_board_start ai_studio_open open_file project_open

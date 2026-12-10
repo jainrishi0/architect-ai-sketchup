@@ -162,7 +162,7 @@ UI.start_timer(5, false) do
     # ---- helpers
     act = lambda do |name, args|
       got = nil
-      a::Actions.public_send(name, args.merge('dir' => File.join(work, name))) { |ok, text, data| got = [ok, text.to_s, data || {}] }
+      a::Actions.public_send(name, { 'dir' => File.join(work, name) }.merge(args)) { |ok, text, data| got = [ok, text.to_s, data || {}] }
       got or raise "#{name} did not answer before it returned"
     end
     files_in = lambda do |x, acc = []|
@@ -463,6 +463,52 @@ UI.start_timer(5, false) do
     check.call('a room that does not exist is refused, naming the rooms there are') do
       ok, text, = act.call('drawings_room_plan', 'room' => 'Garage')
       !ok && text.include?('Study') ? true : [ok, text]
+    end
+    # ---- renovation phases: the Study's table is to be removed, a new partition goes into the Living
+    check.call('phase_set marks the selected table demolish; phase_list counts it') do
+      table = d.rooms.find { |r| r.label == 'Study' }.zone.entities.grep(Sketchup::Group).find { |g| g.name == 'Table' }
+      model.selection.clear
+      model.selection.add(table)
+      ok, text, data = act.call('phase_set', 'phase' => 'demolish')
+      ok2, _t, d2 = act.call('phase_list', {})
+      bad, said, = act.call('phase_set', 'phase' => 'rebuild')
+      ok && data['count'] == 1 && ok2 && d2['counts'] == { 'demolish' => 1 } && !bad && said.include?('existing, demolish, new') ? true : [ok, text, d2, said]
+    end
+    living = d.rooms.find { |r| r.label == 'Living' }.zone
+    nw = prism.call(living.entities, [[5500, 1000], [7500, 1000], [7500, 1100], [5500, 1100]], 10, 2990, 'New partition', { 'type' => 'part', 'category' => 'Wall' }, paint)
+    nw.layer = walls_tag
+    nw.set_attribute(a::DICT, 'phase', 'new')
+    dxf_of = ->(data) { File.read(files_in.call(data).find { |f| f.end_with?('.dxf') }) }
+    svg_of_plan = ->(data) { File.read(files_in.call(data).find { |f| f.end_with?('.svg') }, encoding: 'utf-8') }
+    check.call('demolition plan of the Study: the table dashed on its own -DEMO layer, the title says so') do
+      ok, text, data = act.call('drawings_room_plan', 'room' => 'Study', 'phase' => 'demolition', 'scenes' => false)
+      next [ok, text] unless ok
+
+      x = dxf_of.call(data)
+      v = svg_of_plan.call(data)
+      x.include?('A-FURN-DEMO') && v.include?('stroke-dasharray') && v.include?('Demolition') ? all_of.call(files_ok.call(data, %w[.svg .dxf])) : [x.scan(/A-[A-Z-]+/).uniq, v.include?('stroke-dasharray')]
+    end
+    check.call('proposed plan of the Study: the table is gone (no furniture layer, not named); the existing plan still has it') do
+      ok, text, data = act.call('drawings_room_plan', 'room' => 'Study', 'phase' => 'proposed', 'scenes' => false)
+      ok2, text2, data2 = act.call('drawings_room_plan', 'room' => 'Study', 'phase' => 'existing', 'scenes' => false)
+      next [ok, text, ok2, text2] unless ok && ok2
+      next ['the two phases share a file', data['dir']] if files_in.call(data).sort == files_in.call(data2).sort
+
+      x = dxf_of.call(data)
+      e = dxf_of.call(data2)
+      !x.include?('A-FURN') && !texts.call(files_in.call(data).find { |f| f.end_with?('.svg') }).any? { |t| t.include?('Table') } && e.include?('A-FURN') && !e.include?('DEMO') ? true : [x.scan(/A-[A-Z-]+/).uniq, e.scan(/A-[A-Z-]+/).uniq]
+    end
+    check.call('the new partition: drawn heavier on -NEW layers in the proposed plan, left out of the existing and demolition plans') do
+      got = %w[proposed existing demolition].map do |ph|
+        ok, text, data = act.call('drawings_room_plan', 'room' => 'Living', 'phase' => ph, 'scenes' => false)
+        ok ? dxf_of.call(data).include?('-NEW') : text
+      end
+      got == [true, false, false] ? true : got
+    end
+    check.call('a phase every drawing action takes; a wrong one is refused in words') do
+      ok, text, data = act.call('model_plan', 'scope' => 'model', 'phase' => 'demolition', 'scenes' => false)
+      bad, said, = act.call('drawings_room_sheet', 'room' => 'Study', 'phase' => 'future')
+      ok && dxf_of.call(data).include?('-DEMO') && !bad && said.include?('existing, demolition, proposed') ? true : [ok, text, said]
     end
     model.save(File.join(work, 'check_house.skp'))
   rescue Exception => e # rubocop:disable Lint/RescueException
