@@ -15,6 +15,7 @@ import time
 
 DEFAULT = os.environ.get("BIREFNET_WEIGHTS") or os.path.join(os.environ.get("TRELLIS2_ROOT") or "A:/AI_MODELS/trellis2", "weights", "birefnet")
 _MODEL = {}
+SCALES = (768, 1024)
 
 
 def load(weights=DEFAULT):
@@ -52,20 +53,20 @@ def _one(img, weights, size):
     return np.asarray(m.resize(rgb.size, Image.BILINEAR)).astype(np.float32) / 255.0
 
 
-def mask_of(img, weights=DEFAULT, size=1024, boost=True):
-    """PIL image -> PIL 'L' mask the image's size. boost: a second look at the picture with its contrast stretched, the two
-    masks joined, so a subject close to its backdrop in tone (a dark slab on grey, a leather top, pale wood) is not left half
-    transparent; then the haze below 10 % and above 90 % is flattened (a faint ghost of a shadow goes, a faint subject firms)."""
+def mask_of(img, weights=DEFAULT, size=None, boost=True):
+    """PIL image -> PIL 'L' mask the image's size. The picture is looked at at two scales (768 and 1024 pixels: the model errs
+    differently at each, one keeps a part the other loses) and the masks joined; size sets a single scale instead. boost: also
+    a look at the contrast-stretched picture, so a subject close to its backdrop in tone (a dark slab on grey, leather, pale
+    wood) is not left half transparent. Then the haze below 10 % and above 90 % is flattened (a faint ghost of a shadow goes)."""
     import numpy as np
     from PIL import Image, ImageOps
 
     rgb = img.convert("RGB")
-    m = _one(rgb, weights, size)
-    if boost:
-        m = np.maximum(m, _one(ImageOps.autocontrast(ImageOps.equalize(rgb), cutoff=1), weights, size))
-        t = np.clip((m - 0.1) / 0.8, 0, 1)
-        m = t * t * (3 - 2 * t)
-    return Image.fromarray((np.clip(m, 0, 1) * 255).astype("uint8"), "L")
+    sizes = (size,) if size else SCALES
+    looks = [rgb] + ([ImageOps.autocontrast(ImageOps.equalize(rgb), cutoff=1)] if boost else [])
+    m = np.maximum.reduce([_one(look, weights, sz) for look in looks for sz in sizes])
+    t = np.clip((m - 0.1) / 0.8, 0, 1)
+    return Image.fromarray((np.clip(t * t * (3 - 2 * t), 0, 1) * 255).astype("uint8"), "L")
 
 
 def main(argv=None):
@@ -73,7 +74,7 @@ def main(argv=None):
     ap.add_argument("--in", dest="inp", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--weights", default=DEFAULT)
-    ap.add_argument("--size", type=int, default=1024)
+    ap.add_argument("--size", type=int, default=0, help="one scale instead of 768 + 1024")
     ap.add_argument("--plain", action="store_true", help="one pass, no contrast boost")
     a = ap.parse_args(argv)
     t = time.time()
