@@ -510,6 +510,29 @@ UI.start_timer(5, false) do
       bad, said, = act.call('drawings_room_sheet', 'room' => 'Study', 'phase' => 'future')
       ok && dxf_of.call(data).include?('-DEMO') && !bad && said.include?('existing, demolition, proposed') ? true : [ok, text, said]
     end
+    check.call('the DXF colours the -DEMO layers grey (9) and the -NEW layers blue (5)') do
+      ok, text, data = act.call('drawings_room_plan', 'room' => 'Study', 'phase' => 'demolition', 'scenes' => false)
+      ok2, text2, data2 = act.call('drawings_room_plan', 'room' => 'Living', 'phase' => 'proposed', 'scenes' => false)
+      next [ok, text, ok2, text2] unless ok && ok2
+
+      table = ->(x) { x.scan(/^\s*2\r?\n([^\r\n]+)\r?\n\s*70\r?\n\s*\d+\r?\n\s*62\r?\n\s*(\d+)/).to_h }
+      pick = ->(x, tag) { table.call(x).select { |k, _| k.include?(tag) && !k.end_with?('-HATCH', '-PATTERN') } }
+      demo = pick.call(dxf_of.call(data), '-DEMO')
+      fresh = pick.call(dxf_of.call(data2), '-NEW')
+      !demo.empty? && !fresh.empty? && demo.values.uniq == ['9'] && fresh.values.uniq == ['5'] ? true : [demo, fresh]
+    end
+    # a new door: an opening group marked new where G-D2 stands; the existing building has no G-D2 yet
+    dg = prism.call(model.entities, [[4000, 4050], [4150, 4050], [4150, 4950], [4000, 4950]], 0, 2100, 'Door G-D2', { 'type' => 'opening' }, paint)
+    dg.set_attribute(a::DICT, 'phase', 'new')
+    check.call('a door marked new: out of the existing door schedule, in the proposed one') do
+      ok, text, data = act.call('schedules_doors_windows', 'all' => true, 'phase' => 'existing')
+      ok2, text2, data2 = act.call('schedules_doors_windows', 'all' => true, 'phase' => 'proposed')
+      refs = ->(dd) { (dd['openings'] || []).map { |r| r['ref'] }.sort }
+      next [ok, text, ok2, text2] unless ok && ok2
+
+      !refs.call(data).include?('G-D2') && refs.call(data2).include?('G-D2') ? true : [refs.call(data), refs.call(data2), data.keys]
+    end
+    dg.erase!
     model.save(File.join(work, 'check_house.skp'))
   rescue Exception => e # rubocop:disable Lint/RescueException
     lines << "FAIL the check itself: #{e.class}: #{e.message[0, 300]} #{e.backtrace&.first(3)&.join(' | ')}"

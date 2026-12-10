@@ -218,7 +218,7 @@ module ArchitectAI
         'phase_list' => ['How many objects in the model are phased existing, demolish or new', false, o]
       }.tap do |all| # every drawing can be drawn for a renovation phase
         %w[drawings_space_section drawings_room_elevations drawings_room_wall_elevations drawings_room_ceiling drawings_room_plan drawings_room_sheet
-           model_elevations model_section model_plan model_drawing_set].each do |k|
+           model_elevations model_section model_plan model_drawing_set schedules_finish schedules_doors_windows schedules_furniture].each do |k|
           all[k][2]['properties']['phase'] = e('existing', 'demolition', 'proposed') if all[k]
         end
       end

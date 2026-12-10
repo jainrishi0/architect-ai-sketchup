@@ -219,9 +219,42 @@ module ArchitectAI
         house = House.find
         (house ? House.read(house, 'schedule', []) : []).filter_map do |o|
           next unless o['storey'] == room.storey && o['centre']
+          next unless phase_style(opening_phase(o))
 
           o.merge('cx' => o['centre'][0].to_f, 'cy' => o['centre'][1].to_f)
         end
+      end
+    end
+
+    # the phase of a door or window of the house schedule: that of a phased opening group, wall or partition its centre
+    # stands in (an opening in a demolished wall goes with the wall), else none (existing)
+    # shortcut: plan position only, not the storey; a phased wall right above or below on another storey would also match
+    def self.opening_phase(o)
+      return nil unless @phase_view && o['centre']
+
+      x, y = o['centre'].map(&:to_f)
+      hit = phase_boxes.find { |b, _| x.between?(b[0] - 50, b[3] + 50) && y.between?(b[1] - 50, b[4] + 50) }
+      hit && hit[1]
+    end
+
+    # plan boxes of the openings, walls and partitions drawn demolish or new
+    def self.phase_boxes
+      memo([:phase_boxes]) do
+        out = []
+        walk = lambda do |ents, tr, parent|
+          ents.each do |e|
+            next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+
+            ph = effective_phase(e, parent)
+            if %w[demolish new].include?(ph) && (e.get_attribute(DICT, 'type') == 'opening' || e.layer.name == 'AI Walls' ||
+                                                 e.get_attribute(DICT, 'category').to_s =~ /wall|partition/i)
+              out << [bounds_mm(e.bounds, tr), ph]
+            end
+            walk.call(e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities, tr * e.transformation, ph)
+          end
+        end
+        walk.call(model.entities, Geom::Transformation.new, nil)
+        out.sort_by { |b, _| (b[3] - b[0]) * (b[4] - b[1]) } # the smallest box first: an opening's own mark beats its wall's
       end
     end
 
@@ -231,6 +264,7 @@ module ArchitectAI
 
       House.read(house, 'schedule', []).filter_map do |o|
         next unless o['storey'] == room.storey && o['centre']
+        next unless phase_style(opening_phase(o)) # an opening the drawing's phase leaves out is neither drawn nor tagged
 
         cx, cy = o['centre'].map(&:to_f)
         tol = (o['wall_mm'] || 150).to_f / 2 + 45
@@ -321,7 +355,7 @@ module ArchitectAI
             out[:faces] << Face3.new(outer, holes, n, rgb, m ? m.alpha : 1.0, ctx[:cls] || :other, ctx[:owner], ctx[:cull], ctx[:name],
                                      m && (m.display_name || m.name), ctx[:cat], soft, nil, "#{ctx[:hint]} #{tag}", "#{ctx[:near]} #{tag}", ctx[:phase])
           when Sketchup::Edge
-            out[:symbols] << [pt(e.start.position, tr), pt(e.end.position, tr)] if ctx[:sym] && !e.hidden?
+            out[:symbols] << [pt(e.start.position, tr), pt(e.end.position, tr), ctx[:phase]] if ctx[:sym] && !e.hidden?
           when Sketchup::Group, Sketchup::ComponentInstance
             sym = ctx[:sym] || e.layer.name == Builder::PLAN_SYMBOLS
             next if !sym && (e.hidden? || !tag_visible?(e.layer))
@@ -331,7 +365,7 @@ module ArchitectAI
 
             ty = e.get_attribute(DICT, 'type')
             c = ctx.merge(sym: sym, owner: (counter += 1), flip: det3(t).negative?)
-            c[:phase] = e.get_attribute(DICT, 'phase') || ctx[:phase] # a renovation phase holds for everything inside
+            c[:phase] = effective_phase(e, ctx[:phase]) # a renovation phase holds for everything inside
             # the words that say what it is: its name, its component's name and its tag, with those of the groups around it
             nm = [e.name, (e.definition.name if e.is_a?(Sketchup::ComponentInstance)), (e.layer.name unless e.layer.name == 'Layer0')]
             # (a house or a storey is no material: a storey called "Ground" made every wall in it earth fill; a room's
@@ -567,15 +601,22 @@ module ArchitectAI
     def self.render(geo, view, win, caps: false, plan: false)
       return render_plain(geo, view, win, caps: caps, plan: plan) unless @phase_view
 
-      groups = geo[:faces].group_by { |f| phase_style(f.phase) }
-      out = render_plain(geo.merge(faces: groups[:plain] || []), view, win, caps: caps, plan: plan)
-      %i[demo new].each do |style|
-        next unless groups[style]
-
-        part = render_plain({ faces: groups[style], symbols: [] }, view, win, caps: caps, plan: plan)
-        out.concat(part.map { |sh| phase_look(sh, style) })
+      # one pass over everything drawn, so what is in front hides what is behind across phases; each shape keeps its
+      # face's phase (:ph) and is restyled by it
+      faces = geo[:faces].select { |f| phase_style(f.phase) }
+      syms = geo[:symbols].select { |s| phase_style(s[2]) }
+      render_plain(geo.merge(faces: faces, symbols: syms), view, win, caps: caps, plan: plan).map do |sh|
+        style = phase_style(sh.delete(:ph))
+        style == :plain ? sh : phase_look(sh, style)
       end
-      out
+    end
+
+    # the phase a group or component is drawn in: a demolished or new group holds for everything inside it, otherwise
+    # the piece's own mark, otherwise its parent's
+    def self.effective_phase(e, parent)
+      return parent if %w[demolish new].include?(parent)
+
+      e.get_attribute(DICT, 'phase') || parent
     end
 
     # what is removed: outlines only, grey and dashed; what is new: heavier. Each on its own CAD layer.
@@ -595,6 +636,7 @@ module ArchitectAI
       segs = Hash.new { |h, k| h[k] = [] }
       owner_cls = {}
       owner_hatch = {}
+      owner_ph = {}
       boxes = nil
       # a merged patch facing both towards and away from the view (a column at its silhouette) is drawn facet by facet
       faces = geo[:faces].flat_map do |f|
@@ -625,6 +667,7 @@ module ArchitectAI
             pts.sort_by! { |p| dot(p, dir) }
             pts.each_slice(2) { |a, b| segs[f.owner] << [proj(a, view), proj(b, view)] if b }
             owner_cls[f.owner] ||= f.cls
+            owner_ph[f.owner] ||= f.phase
             owner_hatch[f.owner] ||= hatch_pick(f.cls, [f.mat, f.name, f.hint, f.cat])
           end
         end
@@ -665,7 +708,7 @@ module ArchitectAI
           # painted in its own colour (the DXF then keeps only edges no other such face shares), outlined in the SVG
           # by its hard edges and the soft ones on the silhouette
           creases = []
-          shapes << { t: :poly, loops: flat, fill: fill, stroke: fill, sw: 0.05, op: op, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls, creases: creases }
+          shapes << { t: :poly, loops: flat, fill: fill, stroke: fill, sw: 0.05, op: op, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls, creases: creases, ph: f.phase }
           ([f.outer] + f.holes).each do |l|
             l.each_with_index do |a, j|
               b = l[(j + 1) % l.size]
@@ -677,16 +720,16 @@ module ArchitectAI
               next unless seg
 
               creases << seg # the DXF takes it from the face, with hidden lines removed
-              shapes << { t: :line, a: seg[0], b: seg[1], sw: heavy, color: INK, dash: nil, layer: LAYERS[f.cls] || 'A-OTHER', svg_only: true }
+              shapes << { t: :line, a: seg[0], b: seg[1], sw: heavy, color: INK, dash: nil, layer: LAYERS[f.cls] || 'A-OTHER', svg_only: true, ph: f.phase }
             end
           end
         else
-          shapes << { t: :poly, loops: flat, fill: fill, stroke: tri ? fill : INK, sw: tri ? 0.05 : heavy, op: op, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls, pattern: surf }.compact
+          shapes << { t: :poly, loops: flat, fill: fill, stroke: tri ? fill : INK, sw: tri ? 0.05 : heavy, op: op, layer: LAYERS[f.cls] || 'A-OTHER', cls: f.cls, pattern: surf, ph: f.phase }.compact
         end
         next unless plan && f.cls == :floorfin && cosv.abs > 0.9
 
         pat = floor_pattern(f.mat.to_s)
-        shapes << { t: :poly, loops: flat, fill: "url(##{pat})", stroke: nil, sw: 0, op: 1.0, layer: 'A-FLOOR', cls: :hatch } if pat
+        shapes << { t: :poly, loops: flat, fill: "url(##{pat})", stroke: nil, sw: 0, op: 1.0, layer: 'A-FLOOR', cls: :hatch, ph: f.phase } if pat
       end
       order = %i[structure wall floorfin ceiling wallfin trim furniture decor lighting opening other]
       segs.sort_by { |o, _| order.index(owner_cls[o]) || 99 }.each do |o, sg|
@@ -696,14 +739,14 @@ module ArchitectAI
         open.each do |pl| # a cut that never closes: drawn as a heavy cut line, not dropped
           pl.each_cons(2) do |a, b|
             seg = clip_seg(a, b, win)
-            shapes << { t: :line, a: seg[0], b: seg[1], sw: 0.5, color: '#000000', dash: nil, layer: "#{LAYERS[cls] || 'A-OTHER'}-CUT" } if seg
+            shapes << { t: :line, a: seg[0], b: seg[1], sw: 0.5, color: '#000000', dash: nil, layer: "#{LAYERS[cls] || 'A-OTHER'}-CUT", ph: owner_ph[o] } if seg
           end
         end
         next if loops.empty?
 
         layer = "#{LAYERS[cls] || 'A-OTHER'}-CUT"
         if %i[furniture decor lighting opening].include?(cls) && [nil, 'none'].include?(owner_hatch[o]) # nothing says what it is made of: a light tone
-          shapes << { t: :poly, loops: loops, fill: CAP[cls][0], stroke: '#000000', sw: 0.3, op: 1.0, layer: layer, cls: :cap }
+          shapes << { t: :poly, loops: loops, fill: CAP[cls][0], stroke: '#000000', sw: 0.3, op: 1.0, layer: layer, cls: :cap, ph: owner_ph[o] }
           next
         end
 
@@ -719,14 +762,14 @@ module ArchitectAI
         end
         heavy = %i[wall structure].include?(cls) || %w[rcc pcc brick block stone].include?(key)
         fill = HATCHES[key][:fill] || (key == 'none' ? '#d6d6d6' : '#ffffff')
-        shapes << { t: :poly, loops: loops, fill: fill, stroke: '#000000', sw: heavy ? 0.5 : 0.3, op: 1.0, layer: layer, cls: :cap, hatch: key }
+        shapes << { t: :poly, loops: loops, fill: fill, stroke: '#000000', sw: heavy ? 0.5 : 0.3, op: 1.0, layer: layer, cls: :cap, hatch: key, ph: owner_ph[o] }
       end
       if plan
-        geo[:symbols].each do |a, b|
+        geo[:symbols].each do |a, b, ph|
           next unless a[2] > view[:zmin] && a[2] < view[:zmax]
 
           seg = clip_seg([a[0], a[1]], [b[0], b[1]], win)
-          shapes << { t: :line, a: seg[0], b: seg[1], sw: 0.13, color: '#444444', dash: nil, layer: 'A-DOOR-SWING' } if seg
+          shapes << { t: :line, a: seg[0], b: seg[1], sw: 0.13, color: '#444444', dash: nil, layer: 'A-DOOR-SWING', ph: ph } if seg
         end
       end
       shapes
@@ -900,7 +943,7 @@ module ArchitectAI
       room.zone.entities.filter_map do |e|
         next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
 
-        next unless phase_style(e.get_attribute(DICT, 'phase')) # a piece the drawing's phase leaves out is not named or scheduled either
+        next unless phase_style(effective_phase(e, room.zone.get_attribute(DICT, 'phase'))) # a piece the drawing's phase leaves out is not named or scheduled either
 
         ty = e.get_attribute(DICT, 'type')
         cat = e.get_attribute(DICT, 'category').to_s
@@ -990,7 +1033,7 @@ module ArchitectAI
     def self.out_dir(args, room = nil)
       d = args['dir'] || (model.path.empty? ? File.join(Dir.tmpdir, 'ArchitectAI', 'drawings') : File.join(File.dirname(model.path), "#{model.title}_drawings"))
       d = File.join(d, safe(room.label)) if room && !args['dir_exact']
-      d = File.join(d, @phase_view) if @phase_view # an existing and a proposed plan of one room never overwrite each other
+      d = File.join(d, @phase_view) if @phase_view && !args['dir_exact'] # an existing and a proposed plan of one room never overwrite each other
       FileUtils.mkdir_p(d)
       d
     end
@@ -1054,7 +1097,7 @@ module ArchitectAI
       sched = House.read(house, 'schedule', [])
       rows = []
       sched.each do |o|
-        next unless o['centre']
+        next unless o['centre'] && phase_style(opening_phase(o))
 
         o = o.merge('cx' => o['centre'][0].to_f, 'cy' => o['centre'][1].to_f)
         a, b = rooms_by_opening(all, o)
@@ -2653,7 +2696,7 @@ module ArchitectAI
         add.call(0, 'LAYER')
         add.call(2, l)
         add.call(70, 0)
-        add.call(62, l.end_with?('-HATCH', '-PATTERN') ? 8 : (l.include?('CUT') ? 1 : (l.include?('DIMS') ? 3 : (l.include?('TEXT') ? 2 : 7))))
+        add.call(62, l.end_with?('-HATCH', '-PATTERN') ? 8 : (l.include?('-DEMO') ? 9 : (l.include?('-NEW') ? 5 : (l.include?('CUT') ? 1 : (l.include?('DIMS') ? 3 : (l.include?('TEXT') ? 2 : 7))))))
         add.call(6, 'CONTINUOUS')
       end
       add.call(0, 'ENDTAB')
@@ -3219,10 +3262,10 @@ module ArchitectAI
     def self.drawings_room_ceiling(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_ceiling(args, &done) } }
     def self.drawings_room_plan(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_plan(args, &done) } }
     def self.drawings_room_sheet(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.room_sheet(args, &done) } }
-    def self.schedules_finish(args, &done) = guard(done) { DrawingsAI.schedules_finish(args, &done) }
+    def self.schedules_finish(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.schedules_finish(args, &done) } }
     def self.phase_set(args, &done) = guard(done) { DrawingsAI.phase_set(args, &done) }
     def self.phase_list(args, &done) = guard(done) { DrawingsAI.phase_list(args, &done) }
-    def self.schedules_doors_windows(args, &done) = guard(done) { DrawingsAI.schedules_doors_windows(args, &done) }
-    def self.schedules_furniture(args, &done) = guard(done) { DrawingsAI.schedules_furniture(args, &done) }
+    def self.schedules_doors_windows(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.schedules_doors_windows(args, &done) } }
+    def self.schedules_furniture(args, &done) = guard(done) { DrawingsAI.with_phase(args['phase']) { DrawingsAI.schedules_furniture(args, &done) } }
   end
 end

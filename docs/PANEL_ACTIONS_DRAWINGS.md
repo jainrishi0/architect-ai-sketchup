@@ -72,7 +72,7 @@ sill heights; levels `FFL +0` / `FCL`; labels of furniture and decor with size; 
 
 ## Renovation phases: phase_set `{phase}`, phase_list, and `phase` on every drawing
 `phase_set` marks the selected groups and components `existing`, `demolish` or `new` (`clear` removes it; no phase reads
-as existing; a group's phase holds for everything inside it). Every `drawings_*` and `model_*` drawing action then takes
+as existing; a demolished or new group holds for everything inside it). Every `drawings_*`, `model_*` and `schedules_*` action then takes
 `phase`:
 | phase | what is drawn |
 |---|---|
@@ -82,7 +82,10 @@ as existing; a group's phase holds for everything inside it). Every `drawings_*`
 
 Without `phase` everything is drawn as it is (as before). A phase drawing goes in a folder of its own (`.../<room>/<phase>/`),
 its scenes are named with the phase, its title says the phase, and a piece the phase leaves out is neither named on the
-drawing nor scheduled. Not phased yet: doors and windows from the house schedule (they are drawn in every phase).
+drawing nor scheduled. Doors and windows of the house schedule take the phase of the opening group, wall or partition
+they stand in (a new door is left out of the existing drawings; an opening in a demolished wall goes with the wall).
+The drawing is made in one pass, so existing work hides demolished or new work behind it. In the DXF the -DEMO layers
+are grey (ACI 9) and the -NEW layers blue (ACI 5). An explicit `dir` with `dir_exact` is used as given, with no phase folder.
 
 ## drawings_room_wall_elevations `{room | point_mm, walls?}`
 
