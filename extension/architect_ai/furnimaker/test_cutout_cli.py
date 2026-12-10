@@ -90,7 +90,7 @@ soft[100:200, 100:300] = 255
 soft[100:200, 90:100] = 90  # a soft fringe
 assert (fc.tidy_alpha(soft)[100:200, 90:100] == 90).all(), 'a soft edge keeps its own alpha'
 
-# 4d include boxes: a panel between two legs that the cut-out took for background is joined by the hull of what was kept
+# 4d include boxes: a panel between two legs that the cut-out took for background is filled by the bounding rectangle of what was kept
 m = np.zeros((300, 300), np.uint8)
 m[50:70, 100:220] = 255  # the top
 m[50:250, 100:120] = 255  # left leg

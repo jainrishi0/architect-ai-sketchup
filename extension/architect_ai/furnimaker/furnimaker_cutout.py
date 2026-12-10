@@ -7,7 +7,7 @@ environment on A: as a separate process, started by the extension (`image_remove
     python furnimaker_cutout.py PICTURE OUT.json [--out-dir DIR] [--crop X0 Y0 X1 Y1]
 
 --include: a box round a part the cut-out missed (a glossy or mirror panel); repeatable. The subject's own pixels inside it are
-joined by their convex hull.
+filled by their bounding rectangle.
 --crop: a box round the subject, fractions of the picture; the cut-out is made inside it and everything outside becomes
 transparent (the result keeps the picture's size, so it lines up with the original).
 OUT.json: {"ok", "png", "mask", "how", "share", "size", "warning"?} or {"ok": false, "error"}. Writes <name>_cutout.png
@@ -77,10 +77,9 @@ def _ring(alpha):
 
 def include_hull(alpha, boxes):
     """Parts of the subject the cut-out took for background (a mirror or glossy panel reflects the room, so it looks like the room):
-    inside each box the owner drew (fractions x0 y0 x1 y1 of the whole picture) the subject's own pixels are joined by their convex
-    hull, so a metal table's panel between its legs and its top is filled. Returns the new alpha and how many boxes did anything."""
+    inside each box the owner drew (fractions x0 y0 x1 y1 of the whole picture) the subject's own pixels are joined by their bounding
+    rectangle, so a metal table's panel between its legs and its top is filled down to the floor. Returns the new alpha and how many boxes did anything."""
     from PIL import Image, ImageDraw
-    from scipy.spatial import ConvexHull
 
     h, w = alpha.shape
     out, used = alpha.copy(), 0
@@ -89,15 +88,8 @@ def include_hull(alpha, boxes):
         ys, xs = np.nonzero(alpha[by0:by1, bx0:bx1] > 127)
         if len(xs) < 10:
             continue
-        pts = np.stack([xs + bx0, ys + by0], 1)
-        try:
-            hull = pts[ConvexHull(pts).vertices]
-        except Exception:  # all on one line: nothing to fill
-            continue
-        m = Image.new('L', (w, h), 0)
-        ImageDraw.Draw(m).polygon([tuple(map(int, p)) for p in hull], fill=255)
-        filled = np.asarray(m) > 127
-        filled[:by0], filled[by1:], filled[:, :bx0], filled[:, bx1:] = False, False, False, False
+        filled = np.zeros((h, w), bool)  # the subject's own bounding rectangle inside the box: a panel is a flat slab down to the floor
+        filled[by0 + ys.min():by0 + ys.max() + 1, bx0 + xs.min():bx0 + xs.max() + 1] = True
         if (filled & (out <= 127)).any():
             out[filled & (out <= 127)] = 255
             used += 1
