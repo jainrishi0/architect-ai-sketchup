@@ -24,6 +24,38 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 MAX_PIXELS = 80_000_000
 
 
+def birefnet_mask(rgb):
+    """BiRefNet's soft mask of the picture's subject (tools/ai_models/birefnet_run.py, run in the TRELLIS.2 environment that has
+    its libraries; weights on A:, MIT licence, on this computer): a PIL 'L' mask the picture's size, or None when it is not
+    installed or fails (the other cut-outs then take over). BIREFNET_PYTHON overrides the interpreter."""
+    import subprocess
+
+    from PIL import Image
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    script = next((os.path.abspath(os.path.join(d, 'birefnet_run.py')) for d in (os.environ.get('ARCHITECT_AI_TOOLS'), os.path.join(here, '..', '..', '..', 'tools', 'ai_models'))
+                   if d and os.path.isfile(os.path.join(d, 'birefnet_run.py'))), None)
+    py = os.environ.get('BIREFNET_PYTHON') or os.path.join(os.environ.get('TRELLIS2_ROOT') or 'A:/AI_MODELS/trellis2', '.venv', 'Scripts', 'python.exe')
+    if not (script and os.path.isfile(py)):
+        return None
+    with tempfile.TemporaryDirectory(prefix='fm_bir_') as d:
+        src, out = os.path.join(d, 'in.png'), os.path.join(d, 'mask.png')
+        rgb.save(src)
+        try:
+            r = subprocess.run([py, script, '--in', src, '--out', out], capture_output=True, text=True, timeout=300,
+                               creationflags=0x08000000 if os.name == 'nt' else 0)
+            res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
+        except Exception as e:  # not installed, timed out, unreadable answer: the other cut-outs take over
+            print(f'BiRefNet unavailable ({type(e).__name__}: {e})')
+            return None
+        if not res.get('ok'):
+            print(f"BiRefNet failed: {res.get('error')}")
+            return None
+        m = Image.open(out).convert('L')
+        m.load()
+    return m
+
+
 def _centre(alpha):
     """How much of the middle fifth of a mask is kept (0-1)."""
     h, w = alpha.shape
@@ -116,11 +148,17 @@ def remove_background(photo, out_dir, crop=None):
         rgb = rgba.convert('RGB')
         if float(np.asarray(rgb.convert('L')).std()) < 2:
             raise ValueError('there is no subject: the picture is one flat colour (nothing to tell from a background)')
-        with tempfile.TemporaryDirectory(prefix='fm_cut_') as d:
-            tmp = os.path.join(d, 'in.png')
-            rgb.save(tmp)
-            cut, how = fm.prepare_image(tmp, crop=list(crop) if crop else None)  # the box, the cut-out
-        if crop and _centre(np.asarray(cut.getchannel('A'))) < 0.5:
+        region = rgb.crop(box) if box else rgb
+        bm = birefnet_mask(region)  # the best cut-out first: it finds the subject on a busy picture too
+        if bm is not None and 0.005 < float((np.asarray(bm) > 127).mean()) < 0.995:
+            cut, how = region.convert('RGBA'), 'birefnet'
+            cut.putalpha(bm)
+        else:
+            with tempfile.TemporaryDirectory(prefix='fm_cut_') as d:
+                tmp = os.path.join(d, 'in.png')
+                rgb.save(tmp)
+                cut, how = fm.prepare_image(tmp, crop=list(crop) if crop else None)  # the box, the other cut-outs
+        if how != 'birefnet' and crop and _centre(np.asarray(cut.getchannel('A'))) < 0.5:
             # a drawn box on a plain backdrop: SAM, given the whole box, can take the backdrop for the subject. Only a mask
             # that kept most of the box's edge did that; a hollow subject (an open chair back, a ring) is left as it came.
             if _ring(np.asarray(cut.getchannel('A'))) > 0.5:
@@ -133,8 +171,9 @@ def remove_background(photo, out_dir, crop=None):
                     cut, how = alt, 'border'
             if how != 'border':
                 note = 'the middle of the box came out transparent: check the result, or draw the box tighter round the subject'
-        cut = cut.copy()
-        cut.putalpha(Image.fromarray(tidy_alpha(np.asarray(cut.getchannel('A'))), 'L'))
+        if how != 'birefnet':  # BiRefNet's mask is clean and soft as it is; the others are tidied
+            cut = cut.copy()
+            cut.putalpha(Image.fromarray(tidy_alpha(np.asarray(cut.getchannel('A'))), 'L'))
     if box:  # back onto a canvas the picture's size, so the mask lines up with the original
         full = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         full.paste(cut, box[:2])

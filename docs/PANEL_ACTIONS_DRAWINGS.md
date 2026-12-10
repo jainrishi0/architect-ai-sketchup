@@ -231,7 +231,9 @@ Tests: `engine/tests/test_image_to_cad.py` (a plan drawn here, where the rooms a
 A picture of a piece (furniture, a plant, an object) without its background: `<name>_cutout.png` (transparent) and
 `<name>_mask.png` (white = subject), on this computer, nothing uploaded. It is FurniMaker's own cut-out
 (`furnimaker/furnimaker_cutout.py`, run in the FurniMaker environment on A: as a separate process, so SketchUp never waits):
-SAM 2.1, else a local rembg model, else the cut of a plain backdrop from the picture's own border. A picture that already
+BiRefNet first (`tools/ai_models/birefnet_run.py`, MIT weights in `A:/AI_MODELS/trellis2/weights/birefnet`, run in the TRELLIS.2
+environment; it finds the subject on a busy picture too), else SAM 2.1, a local rembg model, or the cut of a plain backdrop from
+the picture's own border. A picture that already
 has transparency (also a palette picture with a transparent colour) keeps it. A sideways phone photo is stood up first;
 16-bit greys are read. `box` = `[x0, y0, x1, y1]` fractions of the picture round the subject: the cut-out is made inside it
 and everything outside is transparent (the result keeps the picture's size, so it lines up with the original). The mask is
@@ -239,6 +241,6 @@ cleaned where it was clearly wrong (small gaps closed without eating the picture
 the cut-out's own soft edge (glass, sheer cloth) is kept. Refused in words: a flat picture, a file that is no picture, a
 picture over 80 megapixels, nothing found. Answers `png`, `mask`, `how`, `share`, `size` and a `warning` when the middle of
 a box came out transparent or almost nothing was removed. Earlier files of the same name in `dir` are replaced.
-Limits (measured on the owner's own images): best on a plain backdrop or a picture already cut out; on a busy render the
-mask is rough (the bedroom bench kept only part of its pink seat, a whole bedroom came out as a blob): draw a box round
-the subject. Checks: `furnimaker/test_cutout_cli.py` (run with the FurniMaker venv); the action itself ran in hidden SketchUp.
+Measured on the owner's own images: the bedroom bench in a busy render, cut with SAM, kept only part of its seat; with
+BiRefNet it comes out whole, with its legs and the glasses on it. About 30 s a picture (the model loads each time).
+With no subject standing out, BiRefNet takes what is most prominent: draw a box round the one you want. Checks: `furnimaker/test_cutout_cli.py` (run with the FurniMaker venv); the action itself ran in hidden SketchUp.
