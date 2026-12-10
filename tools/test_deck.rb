@@ -94,6 +94,28 @@ Dir.mktmpdir('aai_deck') do |tmp|
     ok 'turned, it stands upright inside the picture area, centred across the slide', [top >= (31 * D::MM) - 1, cy + (m[4].to_i / 2.0) <= D::H - (14 * D::MM) + 1, (cx - (D::W / 2.0)).abs < 2], [true, true, true]
   end
   ok 'a picture with no turn has no rot', D.slide_xml({ title: 'Plan' }, [1, D.picture(wide)], nil, 1, 1).include?(' rot='), false
+  # the background driver: steps in order, a tick between them; a cancel stops before the next step; a raise ends it
+  log = []
+  queue = []
+  steps = [-> { log << 1 }, -> { log << 2 }, -> { log << 3 }]
+  D.drive(steps, ->(err) { log << [:end, err] }, tick: ->(blk) { queue << blk })
+  ok 'the driver runs one step, then waits for the tick', log, [1]
+  queue.shift.call until queue.empty?
+  ok 'every step in order, then the end with no error', log, [1, 2, 3, [:end, nil]]
+  log.clear
+  stop = false
+  D.drive([-> { log << 1; stop = true }, -> { log << 2 }], ->(err) { log << [:end, err] }, tick: ->(blk) { blk.call }, cancelled: -> { stop })
+  ok 'a cancel ends it before the next step', log, [1, [:end, 'Cancelled']]
+  log.clear
+  D.drive([-> { raise 'sheet failed' }, -> { log << 2 }], ->(err) { log << [:end, err] }, tick: ->(blk) { blk.call })
+  ok 'a step that raises ends it with its message', log, [[:end, 'sheet failed']]
+  log.clear
+  D.drive([-> { log << 1 }, -> { log << 2 }], ->(err) { log << [:end, err] }, tick: ->(_blk) { raise 'timer refused' })
+  ok 'a tick that raises still ends it (never left running)', log, [1, [:end, 'timer refused']]
+  log.clear
+  D.drive([-> { log << 1 }], ->(err) { log << [:end, err] }, tick: ->(blk) { blk.call }, cancelled: -> { 'model changed' })
+  ok 'a reason to stop is passed on as the error', log, [[:end, 'model changed']]
+  ok 'no deck being made: cancel says so', D.cancel, false
   ok 'anything else is refused in words', (begin; D.picture(__FILE__); rescue ArgumentError => e; e.message; end).include?('not a PNG or JPEG'), true
 
   deck = File.join(tmp, 'out', 'Villa & Sons_deck.pptx')

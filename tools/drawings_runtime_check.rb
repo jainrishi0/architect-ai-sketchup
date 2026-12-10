@@ -408,7 +408,7 @@ UI.start_timer(5, false) do
       els.size == 6 && data['views'].size == 6 && hrefs.size >= 12 && els.all? { |el| el['wall'].is_a?(Integer) && el['scale'] == 'NTS' } && lost.empty? && bad.empty? && t.include?('WALL 1, LOOKING S') ? true : [els.size, data['views'].size, hrefs.size, lost, bad.map { |el| el['wall'] }]
     end
     check.call('present_deck: a PowerPoint deck of the Study and the L-shaped Living: a cover, two views, a sheet and a board each') do
-      ok, text, data = act.call('present_deck', 'rooms' => %w[Study Living])
+      ok, text, data = act.call('present_deck', 'rooms' => %w[Study Living], 'background' => false)
       next [ok, text] unless ok
 
       z = File.binread(data['pptx'])
@@ -421,7 +421,7 @@ UI.start_timer(5, false) do
                   .flat_map { |st| st.entities.grep(Sketchup::Group) }.find { |z| z.get_attribute(a::DICT, 'room_id') == 'G-R3' }
       den.name = 'Study' # the Den is a second Study for this check
       ok, text, data = begin
-        act.call('present_deck', 'rooms' => %w[G-R1 G-R3], 'views' => false)
+        act.call('present_deck', 'rooms' => %w[G-R1 G-R3], 'views' => false, 'background' => false)
       ensure
         den.name = 'Den'
       end
@@ -448,7 +448,7 @@ UI.start_timer(5, false) do
       [model.pages.map(&:name) == pages, same_look, media.size, media.uniq.size, titles == 2] == [true, true, 4, 4, true] ? true : [model.pages.map(&:name) == pages, same_look, media.size, media.uniq.size, titles]
     end
     check.call('present_deck: a room that does not exist is refused in words') do
-      ok, text, = act.call('present_deck', 'rooms' => %w[Garage])
+      ok, text, = act.call('present_deck', 'rooms' => %w[Garage], 'background' => false)
       !ok && text.include?('Garage') ? true : [ok, text]
     end
     check.call('feet and inches: the same plan reads 13\' 1 1/2" across, and no millimetre figure') do
@@ -533,9 +533,37 @@ UI.start_timer(5, false) do
       !refs.call(data).include?('G-D2') && refs.call(data2).include?('G-D2') ? true : [refs.call(data), refs.call(data2), data.keys]
     end
     dg.erase!
-    model.save(File.join(work, 'check_house.skp'))
+    # the deck made in the background (the last check): the action answers later, SketchUp runs its timers between the
+    # deck's steps, so the result file is written when the deck's answer comes (or after 600 s without one)
+    bg_name = 'present_deck in the background: the call returns at once, a second deck is refused, then the deck is written'
+    if only.empty? || bg_name =~ /#{only}/i
+      answer = nil
+      second = nil
+      t0 = Time.now
+      a::Actions.present_deck({ 'dir' => File.join(work, 'deck_bg'), 'rooms' => %w[Study], 'views' => false }) { |ok, text, data| answer = [ok, text.to_s, data || {}] }
+      early = answer.nil?
+      a::Actions.present_deck({ 'dir' => File.join(work, 'deck_bg2'), 'rooms' => %w[Study], 'views' => false }) { |ok, text, _d| second = [ok, text.to_s] }
+      deferred = true
+      wait = nil
+      wait = lambda do
+        next UI.start_timer(0.5, false) { wait.call } if answer.nil? && Time.now - t0 < 600
+
+        ok, text, data = answer || [false, 'no answer in 600 s', {}]
+        pptx = data['pptx']
+        r = early && second && !second[0] && second[1].include?('already being made') && ok && pptx && File.file?(pptx) && data['slides'].to_i == 3 ? true : [early, second, ok, text[0, 200], data['slides']]
+        lines << (r == true ? "PASS #{bg_name}" : "FAIL #{bg_name}: #{r.inspect[0, 400]}")
+        begin
+          model.save(File.join(work, 'check_house.skp'))
+        ensure
+          File.write(out, (lines + ['done']).join("\n")) # the result file is written whatever the save does
+        end
+      end
+      wait.call
+    end
+    model.save(File.join(work, 'check_house.skp')) unless deferred
   rescue Exception => e # rubocop:disable Lint/RescueException
     lines << "FAIL the check itself: #{e.class}: #{e.message[0, 300]} #{e.backtrace&.first(3)&.join(' | ')}"
+    deferred = false
   end
-  File.write(out, (lines + ['done']).join("\n"))
+  File.write(out, (lines + ['done']).join("\n")) unless deferred
 end

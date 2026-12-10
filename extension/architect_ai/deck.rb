@@ -291,19 +291,59 @@ module ArchitectAI
     # ---- the action (in SketchUp) ----------------------------------------------------------------------------------
     # present_deck: rooms (ids or names; default the main rooms), sheets (default true: each room's A1 drawing sheet),
     # boards (default true: its elevations-and-views board), views (default true: plan and dollhouse of the house),
-    # images (more pictures, a slide each: renders), dir. A room that cannot be drawn is left out and named.
+    # images (more pictures, a slide each: renders), dir, background (default true: a step a timer tick, so SketchUp
+    # answers between the views, sheets and boards; the panel shows it as a job with Cancel). A room that cannot be drawn
+    # is left out and named.
+    JOB_ID = 'deck'
+
+    def self.running? = !@job.nil?
+
+    # asks the deck being made to stop after the step in hand; false when no deck is being made (or id is another job's)
+    def self.cancel(id = JOB_ID)
+      return false unless @job && id.to_s == JOB_ID
+
+      @job[:cancel] = true
+    end
+
+    # runs the steps in turn, the next one a tick later (tick: how a step is put off; a test runs it at once), then
+    # finish.call(error or nil). cancelled: nil to go on, true or a reason to stop before the next step. Anything a step
+    # or the tick raises ends the run with its message, so a run never stops without finish.
+    def self.drive(steps, finish, tick: ->(blk) { UI.start_timer(0.05, false) { blk.call } }, cancelled: -> { false })
+      go = lambda do |i|
+        why = cancelled.call
+        return finish.call(why.is_a?(String) ? why : 'Cancelled') if why
+        return finish.call(nil) if i >= steps.size
+
+        begin
+          steps[i].call
+          tick.call(-> { go.call(i + 1) })
+        rescue Exception => e # rubocop:disable Lint/RescueException (a timer's exception would otherwise leave the deck running forever)
+          finish.call(e.message)
+        end
+      end
+      go.call(0)
+    end
+
     def self.present_deck(args, &done)
+      raise 'A deck is already being made: wait for it, or cancel it in the panel' if @job
+
       Present.house!
       DrawingsAI.fresh!
       rooms = Present.pick_rooms(args)
       dir = Present.out_dir(args, 'deck')
-      title = (Sketchup.active_model.title.to_s.empty? ? 'Untitled project' : Sketchup.active_model.title)
+      model = Sketchup.active_model
+      title = (model.title.to_s.empty? ? 'Untitled project' : model.title)
       want = ->(k) { args[k] != false && args[k].to_s != 'false' }
+      bg = want.call('background')
       slides = []
       skipped = []
-      steps = rooms.size * ((want.call('sheets') ? 1 : 0) + (want.call('boards') ? 1 : 0)) + (want.call('views') ? 1 : 0)
-      step = 0
-      busy = ->(what) { Sketchup.status_text = "ARCHITECT AI deck: #{what} (#{step += 1} of #{steps}); SketchUp is busy until the deck is made" }
+      total = rooms.size * ((want.call('sheets') ? 1 : 0) + (want.call('boards') ? 1 : 0)) + (want.call('views') ? 1 : 0)
+      job = { id: JOB_ID, label: "Deck: #{title}", cancel: false, n: 0 }
+      busy = lambda do |what|
+        job[:n] += 1
+        Sketchup.status_text = "ARCHITECT AI deck: #{what} (#{job[:n]} of #{total})#{bg ? '' : '; SketchUp is busy until the deck is made'}"
+        Panel.job_update(job, 'status' => 'running', 'progress' => (job[:n] - 1).to_f / [total, 1].max, 'message' => what) if bg && defined?(Panel)
+      end
       run = lambda do |what| # an action of its own, answered before it returns: [ok, text, data]
         got = nil
         what.call(proc { |ok, text, data| got = [ok, text.to_s, data || {}] })
@@ -318,18 +358,21 @@ module ArchitectAI
         skipped << "#{slide[:title].to_s.downcase}: #{e.message}"
       end
       cover = nil
+      steps = []
       if want.call('views')
-        busy.call('the plan and dollhouse views')
-        # pictures only: the model's own scenes and style are left as they were (no Present scenes made or removed)
-        _ok, text, d = run.call(->(cb) { Present.views({ 'kinds' => %w[dollhouse plan], 'width' => 2400, 'dir' => File.join(dir, 'views'), 'pictures_only' => true }, &cb) })
-        imgs = d['images'] || []
-        skipped << "views: #{text}" if imgs.empty?
-        imgs.each do |i|
-          next skipped << "#{i['name']}: no picture" unless i['ok'] && i.dig('check', 'ok') != false && i['png'] && File.file?(i['png'])
+        steps << lambda do
+          busy.call('the plan and dollhouse views')
+          # pictures only: the model's own scenes and style are left as they were (no Present scenes made or removed)
+          _ok, text, d = run.call(->(cb) { Present.views({ 'kinds' => %w[dollhouse plan], 'width' => 2400, 'dir' => File.join(dir, 'views'), 'pictures_only' => true }, &cb) })
+          imgs = d['images'] || []
+          skipped << "views: #{text}" if imgs.empty?
+          imgs.each do |i|
+            next skipped << "#{i['name']}: no picture" unless i['ok'] && i.dig('check', 'ok') != false && i['png'] && File.file?(i['png'])
 
-          n = slides.size
-          add.call({ title: i['name'].to_s.upcase, sub: 'View of the model', image: i['png'] })
-          cover ||= slides.last if slides.size > n && i['kind'] == 'dollhouse'
+            n = slides.size
+            add.call({ title: i['name'].to_s.upcase, sub: 'View of the model', image: i['png'] })
+            cover ||= slides.last if slides.size > n && i['kind'] == 'dollhouse'
+          end
         end
       end
       twin = lambda do |r| # a Bedroom on each storey says its storey; two of one name on one storey say their ids
@@ -342,44 +385,77 @@ module ArchitectAI
         base = { 'room_id' => r.id, 'pdf' => false }
         own = DrawingsAI.safe(r.id.to_s).then { |x| x.empty? ? r.object_id.to_s : x } # each room in its own folder: two of one name never overwrite each other
         if want.call('sheets')
-          busy.call("#{twin.call(r)}: drawing sheet")
-          ok, text, d = run.call(->(cb) { DrawingsAI.room_sheet(base.merge('dir' => File.join(dir, 'sheets', own)), &cb) })
-          png = d.dig('files', 'png')
-          if ok && png && File.file?(png)
-            add.call({ title: "#{twin.call(r).upcase} — ROOM DRAWINGS", sub: "#{r.storey} · #{DrawingsAI.area_text(r.area_m2)} · #{d['scale']} on A1", image: png })
-          else
-            skipped << "#{twin.call(r)} sheet: #{text}"
+          steps << lambda do
+            busy.call("#{twin.call(r)}: drawing sheet")
+            ok, text, d = run.call(->(cb) { DrawingsAI.room_sheet(base.merge('dir' => File.join(dir, 'sheets', own)), &cb) })
+            png = d.dig('files', 'png')
+            if ok && png && File.file?(png)
+              add.call({ title: "#{twin.call(r).upcase} — ROOM DRAWINGS", sub: "#{r.storey} · #{DrawingsAI.area_text(r.area_m2)} · #{d['scale']} on A1", image: png })
+            else
+              skipped << "#{twin.call(r)} sheet: #{text}"
+            end
           end
         end
         next unless want.call('boards')
 
-        busy.call("#{twin.call(r)}: elevations and views board")
-        ok, text, d = run.call(->(cb) { Present.board(base.merge('dir' => File.join(dir, 'boards', own)), &cb) })
-        png = d.dig('files', 'png')
-        if ok && png && File.file?(png)
-          add.call({ title: "#{twin.call(r).upcase} — ELEVATIONS AND VIEWS", sub: "#{r.storey} · wall elevations above eye-level views", image: png })
-        else
-          skipped << "#{twin.call(r)} board: #{text}"
+        steps << lambda do
+          busy.call("#{twin.call(r)}: elevations and views board")
+          ok, text, d = run.call(->(cb) { Present.board(base.merge('dir' => File.join(dir, 'boards', own)), &cb) })
+          png = d.dig('files', 'png')
+          if ok && png && File.file?(png)
+            add.call({ title: "#{twin.call(r).upcase} — ELEVATIONS AND VIEWS", sub: "#{r.storey} · wall elevations above eye-level views", image: png })
+          else
+            skipped << "#{twin.call(r)} board: #{text}"
+          end
         end
       end
-      Array(args['images']).each do |f|
-        f = f.to_s
-        next skipped << "#{File.basename(f)}: not found" unless File.file?(f)
+      write = lambda do # the deck itself, once every step is done: [ok, text, data]
+        Array(args['images']).each do |f|
+          f = f.to_s
+          next skipped << "#{File.basename(f)}: not found" unless File.file?(f)
 
-        add.call({ title: File.basename(f, '.*').tr('_-', '  ').upcase, sub: 'Render', image: f })
+          add.call({ title: File.basename(f, '.*').tr('_-', '  ').upcase, sub: 'Render', image: f })
+        end
+        next [false, "Nothing to put in the deck: #{skipped.join('; ')}", nil] if slides.empty?
+
+        date = Time.now.strftime('%d %b %Y')
+        slides.unshift({ cover: true, title: title, image: cover && cover[:image], pic: cover && cover[:pic],
+                         sub: "#{rooms.map { |r| twin.call(r) }.join(' · ')}\n\nDrawings and views from the model · #{date}\nARCHITECT AI" })
+        name = DrawingsAI.safe(title).then { |x| x.empty? ? 'project' : x } # a title in another script has no safe letters
+        r = pptx(File.join(dir, "#{name}_deck.pptx"), slides, title: title, footer: "#{title}   ·   ARCHITECT AI   ·   #{date}")
+        [true, "Deck of #{title}: #{r[:slides]} slides (#{rooms.size} room(s))#{skipped.empty? ? '' : "; left out: #{skipped.join('; ')}"}. #{r[:path]}",
+         { 'pptx' => r[:path], 'slides' => r[:slides], 'cover' => cover && cover[:image], 'rooms' => rooms.map { |x| DrawingsAI.room_summary(x) },
+           'skipped' => skipped, 'dir' => dir, 'files' => { 'pptx' => r[:path] } }]
       end
-      raise "Nothing to put in the deck: #{skipped.join('; ')}" if slides.empty?
+      # the one answer: the outcome worked out first (the panel and the caller agree), done called once
+      finish = lambda do |err|
+        next if job[:over]
 
-      date = Time.now.strftime('%d %b %Y')
-      slides.unshift({ cover: true, title: title, image: cover && cover[:image], pic: cover && cover[:pic],
-                       sub: "#{rooms.map { |r| twin.call(r) }.join(' · ')}\n\nDrawings and views from the model · #{date}\nARCHITECT AI" })
-      name = DrawingsAI.safe(title).then { |x| x.empty? ? 'project' : x } # a title in another script has no safe letters
-      r = pptx(File.join(dir, "#{name}_deck.pptx"), slides, title: title, footer: "#{title}   ·   ARCHITECT AI   ·   #{date}")
-      done.call(true, "Deck of #{title}: #{r[:slides]} slides (#{rooms.size} room(s))#{skipped.empty? ? '' : "; left out: #{skipped.join('; ')}"}. #{r[:path]}",
-                'pptx' => r[:path], 'slides' => r[:slides], 'cover' => cover && cover[:image], 'rooms' => rooms.map { |x| DrawingsAI.room_summary(x) },
-                'skipped' => skipped, 'dir' => dir, 'files' => { 'pptx' => r[:path] })
-    ensure
-      Sketchup.status_text = nil
+        job[:over] = true
+        @job = nil
+        Sketchup.status_text = nil
+        ok, text, data = begin
+          err ? [false, err == 'Cancelled' ? 'Deck cancelled: nothing written' : "Deck not made: #{err}", nil] : write.call
+        rescue StandardError => e
+          [false, "Deck not made: #{e.message}", nil]
+        end
+        Panel.job_done(job, ok || err == 'Cancelled') if bg && defined?(Panel)
+        done.call(ok, text, data)
+      end
+      gone = 'The active model changed while the deck was made; deck not written'
+      stop = -> { job[:cancel] || (Sketchup.active_model.equal?(model) ? nil : gone) } # another model open: stop at once
+      @job = job
+      tick = bg ? ->(blk) { UI.start_timer(0.05, false) { blk.call } } : ->(blk) { blk.call }
+      return drive(steps, finish, tick: tick, cancelled: stop) unless bg
+
+      Panel.job_update(job, 'status' => 'running', 'progress' => 0, 'message' => 'starting') if defined?(Panel)
+      tick.call(-> { drive(steps, finish, tick: tick, cancelled: stop) }) # the first step a tick later too: Cancel works from the start
+    rescue StandardError
+      if @job && @job.equal?(job) # a refused second deck leaves the running one (and its status line) alone
+        @job = nil
+        Sketchup.status_text = nil
+      end
+      raise
     end
   end
 

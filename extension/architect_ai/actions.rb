@@ -637,7 +637,7 @@ module ArchitectAI
     end
 
     def self.cancel_job(args, &done)
-      Jobs.cancel(args['id']) ? done.call(true, 'Cancel requested') : done.call(false, 'That job already finished')
+      Jobs.cancel(args['id']) || Deck.cancel(args['id']) ? done.call(true, 'Cancel requested') : done.call(false, 'That job already finished')
     end
 
     # AI1: whole-house design workspace (house.rb)
