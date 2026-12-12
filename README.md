@@ -2,6 +2,10 @@
 
 AI architectural design assistant for SketchUp 2026 (Windows), powered by a local engine.
 
+It turns DWG/DXF plans into SketchUp houses, restyles interiors from plain-language instructions, builds ceiling plans and cut lists, and renders photoreal images with Blender Cycles. Everything runs locally.
+
+**Requirements:** Windows, SketchUp 2026, Python 3 (`py`), Blender (optional, for photoreal renders).
+
 - `extension/`: the SketchUp Ruby extension (toolbar, panel, builder). `tools/build_rbz.py` packages it as `.rbz`.
 - `engine/`: the local Python engine on `127.0.0.1:8765` (architecture, interiors, materials, BOQ).
 - `docs/PLAN.md`: architecture, phased roadmap, dependencies, and build and test steps.
@@ -37,3 +41,11 @@ AI architectural design assistant for SketchUp 2026 (Windows), powered by a loca
 | SketchUp, standard | `powershell -ExecutionPolicy Bypass -File tools\selftest_sketchup.ps1 -Runs 1` |
 | SketchUp, other modes | Add `-House tmp\synthetic\house.house_ops.json`, `-Flow tmp\synthetic\house`, `-OneClick <drawing.dwg>` or `-Review` |
 | Test house | `py tools/house_from_plan.py --synthetic` makes the test house |
+
+## Contributing
+
+Issues and pull requests are welcome. Run the engine tests (see **Test**) before opening a PR, and keep changes focused. Good first areas: new furniture generators, material and texture mappings, and test coverage for the engine.
+
+## License
+
+[MIT](LICENSE) © 2026 Rishi Jain. The license covers the source code in this repository. Reference notes under `engine/architect_engine/knowledge` summarise facts from third-party publications and are not covered by it.
