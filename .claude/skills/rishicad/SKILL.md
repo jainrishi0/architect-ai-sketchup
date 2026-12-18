@@ -26,6 +26,7 @@ Detail lives in each sub-skill's `references/` folder (the full learnings files)
 | SketchUp / 3D model from owner plans and photos (general method) | rishicad-sketchup-3d |
 | Hemmerle exhibition stall (v1-v15, 72 in aisles, render settings) | rishicad-hemmerle |
 | Garden, pool, pond, fountain, waterfall sets (sections, levels, services, planting) | rishicad-landscape |
+| Sun path, shadow study, climate, facade solar exposure, shading depths | rishicad-sunpath-climate |
 | Architect AI repo: FurniMaker, cut-out, extension install, push rules | rishicad-architect-ai |
 | VANA restaurant (all fixed values, sheet list, open items) | rishicad-vana |
 | Aurelia garden and portfolio conventions | rishicad-aurelia |
