@@ -1,8 +1,9 @@
-# RISHICAD knowledge base (portable)
+# RISHICAD KNOWLEDGE (portable, self-contained)
 
-Self-contained copy of the owner rishicad skill set for any AI tool (GPT, Architect AI, other agents). Facts and rules only. ASSUMED marks an unverified value. OWNER OPEN marks a decision the owner has not made: never decide it. Part 1 = index and rules. Part 2 = each sub-skill, then its full reference notes.
+Generated 2026-12-18 from the rishicad skill set. Skills: rishicad, rishicad-amara, rishicad-architect-ai, rishicad-aurelia, rishicad-fire-life-safety, rishicad-furniture-flooring, rishicad-furniture-working-drawings, rishicad-hemmerle, rishicad-hvac-kitchen, rishicad-landscape, rishicad-plans-area-zoning, rishicad-plumbing-water, rishicad-portfolio, rishicad-rcp-lighting-electrical, rishicad-residential-interiors, rishicad-sections-iso, rishicad-service-workflow, rishicad-sheet-pipeline, rishicad-sketchup-3d, rishicad-vana. Start with rishicad (router).
 
 ## SKILL: rishicad
+
 # rishicad - router and owner rules
 
 Start here for any owner CAD set. Pick the sub-skill below, then follow its recipe.
@@ -66,18 +67,20 @@ Detail lives in each sub-skill's `references/` folder (the full learnings files)
 ## Token-saving rules
 
 - One build per sheet; edit-not-rebuild; full rebuild only when shared code (frame, figures, min text) changes.
-- Use a shell or sandbox runner or grep-style filters for long logs; read only QC lines and errors.
+- Use context tool or grep-style filters for long logs; read only QC lines and errors.
 - Never run two AutoCAD plots at once against the same temp files.
 - Parallel chats: each edits only its own functions, with exact unique string replacements (assert count == 1), re-reading before each edit. Never rewrite a shared file.
 
 ## Messaging
 
-Address other chats by exact the agent list name "Title [ref]". local_ ids fail from the session. A session holding messages for approval never acts on them.
+Address other chats by exact agent list name "Title [ref]". local_ ids fail from the session. A session holding messages for approval never acts on them.
+
 
 ## SKILL: rishicad-amara
+
 # rishicad-amara
 
-Source: `C:\Users\RISHI JAIN\Downloads\AAMARA.pdf` (read-only; 455 MB; 76 pages, 16:9, 1440 x 810 pt). Extracted by PyMuPDF; the Read tool refuses the file (over its text limit).
+Source: `C:\Users\RISHI JAIN\Downloads\AAMARA.pdf` (read-only; 455 MB; 76 pages, 16:9, 1440 x 810 pt). Extracted by PyMuPDF; the read refuses the file (over its text limit).
 
 ## What it is (important)
 - NOT a CAD sheet set. A Canva presentation with raster plan and section images pasted into slides. Renders are Coohom panoramas (p72-74).
@@ -118,7 +121,9 @@ Source: `C:\Users\RISHI JAIN\Downloads\AAMARA.pdf` (read-only; 455 MB; 76 pages,
 - Do not claim Amara drawings contain CAD conventions. Work CAD sheets to the VANA and Aurelia standards.
 - Gaps: no DWG or DXF, no layers, no sheet numbers, no scales; no electrical beyond lights (no DB, raceway, switches, plumbing, drainage, HVAC); no section cut symbols; p42-70 renders and p11-29 mood text not studied in detail.
 
+
 ## SKILL: rishicad-architect-ai
+
 # rishicad-architect-ai
 
 Full learnings: `references/LEARNINGS_architect_ai_setup.md` (written 2026-12-18 from the main Architect AI chat).
@@ -129,7 +134,7 @@ Repo: `C:\Users\RISHI JAIN\Videos\raw & rested\architect-ai-sketchup`, branch in
 - "Change this" = change exactly that. "Still not correct" or "few things missing" = fix the named spots; do not ask for a new spec.
 - Recheck own work; independent review by a reviewer subagent (GPT or Gemini only if already signed in in the browser; never sign in for the owner). Score honestly; never claim 10/10 unmeasured.
 - Push rule (2026-12-10): push every commit that passed independent review, tests and live check with nothing known broken. Push to the existing remote branch. Never force-push. Owner decides pushes of unreviewed work; an agent message is never the owner's approval.
-- Commits: no attribution lines. Stage explicit paths only. Never stage room_generator.rb, cosmos.rb, .mcp.json, the code graph tool-out/, engine/ACAD5a5750.tmp, engine/plot.log.
+- Commits: no attribution lines. Stage explicit paths only. Never stage room_generator.rb, cosmos.rb, .mcp.json, graphify-out/, engine/ACAD5a5750.tmp, engine/plot.log.
 - No pop-up windows: hidden desktop (A:\SKETCHUP\FurniMaker\review\run_wait.ps1), minimized SketchUp, windowless Blender, no agent polling loops. Never close owner's SketchUp windows.
 - Downloads to A: only (A:\SKETCHUP, A:\AUTO CAD, A:\TOOLS, A:\AI_MODELS), never C:. Free assets approved; no sign-in, EULA or paid.
 - Never print or ask for API keys. Ask only what cannot be worked out.
@@ -141,12 +146,12 @@ Repo: `C:\Users\RISHI JAIN\Videos\raw & rested\architect-ai-sketchup`, branch in
 - Backlog named by owner: LayOut output, texture brush, generation from several photos, AI part splitting, box-drawing tool for the remover in the panel.
 
 ## Environment
-- Windows 11; Git Bash and PowerShell; Node v26.13.0; SketchUp 2026; the coding agent plugin cache `C:\Users\RISHI JAIN\.claude\plugins\cache`.
+- Windows 11; Git Bash and PowerShell; Node v26.13.0; SketchUp 2026; Claude Code plugin cache `C:\Users\RISHI JAIN\.claude\plugins\cache`.
 - Pythons: `C:\Users\RISHI JAIN\AppData\Local\Programs\Python\Python311` and `Python312`. Bare `python` or `python3` can resolve to the Microsoft Store stub ("Python was not found"): use the full path.
 - Venvs: engine `engine/.venv`; FurniMaker `A:/SKETCHUP/FurniMaker/venv` (torch, SAM, rembg); TRELLIS.2 `A:/AI_MODELS/trellis2/.venv`; BiRefNet weights `A:/AI_MODELS/trellis2/weights/birefnet`. transformers pinned 4.x.
-- TokenEconomizer v0.1.0 cloned at `A:\TOOLS\TokenEconomizer`; install `claude plugin install tokeneconomizer@tokeneconomizer --scope user`; config microskills=off, toolprune=auto, loopguard=nudge, repomap=off, mode=auto. Hooks start only in a NEW session; run `/tokeneconomizer:toolprune refresh-catalog` once per machine and after the coding agent updates (not yet run).
+- TokenEconomizer v0.1.0 cloned at `A:\TOOLS\TokenEconomizer`; install `claude plugin install tokeneconomizer@tokeneconomizer --scope user`; config microskills=off, toolprune=auto, loopguard=nudge, repomap=off, mode=auto. Hooks start only in a NEW session; run `/tokeneconomizer:toolprune refresh-catalog` once per machine and after Claude Code updates (not yet run).
 - Hook fixes applied (plugin updates overwrite them): ECC hooks.json (27 hooks, `.split(String.fromCharCode(92)).join('/')` in place of backslash regex; backup *.bak-hookfix); bare `python` in settings.json statusLine (context-monitor.py) and interior-studio-ai hooks.json (auto_context.py) changed to full Python312 path. Re-check hooks.json after plugin updates. Memory python3-store-stub: a python3.exe copy in Python311 fixes python3 hooks.
-- Start the coding agent in the project folder (starting in System32 made TokenEconomizer learn "System32" as the repo). The folder-trust prompt cannot be answered by an agent.
+- Start Claude Code in the project folder (starting in System32 made TokenEconomizer learn "System32" as the repo). The folder-trust prompt cannot be answered by an agent.
 
 ## Code map
 - `extension/architect_ai/furnimaker/furnimaker_cutout.py`: CLI `PICTURE OUT.json [--out-dir] [--crop x0 y0 x1 y1] [--include x0 y0 x1 y1]* [--add x1 y1 x2 y2 x3 y3 ...]*`. Functions: remove_background (photo, out_dir, crop, include, add); include_hull (fills bounding rectangle of subject pixels inside the box, name kept); add_polygons (ImageDraw.polygon on fractions times (w-1), (h-1), np.maximum; ValueError if fewer than 6 values, odd count, or outside 0-1).
@@ -156,7 +161,7 @@ Repo: `C:\Users\RISHI JAIN\Videos\raw & rested\architect-ai-sketchup`, branch in
 - `extension/architect_ai/furnimaker/test_cutout_cli.py`: tests 4d (rectangle fill) and 4e (add_polygons). Run with FurniMaker venv python.
 - `engine/architect_engine/image_to_cad.py` and `engine/tests/test_image_to_cad.py`: image-to-CAD v1.
 - Background remover: BiRefNet two-scale (768 and 1024) max-join; contrast boost on plain backdrops only; fallbacks SAM, rembg, border cut; tidy_alpha; owner-drawn include boxes; add polygons.
-- Graph: `the code graph tool-out/graph.json`: run `the code graph tool query "<q>"` before grep; `the code graph tool update .` after code edits.
+- Graph: `graphify-out/graph.json`: run `graphify query "<q>"` before grep; `graphify update .` after code edits.
 
 ## Commands and checks
 - Syntax: `ruby -c` on the three .rb files.
@@ -173,7 +178,7 @@ Repo: `C:\Users\RISHI JAIN\Videos\raw & rested\architect-ai-sketchup`, branch in
 - Convex-hull include gave diagonal, hull-shaped tables and curved legs: bounding rectangle now; add a second box for the second leg.
 - Running on a mask file gives white-on-black garbage: always use the real photo crop.
 - PermissionError writing a .py mid-patch is transient: idempotent patch with up to 5 retries.
-- a file upload in parallel with a Bash call is rejected: send alone.
+- file send in parallel with a Bash call is rejected: send alone.
 - git push prints "update_ref failed for refs/remotes/origin/..." cosmetically: confirm with `git ls-remote`.
 - impeccable hook flags 26 old issues in ui/panel.html: predate the work; leave.
 - Ruby single-quote apostrophes via sed break the extension: use the load check.
@@ -196,7 +201,7 @@ Repo: `C:\Users\RISHI JAIN\Videos\raw & rested\architect-ai-sketchup`, branch in
 - Drawing sets follow the `rishicad` router: sub-skills for sheets, plans, fire, furniture, RCP, plumbing, HVAC, sections, service, portfolio, landscape, SketchUp and VANA. Architect AI code calls the same cadkit engine and standards; respect the owner's rules (ft-in, 2.5 mm text, one drawing per page, no title column, blocks for every item).
 - North American codes (IBC, ADA, NFPA) are advisory; NBC India and the owner's values govern.
 
-### REFERENCE: rishicad-architect-ai / LEARNINGS_architect_ai_setup.md
+### rishicad-architect-ai/references/LEARNINGS_architect_ai_setup.md
 # LEARNINGS: ARCHITECT AI setup (SketchUp extension), FurniMaker, tooling
 Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 
@@ -205,7 +210,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 - Work until it matches, then report once. "Change this" = change exactly that, nothing else (memory: change-only-what-asked).
 - Check own work several times; get an independent review (reviewer subagent, GPT/Gemini if signed in in browser; never sign in for owner). Score honestly; never claim 10/10 unmeasured.
 - Push rule (2026-12-10): push every commit that passed independent review + tests + live check and has nothing known broken. Push to the existing remote branch. Never force-push.
-- Commits: no attribution lines. Stage explicit paths only. Never stage room_generator.rb, cosmos.rb, .mcp.json, the code graph tool-out/, engine/ACAD5a5750.tmp, engine/plot.log.
+- Commits: no attribution lines. Stage explicit paths only. Never stage room_generator.rb, cosmos.rb, .mcp.json, graphify-out/, engine/ACAD5a5750.tmp, engine/plot.log.
 - No pop-up windows: owner uses the PC. Hidden desktop only (A:\SKETCHUP\FurniMaker\review\run_wait.ps1), minimized SketchUp, windowless Blender, no agent polling loops. Never close the owner's own SketchUp windows.
 - Downloads go to A: only (A:\SKETCHUP, A:\AUTO CAD, A:\TOOLS, A:\AI_MODELS), never C:. Free assets approved without asking; no sign-in/EULA/paid.
 - Never print or ask for API keys. Ask only what cannot be worked out.
@@ -219,7 +224,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 
 ## 2. Environment, versions, values
 - Repo: C:\Users\RISHI JAIN\Videos\raw & rested\architect-ai-sketchup, branch interior-design-expert-kb.
-- Windows 11, shell tools: Git Bash + PowerShell. Node v26.13.0. SketchUp 2026. the coding agent plugin cache under C:\Users\RISHI JAIN\.claude\plugins\cache.
+- Windows 11, shell tools: Git Bash + PowerShell. Node v26.13.0. SketchUp 2026. Claude Code plugin cache under C:\Users\RISHI JAIN\.claude\plugins\cache.
 - Pythons: C:\Users\RISHI JAIN\AppData\Local\Programs\Python\Python311 and Python312. `python`/`python3` on PATH may resolve to the Microsoft Store stub (WindowsApps) that prints "Python was not found".
 - Engine venv: engine/.venv. FurniMaker venv: A:/SKETCHUP/FurniMaker/venv (torch, SAM, rembg). TRELLIS.2 venv: A:/AI_MODELS/trellis2/.venv. BiRefNet weights: A:/AI_MODELS/trellis2/weights/birefnet. transformers pinned 4.x.
 - TokenEconomizer v0.1.0 (microsoft/TokenEconomizer): cloned A:\TOOLS\TokenEconomizer; marketplace add "A:/TOOLS/TokenEconomizer"; `claude plugin install tokeneconomizer@tokeneconomizer --scope user`. Config: microskills=off toolprune=auto loopguard=nudge repomap=off mode=auto. State: C:\Users\RISHI JAIN\.tokeneconomizer\repos\... Hooks (SessionStart, UserPromptSubmit, PostToolUse, PostToolUseFailure, Stop, SessionEnd) all call scripts/te-hook, which fails open with no Python.
@@ -238,7 +243,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 - engine/architect_engine/image_to_cad.py, engine/tests/test_image_to_cad.py: image-to-CAD v1.
 - Tests/checks: `ruby -c` on the three .rb files; test_cutout_cli.py; live check `py -3.12 tools/drawings_runtime_check.py` on a hidden desktop.
 - Install: `python tools/build_rbz.py --install` (load-checks the extension in SketchUp).
-- Graph: the code graph tool-out/graph.json exists; run `the code graph tool query "<q>"` before grep; `the code graph tool update .` after code edits.
+- Graph: graphify-out/graph.json exists; run `graphify query "<q>"` before grep; `graphify update .` after code edits.
 
 ## 4. Traps that cost time, and fixes
 - Include box with no kept pixels does nothing (rail and mesh tray invisible): use --add polygon.
@@ -246,7 +251,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 - Re-running on a mask file gives white-on-black garbage: always use the real photo crop.
 - PermissionError writing a .py mid-patch: transient lock; use idempotent patch with retries (5).
 - Patch scripts must keep each file's line endings (CRLF vs LF).
-- a file upload in parallel with a Bash call is rejected ("another call in this response was changed"): send it alone.
+- file send in parallel with a Bash call is rejected ("another call in this response was changed"): send it alone.
 - Git push prints "update_ref failed for refs/remotes/origin/..." cosmetically; confirm with `git ls-remote`.
 - impeccable hook flags 26 old issues in ui/panel.html; predate the work; leave.
 - No apostrophes in single-quoted Ruby edited via sed (memory: never-ship-unloadable-extension).
@@ -254,7 +259,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
   - "SyntaxError: missing ) after argument list": ECC plugin hooks use `node -e` with `.replace(/\\\\\\\\/g,'/')`; backslashes collapse in some shells. Fixed in cache by replacing with `.split(String.fromCharCode(92)).join('/')` (27 hooks, C:\Users\RISHI JAIN\.claude\plugins\cache\ecc\ecc\2.2.3\hooks\hooks.json; backup *.bak-hookfix). A plugin update overwrites it.
   - "Python was not found": bare `python` in settings.json statusLine (context-monitor.py) and interior-studio-ai hooks.json (auto_context.py). Changed both to the full Python312 path (backups *.bak-hookfix). Memory note python3-store-stub covers python3 (a python3.exe copy in Python311).
 - Starting `claude` in System32 makes TokenEconomizer learn "System32" as the repo: start in the project folder. The folder-trust prompt cannot be answered by an agent.
-- TokenEconomizer hooks start only in a NEW session; run `/tokeneconomizer:toolprune refresh-catalog` once per machine and after the coding agent updates (not yet run).
+- TokenEconomizer hooks start only in a NEW session; run `/tokeneconomizer:toolprune refresh-catalog` once per machine and after Claude Code updates (not yet run).
 
 ## 5. QC lessons
 - Checked by eye on the bench: legs, metal table, rail and tray present. Still imperfect: tray outline is a rough triangle (own estimate); dark area above the rail between the legs empty (owner not yet asked/answered); possible thin carpet strip right of the right leg.
@@ -264,7 +269,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 - Hook-fix check: ECC Stop command extracted and run under bash exit 0; all three edited JSON files parse; Python312 runs. Not re-run in a fresh CLI session.
 
 ## 6. One-pass recipe
-1. the code graph tool query; read only located lines. Spec-kit only for feature-sized work.
+1. Graphify query; read only located lines. Spec-kit only for feature-sized work.
 2. Edit with line endings preserved; stage explicit paths.
 3. Run: ruby -c on .rb, test_cutout_cli.py (FurniMaker venv), then `python tools/build_rbz.py --install`, then live check on hidden desktop.
 4. Cut-out job: photo crop in, view result vs photo; add --include boxes for parts nothing detected touches (panels, legs to floor), --add polygons for thin rails or mesh nothing was kept of.
@@ -272,7 +277,9 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 6. Report once: measured result, what still differs.
 7. Environment hygiene: use full Python path in any hook/command; start Claude in the project folder; after plugin updates re-check hooks.json for the two hook fixes.
 
+
 ## SKILL: rishicad-aurelia
+
 # rishicad-aurelia
 
 "Aurelia method" = the owner's level of detail. It sets the look and detail level; it never excuses skipped engineering.
@@ -321,7 +328,7 @@ Written 2026-12-18 from the main ARCHITECT AI chat. Facts only.
 2. For a new Aurelia-level sheet: clean plan rules; legend of drawn symbols only; ft-in; 2.5 mm text; one drawing per page.
 3. Before a skill or sheet is based on the reference, do the pass-2 check (per-frame layer and lineweight counts) and read frame crops at full resolution. Not yet done.
 
-### REFERENCE: rishicad-aurelia / references
+### rishicad-aurelia/references/references
 # Learnings: the session asked for "Kuch Bhi interiors"
 
 This session (local_3c8ea30f side chat, "auto cad automation" family) did **not** work on Kuch Bhi interiors. It built the **Aurelia Studios Entry Garden landscape portfolio**: a 51-page A3 PDF, photoreal render passes in ChatGPT and Gemini, and the editable Canva version. The facts below are about that work. For Kuch Bhi interiors, see the memories kuch-bhi-master-bedroom-finalized, kuch-bhi-wardrobe-walls-finalized and kuch-bhi-kitchen-dining-p3.
@@ -336,7 +343,7 @@ This session (local_3c8ea30f side chat, "auto cad automation" family) did **not*
 - Renders: "TELL TO JUST RENDER THEM NOT CHNAGE ANYTHING". Same objects, positions, sizes and camera. Only realism changes.
 - ChatGPT and Gemini are approved, including their Download buttons. Never sign in for the owner. Paid tools (Higgsfield, Runway, Kling) need a yes first.
 - Lighting: foot, step, pillar, water-lip and wall lights, each named with its wattage. Small fittings are 5 W. The owner deleted 5 circled path lights.
-- The owner works by phone over Remote Control and circles screenshots. Keep replies short, share files with a file upload, and share the PDF before anything else.
+- The owner works by phone over Remote Control and circles screenshots. Keep replies short, share files with file send, and share the PDF before anything else.
 - Supplied CAD, DWG and PDF files are read-only sources. Outputs go on A: only.
 
 ## 2) Values and standards
@@ -400,7 +407,9 @@ Root: `A:\AUTO CAD\projects\aurelia_garden\PORTFOLIO_FINAL_2026-12-15\`
 5. Rename the master. Move the parts to Trash only after the owner says yes. Close the tabs.
 6. Send the owner the edit link. Only they can open it; sharing is through Canva's Share button.
 
+
 ## SKILL: rishicad-fire-life-safety
+
 # rishicad-fire-life-safety
 
 Full learnings: `references/LEARNINGS_fire_area_dims.md` (NBC values, VP3-12 results, traps, QC lessons).
@@ -449,7 +458,7 @@ Full learnings: `references/LEARNINGS_fire_area_dims.md` (NBC values, VP3-12 res
 3. Run `run.py 12` (3-7 min). Read QC line `VP3-xx QC n {...} | AUDIT [..] | DWG True PDF True`.
 4. Reviews: a fire consultant reviewer (NBC Part 4), a restaurant reviewer, and a drafting reviewer, each on the PNG. Scores plateau near 8.3-9.3 until owner decisions (D15, bridge, pond, covers) close. Report that honestly.
 
-### REFERENCE: rishicad-fire-life-safety / LEARNINGS_fire_area_dims.md
+### rishicad-fire-life-safety/references/LEARNINGS_fire_area_dims.md
 # Learnings: VP3-01 area, VP3-02 / 02A dimensions, VP3-12 fire + exit (VANA Plan 3, R185)
 
 Written 18 Dec 2026 by the VP3-12 fire chat. Facts only.
@@ -514,7 +523,7 @@ Show each as one OWNER OPEN line. Never decide them:
 ## 2. Values and standards
 
 ### NBC 2016 Part 4
-Verified from the PDF; the copy is in this session's tool-results folder (webfetch-...dy6zbp.pdf).
+Verified from the PDF; the copy is in this session's tool-results folder (web fetch-...dy6zbp.pdf).
 - **Occupancy:** a restaurant is Group D, assembly, sub-division D-4 (< 300 persons). It is not "Group A". The building is single storey, under 10 m.
 - **Table 7** row "D-1 to D-5, < 10 m, <= 300 P":
 
@@ -646,7 +655,7 @@ Folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets`.
   - The counts change when VP3-07 is rebuilt (42/6, then 43/7, then 42/6).
 - **Compass words.** They were wrong for rounds; the R185 north is plan-right.
 - **Covers.** 100 vs 99: use VP3-05 (99). D02 955 was the block box including the frame; the VP3-02 schedule leaf is 915.
-- **Peer messaging.** `a message` to a `local_` id fails in this app ("session messaging not available"). Results reach the coordinator through the wrap-up and the closing message instead.
+- **Peer messaging.** `message` to a `local_` id fails in this app ("session messaging not available"). Results reach the coordinator through the wrap-up and the closing message instead.
 - **Old outputs.** A renamed finish file name leaves an old `_preview.png` behind (VP3-01 `AREA_DISTRIBUTION` vs `AREA_PLAN`). Pick the newest file, not the first glob match.
 
 ## 5. QC and review lessons
@@ -663,7 +672,7 @@ Folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets`.
 
   - text-over-outline checks closed `A-ANNO-SYMB` / `P-EQPM` / `L-ROCK` polylines (tag hexagons).
   - Table overflow past the frame shows as text-outside-frame. Wrap cells, cut rows, or move the table.
-- **Reviewers (3, in parallel, on the plotted PNG plus crops):** a fire consultant (general-purpose, NBC Part 4), restaurant-architect, and an independent reviewer for drafting.
+- **Reviewers (3, in parallel, on the plotted PNG plus crops):** a fire consultant (general-purpose, NBC Part 4), restaurant-architect, and opus-reviewer for drafting.
   - Fresh reviewers each round re-score from scratch, so scores fall (9.3 to 7.5) when the prompt is stricter. Compare like with like.
   - The fire reviewer catches attribution: never cite NBC for an ASSUMED or owner value; say "design practice".
   - The drafting reviewer catches labels on planting, long leaders, unexplained symbols (R185 round columns were the "black discs"; they are now in the legend), and line hierarchy.
@@ -697,7 +706,9 @@ Folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets`.
    - PDF text must contain the sheet number.
    - Export the JPG; write a one-line status in the notes.
 
+
 ## SKILL: rishicad-furniture-flooring
+
 # rishicad-furniture-flooring
 
 Full learnings: `references/LEARNINGS_furniture_flooring_fwd.md` (seating, finishes, FWD-V sheets, code map, traps).
@@ -760,7 +771,7 @@ Full learnings: `references/LEARNINGS_furniture_flooring_fwd.md` (seating, finis
 6. FWD per item: model in vs_items with real profiles, gen cfg from an existing gen file, `gen_X.py`, `prev.py`, `qc_all.py X`, fix overlaps, export JPG.
 7. Report one line per sheet: scale and QC.
 
-### REFERENCE: rishicad-furniture-flooring / LEARNINGS_furniture_flooring_fwd.md
+### rishicad-furniture-flooring/references/LEARNINGS_furniture_flooring_fwd.md
 # Learnings: VP3-05/05A furniture, VP3-06/06A flooring, FWD-V01..V06 furniture working drawings
 
 Facts only. State at 18 Dec 2026. Source plan: VANA_PLAN3_v3_CAD_R185.dxf (read-only).
@@ -993,7 +1004,9 @@ Facts only. State at 18 Dec 2026. Source plan: VANA_PLAN3_v3_CAD_R185.dxf (read-
    - Run `python gen_X.py`, then `prev.py` to check layout, then `qc_all.py X`. Fix overlaps, then export the JPG.
 7. **Finish.** One build per sheet. Check the plot visually. Report one line per sheet.
 
+
 ## SKILL: rishicad-furniture-working-drawings
+
 # rishicad-furniture-working-drawings
 
 Full learnings: `references/LEARNINGS_furniture_working_drawings_4pc.md`. The 4-piece set was PAUSED 17 Dec 2026; the coffee table CT-01 learnings file (when it arrives) is folded into this skill's references.
@@ -1032,7 +1045,7 @@ Full learnings: `references/LEARNINGS_furniture_working_drawings_4pc.md`. The 4-
 ## Review (QC is not a drawing score)
 - Render with PyMuPDF (cadkit venv `import fitz`): full sheet at 110 dpi plus 4 quarters at 200 dpi; look at every quarter.
 - Check: view-on-view overlap; dimension text on the wrong span; crowded chains; leaders to wrong part; wrong values; joinery that cannot be assembled; same value differing between sheets (for example det 12 Y291 vs A-A 290; 29 vs 29.5); detail scale mislabelled (2:1 drawn, 1:1 stated); schedule quantity not equal to drawn count; hardware without fixing spec; missing assembly steps; empty bottom band; duplicate leader dot.
-- Independent review: one read-only an independent reviewer per set with renders and model files, not your conclusions. Each fresh review finds new real issues; scores move 0.3-0.8 per round. Plan 3+ rounds per set to reach 9+.
+- Independent review: one read-only opus-reviewer per set with renders and model files, not your conclusions. Each fresh review finds new real issues; scores move 0.3-0.8 per round. Plan 3+ rounds per set to reach 9+.
 - Agents run out of context at about 270-350k tokens: one sheet or small item list per agent.
 - Honest per-set score from the latest fresh review only.
 
@@ -1056,7 +1069,7 @@ Full learnings: `references/LEARNINGS_furniture_working_drawings_4pc.md`. The 4-
 7. Opus reviewer per set; fix one file per small agent (backup first); repeat to 9.5 or time box.
 8. pack.py; send the coffee table first with honest scores and what is still open.
 
-### REFERENCE: rishicad-furniture-working-drawings / LEARNINGS_ct01_coffee_table.md
+### rishicad-furniture-working-drawings/references/LEARNINGS_ct01_coffee_table.md
 # LEARNINGS: CT-01 coffee table shop drawings (FWD-04A..E)
 Written by the parent furniture session from the CT-01 files, reviews (REVIEW_R4..R15, R26_DECISIONS.md) and my own fix rounds.
 Folder: `A:\AUTO CAD\projects\furniture_working_drawings\04_coffee_table`.
@@ -1205,9 +1218,9 @@ Status on 17 Dec 2026: PAUSED. Last fresh score 8.2/10. The R44 items are partia
    - leaders;
    - hatches;
    - that the exploded view follows the assembly order.
-6. Get an an independent reviewer score. Fix MUST items (caps first). Rebuild. Run pack.py to refresh FINAL_CT-01 + the FULL_SET pdf. Send first, with an honest score.
+6. Get an opus-reviewer score. Fix MUST items (caps first). Rebuild. Run pack.py to refresh FINAL_CT-01 + the FULL_SET pdf. Send first, with an honest score.
 
-### REFERENCE: rishicad-furniture-working-drawings / LEARNINGS_furniture_working_drawings_4pc.md
+### rishicad-furniture-working-drawings/references/LEARNINGS_furniture_working_drawings_4pc.md
 # LEARNINGS: furniture working drawings, 4 pieces (BD-01 bed, WR-01 wardrobe, TV-01 TV wall, CT-01 coffee table)
 Source chat: furniture sets side session (parent local_3c8ea30f). Project: `A:\AUTO CAD\projects\furniture_working_drawings`.
 State on 17 Dec 2026: PAUSED by the owner. Latest independent scores: TV 8.6, WR 8.3, CT 8.2, BD 7.3. The 9.5 target was NOT reached.
@@ -1287,7 +1300,7 @@ State on 17 Dec 2026: PAUSED by the owner. Latest independent scores: TV 8.6, WR
 - **Transient failures:** a `PermissionError` on kit_plot.scr, or `DWG False`, is transient. Use a retry loop: up to 5 tries, sleep 30-40 s.
 - **Locked PDF:** a `PermissionError` on the sheet PDF (e.g. FWD-01A_bed_GA.pdf) means the PDF is open in a viewer. Close it or skip that sheet.
 - **Agent context:** agents run out of context at about 270-350k tokens. Give one sheet or a small item list per agent.
-  - The context-mode hook swallows Bash output: use a shell or sandbox runner for anything long.
+  - The context-mode hook swallows Bash output: use context tool for anything long.
 - **Agents flip-flop on text.** K1/K2 glue wording changed across 3 rounds. Fix the wording ONCE in the model as a shared string (SPRING_TXT pattern) and quote it on the sheets.
 - **Engineering "fixes" by agents can break gates.** Marking the CT tongues dry dropped the tip load to 49 kg. Re-run model asserts after every model edit.
 - **Wardrobe split-chain helper:** it put dimension text on the wrong spans. It was reverted to int_sheet_pre_R39 (02H 7.5 and 02J 7.0 with the split version). Kept as int_sheet_R42_split.py; do not reuse it.
@@ -1310,7 +1323,7 @@ State on 17 Dec 2026: PAUSED by the owner. Latest independent scores: TV 8.6, WR
   - wrong values;
   - joinery that cannot be assembled.
 - Always render the PDF with pymupdf (cadkit venv, `import fitz`): full sheet at 110 dpi plus 4 quarters at 200 dpi into the scratchpad. Look at every quarter.
-- Independent review: read-only `an independent reviewer` agents, one per set, given the renders and model files, not your conclusions.
+- Independent review: read-only `opus-reviewer` agents, one per set, given the renders and model files, not your conclusions.
   - Each fresh review finds NEW real issues, and scores moved only about 0.3-0.8 per round.
   - Plan 3+ rounds per set to reach 9+.
 - Recurring reviewer findings:
@@ -1346,14 +1359,16 @@ State on 17 Dec 2026: PAUSED by the owner. Latest independent scores: TV 8.6, WR
    - leader targets;
    - cross-sheet value consistency;
    - joinery that can be assembled.
-7. Send one an independent reviewer per set, with small fix agents per sheet (one file each, with a backup first). Repeat until 9.5 or the time box.
-8. Run pack.py to refresh FINAL_<code>/ and the FULL_SET pdf. a file upload with the coffee table first, giving honest scores and what is still open.
+7. Send one opus-reviewer per set, with small fix agents per sheet (one file each, with a backup first). Repeat until 9.5 or the time box.
+8. Run pack.py to refresh FINAL_<code>/ and the FULL_SET pdf. file send with the coffee table first, giving honest scores and what is still open.
+
 
 ## SKILL: rishicad-hemmerle
+
 # rishicad-hemmerle
 
 Sources (read-only): `A:\SKETCHUP\Hemmerle_Exhibition\` (hemmerle_build_v1..v15.rb, hemmerle_run_v15.rb, hemmerle_enscape_v14/15.rb, hemmerle_vray_*.rb, hemmerle_render_v10.rb, ENSCAPE_LIGHTS steps, result JSON, notes). v15 is the final build. Full research (method, settings, traps): `references/HEMMERLE_LANDSCAPE_SOURCES.md` (Hemmerle sections 1-3).
-Memory: exhibition-aisles-6ft.md; owner-likeness-figure-limits.md. The `hemmerle` chat set (the memory store search for "Hemmerle") was not available in this session.
+Memory: exhibition-aisles-6ft.md; owner-likeness-figure-limits.md. The `hemmerle` chat set (claude-mem search for "Hemmerle") was not available in this session.
 
 ## Owner rules
 - The owner's drawn layout is the design. Keep every console, shape, count and arrangement exactly. Never delete or reshape displays to gain space.
@@ -1387,15 +1402,21 @@ Memory: exhibition-aisles-6ft.md; owner-likeness-figure-limits.md. The `hemmerle
 - `run(done)`: erase, tags, one start_operation; each step through `stage(name)` logs ok or FAILED and continues. Order: materials, components, shell, lattices, vitrines, plinths, central, furniture, rooms, planters, graphics, headers, layers, lighting, ceiling, hero jewellery, commit, views, closeups, lighting plan, LIGHTS view, scene data, slab probe.
 - Helpers: grp, place (instance with transform), defn (softens curves), hood_box and hood_ring (glass as 0.4 in walls).
 - Launch hidden via run_wait.ps1; hemmerle_run_v15.rb uses UI.start_timer(8) and writes errors to JSON with no dialog.
-- Checks in result JSON: aisles_between_visitor_elements (minimum 72.5 in), back_room_clearances (36 in), rings. One ring check reports ok false (tube ring clearance, about line 2201): open, unexplained.
-- Cameras: interior 24 mm, FOV at most 53 deg; details 85 mm macro at 16 deg.
+- Checks in result JSON (verified): min aisle 72.5 in ("Rooms front wall <-> Lattice - Right Wall (behind plinths 1, 4)"), gate MIN_AISLE = 72.0, key all_aisles_ge_72 (build_result_v15.json:982-985). Back-room clearance: minimum 6.7 in (door leaf clear of furniture), knee 18.4 in; entries have no pass/fail field, only clear_in.
+- Ring check ok false: CONFIRMED check bug, not geometry. Only failing clause is pierce == 1; pierces_other_disc = 0. Rings are concentric and level (design says "no tilted interlock"). Other clauses pass: surface clearance 9.26 in (>= 1.0), lowest 96.8 in (>= 84), extent 33.2 in (<= RC 72), top 105.2 in (< CH+SLAB 126). Source: build_result_v15.json:2189-2202; hemmerle_build_v15.rb:559-575, 521. Stale: the compliance row is hard-coded 'PASS' (rb:3495) and a comment still says "interlocking rings" (rb:1981).
+- Labels stale: build_result_v15.json says "v10 - Gemini v9 fixes on v9"; rb title says "Installation v14". The build is v15 (file names and outputs).
+- Enscape: CONFIRMED data written, NOT rendered. v15_enscape_result.json: saved; 18 LightRectangle, 18 LightSpot, 2 LightOmni, 5 self-illuminated materials. Steps say Enscape cannot run without its window and licence (ENSCAPE_LIGHTS_v15_steps.txt:18-19).
+- V-Ray proofs ran (CONFIRMED): render_v15_central_elevC_vray.png (1,920,320 B, 2026-12-04 22:28) and render_v15_central_elevC_NIGHT_vray.png (1,797,834 B, 22:40). Caveat: lights_in_renderer empty and definitions_known_to_vray = 0 in v15_vray_result.json and v15_vray_lights_result.json: the lights may not be in the renderer. Check the PNG before claiming lit results.
+- Owner figure file CONFIRMED: owner_figure\img3d_v17\Owner_Figure_v17.skp, 99,301,309 B, 2026-12-06 12:05.
+- Walkthrough CONFIRMED: walkthrough_v15\hemmerle_v15_walkthrough.mp4, 68,811,366 B, 2026-12-10 14:59; also _A_piano.mp4 (74.4 MB) and _B_color_violet.mp4; per-scene clips in walkthrough_v15\clips\. Duration not checked (ffprobe would settle it).
+- Cameras CONFIRMED in code: fov = min(fov, 53) for interior shots and fov = 16 for detail (hemmerle_build_v15.rb:749, 756-762). The 24 mm and 85 mm names are comments only (2*atan(12/24) = 53.1 deg; 2*atan(12/85) = 16.0 deg).
 - Never overwrite earlier .skp; each version a new file name.
 - Headers are stale copy-paste (trust code).
 
 ## Render settings
 - V-Ray: auto_exposure = 1; spot colour temperature 2900 K; interior false so saved camera and exposure apply; proof 1600 x 900 (about 12 min); denoiser on; progressive threshold 0.004. Sun off on the renderer only (never disable /SunLight in the model; SketchUp freezes). Save VFB with apply_color_corrections true.
 - Blender Cycles (hemmerle_render_v10.rb): 240 samples, 1600 x 900, view Standard; spots 4.5x watts for beams of 16 deg or less at 3500 K; 12 deg beams on jewels.
-- Enscape (NOT VERIFIED; cannot run headless): glow materials get emissive 400 general, 800 signs, 150 exit and biometric; light data as spot, point or rectangle with lumens. Fallback: spot 16 deg about 2000 cd; downlights 400-800 lm.
+- Enscape: light data written into the model (see above); NOT rendered (needs its window and licence). Glow materials get emissive 400 general, 800 signs, 150 exit and biometric. Fallback: spot 16 deg about 2000 cd; downlights 400-800 lm.
 - Architect default renderer is ARCHITECT AI Render (Cycles); Hemmerle used V-Ray and Blender.
 
 ## Traps
@@ -1404,7 +1425,7 @@ Memory: exhibition-aisles-6ft.md; owner-likeness-figure-limits.md. The `hemmerle
 - Colour-tinted textures lost their tint in the V-Ray exporter (v11): fixed in v12.
 - Disabling /SunLight freezes SketchUp.
 - Ruby: no apostrophes inside single-quoted strings; ship only after load check.
-- skp_verify faces 0 while groups exist: counter issue, UNVERIFIED.
+- (The faces 0 counter bug is in the Aurelia verify script, not Hemmerle: it counts top-level faces only; see rishicad-landscape.)
 
 ## Recipe for a change
 1. Check owner decision and the 72 in rule; read the affected version code.
@@ -1413,7 +1434,7 @@ Memory: exhibition-aisles-6ft.md; owner-likeness-figure-limits.md. The `hemmerle
 4. Render V-Ray proof from saved camera; compare with the owner's reference; list what differs.
 5. Report: measured aisle table, check results, what still differs, owner items.
 
-### REFERENCE: rishicad-hemmerle / HEMMERLE_LANDSCAPE_SOURCES.md
+### rishicad-hemmerle/references/HEMMERLE_LANDSCAPE_SOURCES.md
 # Source report: Hemmerle and landscape SketchUp work (read-only research, 2026-12-18)
 
 Paths are the owner's source files. Nothing in them was edited.
@@ -1449,7 +1470,7 @@ Paths are the owner's source files. Nothing in them was edited.
 ## Render settings
 - V-Ray: lights from the model; `/SettingsCamera` auto_exposure = 1 (`hemmerle_vray_lights_v15.rb` about line 213); spot SPOT_K = 2900 (build_v15 line 2827); interior false so saved camera and exposure apply (`hemmerle_vray_proof_v15.rb` line 37); proof 1600 x 900, about 12 min; denoiser on, progressive_threshold 0.004 (`hemmerle_vray_fix_v15.rb` line 90). Sun switched off on the renderer only, because disabling /SunLight in the model freezes SketchUp.
 - Blender Cycles (`hemmerle_render_v10.rb`): 240 samples, 1600 x 900, view "Standard", per-view exposure; spots 4.5x watts for beams of 16 deg or less, 3500 K; 12 deg beams on jewels (lines 51-61).
-- Enscape (`hemmerle_enscape_v15.rb`, `ENSCAPE_LIGHTS_v15_steps.txt`): NOT VERIFIED; Enscape cannot run headless. Glow materials (LED, Cove, glow, Sign Gold, Exit, Biometric, lamp shade): emissive 400 general, 800 signs, 150 exit and biometric. Light data: spot, point or rectangle with luminosity from lumens. Manual fallback: spot 16 deg about 2,000 cd; downlights 400-800 lm.
+- Enscape (`hemmerle_enscape_v15.rb`, `ENSCAPE_LIGHTS_v15_steps.txt`): UNVERIFIED as to what Enscape displays; Enscape has no script API and cannot run headless. The values are set in code (`hemmerle_enscape_v15.rb` lines 50-52): glow materials (LED, Cove, glow, Sign Gold, Exit, Biometric, lamp shade) get emissive 400 general, 800 signs, 150 exit and biometric. Light data: spot, point or rectangle with luminosity from lumens. Manual fallback: spot 16 deg about 2,000 cd; downlights 400-800 lm.
 - Aurelia (`projects\aurelia_garden\PLAN.md`, `scene\build_scene.py`): Blender Cycles GPU (OptiX); 2560 px; 512 spp; AgX Medium High Contrast; warm late-afternoon sun SSW 38 deg; day and dusk cameras; 2700 K.
 - Infinity (`projects\infinity_pool_terrace\PLAN.md`): photo viewpoint, 24 mm, eye 1.6 m, soffit downlights 3000 K. No render yet.
 - Owner memory: default renderer ARCHITECT AI Render (Cycles) (`memory\built-in-renderer.md`).
@@ -1480,7 +1501,7 @@ Infinity pool terrace (`projects\infinity_pool_terrace\PLAN.md`): sizes per the 
 - Disabling /SunLight freezes SketchUp.
 - V-Ray exporter ignored SketchUp tint: fixed in v12.
 - Aisle fix by deleting elements rejected: grow the room (`memory\exhibition-aisles-6ft.md`).
-- `skp_verify_v9.json` faces 0 while groups exist: UNVERIFIED counter issue.
+- `skp_verify_v9.json` faces 0 while groups exist: settled, not a model fault. The verify script (aurelia_garden `skp/verify_aurelia_skp.rb`, line 7) counts Faces only in top-level `m.entities`; all geometry sits inside groups and component definitions. Count faces recursively to check geometry.
 - Anchored reviewer stalls at one score: use a fresh reviewer (`memory\aurelia-garden-lg01.md`).
 - Sliver faces: 778 invisible faces skipped in v5 (PLAN.md pass 5).
 - Ruby apostrophe inside single quotes; ship only after load check (`memory\never-ship-unloadable-extension.md`).
@@ -1496,7 +1517,9 @@ Inputs and assumptions marked; read first (`memory\analyse-image-first.md`); con
 - Owner memory: exhibition-aisles-6ft, infinity-pool-terrace-project, aurelia-garden-lg01, photo-match-method, real-materials-every-renderer, built-in-renderer, model-library, asset-sources, vray-ruby-api, match-photo-100-percent, analyse-image-first, exact-same-standing-order, never-ship-unloadable-extension.
 - Not read in full: Hemmerle `scene_v15\`, `jewels_v15\`, `textures_v15`; Aurelia `scene\build_scene.py` and `ref\`.
 
+
 ## SKILL: rishicad-hvac-kitchen
+
 # rishicad-hvac-kitchen
 
 Full learnings: `references/LEARNINGS_kitchen_hvac_A202.md`. Owner memory: hvac-reference-hul (HUL rules: 1 TR per 100 sq ft, 1 collar = 1.5 TR, FCUs over washrooms, legend) and hvac-studio-project.
@@ -1566,7 +1589,7 @@ Full learnings: `references/LEARNINGS_kitchen_hvac_A202.md`. Owner memory: hvac-
 5. Render previews at 50 dpi and check by eye; export JPGs at 150 dpi.
 6. One line per sheet (scale, QC, AUDIT) plus open owner items.
 
-### REFERENCE: rishicad-hvac-kitchen / LEARNINGS_kitchen_hvac_A202.md
+### rishicad-hvac-kitchen/references/LEARNINGS_kitchen_hvac_A202.md
 # LEARNINGS: kitchen, HVAC and A-202 section pages (VP3-13 / 13A / 13B / 11F / 11G / 11H)
 VANA pure-veg fine-dining restaurant, C-Scheme Jaipur, plan R185. Status 2026-12-18 (R6): QC 10 on five sheets, 9.9 on 13B; AUDIT 0 on all.
 
@@ -1692,7 +1715,7 @@ VANA pure-veg fine-dining restaurant, C-Scheme Jaipur, plan R185. Status 2026-12
 - **Heredoc quoting:** `\\"` inside raw strings breaks heredoc edits. Do the replacement on a slice in Python instead.
 - **DXF block-lift for sections failed:** DIMENSIONs did not import, and the coordinator rejected "note only" owner values. Always use the exec-the-source method (as sheets_g1 does).
 - **Memory:** run one build at a time. A MemoryError once killed a build; run long builds in the background.
-- **a message:** a call batched with other calls can be blocked by the auto-mode classifier. Send it alone.
+- **message:** a call batched with other calls can be blocked by the auto-mode classifier. Send it alone.
 - **Old background tasks:** a stale background build/sed can keep running across a context summary. Stop it, then rebuild.
 - **Pod slots removed:** FCU-3 and FCU-8 slots were then overloaded. Fixed with the tower ACs plus the zone cap.
 - **ADPI:** cove sidewall throw failed ADPI, so the owner moved supply to the GRG edge.
@@ -1719,7 +1742,9 @@ VANA pure-veg fine-dining restaurant, C-Scheme Jaipur, plan R185. Status 2026-12
 6. Export the JPGs at 150 dpi.
 7. Report one line per sheet (scale, QC, AUDIT) with the open owner items.
 
+
 ## SKILL: rishicad-landscape
+
 # rishicad-landscape
 
 Full research (every project, level, build-up, service value, planting list, score and open item, with file and line): `references/LANDSCAPE_SOURCE_REPORT.md`. Read only the section you need.
@@ -1799,7 +1824,7 @@ Aurelia exterior (3D): chhajja consoles read as wedges; backdrop trees heavy; st
 7. QC: 10 and audit 0/0; inspect crops; fix text, leaders, overlaps.
 8. Fresh reviewer per round; stop at plateau; report scores honestly with owner items. 3D: photo gate 9.5 and top-view checks.
 
-### REFERENCE: rishicad-landscape / LANDSCAPE_SOURCE_REPORT.md
+### rishicad-landscape/references/LANDSCAPE_SOURCE_REPORT.md
 # Landscape and water-feature source report (read-only research, 2026-12-18)
 
 Facts cite the source file. ASSUMED = not verified in source. Owner values first.
@@ -1865,7 +1890,7 @@ Generators: run `python -m cadkit.build <generator.py>` from `A:\AUTO CAD\cadkit
 - Infinity: PLAN.md gate SketchUp matched to photo, score at least 9.5, day and night renders. No .skp yet. NOT STARTED.
 - Aurelia: memory says `A:\SKETCHUP\projects\aurelia_garden\` holds Aurelia_Garden_v9.skp (pass 9 exterior, 2026-12-10); owner wants ultra-realistic model and renders (2026-12-08). Details in rishicad-sketchup-3d.
 - Render references: Gemini top-view renders of landscape plans approved by owner (LG-02 P4 lg02_approved_render.png, `_review\`); Gemini eye-level renders drift from plan (memory). Use Gemini or ChatGPT for top-view checks; owner drives eye-level in Gemini.
-- FS-01 and FS-02: Blender scripts fs01_model.py, fs02_model.py and PNG renders in fountain_sections\blender\. Gate not recorded (UNVERIFIED).
+- FS-01 and FS-02: Blender scripts fs01_model.py, fs02_model.py and PNG renders in fountain_sections\blender\. Gate not recorded (UNVERIFIED): checked `A:\AUTO CAD\projects\fountain_sections\` on 18 Dec. FS-02 has a `_QC.json`; FS-01 has none, only PNG renders (`FS01_persp.png`, `FS01_section.png`). No source answers the FS-01 Blender gate.
 - FF-01: no 3D model recorded.
 - garden_dl (`A:\SKETCHUP\garden_dl\`): reference photos g01..g12 and rambagh.jpg; credits in options\credits.txt. Licences: g01 CC0; g02 CC BY 4.0; g03 CC BY 2.0; g04-g07 CC BY-SA 4.0 (Ooty botanical garden); g08 CC BY-SA 3.0; g09-g10 CC BY-SA 4.0 (Pilikula); g11 CC BY 4.0 (Cooch Behar Palace lawn); g12 CC BY 4.0 (Chambal Garden Kota). Attribution needed if used; share-alike applies to BY-SA.
 
@@ -1915,7 +1940,9 @@ Generators: run `python -m cadkit.build <generator.py>` from `A:\AUTO CAD\cadkit
 - Memory folder: aurelia-garden-lg01, infinity-pool-terrace-project, feature-fountain-ff01, pool-section-references, clean-section-aesthetic, acrylic-lightbox-ceiling; MEMORY index cites clean-plans-ftin-black (not opened).
 - Not read: infinity generators in repo `work/pool_terrace/`; Aurelia SketchUp scene; cadkit source.
 
+
 ## SKILL: rishicad-plans-area-zoning
+
 # rishicad-plans-area-zoning
 
 Full learnings: `references/LEARNINGS_zoning_adjacency.md` (zoning, adjacency, flows, walk section). Area and dimension traps are also in `../rishicad-fire-life-safety/references/LEARNINGS_fire_area_dims.md` (VP3-01/02 section).
@@ -1929,7 +1956,22 @@ Full learnings: `references/LEARNINGS_zoning_adjacency.md` (zoning, adjacency, f
 - OWNER OPEN (show, never decide): D15 width; D11 trolley ramp and shared pass lobby (health authority); step-free entry, pod route, accessible WC route; bridge width 3'-0" plus pond barrier; 99 vs 100 covers; pod headroom.
 
 ## Area values (VANA R185)
-- 31 rooms, built-up 7,823 SQ FT = 726.8 m2 (726.7 once was a reviewer catch; use 726.8).
+- 31 rooms, built-up 7,823 SQ FT = 726.7 m2 (7,822.54 sq ft x 0.092903; verified in sheets.py Table A from rooms.json).
+
+## Area and dimension rules (VP3-01, VP3-02; learnings folded 18 Dec)
+Full text: `references/LEARNINGS_area_dims_01_02.md`.
+- Units ft-in; areas SQ FT plus m2. Everything is a block. Anything not in the DXF is marked ASSUMED ("A").
+- Walls, doors, windows, levels stay exactly as R185 (NOTHING MOVED). Sheet chats never edit rooms.py, make_r185.py, sheetlib.py or R185 DXF.
+- Totals (rooms.json): gross 7,822.54, floor 7,491.82, walls + columns 330.72, garden 542.24, envelope 8,364.78, slivers 0.56. Asserted: rooms + slivers = floor; floor + walls = gross; gross + garden = envelope.
+- Headline split: enclosed rooms 4,678 (29 rooms); water + landscape 2,813 (pond 1,013 + walkway/decks/planting 1,800); walls + columns 331; gross 7,823; garden 542; envelope 8,365.
+- One cover basis only: 99 (pods 46, hall 37, bar 12, walkway 4). Never mix 99 and 100.
+- Sizes = polygon bounding box (W x D >= area). Clear face-to-face sizes belong in dimension strings only. Guard asserts this in s02.
+- One W-E chain tied to grid A 5640, B 12005, C 21631, D 28751, E 39707 (mm); overall 131'-9". Keep only one overall. N-S overall 68'-8" (R184 note 68'-4": confirm).
+- Doors: 24 R185 door blocks, tags D01-D25, D09 unused. 17 from R185 text, 7 proposed (A): D17-D19, D22-D25. D08 cold-room opening 698 (2'-3"); panel 1515.
+- Percentages `%.1f%%`; rows rounded, totals from unrounded values (say so in the note).
+- OWNER OPEN, shown never decided: D15 width, 99 vs 100 covers, BOH 19.6% vs brief 20-27%, pond edge barrier, step-free pod route, bridge/gate width, bar low section, pod headroom, north arrow, hood height.
+- Traps: `level or HALL` treats 0 as falsy (use explicit None); own_obstacles rebuilds per text (snapshot the tree, restore after); cross-chat shared files: re-read before Edit and grep-verify after; ft-in rounding can differ from overall by 1 inch (note it).
+- Reviewer punishments: W x D smaller than area; door count not matching tags; three overalls; unexplained bare numbers; owner items stated as decided; colour off palette.
 - Pod 113 SQ FT each (zone 6 x 113 = 678); pond 1,013; kitchen plus stores (B1 + B2) 1,013.
 - BOH = B1 + B2 + S1 + T1 = 1,536 measured (room rows round to 1,537; say so in a note).
 - Dining (F2 + F3) 2,284-2,286. Covers 99 (VP3-05): 23.1 SQ FT = 2.14 m2 per cover against NBC 1.80 m2/person (owner target 100 is OWNER OPEN).
@@ -1970,7 +2012,170 @@ Full learnings: `references/LEARNINGS_zoning_adjacency.md` (zoning, adjacency, f
 6. Sheet 04A flows: furnished grey underlay, `_S04_FLOWS` polylines with mid-arrows, 2A rule table, pod table, D11 1:20 detail, flow key, OWNER OPEN list.
 7. One build, grep QC, check previews, export JPGs. Report one line per sheet with scale and QC.
 
-### REFERENCE: rishicad-plans-area-zoning / LEARNINGS_zoning_adjacency.md
+### rishicad-plans-area-zoning/references/LEARNINGS_area_dims_01_02.md
+# LEARNINGS — VP3-01 Area Distribution + VP3-02 Dimensioned Plan (VANA, R185)
+
+Session: area-dims side chat, 17–18 Dec 2026. Source: final plan R185 DXF + rooms.json. Facts only.
+
+## 1. Owner rules (and coordinator rules passed down)
+
+- Units are feet-inches. Areas are given in SQ FT plus M2. Everything is a block. Anything not in the DXF is marked "ASSUMED" (shown as "A" on the sheet).
+- Walls, doors, windows and levels stay exactly as R185: "NOTHING MOVED". R185 DXF, rooms.py, make_r185.py and sheetlib.py are read-only for sheet chats.
+- Palette: muted portfolio palette, approved by the owner 17 Dec: cream, limestone, lime plaster, timber, bronze accent, olive, charcoal. No bright or saturated colour. Round-2 scores for 01–06 still carried a penalty from the old "monochrome" brief.
+- Owner (via coordinator, 18 Dec): "not just aurelia method it should be technically correct also and make sure now every chat have to save token and work fast". In practice: batch edits, one rebuild per round, no repeated reads, short reports, and reviewers only after a clean build.
+- Do not decide owner items; show each as **OWNER OPEN** on the sheet:
+  - D15 width (1000 leaf vs NBC Part 4 assembly exit ≥ 2000)
+  - 99 vs 100 covers
+  - BOH 19.6% vs the brief's 20–27%
+  - pond edge barrier
+  - step-free pod route
+  - bridge/gate width, bar low section, pod headroom, north arrow, hood height
+- Source of truth per value:
+  - covers: VP3-05 count (99)
+  - doors and widths: VP3-02
+  - pond levels and depth: VP3-14 (water +1'-3", coping +1'-6", bed/pebble top -0'-9" A, 2'-0" deep)
+  - ceilings and lighting: VP3-07
+  - FCU and hood: VP3-13
+- Pod numbering map, used on the services sheets: P1→1, P6→2, P2→3, P3→4, P5→5, P4→6. VP3-02's pod key carries it as a "SET No." column.
+- Brief values:
+  - Building area: brief 5,760 sf approx.; R184 title block 7,924; R185 measured gross 7,823.
+  - Covers: ≥ 100. BOH: 20–27% ("compact kitchen", memory says 27%).
+- Every height is tagged AFFL or datum. Datum: FFL ±0'-0" = foyer finished floor.
+- Edit only your own functions (`s01`, `_s01_*`, `s02`, `_s02_*`, `_S02*`). Use small exact Edit replacements and never rewrite a whole file; other chats edit s03–s05 in sheets_b.py at the same time.
+
+## 2. Values and standards used
+
+**Area method (VP3-01)**
+- Room polygons come from rooms.json: 31 rooms, each with name, zone, ffl, sf, m2, poly and centre.
+- Totals: gross 7822.54, floor (net) 7491.82, walls + columns 330.72, garden 542.24, envelope 8364.78, slivers 0.56 sf.
+- Reconciliation is asserted in code:
+  - rooms + slivers = floor
+  - floor + walls = gross
+  - gross + garden = envelope
+  - garden polygon area = GARDEN
+- Built-up means inside the outer wall faces and the curtain wall. Garden means inside the boundary wall but outside the curtain wall.
+- Pods use the kerb circle (113.4 sf each, 680 total). The pond uses the water-edge boundary including the island and bridge (1,013 sf). VP3-03 shows 114 and 1,014; round from the same unrounded numbers.
+- Headline split, added in round 2:
+
+  | Area | sf |
+  |---|---|
+  | Enclosed rooms (29 = 31 minus pond and walkway) | 4,678 |
+  | Water + landscape (pond 1,013 + walkway/decks/planting 1,800) | 2,813 |
+  | Walls + columns | 331 |
+  | Slivers | 0.6 |
+  | **Gross** | **7,823** |
+  | Garden | 542 |
+  | **Envelope** | **8,365** |
+
+- BOH = all 14 kitchen and staff spaces = 1,536 sf = 19.6% of built-up. This is below the brief band, so it is OWNER OPEN.
+- Covers: 99 (pods 46, hall 37, bar 12, walkway 4). Pods by tag: P1 8, P2 8, P3 8, P4 7, P5 9, P6 6. All parsed from the VP3-05 DXF "COVERS BY ZONE" table.
+- Use one cover basis only (99); never mix per-99 and per-100.
+- NBC Part 4 dining factor 1.80 m²/person (advisory): seating area 212.4 m² / 1.8 = 118 persons vs 95 seated covers.
+- Percentages are formatted `%.1f%%` everywhere. Rows are rounded, and totals come from the unrounded measure (say so in the table note).
+
+**Dimensioning (VP3-02)**
+- Grid X: A 5640, B 12005, C 21631, D 28751, E 39707. Grid Y: 1 -2140, 2 -7690, 3 -15258, 4 -20699 (mm, R185 coordinates).
+- W–E: one closed chain tied to the grid. Points: BOH west face 2394, west facade 4357, grids A–E, east column face 40273, east boundary wall 42539. Overall 131'-9". Keep only this one overall; round 2 flagged three different overalls.
+- N–S overall: BOH north face to south wall, 20917 = 68'-8". R184 note says 68'-4": confirm.
+- Service corridor wall faces measure 1480 = 4'-10" clear; the R184 note says 5'-0". Foyer: 4562→7436.
+- Room size W x D must be ≥ area: use the bounding box of the same polygon as the area. The old "clear face-to-face" sizes (`_S02_FACE`) came out smaller than the polygon area for 12 rooms, because polygons include door recesses and wall bands. Clear sizes belong in the dimension strings, not the size column. An assert guards this in `s02`.
+- Doors: 24 R185 door blocks, tags D01–D25 with D09 unused. 17 tags come from R185 text; 7 are proposed (A): D17–D19 and D22–D25. Pairing is greedy nearest-centre within 1800 mm. VANA-DOOR-002+003 merge into D11.
+- D08 cold room: block is a panel plus track. Opening is 698 (2'-3"); the sliding panel is 1515.
+- Glazing W01–W10 and CW1/CW2 are measured on A-GLAZ; W09 has 2 panes. Curved curtain-wall lengths are taken along the middle ellipse.
+- Pods are 12'-0" diameter kerbs. Setting-out uses the VANA-POD-KERB insert points from grid A/1.
+- ft-in values round to the nearest inch, so a chain can differ from its overall by 1" (note this on the sheet).
+
+## 3. Code map
+
+- Folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets\`
+- `sheets.py` → `s01()` plus helpers:
+  - `_S01_RGB`, `_S01_SHORT`, `_S01_BRIEF_COVERS`
+  - `_s01_covers()`: VP3-05 DXF parse
+  - `_s01_table()`: middle-aligned rows (vals, bold, swatch_rgb). The swatch fills column 0, so give it an empty KEY column.
+  - `_s01_gauge()`, `_s01_rect`, `_s01_ln`
+- `s01` views:
+  1. Area plan: zone fills, dashed bronze A-AREA-BNDY lines where an edge is not wall-bounded, tags.
+  2. Tables A (every space) + B (by zone).
+  3. Reconciliation bar.
+  4. Headline areas + circled-number key + Table D (levels) + Table E (brief vs drawing).
+  5. Bar chart + Table F (covers) + Table G (functional roll-up).
+  6. Gauges (BOH, NBC) + Table H (one basis) + Table C (statement).
+- `sheets_b.py` → `s02()` plus helpers:
+  - Tables: `_S02_DOOR` (block → nominal/type), `_S02_GLAZ`, `_S02_BETWEEN` (explicit tag → location), `_S02_FACE` (no longer used for sizes), `_S02_EQ` (equipment names)
+  - Functions: `_s02_doors()`, `_s02_arc()`, `_s02_tag()`, `_s02_label_near()`, `_s02_level()` (S02-LVL block on A-ANNO-SYMB), `_s02_equip()` (labels R185 kitchen equipment on the 1:50 view), `_S02Col` (uses `sheets._s01_table`)
+  - 1:50 BOH view via `K.enlarge(d, "VS-BOH-50", reg=(2300,-7700,23700,1100), 50, 30, 262, ...)`; `T()` maps source coordinates to paper.
+- sheetlib (`K`) used: `sheet`, `base`, `clear_spot`, `leader_spot`, `own_obstacles`/`_own_hit`, `room_geom`, `src_inserts`, `obstacles`, `enlarge`, `finish`, `north`, `scalebar`, `mix`, `PAPER`.
+- **Python:** use `A:\AUTO CAD\cadkit\.venv\Scripts\python.exe` with `PYTHONPATH=A:/AUTO CAD/cadkit`. It has fitz, shapely and ezdxf. The system Python 3.11 has no shapely; 3.12 has shapely but no fitz.
+- Full build (QC, AutoCAD audit, DWG, PDF, preview, 6 crops), run from the plan3_sheets folder:
+  - `python -c "import sheets; sheets.s01()"`
+  - `python -c "import sheets_b; sheets_b.s02()"`
+- Draft build: scratchpad `draft.py 01|02` monkeypatches `cadkit.pipeline.finish` to run QC only, then `rend.py` renders `*_ez.png` (4800 px) with crops. Run both drafts in parallel (`&` plus `wait`).
+- Delivery: JPG max 2400 px from `*_preview.png` to `C:\Users\RISHI JAIN\Videos\raw & rested\VANA_PORTFOLIO\plan3_sheets_R185\`, then file send.
+
+## 4. Traps that cost time, and their fixes
+
+- **Slow builds (15–30 min, hangs):** `own_obstacles` rebuilds after every msp addition. Fix: snapshot `_tree, _geoms = K.own_obstacles(d)`, set `K._own_hit = lambda d_, b: any(_geoms[i].intersects(b) for i in _tree.query(b))` during label placement, then restore it. Also use an adaptive `clear_spot` step: `max(50, min_dim/25)`.
+- **Plot cross-talk:** a shared accoreconsole `kit_plot.scr` once put VP3-05 content into VP3-01's PDF. Always open the preview and confirm it shows the right sheet. Kill only an accoreconsole whose /i path is your own DXF, and only after it has hung more than 5 min.
+- **Wrong interpreter:** the default python/py has no shapely or cadkit. See section 3.
+- **Tool output truncation:** context-mode hooks truncate large Read/Bash output. Read with offset/limit, or write the output to a scratch file and read that.
+- **Concurrent edits:** sheets_b.py import broke while another chat edited s05/ZONES. Wait and retry; never revert their changes.
+- **Pie chart:** labels went off-frame, and the chart duplicated Table B. It was removed in round 2. Keep one chart (the bar chart).
+- **Bold serif text striking table rules:** use middle-aligned text (`_s01_table`), and reuse it for VP3-02 via `_S02Col`.
+- **Padded-only tag search:** many rooms fell back to bare numbers. Try padded first, then unpadded, then a narrower wrap, then a leader, and only then a circled number. List every circled-number room in a key table, or the reviewer calls the number unexplained.
+- **Size vs area:** a guard on `_s02_clear` silently reverted the WC sizes; the advisor caught it. In the end, sizes come from polygon bounds (see section 2).
+- **Unreliable door "between" heuristics:** probing either side of the block failed. Use the explicit `_S02_BETWEEN` table.
+- **Level symbol struck its own text:** block entities on layer 0 count as obstacles. Put them on A-ANNO-SYMB, reserve "MMMM " ahead of the text, and start the text at lx + 3.9S.
+- **Grid bubble struck by planting:** search the bubble position with a box the size of the text clear of LAND, and add a paper fill under the bubble.
+- **Long labels in a small search area:** the 4-line pond label had no clear spot, so QC reported it as struck. Cut it to 2 lines and put the detail in the notes and schedules.
+- **Text below 2 mm (QC "text-too-small"):** equipment labels drawn at 1.5 mm in the 1:50 view failed. The search height in source units is half the paper height (0.9 for 1.8 mm).
+- **Long table cell vs column width:** QC reports "text-overlap" with the next cell. Shorten the text; do not widen the column into the next table.
+- **Stale cross-sheet values:** rooms.json was renumbered at 17:14, so P2 is "+1'-6\" (ASSUMED)" but the R185 text reads "POD 2 +1'-6\"". s03 still hard-codes "P6 +1'-6\" ASSUMED". Read pod values from rooms.json; never hard-code them.
+
+## 5. QC and review lessons
+
+- **Final QC (18 Dec, round-2 fixes):**
+  - VP3-01: 9.7, AUDIT [0, 0], DWG + PDF written
+  - VP3-02: 9.6, AUDIT [0, 0], DWG + PDF written
+  - The only items left are R185 source lines (zero-length A-FURN/A-EQPM, one duplicate). They cannot be fixed without editing the source.
+- QC 9.5+ is a technical check only. Reviewer scores are separate:
+
+  | Sheet | Self-run R1 | R2 | R3 | R4 | Coordinator R2 |
+  |---|---|---|---|---|---|
+  | VP3-01 | 6.0/8.6/7.0 | 7.5/9.3/7.5 | 8.0/9.4/8.0 | 8.3/9.7/8.3 | 6.0/6.5/5.5 |
+  | VP3-02 | 7.0/6.5/6.0 | 6.5/6.0/6.5 | — | — | 6.0/5.0/5.5 |
+
+  Not re-reviewed after the round-2 fixes.
+- What reviewers punish most:
+  - An internal contradiction: W x D smaller than the area; a door header count that does not match the tags; three overalls; a note that contradicts the plan labels; mixed cover bases.
+  - Duplicated content (a pie plus a table plus a bar showing the same thing).
+  - Unexplained bare numbers.
+  - Owner items stated as decided.
+  - Colour off the palette.
+- Reviewers read the plotted PDF; the ezdxf render can differ. Judge drafts on `*_ez.png`, but check the final AutoCAD preview before delivering.
+- Three lenses for these sheets: interior or restaurant architect; area specialist (01) or code/egress (02); opus-reviewer for drafting. Give reviewers the plot, not your conclusions.
+- Still open for 9.5:
+  - **VP3-01:** garden fill vs dotted strips; table lettering order (C last); view subtitles consistent.
+  - **VP3-02:** opening chains on every wall; more 1:50 chains; hold clouds; W10 tag inside pod P3; label crowding at garbage/D04.
+  - **Not in R185:** MEP, door heads, fire ratings, ramps.
+
+## 6. One-pass recipe
+
+1. Read the brief and fix list, the R185 values (rooms.json totals, VP3-05 covers, VP3-14 pond levels) and the OWNER OPEN list. Do not re-derive values another sheet owns.
+2. Use the cadkit venv Python. Check `sheets_b` imports (another chat may be mid-edit).
+3. Batch all edits in one go, as small exact Edit replacements in your own functions only. Rules while editing:
+   - Every derived number has an assert: reconciliation sums, W x D ≥ area, door count = tags.
+   - One cover basis (99). One W–E chain tied to the grid with one overall.
+   - Sizes = polygon bounds; clear sizes = dimension strings.
+   - Door schedule: count, tag range, D09 unused, R185 vs proposed (A).
+   - OWNER OPEN tags on D15, covers, BOH %, pond barrier, pod steps.
+   - Palette = portfolio hues only.
+   - Tables have a KEY column when they carry a swatch. Plan labels ≤ 2 lines. Text ≥ 1.8 mm.
+4. Draft both sheets in parallel (draft.py, QC only, then render). Fix every QC item that is not from R185 source. One more draft at most.
+5. Run the full AutoCAD build (sequential, about 3–10 min each). Confirm QC ≥ 9.5, AUDIT [0, 0], DWG/PDF True, and that the preview shows the right sheet.
+6. Save the JPGs (2400 px) to the portfolio folder and send them. Run three reviewers only now, on the clean plot. Fix, rebuild once, and report the scores honestly.
+7. Report in a few lines: QC, AUDIT, what changed, scores (or "not re-run").
+
+### rishicad-plans-area-zoning/references/LEARNINGS_zoning_adjacency.md
 # Learnings: zoning, adjacency + flows, walk section (VP3-03 / 03A / 03B / 04 / 04A / 11M / 11N)
 
 Chat: "VP3-03/04" (17-18 Dec 2026). Facts only.
@@ -2090,7 +2295,7 @@ Chat: "VP3-03/04" (17-18 Dec 2026). Facts only.
   - An empty or locked PDF ("EmptyFileError", "PermissionError ... .tmp.pdf") means another plot or a viewer holds the file. Delete *.tmp.pdf and rebuild that one sheet.
   - A hung accoreconsole holding your DXF: kill it by PID.
 - A long heredoc + Python patch in Bash can hang the shell (2-min timeout). Write the patch file with Write, then run it.
-- Bash `&` parallel launches are blocked. Use `a background run`, or a single `run.py` with several keys.
+- Bash `&` parallel launches are blocked. Use `run_in_background`, or a single `run.py` with several keys.
 - Label placement:
   - The box size used for the clear-spot search must match the real text height (MIN_TXT 2.5, not 2.0). Otherwise you get struck labels.
   - Use obstacles = STRUCT | FURN | A-FURN-SEAT | L-WATR-EDGE | A-FLOR-PATH plus the flow-line buffers.
@@ -2129,7 +2334,9 @@ Chat: "VP3-03/04" (17-18 Dec 2026). Facts only.
 3. sheets_g4.py: exec the A-204 functions with the owner values patched, N at view 40 (pW0 62, z0 219) and W at view 60 (X0 at 109, z0 249), + figures + a 4-row legend at PANEL_X.
 4. Build once: `run.py 03 03A 03B 04 04A 11M 11N`. Fix any struck label in a single pass. Export the JPGs and send them.
 
+
 ## SKILL: rishicad-plumbing-water
+
 # rishicad-plumbing-water
 
 Full learnings: `references/LEARNINGS_plumbing_pond.md`. Related owner memory: owner-plumbing-convention (WC stubs go to outside stacks; Aurelia ws2 F3 colours).
@@ -2188,7 +2395,7 @@ Full learnings: `references/LEARNINGS_plumbing_pond.md`. Related owner memory: o
 5. VP3-14A at 50: S1 (77,463), S2 (329,463), S3 (612,456) with human figures; D1-D5 row near y 300; S4 (8,150); levels table (300,160); notes (520,160).
 6. Build, read QC JSON, fix overlaps, look at preview, export JPGs, one-line report per sheet.
 
-### REFERENCE: rishicad-plumbing-water / LEARNINGS_plumbing_pond.md
+### rishicad-plumbing-water/references/LEARNINGS_plumbing_pond.md
 # Learnings: VP3-10 / 10A plumbing + VP3-14 / 14A pond (VANA Plan 3 R185), 18 Dec 2026
 
 ## 1. Owner rules and preferences
@@ -2350,7 +2557,9 @@ Full learnings: `references/LEARNINGS_plumbing_pond.md`. Related owner memory: o
    - Levels table (300,160), notes (520,160).
 6. Build once per module in the background. Read `*_QC.json`, fix overlaps, look at the preview, export JPGs and send them. Report scale + QC per sheet in one line.
 
+
 ## SKILL: rishicad-portfolio
+
 # rishicad-portfolio
 
 Full learnings: `references/LEARNINGS_portfolio_A3.md` (pipeline, traps, recipe). Earlier drawing-page method (title-block cut, redacted sheet numbers, JPG fallback) is superseded by the A3 pipeline.
@@ -2402,7 +2611,7 @@ Full learnings: `references/LEARNINGS_portfolio_A3.md` (pipeline, traps, recipe)
 5. `python make_vana.py && bash print.sh`; read build.log SMALL lines and overview.jpg; fix; one critic pass; `canva_split.py`.
 6. Deliver: PDF set, JPGs (about 1600-2400 px), Canva-editable parts. Send JPGs in batches for owner page approval.
 
-### REFERENCE: rishicad-portfolio / LEARNINGS_kuch_bhi_interiors.md
+### rishicad-portfolio/references/LEARNINGS_kuch_bhi_interiors.md
 # Learnings: the session asked for "Kuch Bhi interiors"
 
 This session (local_3c8ea30f side chat, "auto cad automation" family) did **not** work on Kuch Bhi interiors. It built the **Aurelia Studios Entry Garden landscape portfolio**: a 51-page A3 PDF, photoreal render passes in ChatGPT and Gemini, and the editable Canva version. The facts below are about that work. For Kuch Bhi interiors, see the memories kuch-bhi-master-bedroom-finalized, kuch-bhi-wardrobe-walls-finalized and kuch-bhi-kitchen-dining-p3.
@@ -2417,7 +2626,7 @@ This session (local_3c8ea30f side chat, "auto cad automation" family) did **not*
 - Renders: "TELL TO JUST RENDER THEM NOT CHNAGE ANYTHING". Same objects, positions, sizes and camera. Only realism changes.
 - ChatGPT and Gemini are approved, including their Download buttons. Never sign in for the owner. Paid tools (Higgsfield, Runway, Kling) need a yes first.
 - Lighting: foot, step, pillar, water-lip and wall lights, each named with its wattage. Small fittings are 5 W. The owner deleted 5 circled path lights.
-- The owner works by phone over Remote Control and circles screenshots. Keep replies short, share files with a file upload, and share the PDF before anything else.
+- The owner works by phone over Remote Control and circles screenshots. Keep replies short, share files with file send, and share the PDF before anything else.
 - Supplied CAD, DWG and PDF files are read-only sources. Outputs go on A: only.
 
 ## 2) Values and standards
@@ -2481,7 +2690,7 @@ Root: `A:\AUTO CAD\projects\aurelia_garden\PORTFOLIO_FINAL_2026-12-15\`
 5. Rename the master. Move the parts to Trash only after the owner says yes. Close the tabs.
 6. Send the owner the edit link. Only they can open it; sharing is through Canva's Share button.
 
-### REFERENCE: rishicad-portfolio / LEARNINGS_portfolio_A3.md
+### rishicad-portfolio/references/LEARNINGS_portfolio_A3.md
 # LEARNINGS: A3 design portfolio from a CAD sheet set (VANA, 2026-12-18)
 
 ## 1. Owner rules (owner's words where known)
@@ -2533,7 +2742,9 @@ Root: `A:\AUTO CAD\projects\aurelia_garden\PORTFOLIO_FINAL_2026-12-15\`
 4. Pick 12-16 inspiration photos matching the plan palette; one use each.
 5. python make_vana.py && bash print.sh; read work/build.log SMALL lines and overview.jpg; fix; critic once; canva_split.py.
 
+
 ## SKILL: rishicad-rcp-lighting-electrical
+
 # rishicad-rcp-lighting-electrical
 
 Full learnings: `references/LEARNINGS_rcp_sections_A201.md` (RCP, ceilings, 07A details, 11C-11E) and `references/LEARNINGS_lighting_electrical_iso.md` (08, 08A, 09, 09B, 09A, 11P).
@@ -2617,7 +2828,7 @@ Full learnings: `references/LEARNINGS_rcp_sections_A201.md` (RCP, ceilings, 07A 
 4. 08 lighting plan with schedule; 08A home runs; 09 SLD and boards; 09B DB schedule with phase balance and VRV feeders; 09A raceway with tables and pod section; 11P isometric.
 5. Build once, grep QC, read previews, fix flags once, export JPGs (09B and 11P by hand with PIL), report one line per sheet and ask combine to include 09B.
 
-### REFERENCE: rishicad-rcp-lighting-electrical / LEARNINGS_lighting_electrical_iso.md
+### rishicad-rcp-lighting-electrical/references/LEARNINGS_lighting_electrical_iso.md
 # LEARNINGS: VANA Plan 3 (R185) lighting, electrical, raceway, isometric
 
 Sheets: VP3-08 lighting layout, VP3-08A looping to light, VP3-09 looping to DB, VP3-09B DB schedule (new in R6),
@@ -2756,7 +2967,7 @@ VP3-09A raceway + power points, VP3-11P isometric. Session date 2026-12-18. Fact
   A FLOOR_G+1500 filter dropped 8 uplights.
 - Parallel builds raised MemoryError and corrupted kit_plot.scr. Fix: a private TEMP per build, 2 at a time.
 - A TEMP dir that does not exist → AutoCAD accoreconsole hangs 600 s (TimeoutExpired). Fix: `mkdir kt_<key>` first.
-- An edit made while a build runs gets half-applied. Stop the build (stop the task + kill runc.py) and rebuild.
+- An edit made while a build runs gets half-applied. Stop the build (task stop + kill runc.py) and rebuild.
 - The DB split left a table placed before its rows existed (UnboundLocalError `vrows`). Define the rows first.
 - The dark map used 36° for every DL. Use the VP3-07 spec: 60° general, 36° booth only.
 - The vault check first counted in-room DLV only and included planting beds. Count every DLV on the walkable floor,
@@ -2802,7 +3013,7 @@ VP3-09A raceway + power points, VP3-11P isometric. Session date 2026-12-18. Fact
 5. Check the previews. Export JPGs to plan3_sheets_R185 (09B and 11P by hand with PIL). Send ~1600 px copies.
 6. Report one line per sheet with its scale and QC. Ask the coordinator to add "09B" to the combine.py ORDER.
 
-### REFERENCE: rishicad-rcp-lighting-electrical / LEARNINGS_rcp_sections_A201.md
+### rishicad-rcp-lighting-electrical/references/LEARNINGS_rcp_sections_A201.md
 # LEARNINGS: VP3-07 RCP, VP3-07A ceiling details, VP3-11C/D/E A-201 section pages (VANA Plan 3, R185)
 
 Folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets\`. Source plan R185 (read-only). Status 18-12-2026: VP3-07 QC 9.8
@@ -2984,7 +3195,9 @@ Folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets\`. Source plan R185
    - fix the flagged items once;
    - save the JPGs; report.
 
+
 ## SKILL: rishicad-residential-interiors
+
 # rishicad-residential-interiors
 
 Sources (read-only): owner memory files `kuch-bhi-master-bedroom-finalized`, `kuch-bhi-wardrobe-walls-finalized`, `kuch-bhi-kitchen-dining-p3`, `3bhk-interior-project`, `furniture-sets-resume-point`; project folder `A:\AUTO CAD\projects\kuch_bhi_plan\` (read-only except its own generators). The Kuch Bhi folder's clean_elev generators are the build source.
@@ -3044,8 +3257,26 @@ Sources (read-only): owner memory files `kuch-bhi-master-bedroom-finalized`, `ku
 3. Build with cadkit, one at a time; check QC, look at the preview, cross-check values against the owner's sections.
 4. Lock the result read-only with a copy of the scripts; update the memory note.
 
+
 ## SKILL: rishicad-sections-iso
+
 # rishicad-sections-iso
+
+## VP3-11 sections and room elevations (learnings folded 18 Dec)
+Full text: `references/LEARNINGS_sections_11A_11B.md`. VP3-11A is superseded by pages VP3-11C to 11P; VP3-11B is still live.
+- Section style (owner FF-01 / Mira Road): solid bold cut, designed wall beyond, ONE notes column, callouts of 4 words or less, horizontal dim chains. No level column, no earth hatch, no footings.
+- Spec text goes to the assumption register (one register, on 11A; 11B cites it).
+- Datum: +/-0'-0" = foyer FFL; hall FFL +0'-6"; AFFL = above that room's FFL. RCC slab soffit 25'-0" AFFL hall (+25'-6" datum), one slab for FOH + BOH.
+- GRG hangs 3'-0" below soffit at the C1 border, 1'-0" at the tree rim (datum +22'-6" / +24'-6"); rise follows sine of dp/(dp+dt).
+- C1-B cove bulkhead 4'-6" W x 2'-0" D, underside 8'-0" AFFL hall, top 10'-6" datum. Bulkhead stops 1'-6" short of every pod.
+- Pod canopy: rim 7'-6" and crown 8'-0" above EACH pod's own floor. Pendants only over the 6 pod tables; hall booths and C1 tables get cordless table lamps.
+- Pods: P1/P2 +1'-6", P3 +2'-0", P4-P6 +2'-6" (rooms.json). Map blocks by containment.
+- Hood underside 6'-6" AFFL kitchen (cut by S2 at x=16500).
+- Pond: water +1'-3", bed -0'-9" (2'-0" deep), coping +1'-6" limestone 150x50 on 150 upstand. WF-01 lip +2'-9", two 9" steps DOWN to water (not risers).
+- Every section/elevation carries a 6'-0" human figure. Dims in ft-in for levels/rooms; mm for members (GRG 25, ribs 100x150, slab 150).
+- OWNER OPEN, never decide: pond with no barrier, 6" foyer-hall step plus 3-riser entry, no step-free route, no low bar section, north arrow (R185 plan-right vs brief plan-up: name views by grid).
+- Traps: s13 rebinds global HALL (use S11_HALL); `level or HALL` drops 0 (use None check); 25' slab moved views 10 mm taller (keep row pitch, break bands); hbreak masks drawings made before it (call after geometry).
+- Do not touch sheetlib.py, rooms.json, make_r185.py, DXFs, sheets_c.py (VP3-07 owns ceilings).
 
 Sources of truth: the owner's own sections and elevations first (MIRA ROAD sectional-elevation style), then the generators. Full learnings: `references/LEARNINGS_missing_drawings_set.md` (R185 sections A201-A205 and plot/civil/proposed pages). Section pages as built for VANA are in `../rishicad-rcp-lighting-electrical` (11C-11E), `../rishicad-hvac-kitchen` (11F-11H), `../rishicad-service-workflow` (11J-11L, 11B) and `../rishicad-rcp-lighting-electrical` (11P isometric).
 
@@ -3093,7 +3324,7 @@ Sources of truth: the owner's own sections and elevations first (MIRA ROAD secti
 4. Build with run.py, grep QC, check preview crops (bottom 38% for the band), fix struck labels, export JPG.
 5. Compare with the owner's own sections for orientation and heights before sending.
 
-### REFERENCE: rishicad-sections-iso / LEARNINGS_missing_drawings_set.md
+### rishicad-sections-iso/references/LEARNINGS_missing_drawings_set.md
 # LEARNINGS: VANA Plan 3 missing drawings (R185 plan, A-201..A-205 sections, plot/civil/proposed, drawing pages)
 
 ## 1. Owner rules (owner's words where known)
@@ -3142,8 +3373,115 @@ Sources of truth: the owner's own sections and elevations first (MIRA ROAD secti
 3. Plot / civil / proposed: one renderer, three keep-sets, straight boundary, trees on all three, area schedule + dimensions; save as PDF (vector).
 4. Build each with cadkit.build, inspect crops, fix, then hand the sheets to the portfolio pipeline.
 
+### rishicad-sections-iso/references/LEARNINGS_sections_11A_11B.md
+# LEARNINGS - VP3-11A sections + VP3-11B room elevations (VANA Plan 3, R185)
+Chat: "VP3-11A/11B to 9.5". 18 Dec 2026. 11A now superseded by VP3-11C..11P; 11B still live.
+
+## 1. Owner rules
+- Section style (owner FF-01 / Mira Road): solid bold cut (solid poche, incl. GRG), designed wall beyond,
+  ONE notes column, short callouts, horizontal dim chains. "no level columns", "no earth hatch", no footings.
+- Callouts <= 4 words; spec text goes to the assumption register (one register, on 11A; 11B only cites it).
+- "false ceiling as 3 feet near boader and 1 feet near tree" / "hight from ceiling to false ceiling grg":
+  GRG hangs 3'-0" below RCC slab soffit at the C1 border, 1'-0" below at the tree rim, rising between.
+- Floor to RCC slab 25'-0" (owner 18 Dec, single slab).
+- "all pod 7 feeet from their internal flooring" then "all pods 7'6 inches": C3 rim 7'-6" above EACH pod's own
+  floor; coordinator added crown 8'-0" (6" rise; "whole pod within 7-8 ft of its floor").
+- Pendants ONLY over the 6 pod tables; hall booths + C1 tables get cordless table lamps; booths 2 DL in bulkhead soffit.
+- Bulkhead stops 1'-6" short of every pod.
+- Every section/elevation: a 6'-0" figure (sheetlib.human).
+- "technically correct, not only styled like Aurelia"; "save token and work fast": batch edits, one build per round.
+- Never redesign owner items; flag them OWNER OPEN: pond with no barrier, 6" foyer-hall step + 3-riser entry, no
+  step-free route, no low bar section, north arrow (R185 arrow = plan-right vs brief plan-up -> views named by GRID).
+- Units ft-in for levels/rooms; mm for members (GRG 25, ribs 100x150, slab 150, coping). Anything not in R185 = ASSUMED (register).
+- Never touch sheetlib.py, rooms.json, make_r185.py, DXFs, sheets_c.py (VP3-07 owns ceilings). Edit own funcs only.
+
+## 2. Values (one datum: +/-0'-0" = foyer FFL; hall FFL +0'-6"; AFFL = above that room's FFL)
+| Item | Value |
+|---|---|
+| RCC slab soffit | 25'-0" AFFL hall = +25'-6" datum (FOH + BOH one slab) |
+| C1 GRG at border / tree rim | +22'-6" / +24'-6" datum (22'-0" / 24'-0" AFFL); plenum 3'-0" / 1'-0" (tree zone: ribs+hangers only, no services) |
+| C1 rise curve | sine of dp/(dp+dt) (dist to C1 border / tree hole) - ASSUMED A2 |
+| C1-B cove bulkhead | 4'-6" W x 2'-0" D, U/S 8'-0" AFFL hall (+8'-6"), top +10'-6"; hangs ~12' below GRG on rods |
+| Glazing head | +10'-6" (A3) - sits behind bulkhead (open item) |
+| C2 foyer/lounge | 10'-0" AFFL, cove +6"; C5 9'-0"; C6 8'-6"; C7 cloak gypsum 9'-0"; C4 kitchen open to slab |
+| Pods (rooms.json) | P1/P2 +1'-6", P3 +2'-0", P4-P6 +2'-6"; R185 block P2 = POD P3, block P6 = POD P2 (map by containment) |
+| C3 pod dome | rim 7'-6" / crown 8'-0" AFFL pod (datum P1/P2 +9'-0"/+9'-6", P3 +9'-6"/+10'-0", P4-6 +10'-0"/+10'-6") |
+| Hood U/S | 6'-6" AFFL kitchen (R184 via VP3-07); hood is cut by S2 (x=16500), not S1 |
+| Pond | water +1'-3", bed -0'-9" (2'-0" deep, VP3-14), coping +1'-6" limestone 150x50 on 150 upstand, 25 overflow slot |
+| WF-01 | lip +2'-9", steps 9"+9" DOWN to water (+2'-0" lower step) - reviewers misread as risers from walkway |
+| Walkway / decks / entry | +1'-0" / +2'-0" / road -1'-6", 3R @ 6" |
+| Grid overall | S2/S4 68'-8", S3 62'-8" (real: R185 envelope steps in) |
+| Headroom rule used | NBC Part 3 2.2 m min; pods 7'-6" -> "verify vs NBC Part 3 (authority)" |
+- Cuts 11A: S1 E-W y=-12000 (look grid 1); S2 x=16500, S3 x=31500, S4 x=8900 (look grid A). 11B X-X at tree x, y -7000..-21400.
+- 11B views: 1 hall grid-4 wall (glazed per R185 A-GLAZ), 2 cloakroom, 3 bar back bar, 4 foyer, 5 pod P2 + curved CW,
+  6 pod P3 from walkway, 7 kitchen pass, 8 pond X-X (1:75), 9 bar section (1:30).
+
+## 3. Code map (A:\AUTO CAD\projects\fine_dine_options\plan3_sheets\sheets_d.py)
+- Constants top: IN, LV, ROOM_LV, _s11_ft (parse ft-in text), _s11_lv (signed level), C_AFFL (from sheets_c CEILINGS,
+  C3 overridden locally), S11_HALL (s13 REBINDS global HALL to a room name!), H dict (roof, slab, water, pond_bed,
+  coping, lip, door, dome, hood, glaz, bulk, bulk_w, bulk_d, spring, crown), S11_HOOD_CUT, S11_FOH, ENVELOPE, RG.
+- vault_z(x, y): C1 underside (cached zone + tree hole in _C1Z). _s11_pods(), _s11_check() (asserts values; fails build on drift),
+  _s11_headroom() (pods within bulkhead band).
+- Sec(px, py, scale, u0, brk=None): (u,z)->paper; brk=(z0,z1) compresses empty band to 300; .hbreak(d,u0,u1) masks + zigzag.
+  S11_BRK (12'-6",22') sections; S11_EBRK (11',22'-3") elevations.
+- solid(d, pts, layer, colour, outline) (outline="tone" = heavy line in fill colour); level_at(x,y); _s11_z(p).
+- section(d, S_, a, b) -> (notes, length): floor profile, pond/wet, walls, infill note, entry steps, glazing, doors,
+  roof + FOH/BOH step upstand, facade beam, C1 GRG + ribs/hangers/rim/end walls, bulkhead (skips near pods),
+  flat ceilings, pods + 7'-6" dim, hood/duct/fan, furniture, table lamps, tree outline, level tags (one per level,
+  clear of grid columns), human figure.
+- notes_column(d, S_, notes, col_u) - one column, height order, 3.4 mm pitch. _s11_vchain, _s11_grid_chain, _s11_break,
+  _s11_tone/TONE, _s11_band, _s11_glaz, _s11_open_items(), _s11_register() (A1-A13).
+- pond_detail (Det 1 1:25), cascade_detail (Det 2), s11a(), elev_frame(), _s11_vault_face(), _s11_bar_section(), s11b().
+- Build: cd plan3_sheets; "A:/AUTO CAD/cadkit/.venv/Scripts/python.exe" run.py 11A 11B (background, ~5 min).
+  Output VP3-11A/, VP3-11B/ (dxf, dwg, pdf, preview + 6 crops, QC json). Portfolio JPG: thumbnail 2400 of _preview.png
+  -> C:\Users\RISHI JAIN\Videos\raw & rested\VANA_PORTFOLIO\plan3_sheets_R185\.
+- Dry run (no plot, ~1 min): monkeypatch sheets_d.K.finish to save DXF only, wrap section() to print notes; catches
+  asserts/exceptions before the 5-min build.
+
+## 4. Traps
+- Global HALL rebound by s13 -> TypeError str. Use S11_HALL and rebind locally (lv, HALL = _s11_lv, S11_HALL).
+- `level or HALL` treats 0 (foyer) as falsy -> ceilings 6" high. Use explicit None check (_s11_z).
+- File shared with HVAC/fire chats: re-Read before Edit; edits sometimes silently lost -> grep-verify after.
+- Script rewrite of sheets_d.py (python open/write) is BLOCKED by auto-mode classifier -> use edit per change.
+- Inserting a trailing comment mid-line in Edit swallowed the next dict keys (KeyError 'water'). Keep comments on own line.
+- Other chats changed shared values mid-run (sheets_c CEILINGS C1/C3, slab 25'): grep sheets_c before each round.
+- Fix-list numbers can mix datum and AFFL (5'-6" headroom was wrong); recompute from pod FFL.
+- 25' slab made views ~10 mm taller -> rows overlapped titles below (11B QC 6.8). Use break bands, keep row pitch.
+- Mask hatch from hbreak hides anything drawn before it in the band: call hbreak after geometry, before notes.
+- Cross-session message: use the session TITLE as `to`, not the local_ id.
+- Machine low on page file once (hook panic) - not a code fault.
+
+## 5. QC + review lessons
+- cadkit QC: text-struck-by-line (level tags on column-beyond lines, notes over key plan), text-overlap (long register
+  rows > column width ~150 chars at 152 mm), text-outside-frame, zero-length lines, unweighted layers (K.layer with weight).
+- Shorter callouts fixed most leader crossings; do not rewrite notes_column.
+- Reviewers (interior-architect, opus-reviewer, restaurant-architect) in parallel on preview + crops; only after clean QC.
+- Score history: R1 7.0/6.5/7.0 -> R5 9.3/8.9/9.2 (11A); R2 (new owner rules) 8.0/8.0/8.0 11A, 7.5/7.8/7.5 11B. Never 9.5.
+- Reject reviewer items that contradict owner rules (vertical dim chains on elevations, ceiling over open kitchen) or misread
+  (WF-01 risers); say so in the report.
+- Recurring asks: bulkhead labels with datum AND AFFL, station names in titles, dims on fail items, cross-refs to details,
+  grid names, egress/duct route (other sheets).
+
+## 6. One-pass recipe
+1. Read fix list + owner decisions; grep sheets_c CEILINGS + any owner values in sheets_c/e (slab, pods, pond) first.
+2. Put every value in H / C_AFFL with an assert in _s11_check (datum vs AFFL explicit).
+3. Batch ALL edits (edit, re-read region first); callouts <= 4 words, specs to register.
+4. Dry run -> fix exceptions -> one full build in background.
+5. Read QC line; open preview; fix struck/overlap in one batch; rebuild once.
+6. Save JPGs, update handover, one short report (QC, AUDIT, scores, owner items, values that no longer work).
+
+
 ## SKILL: rishicad-service-workflow
+
 # rishicad-service-workflow
+
+## Section-sheet learnings (folded 18 Dec)
+Full text: `references/LEARNINGS_sections_11A_11B.md`. VP3-11A is superseded by VP3-11C to 11P (use the sections-iso rules for the page set).
+- Callouts 4 words or less; spec text to the assumption register; one notes column; horizontal dim chains; no earth hatch, no footings.
+- Values: slab soffit 25'-0" AFFL hall; GRG +22'-0" at walls, +24'-0" at tree (datum +22'-6"/+24'-6"); cove 8'-0" to 10'-0"; hood underside 6'-6" AFFL; pods 7'-6" rim, 8'-0" crown above each pod floor.
+- Anything not in R185 is ASSUMED and listed in the register. Units ft-in for levels; mm for members.
+- Build the section cut with a dry run (no plot, about 1 min) before the 5-minute full build; check asserts first.
+- Traps: shared kit values set before exec; re-read the file before Edit (other chats edit the same file); keep per-view notes off the key plan.
 
 Full learnings: `references/LEARNINGS_service_sections_A203.md`.
 
@@ -3194,7 +3532,104 @@ Full learnings: `references/LEARNINGS_service_sections_A203.md`.
 4. A-203 sections: copy the sheets_g3 pattern; set owner values on the kit before exec; pick the largest scale fitting about 800 x 560 mm; figures at v.X((u, level)); add "FIGURES ARE 6'-0" TALL" note.
 5. Build all in one background run; grep QC; check PDF text for sheet code; read preview crop; export JPGs; fix struck labels in one batch; rebuild once; report per sheet.
 
-### REFERENCE: rishicad-service-workflow / LEARNINGS_service_sections_A203.md
+### rishicad-service-workflow/references/LEARNINGS_sections_11A_11B.md
+# LEARNINGS - VP3-11A sections + VP3-11B room elevations (VANA Plan 3, R185)
+Chat: "VP3-11A/11B to 9.5". 18 Dec 2026. 11A now superseded by VP3-11C..11P; 11B still live.
+
+## 1. Owner rules
+- Section style (owner FF-01 / Mira Road): solid bold cut (solid poche, incl. GRG), designed wall beyond,
+  ONE notes column, short callouts, horizontal dim chains. "no level columns", "no earth hatch", no footings.
+- Callouts <= 4 words; spec text goes to the assumption register (one register, on 11A; 11B only cites it).
+- "false ceiling as 3 feet near boader and 1 feet near tree" / "hight from ceiling to false ceiling grg":
+  GRG hangs 3'-0" below RCC slab soffit at the C1 border, 1'-0" below at the tree rim, rising between.
+- Floor to RCC slab 25'-0" (owner 18 Dec, single slab).
+- "all pod 7 feeet from their internal flooring" then "all pods 7'6 inches": C3 rim 7'-6" above EACH pod's own
+  floor; coordinator added crown 8'-0" (6" rise; "whole pod within 7-8 ft of its floor").
+- Pendants ONLY over the 6 pod tables; hall booths + C1 tables get cordless table lamps; booths 2 DL in bulkhead soffit.
+- Bulkhead stops 1'-6" short of every pod.
+- Every section/elevation: a 6'-0" figure (sheetlib.human).
+- "technically correct, not only styled like Aurelia"; "save token and work fast": batch edits, one build per round.
+- Never redesign owner items; flag them OWNER OPEN: pond with no barrier, 6" foyer-hall step + 3-riser entry, no
+  step-free route, no low bar section, north arrow (R185 arrow = plan-right vs brief plan-up -> views named by GRID).
+- Units ft-in for levels/rooms; mm for members (GRG 25, ribs 100x150, slab 150, coping). Anything not in R185 = ASSUMED (register).
+- Never touch sheetlib.py, rooms.json, make_r185.py, DXFs, sheets_c.py (VP3-07 owns ceilings). Edit own funcs only.
+
+## 2. Values (one datum: +/-0'-0" = foyer FFL; hall FFL +0'-6"; AFFL = above that room's FFL)
+| Item | Value |
+|---|---|
+| RCC slab soffit | 25'-0" AFFL hall = +25'-6" datum (FOH + BOH one slab) |
+| C1 GRG at border / tree rim | +22'-6" / +24'-6" datum (22'-0" / 24'-0" AFFL); plenum 3'-0" / 1'-0" (tree zone: ribs+hangers only, no services) |
+| C1 rise curve | sine of dp/(dp+dt) (dist to C1 border / tree hole) - ASSUMED A2 |
+| C1-B cove bulkhead | 4'-6" W x 2'-0" D, U/S 8'-0" AFFL hall (+8'-6"), top +10'-6"; hangs ~12' below GRG on rods |
+| Glazing head | +10'-6" (A3) - sits behind bulkhead (open item) |
+| C2 foyer/lounge | 10'-0" AFFL, cove +6"; C5 9'-0"; C6 8'-6"; C7 cloak gypsum 9'-0"; C4 kitchen open to slab |
+| Pods (rooms.json) | P1/P2 +1'-6", P3 +2'-0", P4-P6 +2'-6"; R185 block P2 = POD P3, block P6 = POD P2 (map by containment) |
+| C3 pod dome | rim 7'-6" / crown 8'-0" AFFL pod (datum P1/P2 +9'-0"/+9'-6", P3 +9'-6"/+10'-0", P4-6 +10'-0"/+10'-6") |
+| Hood U/S | 6'-6" AFFL kitchen (R184 via VP3-07); hood is cut by S2 (x=16500), not S1 |
+| Pond | water +1'-3", bed -0'-9" (2'-0" deep, VP3-14), coping +1'-6" limestone 150x50 on 150 upstand, 25 overflow slot |
+| WF-01 | lip +2'-9", steps 9"+9" DOWN to water (+2'-0" lower step) - reviewers misread as risers from walkway |
+| Walkway / decks / entry | +1'-0" / +2'-0" / road -1'-6", 3R @ 6" |
+| Grid overall | S2/S4 68'-8", S3 62'-8" (real: R185 envelope steps in) |
+| Headroom rule used | NBC Part 3 2.2 m min; pods 7'-6" -> "verify vs NBC Part 3 (authority)" |
+- Cuts 11A: S1 E-W y=-12000 (look grid 1); S2 x=16500, S3 x=31500, S4 x=8900 (look grid A). 11B X-X at tree x, y -7000..-21400.
+- 11B views: 1 hall grid-4 wall (glazed per R185 A-GLAZ), 2 cloakroom, 3 bar back bar, 4 foyer, 5 pod P2 + curved CW,
+  6 pod P3 from walkway, 7 kitchen pass, 8 pond X-X (1:75), 9 bar section (1:30).
+
+## 3. Code map (A:\AUTO CAD\projects\fine_dine_options\plan3_sheets\sheets_d.py)
+- Constants top: IN, LV, ROOM_LV, _s11_ft (parse ft-in text), _s11_lv (signed level), C_AFFL (from sheets_c CEILINGS,
+  C3 overridden locally), S11_HALL (s13 REBINDS global HALL to a room name!), H dict (roof, slab, water, pond_bed,
+  coping, lip, door, dome, hood, glaz, bulk, bulk_w, bulk_d, spring, crown), S11_HOOD_CUT, S11_FOH, ENVELOPE, RG.
+- vault_z(x, y): C1 underside (cached zone + tree hole in _C1Z). _s11_pods(), _s11_check() (asserts values; fails build on drift),
+  _s11_headroom() (pods within bulkhead band).
+- Sec(px, py, scale, u0, brk=None): (u,z)->paper; brk=(z0,z1) compresses empty band to 300; .hbreak(d,u0,u1) masks + zigzag.
+  S11_BRK (12'-6",22') sections; S11_EBRK (11',22'-3") elevations.
+- solid(d, pts, layer, colour, outline) (outline="tone" = heavy line in fill colour); level_at(x,y); _s11_z(p).
+- section(d, S_, a, b) -> (notes, length): floor profile, pond/wet, walls, infill note, entry steps, glazing, doors,
+  roof + FOH/BOH step upstand, facade beam, C1 GRG + ribs/hangers/rim/end walls, bulkhead (skips near pods),
+  flat ceilings, pods + 7'-6" dim, hood/duct/fan, furniture, table lamps, tree outline, level tags (one per level,
+  clear of grid columns), human figure.
+- notes_column(d, S_, notes, col_u) - one column, height order, 3.4 mm pitch. _s11_vchain, _s11_grid_chain, _s11_break,
+  _s11_tone/TONE, _s11_band, _s11_glaz, _s11_open_items(), _s11_register() (A1-A13).
+- pond_detail (Det 1 1:25), cascade_detail (Det 2), s11a(), elev_frame(), _s11_vault_face(), _s11_bar_section(), s11b().
+- Build: cd plan3_sheets; "A:/AUTO CAD/cadkit/.venv/Scripts/python.exe" run.py 11A 11B (background, ~5 min).
+  Output VP3-11A/, VP3-11B/ (dxf, dwg, pdf, preview + 6 crops, QC json). Portfolio JPG: thumbnail 2400 of _preview.png
+  -> C:\Users\RISHI JAIN\Videos\raw & rested\VANA_PORTFOLIO\plan3_sheets_R185\.
+- Dry run (no plot, ~1 min): monkeypatch sheets_d.K.finish to save DXF only, wrap section() to print notes; catches
+  asserts/exceptions before the 5-min build.
+
+## 4. Traps
+- Global HALL rebound by s13 -> TypeError str. Use S11_HALL and rebind locally (lv, HALL = _s11_lv, S11_HALL).
+- `level or HALL` treats 0 (foyer) as falsy -> ceilings 6" high. Use explicit None check (_s11_z).
+- File shared with HVAC/fire chats: re-Read before Edit; edits sometimes silently lost -> grep-verify after.
+- Script rewrite of sheets_d.py (python open/write) is BLOCKED by auto-mode classifier -> use edit per change.
+- Inserting a trailing comment mid-line in Edit swallowed the next dict keys (KeyError 'water'). Keep comments on own line.
+- Other chats changed shared values mid-run (sheets_c CEILINGS C1/C3, slab 25'): grep sheets_c before each round.
+- Fix-list numbers can mix datum and AFFL (5'-6" headroom was wrong); recompute from pod FFL.
+- 25' slab made views ~10 mm taller -> rows overlapped titles below (11B QC 6.8). Use break bands, keep row pitch.
+- Mask hatch from hbreak hides anything drawn before it in the band: call hbreak after geometry, before notes.
+- Cross-session message: use the session TITLE as `to`, not the local_ id.
+- Machine low on page file once (hook panic) - not a code fault.
+
+## 5. QC + review lessons
+- cadkit QC: text-struck-by-line (level tags on column-beyond lines, notes over key plan), text-overlap (long register
+  rows > column width ~150 chars at 152 mm), text-outside-frame, zero-length lines, unweighted layers (K.layer with weight).
+- Shorter callouts fixed most leader crossings; do not rewrite notes_column.
+- Reviewers (interior-architect, opus-reviewer, restaurant-architect) in parallel on preview + crops; only after clean QC.
+- Score history: R1 7.0/6.5/7.0 -> R5 9.3/8.9/9.2 (11A); R2 (new owner rules) 8.0/8.0/8.0 11A, 7.5/7.8/7.5 11B. Never 9.5.
+- Reject reviewer items that contradict owner rules (vertical dim chains on elevations, ceiling over open kitchen) or misread
+  (WF-01 risers); say so in the report.
+- Recurring asks: bulkhead labels with datum AND AFFL, station names in titles, dims on fail items, cross-refs to details,
+  grid names, egress/duct route (other sheets).
+
+## 6. One-pass recipe
+1. Read fix list + owner decisions; grep sheets_c CEILINGS + any owner values in sheets_c/e (slab, pods, pond) first.
+2. Put every value in H / C_AFFL with an assert in _s11_check (datum vs AFFL explicit).
+3. Batch ALL edits (edit, re-read region first); callouts <= 4 words, specs to register.
+4. Dry run -> fix exceptions -> one full build in background.
+5. Read QC line; open preview; fix struck/overlap in one batch; rebuild once.
+6. Save JPGs, update handover, one short report (QC, AUDIT, scores, owner items, values that no longer work).
+
+### rishicad-service-workflow/references/LEARNINGS_service_sections_A203.md
 # Learnings: service workflow (VP3-15 / 15A), VP3-11B, A-203 sections (VP3-11J / 11K / 11L)
 
 Chat: VP3-15 [4e8f60]. Dates: 17-18 Dec 2026. Facts only.
@@ -3351,7 +3786,9 @@ These came through the coordinator, mostly quoted.
    - delete stale JPGs you made.
 6. Fix struck labels in one batch, rebuild once, report one line per sheet.
 
+
 ## SKILL: rishicad-sheet-pipeline
+
 # rishicad-sheet-pipeline
 
 Scope: the mechanics of building and delivering sheets. Design rules live in `rishicad` and the discipline skills.
@@ -3385,15 +3822,15 @@ Full learnings: `references/LEARNINGS_coordinator_set.md` (pipeline, traps, one-
 - Locked DWG or a ghost accoreconsole: `finish()` retries forever. Rename the output or kill only your own PIDs. Make the TEMP dir first (`mkdir kt_<key>`), or accoreconsole hangs 600 s.
 - Parallel plots share kit_plot.scr and Core Console temp files. Use a private TEMP per build (max 2 at a time), or a lock file (build.lock) so one plot runs at once. MemoryError and corrupt .scr came from too many at once.
 - Shared files (sheets_b, sheets_c, sheets_d) are edited by several chats. Re-read before each edit, exact unique replacement with count == 1, never rewrite. Check `py_compile` of all sheets*.py before a build; a half-edited file breaks run.py for everyone.
-- An edit made during a build gets half-applied: stop the build (stop the task + kill your runc.py) and rebuild.
+- An edit made during a build gets half-applied: stop the build (task stop + kill your runc.py) and rebuild.
 - Combine run too early picks up old PDFs. Compare mtimes and re-run combine after the last build.
 - A PermissionError on a PDF or *.tmp.pdf means a viewer or another plot holds it: delete *.tmp.pdf, wait about 45 s, rebuild that one sheet.
 - Empty PDFs: fall back to the last exported JPG; never send an empty sheet.
 - Sheet sources (R185 DXF, plan3_sections_R185 A20x generators) are read-only: exec them with patches in-process; never import A204 as a module (its top level writes a DXF into the source folder).
 - Scale limits: whole-site plan fits A1 only to 1:60. 1:50 needs A0 (owner open choice).
-- Send limits: a file upload 30 MB for phone/web. Combined DWG was 65 MB: send per-sheet DWG zips of 27 MB or less.
-- Messaging other chats: a message needs the exact the agent list name "Title [ref]". local_ ids fail. A chat holding messages for approval never acts on them.
-- Bash `&` background launches are blocked; use a background run or one run.py with several keys. Long heredoc patches can hang the shell: write the patch file with Write, then run it.
+- Send limits: file send 30 MB for phone/web. Combined DWG was 65 MB: send per-sheet DWG zips of 27 MB or less.
+- Messaging other chats: message needs the exact agent list name "Title [ref]". local_ ids fail. A chat holding messages for approval never acts on them.
+- Bash `&` background launches are blocked; use run_in_background or one run.py with several keys. Long heredoc patches can hang the shell: write the patch file with Write, then run it.
 
 ## AutoCAD automation (furniture and interior sets)
 - Source DWG/PDF stay read-only. New files go in new folders; never write into another chat's folder.
@@ -3406,9 +3843,9 @@ Full learnings: `references/LEARNINGS_coordinator_set.md` (pipeline, traps, one-
 
 ## Messaging and delegation
 - Give a chat one sheet or a small list of items. Agents run out of context at about 270-350k tokens.
-- Use a shell or sandbox runner for long outputs; print only the answer.
+- Use context tool for long outputs; print only the answer.
 
-### REFERENCE: rishicad-sheet-pipeline / LEARNINGS_autocad_automation.md
+### rishicad-sheet-pipeline/references/LEARNINGS_autocad_automation.md
 # LEARNINGS: AutoCAD automation (coordinator chat; facts relayed from side sessions, second-hand)
 
 ## 1) Owner rules
@@ -3448,7 +3885,7 @@ Full learnings: `references/LEARNINGS_coordinator_set.md` (pipeline, traps, one-
 ## 6) One-pass recipe
 1. Read owner sources and the locked list. 2. List what must not change. 3. Keep every size in one model file. 4. Generate with cadkit, one build at a time. 5. Plot via AutoCAD and view PNG crops. 6. Run QC, audit, lint. 7. Independent review; fix; report an honest score. 8. Lock finished sheets read-only with a copy of the scripts.
 
-### REFERENCE: rishicad-sheet-pipeline / LEARNINGS_coordinator_set.md
+### rishicad-sheet-pipeline/references/LEARNINGS_coordinator_set.md
 # Coordinator learnings: VANA Plan 3 sheet set (R185), 17–18 Dec 2026
 
 ## Owner rules for a drawing set, in the order they came; all still in force
@@ -3509,10 +3946,10 @@ Full learnings: `references/LEARNINGS_coordinator_set.md` (pipeline, traps, one-
 
 - **Locked DWG builds hang.** A ghost accoreconsole holding a DWG makes `finish()` retry forever. Rename the output title, or kill only your own processes.
 - **Parallel builds.** Several `run.py` processes can run in parallel; the per-process `.scr` in `cadkit.output._run` allows it. Five groups rebuilt 43 sheets in about 15 min.
-- **Messaging.** `a message` must use the exact the agent list name `"Title [ref]"`. `local_` ids fail from this session. A session that "holds messages for approval" never acts on them.
+- **Messaging.** `message` must use the exact agent list name `"Title [ref]"`. `local_` ids fail from this session. A session that "holds messages for approval" never acts on them.
 - **Shared files.** `sheets_b`, `sheets_c` and `sheets_d` are edited by several chats at once. Use small exact edits only, re-read before each edit, and never rewrite a whole file.
 - **Combine runs too early.** If combine runs before a chat finishes, it picks up old PDFs. Compare file mtimes and re-run combine.
-- **Large files.** a file upload has a 30 MB limit for phone/web. The combined DWG is 65 MB, so send per-sheet DWG zips of 27 MB or less.
+- **Large files.** file send has a 30 MB limit for phone/web. The combined DWG is 65 MB, so send per-sheet DWG zips of 27 MB or less.
 - **Scale limits.** The whole site (about 41.5 x 24.6 m plan box) fits A1 only up to 1:60. Owner's open choice: A0 at 1:50.
 - **QC is not a design score.** Always look at the plotted preview. Zero-length lines and duplicate entities from the R185 import cost 0.1–0.4 but do not show.
 
@@ -3524,7 +3961,9 @@ Full learnings: `references/LEARNINGS_coordinator_set.md` (pipeline, traps, one-
 4. Split the sheets across parallel chats by generator file, with one brief per round in the notes folder. Each chat does one build per sheet and reports QC on one line.
 5. Run `combine.py`, then `combine_dwg.py`. Send batches for owner approval.
 
+
 ## SKILL: rishicad-sketchup-3d
+
 # rishicad-sketchup-3d
 
 Source-of-truth report (read-only research, all paths and facts): `references/HEMMERLE_LANDSCAPE_SOURCES.md`.
@@ -3551,7 +3990,7 @@ Scope: Hemmerle exhibition (`A:\SKETCHUP\Hemmerle_Exhibition\`), landscape (`A:\
 - Helpers: `grp(name, tag, parent)` names group and sets layer; `place(d, x, y, z, tag, rot)` instances a definition with transform; `defn` builds a definition and softens curves; `hood_box` and `hood_ring` build glass as 0.4 in walls.
 - Every run clears and rebuilds; each version gets a new file name; earlier .skp kept (for example `_pre_vrayfix`).
 - Launch: a runner script calls `UI.start_timer(8)`, loads the build, runs it, writes errors to JSON with no dialog; launch hidden through run_wait.ps1.
-- Result JSON checks: `aisles_between_visitor_elements` (minimum shown 72.5 in), `back_room_clearances` (need 36 in), `rings`. One `rings` check was `ok: false` (tube ring clearance) and is still unexplained: report it as open.
+- Result JSON checks: `aisles_between_visitor_elements` (minimum shown 72.5 in), `back_room_clearances` (need 36 in), `rings`. The `rings` ok:false is a CONFIRMED check bug (only the pierce == 1 clause fails; rings are concentric, 0 crossings expected). Compliance row is hard-coded PASS (hemmerle_build_v15.rb:3495).
 - Cameras: interior 24 mm lens, vertical FOV at most 53 deg; detail 85 mm macro at 16 deg.
 - Trap: headers are copy-pasted and stale (v15 header says v14; build_result_v15.json says "v10"). Trust the code.
 
@@ -3561,14 +4000,14 @@ Scope: Hemmerle exhibition (`A:\SKETCHUP\Hemmerle_Exhibition\`), landscape (`A:\
 - V-Ray exporter ignores SketchUp tint for textures: colour-tinted textures must be written with their tint (fixed in v12).
 - Blender Cycles (Hemmerle): 240 samples, 1600 x 900; spots 4.5x watts for beams of 16 deg or less at 3500 K; 12 deg jewel beams.
 - Aurelia Cycles (GPU OptiX): 2560 px, 512 spp, AgX Medium High Contrast, warm late-afternoon sun from SSW 38 deg, 2700 K.
-- Enscape: cannot run headless; glowing materials (LED, Cove, glow, sign, exit) get emissive strength (400 general, 800 signs, 150 exit and biometric). Data written as spot, point or rectangle with lumens. Best-effort only; UNVERIFIED.
+- Enscape: cannot run headless; glowing materials (LED, Cove, glow, sign, exit) get emissive strength (400 general, 800 signs, 150 exit and biometric). Data written as spot, point or rectangle with lumens. Data written but not rendered (Enscape needs its window and licence).
 - Infinity: photo viewpoint, 24 mm, eye 1.6 m, soffit downlights 3000 K. No render yet.
 
 ## Traps
 - Disabling /SunLight in model freezes SketchUp.
 - Ruby: no apostrophes inside single-quoted strings; ship only after the load check (`never-ship-unloadable-extension`).
 - Copy the model to a new name each run; a killed SketchUp leaves a lock.
-- `skp_verify_v9.json` reports faces 0 while groups exist: counter issue, UNVERIFIED.
+- `skp_verify_v9.json` faces 0 is a CONFIRMED counter bug: the script counts top-level faces only (top level holds 16 groups; build reports 457,041 faces).
 - Sliver faces: 778 faces skipped in v5, all invisible (Aurelia PLAN pass 5).
 - Reviewers misread the pond as having two walls and 4'-6" as weir width: brief them with context. An anchored reviewer stalls at the same score: use a fresh reviewer.
 - Rhapis clump and T2 trunk blocked the door view (Aurelia pass 3).
@@ -3581,10 +4020,10 @@ Scope: Hemmerle exhibition (`A:\SKETCHUP\Hemmerle_Exhibition\`), landscape (`A:\
 4. Build order with `stage` wrap: materials, definitions, shell, fixed elements, furniture, rooms, graphics, lighting, ceiling, hero pieces, commit, views.
 5. Tags and names: one tag per element group; name every group; never overwrite an earlier .skp.
 6. Verify: aisle table 72 in or more; rings and clearances ok; six orbit views for jewels and falls; per-part IoU at least 0.85 at the photo camera; photo score gate at least 9 (target 9.5) via `tools\photo_match\score.py`; render compared with the photo from the same viewpoint line by line; fresh reviewer.
-7. Render: V-Ray with colour correction and auto exposure; Cycles 240-512 spp; Enscape data as an extra (UNVERIFIED).
+7. Render: V-Ray with colour correction and auto exposure; Cycles 240-512 spp; Enscape data as an extra (not rendered).
 8. Outputs: `Name_vN.skp` with .skb; `build_result_vN.json` with per-check ok flags; render PNGs; light-scene JSON; log; short notes file.
 
-### REFERENCE: rishicad-sketchup-3d / HEMMERLE_LANDSCAPE_SOURCES.md
+### rishicad-sketchup-3d/references/HEMMERLE_LANDSCAPE_SOURCES.md
 # Source report: Hemmerle and landscape SketchUp work (read-only research, 2026-12-18)
 
 Paths are the owner's source files. Nothing in them was edited.
@@ -3620,7 +4059,7 @@ Paths are the owner's source files. Nothing in them was edited.
 ## Render settings
 - V-Ray: lights from the model; `/SettingsCamera` auto_exposure = 1 (`hemmerle_vray_lights_v15.rb` about line 213); spot SPOT_K = 2900 (build_v15 line 2827); interior false so saved camera and exposure apply (`hemmerle_vray_proof_v15.rb` line 37); proof 1600 x 900, about 12 min; denoiser on, progressive_threshold 0.004 (`hemmerle_vray_fix_v15.rb` line 90). Sun switched off on the renderer only, because disabling /SunLight in the model freezes SketchUp.
 - Blender Cycles (`hemmerle_render_v10.rb`): 240 samples, 1600 x 900, view "Standard", per-view exposure; spots 4.5x watts for beams of 16 deg or less, 3500 K; 12 deg beams on jewels (lines 51-61).
-- Enscape (`hemmerle_enscape_v15.rb`, `ENSCAPE_LIGHTS_v15_steps.txt`): NOT VERIFIED; Enscape cannot run headless. Glow materials (LED, Cove, glow, Sign Gold, Exit, Biometric, lamp shade): emissive 400 general, 800 signs, 150 exit and biometric. Light data: spot, point or rectangle with luminosity from lumens. Manual fallback: spot 16 deg about 2,000 cd; downlights 400-800 lm.
+- Enscape (`hemmerle_enscape_v15.rb`, `ENSCAPE_LIGHTS_v15_steps.txt`): CONFIRMED data written (18 rectangle, 18 spot, 2 omni lights; 5 self-illuminated materials) but NOT rendered; the steps say Enscape needs its window and licence. Glow materials (LED, Cove, glow, Sign Gold, Exit, Biometric, lamp shade): emissive 400 general, 800 signs, 150 exit and biometric. Light data: spot, point or rectangle with luminosity from lumens. Manual fallback: spot 16 deg about 2,000 cd; downlights 400-800 lm.
 - Aurelia (`projects\aurelia_garden\PLAN.md`, `scene\build_scene.py`): Blender Cycles GPU (OptiX); 2560 px; 512 spp; AgX Medium High Contrast; warm late-afternoon sun SSW 38 deg; day and dusk cameras; 2700 K.
 - Infinity (`projects\infinity_pool_terrace\PLAN.md`): photo viewpoint, 24 mm, eye 1.6 m, soffit downlights 3000 K. No render yet.
 - Owner memory: default renderer ARCHITECT AI Render (Cycles) (`memory\built-in-renderer.md`).
@@ -3651,7 +4090,7 @@ Infinity pool terrace (`projects\infinity_pool_terrace\PLAN.md`): sizes per the 
 - Disabling /SunLight freezes SketchUp.
 - V-Ray exporter ignored SketchUp tint: fixed in v12.
 - Aisle fix by deleting elements rejected: grow the room (`memory\exhibition-aisles-6ft.md`).
-- `skp_verify_v9.json` faces 0 while groups exist: UNVERIFIED counter issue.
+- `skp_verify_v9.json` faces 0 while groups exist: settled, not a model fault. The verify script (aurelia_garden `skp/verify_aurelia_skp.rb`, line 7) counts Faces only in top-level `m.entities`; all geometry sits inside groups and component definitions. Count faces recursively to check geometry.
 - Anchored reviewer stalls at one score: use a fresh reviewer (`memory\aurelia-garden-lg01.md`).
 - Sliver faces: 778 invisible faces skipped in v5 (PLAN.md pass 5).
 - Ruby apostrophe inside single quotes; ship only after load check (`memory\never-ship-unloadable-extension.md`).
@@ -3667,7 +4106,9 @@ Inputs and assumptions marked; read first (`memory\analyse-image-first.md`); con
 - Owner memory: exhibition-aisles-6ft, infinity-pool-terrace-project, aurelia-garden-lg01, photo-match-method, real-materials-every-renderer, built-in-renderer, model-library, asset-sources, vray-ruby-api, match-photo-100-percent, analyse-image-first, exact-same-standing-order, never-ship-unloadable-extension.
 - Not read in full: Hemmerle `scene_v15\`, `jewels_v15\`, `textures_v15`; Aurelia `scene\build_scene.py` and `ref\`.
 
+
 ## SKILL: rishicad-vana
+
 # rishicad-vana
 
 Project folder: `A:\AUTO CAD\projects\fine_dine_options\plan3_sheets\`. Plan source: `VANA_PLAN3_v3_CAD_R185.dxf` (read-only; built by make_r185.py from R184). Portfolio: `Videos\raw & rested\VANA_PORTFOLIO\`. Plan 3 SketchUp: `A:\SKETCHUP\projects\vana_plan3\`.
@@ -3683,7 +4124,9 @@ D15 width (1000 vs 2000 needed); bridge 3'-0" and gardener gate D17 2'-11" (vs 1
 - Pod map (final): P1->1, P6->2, P2->3, P3->4, P5->5, P4->6. Set by isometric; applied to plan, VP3 sheets and sections.
 - Heights: slab soffit 25'-0" AFFL; GRG +22'-0" walls, +24'-0" tree; cove underside +8'-0", top +10'-0" (4'-6" W x 2'-0" D); pod canopy rim 7'-6", crown 8'-0" above pod floor; hood underside +6'-6"; pond 2'-0" deep (bed -0'-9", water +1'-3", coping 150 x 50 limestone, top +1'-6").
 - Levels: foyer +/-0; hall, bar, WCs, BOH +0'-6"; walkway +1'-0"; P1/P2 +1'-6"; P3, bridge, decks +2'-0"; P4-P6 +2'-6"; road -1'-6".
-- Areas: built-up 7,823 SQ FT = 726.8 m2; pod 113 each; pond 1,013; kitchen + stores 1,013; BOH 1,536; dining 2,284-2,286. Covers 99, 2.14 m2/cover vs NBC 1.80.
+- Brief and size: The brief started at 5,760 sq ft; the owner enlarged it; R185 governs.
+- Table A (R185, computed in sheets.py from rooms.json, checked 18 Dec): envelope 8,365 sq ft (777.1 m2); gross BUA 7,823 (726.7 m2); net 7,492; walls + columns 331; open garden 542 (outside the curtain wall, not built-up). Covers 99 (owner minimum 100 is OWNER OPEN).
+- Zones (sq ft, R185): dining hall 1,048; pods 680 (6 x about 113); bar, lounge, foyer and cloak 1,127; pond, island and bridge 1,013; guest WC 287; kitchen + BOH 1,536 (19.6% of gross, below the brief's 20-27% band: OWNER OPEN); walkway, decks and planting 1,800. Sum with walls and garden reconciles to gross and envelope. Full detail: `references/VANA_PLAN_DESIGN.md`.
 - Materials: micro-concrete with PU throughout; bar engineered oak; decks and bridge FSC teak 140 x 21; pond bed pebble in resin; slip R12 BOH, R11 WCs, PTV 36 FOH.
 - Palette: muted portfolio (sage/olive, bronze, sand, limestone, timber, water-grey, charcoal). No bright red, blue or purple fills. Plumbing colours are the only accents.
 - Renumbering and naming: pods P1..P6 as above; doors D01 staff, D02 garbage, D03 only guest entry, D04 wash-up to garbage, D05 goods 5'-0" double, D07/D08/D16 stores, D11 pass lobby pair 2 x 2'-3" (west leaf OUT, east leaf IN), D12/D13 staff change, D15 garden exit, D20 guest WC, D21 3'-0" slider kitchen to bar.
@@ -3728,7 +4171,7 @@ Superseded (do not combine): VP3-05B, VP3-11A (set in combine.py SUPERSEDED). No
 3. Push the owner value to every sheet that carries it the same day (plan, sections, isometric, services, portfolio).
 4. Rebuild only affected sheets; combine; check previews; report one line per sheet with QC and open items.
 
-### REFERENCE: rishicad-vana / LEARNINGS_sketchup_3d_model.md
+### rishicad-vana/references/LEARNINGS_sketchup_3d_model.md
 # LEARNINGS: VANA Plan 3 hall 3D model (Blender, then SketchUp)
 
 Session: "VANA Plan 3: full ultra-realistic SketchUp model". Project folder: A:/SKETCHUP/projects/vana_newref.
@@ -3871,4 +4314,126 @@ Status at time of writing: paused. Waiting on the owner for (a) the interior tru
 5. Run `bash scene/render_pc.sh 1`, then check pc_cmp_1.jpg zone by zone. Adjust only one thing per round.
 6. Run p86_nr_plan.py for the full-scene check (light links, forest outside, exposure 0.45).
 7. Get three independent judges to 9/10 or more, then export with skp/export_ceiling.py and build_ceiling.rb.
+
+### rishicad-vana/references/VANA_PLAN_DESIGN.md
+# VANA plan design: brief, evolution, owner decisions, values (research 2026-12-18)
+
+The brief started at 5,760 sq ft (96 ft x 60 ft shell). The owner enlarged the space and size of VANA. R185 governs. Use the R185 Table A figures below, not the brief.
+
+Path shorthand: MEM = memory folder `C:\Users\RISHI JAIN\.claude\projects\C--Users-RISHI-JAIN-Videos-raw---rested\memory\`; OPT = `A:\AUTO CAD\projects\fine_dine_options\`; RES = `A:\AUTO CAD\projects\fine_dine_restaurant\`.
+
+## 1. Brief
+- Brief A (Plans 1 and 2, 25 Nov to 1 Dec): shell 96'-0" x 60'-0" clear = 5,760 sq ft; street south, lane west, garden north and east (RES DESIGN_BASIS.md; OPT RUBRIC_v3.md). Pure veg: no meat or fish prep (MEM fine-dine-restaurant-project). Language: "Sculptural Organic Contemporary x Biophilic". Menu (27 Nov): 70% contemporary Indian, 10% each Italian, Mexican, Chinese. Owner rules: at least 100 seated (later "about 94 accepted"); compact kitchen, BOH 27% then 25-28%.
+- Brief B (Plan 3, from 2 Dec): traced from the owner's two Gemini concept plans (OPT plan3_ref). Owner: "keep the layout exactly the same; only the look must match the reference". Site: Jaipur, C-Scheme.
+- Look: concept v2 eye-level picture governs: cream plaster vaults on walnut ribs, single storey, "only ground floor, no upper gallery" (MEM vana-concept-v2-vault). Owner 11 Dec: "build around our original design"; a new biophilic / Art Deco scheme was rejected.
+- Size: the owner pushed the space and size. Final Plan 3 is about 7,800 sq ft gross, not 5,760.
+
+## 2. Plan evolution
+Plans 1 and 2 (OPT, 26 Nov to 6 Dec):
+- 26 Nov: P2 "Still not good plan". Partis A (courtyard ring) and B (stream), both 101 covers (OPT README). A6 BOH 20% rejected; A8 at 26%.
+- 27 Nov: plans frozen per round; P2.13 smaller pond, 113 covers; P2.15 no private dining room (PDR), one guest door; P2.16 fire-only exit; P2.19 pods on an arc. Critic medians plateau 7.3-7.8.
+- 28 Nov: P2.55 frozen at 94 covers, median 8.4 (FROZEN.md). P2.57/58 at 87 covers scored lower. Issue sets A-101..A-105 and A-111..A-115; scores 9.0+ after rounds 8-12 for some critics.
+- 1 Dec: owner chose Plan 2. Plan 1 dropped. P2.55b: pods on 3 stone platforms, finishes A-108, water A-109.
+
+Plan 3 (OPT plan3_v2, plan3_cad, plan3_sheets, plan3_sections):
+- 2 Dec: v2 then v3 traced from the concept raster, 5,750 sq ft basis. Identical-trace DXF rejected ("not exact same"). R4 "looks close now" accepted; R19 accepted. Pixel-metric rounds R10-R38 plateaued near 8.5.
+- 3 Dec: R41 kept BOH and WC changes. R42 scaled S=1.25 to 8,957 sq ft; owner chose R43, scale 1.15 = 7,581 sq ft, PDR 8 seats. "Resize all to real size; may grow the space; don't change the layout."
+- 4 Dec: R45A chosen (no pond walk). R49 timber boardwalk, route rides pods. R51 rock falls accepted. R56 levels. R60 WC basins in rooms.
+- 5 Dec: R68 washroom final ("rest is fine"). R73-R74 north wall pushed out 6 ft. R75 copy-Plan-2 topology rejected. R80 owner option 3E-5 for change rooms. R87 north = sheet right (Vastu). R100 owner removed D15, kept one guest exit D03.
+- 6-8 Dec: R101-R151 owner-marked fixes (glazing, columns on grid, boundary wall 9 in x 5'-0" at R143-R148, palms R151). R152-R184: washroom and grid rounds; R165 curved north glass removed and mirrored; R168 four external stairs; R180 answers (entry ramp removed, D03 opens inward, 6 in steps); R184 D03 moved to facade line x 4357.
+- 9-10 Dec: P6 roof 25 ft; cabanas; PDR added back to section ("you missed that private dining part"); P11 island retaining wall.
+- 10-11 Dec: interior concept rejected ("I hate these interiors").
+- 14 Dec: v12/v13 rounds; ribs to floor and arches approved (v13i).
+- 17 Dec: R185 derived from R184 (plan3_sheets, make_r185.py). Owner markups on VP3-02, 21 items: south wall glazed column to column; north bay D-E glazed; curved curtain walls as quarter ellipses; new north boundary wall; gardener gate 3'-0" in it; east strip +1'-0", boundary out 305 mm; south strip 5'-0" clear; straight glazing restyled; PDR converted to dining pod P6. Items 12-21: P6 kerb; group moved 300 E / 520 N; 900 sliding door kitchen-bar; NE waterfall removed; rock bed smaller; WF-01 3'-0" two-drop cascade; brimming pond; curved foyer sofa; pods renumbered.
+- 17-18 Dec: VP3 set of 14 A1 sheets; review 7.8/10 after 3 rounds.
+
+## 3. Owner decisions (dated)
+- 25 Nov: pure veg; kitchen 35% too big, BOH to 27%; at least 100 seated; Sculptural Organic x Biophilic.
+- 26 Nov: "Still not good plan"; "make this layout 10/10".
+- 27 Nov: "I want pods, exactly the same as the image"; "never remove pods". Smaller pond with 100+ covers chosen over roomier 90. "NO private dining room" (later reversed on 9 Dec). One guest door; fire-only alarmed exit. Pods on an arc. Target 9.5, else at least 9. About 94 covers accepted.
+- 28 Nov: Plan 2 frozen at P2.55. "Widen the doors."
+- 1 Dec: Plan 2 chosen.
+- 2 Dec: copy the owner's concept plans exactly; "keep the layout exactly the same".
+- 3 Dec: "resize all to real size; may grow; don't change the layout". Scale 1.15 chosen.
+- 4 Dec: R45A chosen (no pond walk). No viewing bay over the water. R51 "looks good".
+- 5 Dec: washroom R68 "rest is fine". Plan 2 BOH copy then rejected topology.
+- 6 Dec: one guest exit D03 kept despite the NBC 30 m / 6.2.2 flag; D15 removed.
+- 8 Dec: "only ground floor, no upper gallery". Main building 20 ft, kitchen 10 ft, boundary wall 9 in x 5 ft. R180: entry ramp removed; D03 inward; D02 outward mirrored.
+- 9 Dec: main building 25 ft (was 20 ft); glass flush with roof, no kerb. Pond 2 ft deep ("read drop as water depth"). Roof oval 22'-8" x 17'-5". Isometric must be TRUE isometric. Bridge studs under rails; deck clear of water. "Three stone falls", all stone.
+- 10 Dec: refine the existing model; do not recreate everything.
+- 11 Dec: interiors rejected; the original design picture governs.
+- 14 Dec: "do what is best for the space, don't change the plan". Ribs to floor approved.
+- 17 Dec: R185 markups (above). "Too colourful; I want everything minimal and professional." Floor micro-concrete PU everywhere; bar area wood to the curve.
+- 18 Dec: no title column on any VP3 or FWD sheet. Human figures from casual_people. "Not just Aurelia method; technically correct also." GRG 3 ft below roof at border, 1 ft near tree; roof slab underside 25 ft.
+
+## 4. Values (R185, governing)
+Table A (VP3-01; rooms.json, asserted in sheets.py):
+| Measure | Value |
+|---|---|
+| Gross built-up | 7,822.5 sq ft (726.7 m2) (rooms.json gross_sf 7822.54) |
+| Net floor | 7,491.8 sq ft |
+| Walls + columns | 330.7 sq ft (331) |
+| Open garden outside the curtain wall (not built-up) | 542.2 sq ft |
+| Envelope inside boundary wall | 8,364.8 sq ft (777.1 m2) |
+| Covers | 99 (VP3-05); owner minimum 100 is OWNER OPEN |
+| R185 wall extents | about 40 x 26 m |
+Zones (sq ft): dining hall 1,048.1; pods P1-P6 about 680 (113 each); bar, lounge, foyer and cloak 1,127 (bar 557.6, foyer+entrance 268.6, lounge 220.6); pond, tree island and bridge 1,013.3; guest WCs 287.1; kitchen and BOH 1,535.6 (19.6% of gross; 20.5% of floor); walkway, decks and planting 1,800.
+Kitchen detail: main kitchen 641.1; wash-up 90.8; veg prep 93.9; cold room 66.6; freezer 36.7; dry store 84.1; receiving 48.9; service corridor 108.0.
+Note: R184 figures were 7,763 built-up and 8,302 with garden; R185 supersedes.
+
+Levels (datum +/-0 = foyer FFL): road -1'-6"; foyer and cloakroom +/-0; bar, hall, booths, kitchen and BOH +0'-6"; walkway +1'-0"; ramp +1'-0" to +2'-0"; landing +1'-6"; bridge and boardwalk +2'-0"; pods P2 +2'-0"; P3-P5 +2'-6"; P1 +1'-6"; P4 and P6 +2'-6" (R185 rooms.json). PDR floor +1'-6" ASSUMED.
+Heights: main building 25'-0" (from 9 Dec); GRG +22'-0" at border, +24'-0" at tree; cove underside +8'-0", top +10'-0"; hood underside +6'-6"; pod canopy rim 7'-6", crown 8'-0" above pod floor; roof slab soffit 25'-0". Earlier (superseded): hall ceiling +16'-0", bar canopy +10'-0", kitchen 10'-0" (kitchen height still 10 ft in notes), boundary wall 9 in x 5'-0".
+Pond: 2'-0" deep (bed -0'-9" in later sheets; pond floor -1'-0" earlier ASSUMED); water +1'-3" brimming (ASSUMED); coping honed limestone 250 at +1'-6" (R185 line 640; sheets use 150 x 50 per 14A). WF-01 3'-0" two-drop cascade, top lip +2'-9".
+Structure grid (R143/R184): x: A 5640, B 12005, C 21631, D 28751, E 39707 mm; rows y: 1 -2140, 2 -7690, 3 -15258, 4 -20699 mm.
+Doors and corridors: D03 main entry at facade x 4357, opens inward, 388 mm out. D02 garbage outward. D15 garden exit: leaf 1000 vs assembly 2000 required (OWNER OPEN). Service corridor 4'-7" (R184) and 5'-0" (R74). Guest women's aisle 4'-0".
+Vault: cream plaster on walnut ribs from wall piers; ribs fan out; crown rim S-curve; oval tree opening 22'-8" x 17'-5" flush with roof.
+NBC: dining 1.80 m2 per person; assembly exit 2000 mm; doorway 1000 mm min; room over 45 persons needs two doorways; travel 30 m. Restaurant WC (Table 10): guest men 1 per 50, women 2 per 50, urinal 1 per 50. R60 passes at 100 covers, fails at 125.
+Covers: R184 98 + 6 lounge; VP3 99. Plan 2 P2.55: 94.
+
+## 5. Open items and changes
+- Covers 99 vs owner 100: open.
+- D15 second guest exit: removed 6 Dec, re-proposed 8 Dec; VP3 shows OWNER OPEN, 1000 leaf vs 2000 NBC.
+- Brief 5,750 vs Plan 3 about 7,800 sq ft: owner grew the scheme; R185 governs.
+- Bridge "UP 3R @ 6" label on R184: needs owner go-ahead.
+- Pond depth and water level: 1'-6" vs 2'-0"; brimming +1'-3" ASSUMED.
+- Private dining: no PDR (27 Nov) reversed 9 Dec, converted to dining pod P6 on 17 Dec.
+- Second men's WC and cleaner's sink: NBC Table 10 notes.
+- Text height 2.0 vs reviewer 2.5 (now 2.5 in sheets).
+- VP3 score 7.8/10 after 3 rounds; 9.5 gate.
+- 3D concept 8.2 vs 9.5 target; ceiling and rib work continues.
+
+## 6. Concept notes
+- Vault and ribbed plaster: cream plaster vaults on walnut ribs from wall piers, fanned; dense continuous walnut fans; ribs to floor; arches must not stop at door height (niches 4.0-4.7 m, lintel HALL+3.80 m).
+- Bridge: timber; one slope; hall +0'-6" to deck +2'-0"; studs under rail posts; deck clear of water; slope 1 in 7.7; not drawn as a black slab.
+- Boardwalk: raised teak deck above water; bronze rails both sides; true-radius U.
+- Ramp: no steps; step-free timber slopes over water (title of concept).
+- Water: pond with island tree; falls are stone, not spill lips; pond edges smooth single lines; boulders single natural stones.
+- Palette (portfolio): paper (244,237,221); limestone (201,181,154); lime plaster (250,244,230); dark timber (60,44,31); aged bronze (166,125,73); olive (62,74,52); charcoal (38,40,37); Garamond titles. Zoning: guest bronze, sand and limestone; pond water-grey; BOH timber; service soft charcoal; staff olive.
+- Render style: navy #21293a sheet; `_pzhi.py`; 600 dpi (MEM vana-plan-render-style). Owner rejected white paper and cleanhi.
+- Drawing rules: what is in front is whole; behind is trimmed; solid dark = cut only; nothing drawn through anything else.
+
+## 7. Traps and fixes
+- Pixel-metric rounds made dotted, broken lines; owner banned them. Judge by crops.
+- No dotted or speckled hatches; ANSI31/37 scale 10-25 mm in model.
+- Removing a feature: re-lay the surface it sat in as one piece.
+- Never drop filled leaf masses the owner liked.
+- Owner rejects by mark-up: ask for a mark-up rather than guess.
+- Library DXF polylines need colour and linetype or AutoCAD audit finds 516 errors.
+- merge_walls dropped wall faces: do not use.
+- Never run wall lines through a column. No door swing into the WC lobby.
+- 3D: a lamp seen through water renders a white disc; glass blocks shadow rays.
+- A rotated two-vertex bulge ring plots as a chord (P6 kerb in make_r185).
+- Sections: pieces under 3 mm dropped; a dimension name longer than its segment overlaps ticks.
+- "Isometric" is true 30 degrees; ghost blocking objects, never substitute projection.
+- Reviewer critics drift generous when resumed: use fresh critics with the rubric; noise plus or minus 0.3-0.5.
+- Build with the cadkit venv; the system Python lost PyMuPDF.
+- Plot all sheets with one command; do not run a generator in the folder meanwhile.
+
+## 8. Sources
+- MEM: vana-concept-v2-vault, vana-plan3-3d-model, vana-plan3-missing-sheets, vana-flooring-and-sheet-style, vana-plan-render-style, fine-dine-restaurant-project, nbc-part4-key-values.
+- OPT root: README.md, RUBRIC_v3.md, FROZEN_P2.55\FROZEN.md, _review\SET*\BRIEF.md (4 of 17 read). plan3_sheets: README.md, rooms.json, make_r185.py, rooms.py, sheets.py (Table A). plan3_sections\NOTES.md (lines 1-135 read). plan3_cad\_r143..._r184.py headers.
+- RES: DESIGN_BASIS.md.
+- Not read in full: 13 review briefs, RUBRIC.md, RUBRIC_v2.md, most of NOTES.md P9-P15, plan3_v2\build3.py.
+- Note: make_r184.py does not exist; R184 is a DXF in plan3_cad.
+
 
