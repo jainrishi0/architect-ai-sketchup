@@ -4437,3 +4437,6 @@ Covers: R184 98 + 6 lounge; VP3 99. Plan 2 P2.55: 94.
 - Note: make_r184.py does not exist; R184 is a DXF in plan3_cad.
 
 
+
+## Status 18 Dec 2026 (late)
+The owner approved the whole VANA R185 Plan 3 set ("everything goes"): 48 sheets, plans at 1:60, text 2.5 mm and up, no title column, solid people figures. The set is locked; change it only when asked.

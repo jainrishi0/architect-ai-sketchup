@@ -64,3 +64,5 @@ Superseded (do not combine): VP3-05B, VP3-11A (set in combine.py SUPERSEDED). No
 2. Find the sheet in the table above; edit only its owner skill's functions (shared files: exact edits).
 3. Push the owner value to every sheet that carries it the same day (plan, sections, isometric, services, portfolio).
 4. Rebuild only affected sheets; combine; check previews; report one line per sheet with QC and open items.
+
+**Status 18 Dec 2026 (late):** the owner approved the whole R185 Plan 3 set ("everything goes") after round 6: 48 sheets, plans at 1:60, text 2.5 mm and up, no title column, solid casual_people figures. Locked: change a sheet only when the owner asks.
