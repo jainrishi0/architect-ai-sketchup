@@ -1,4 +1,4 @@
-require 'csv'
+autoload :CSV, 'csv' # read on first use, not at every SketchUp start
 require 'json'
 
 module ArchitectAI

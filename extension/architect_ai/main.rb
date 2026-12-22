@@ -3,15 +3,31 @@ require 'json'
 # runner) and the other files still load: one broken file never takes the whole extension down. The owner is told
 # which file failed once SketchUp is up. (tools/build_rbz.py --install checks every file before installing.)
 $architect_ai_load_errors = []
+# What each step of the launch costs, in %LOCALAPPDATA%\ArchitectAI\startup.log: a slow or failed start can be read there.
+$architect_ai_t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+$architect_ai_mark = lambda do |event, detail = ''|
+  log = File.join(ENV['LOCALAPPDATA'] || Dir.tmpdir, 'ArchitectAI', 'startup.log')
+  Dir.mkdir(File.dirname(log)) unless Dir.exist?(File.dirname(log))
+  File.delete(log) if File.file?(log) && File.size(log) > 200_000
+  File.write(log, format("%s %-14s +%6.2f s %s\n", Time.now.strftime('%Y-%m-%d %H:%M:%S'), event,
+                         Process.clock_gettime(Process::CLOCK_MONOTONIC) - $architect_ai_t0, detail), mode: 'a')
+rescue StandardError
+  nil
+end
+architect_ai_times = {}
 %w[hidden_spawn bridge engine jobs units builder models assets style house layers design_nl studio site inspector presets floorplan drawings_ai model_detail model_drawings simulation climate_sheets cad_sheets ai_design workspace render_studio render_ai ai_view_render ai_studio present deck actions panel furnimaker product_link studio3d curved room_generator office_room room_refs design_reader vray_lights photo_match mcp commander ar_export render_export motion package procedural/procedural modelling_tools].each do |f|
   begin
+    t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     require_relative f
+    architect_ai_times[f] = Process.clock_gettime(Process::CLOCK_MONOTONIC) - t
   rescue ScriptError, StandardError => e
     log = File.join(ENV['LOCALAPPDATA'] || Dir.tmpdir, 'ArchitectAI', 'load_error.log')
     File.write(log, "#{Time.now} #{f}.rb: #{e.class}: #{e.message}\n#{Array(e.backtrace).first(5).join("\n")}\n", mode: 'a') rescue nil
     $architect_ai_load_errors << "#{f}.rb: #{e.class}: #{e.message.lines.first.to_s.strip[0, 200]}"
   end
 end
+$architect_ai_mark.call('files loaded', "#{architect_ai_times.size} files; slowest: " +
+                        architect_ai_times.max_by(6) { |_, s| s }.map { |f, s| format('%s %.2f', f, s) }.join(', '))
 unless $architect_ai_load_errors.empty?
   UI.start_timer(3, false) do
     UI.messagebox("ARCHITECT AI: #{$architect_ai_load_errors.size} file(s) did not load; the rest works.\n\n" \
@@ -61,11 +77,13 @@ module ArchitectAI
 
   class AppObserver < Sketchup::AppObserver
     def onNewModel(model)
+      Studio.forget_shot
       Inspector.watch(model)
       Panel.model_changed
     end
 
     def onOpenModel(model)
+      Studio.forget_shot
       Inspector.watch(model)
       Panel.model_changed
     end
@@ -140,11 +158,35 @@ module ArchitectAI
     Sketchup.add_observer(AppObserver.new)
     Engine.on_change { |status| Panel.engine_status(status) }
     Engine.start
-    when_model_ready do
-      m = Sketchup.active_model
-      Inspector.watch(m)
-      Sketchup.file_new if starter_model?(m) && !m.modified?
-      Panel.show if open_on_start?
+    $architect_ai_mark.call('setup done')
+    # A timer first: it fires only once SketchUp has finished its own start (the other extensions, its window). A panel
+    # opened while the files load stays a white window until then (8 to 15 s measured); opened now, its page loads at once.
+    started = false
+    UI.start_timer(0, false) do
+      next if started # SketchUp can fire a one-shot timer again while a dialog opened inside it is up
+
+      started = true
+      when_model_ready do
+        $architect_ai_mark.call('model ready')
+        m = Sketchup.active_model
+        Inspector.watch(m)
+        if starter_model?(m) && !m.modified?
+          Sketchup.file_new
+          $architect_ai_mark.call('new model')
+        end
+        if open_on_start?
+          Panel.show
+          $architect_ai_mark.call('panel shown')
+        end
+      end
+      # A freeze (the window turns pale and answers nothing) is written to startup.log with its length. The line before it
+      # names the ARCHITECT AI step that held SketchUp, when it was one ('slow'); with none, the wait was SketchUp's or the PC's.
+      beat = Process.clock_gettime(Process::CLOCK_MONOTONIC) # counted from here: SketchUp's own start is not a freeze
+      UI.start_timer(1, true) do
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        $architect_ai_mark.call('stall', format('SketchUp answered nothing for %.1f s', now - beat - 1)) if now - beat > 4
+        beat = now
+      end
     end
 
     file_loaded(__FILE__)

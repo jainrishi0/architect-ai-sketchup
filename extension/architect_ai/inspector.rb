@@ -161,18 +161,23 @@ module ArchitectAI
 
     # Material => faces showing it on the object, nested parts included. A face with no paint shows the paint of the
     # nearest painted parent; a material used only on a back face or on an instance with no bare faces counts 0.
-    def self.tally(inst, inherited = nil, out = Hash.new(0))
+    def self.tally(inst, inherited = nil, out = Hash.new(0), memo = {})
       own = inst.material || inherited
       out[own] += 0 if own
-      inst.definition.entities.each do |e|
-        if e.is_a?(Sketchup::Face)
-          front = e.material || own
-          out[front] += 1 if front
-          out[e.back_material] += 0 if e.back_material
-        elsif instance?(e)
-          tally(e, own, out)
+      part = memo[[inst.definition, own]] ||= begin # a component used 200 times is walked once, not 200 times
+        h = Hash.new(0)
+        inst.definition.entities.each do |e|
+          if e.is_a?(Sketchup::Face)
+            front = e.material || own
+            h[front] += 1 if front
+            h[e.back_material] += 0 if e.back_material
+          elsif instance?(e)
+            tally(e, own, h, memo)
+          end
         end
+        h
       end
+      part.each { |mat, n| out[mat] += n }
       out
     end
 
@@ -195,16 +200,31 @@ module ArchitectAI
       nil
     end
 
+    THUMB_FACES = 150_000 # above this SketchUp's redraw of the thumbnail takes seconds: its stored one is shown
+    @thumbs = {}
+
+    # The redraw cost 1 s on a 67,000-face bed, at every click. The picture is kept until the model changes
+    # (ModelWatch), so clicking between objects redraws nothing.
+    def self.face_count(defn, memo = {})
+      memo[defn] ||= defn.entities.sum { |e| e.is_a?(Sketchup::Face) ? 1 : instance?(e) ? face_count(e.definition, memo) : 0 }
+    end
+
     def self.object_thumb(inst)
       FileUtils.mkdir_p(DIR)
-      file = File.join(DIR, "obj_#{inst.definition.entityID}.png")
-      inst.definition.refresh_thumbnail
-      inst.definition.save_thumbnail(file)
+      d = inst.definition
+      file = File.join(DIR, "obj_#{Process.pid}_#{d.entityID}.png") # this SketchUp's own: a second one open has the same ids
+      unless @thumbs[file] && File.file?(file)
+        d.refresh_thumbnail if face_count(d) < THUMB_FACES
+        d.save_thumbnail(file)
+        @thumbs[file] = (Time.now.to_f * 1000).to_i
+      end
       url = Assets.url(file)
-      url && "#{url}?t=#{(Time.now.to_f * 1000).to_i}"
+      url && "#{url}?t=#{@thumbs[file]}"
     rescue StandardError
       nil
     end
+
+    def self.thumbs_stale = @thumbs.clear
 
     def self.data(inst)
       m = measure(inst)
@@ -876,11 +896,24 @@ module ArchitectAI
       def onSelectionRemoved(_sel, _ent) = Inspector.selection_changed
     end
 
+    # Any finished change to the model (the owner's or ours), an undo or a redo: the kept object pictures are redrawn.
+    class ModelWatch < Sketchup::ModelObserver
+      def onTransactionCommit(_m) = Inspector.thumbs_stale
+      def onTransactionUndo(_m) = Inspector.thumbs_stale
+      def onTransactionRedo(_m) = Inspector.thumbs_stale
+    end
+
     @watched = {}
 
     # Listen to the selection of a model (main.rb: at startup and from AppObserver onNewModel / onOpenModel). Once per model.
     def self.watch(m = Sketchup.active_model)
-      return false if m.nil? || @watched[m.guid]
+      thumbs_stale # another model: its objects reuse the same ids
+      return false if m.nil?
+
+      @model_watch ||= ModelWatch.new # before the once-per-guid check below: two new models can share a guid
+      m.remove_observer(@model_watch)
+      m.add_observer(@model_watch)
+      return false if @watched[m.guid]
 
       @observer ||= SelectionWatch.new # one shared observer: File > New can keep the selection while the guid changes
       m.selection.remove_observer(@observer)
@@ -903,7 +936,9 @@ module ArchitectAI
     # App.selected(object_selected data) for exactly one group / component, App.selected(null) otherwise.
     def self.push_selected
       inst = selected
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Panel.js("App.selected(#{JSON.generate(inst ? data(inst) : nil)})")
+      Panel.held('selection', t0)
     rescue StandardError => e
       warn "ARCHITECT AI selection push: #{e.class}: #{e.message}"
     end

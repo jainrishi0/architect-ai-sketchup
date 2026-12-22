@@ -3,7 +3,7 @@
 require 'json'
 require 'digest'
 require 'fileutils'
-require 'find'
+autoload :Find, 'find' # read on first use, not at every SketchUp start
 
 module ArchitectAI
   # Inspiration library: ready room designs (presets). The owner picks a preset and one of the rooms of the built house;

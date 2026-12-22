@@ -1,4 +1,4 @@
-require 'csv'
+autoload :CSV, 'csv' # read on first use, not at every SketchUp start
 require_relative 'furniture_studio'
 require_relative 'furniture_ai'
 require_relative 'site_terrain'

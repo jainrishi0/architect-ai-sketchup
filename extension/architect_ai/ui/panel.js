@@ -1901,14 +1901,16 @@ function sunDay(date, lat, lon, off) {
   tick();
   setInterval(tick, 15000);
   const img = $("#model-snapshot"), floorsBox = home.querySelector(".floors"), art = home.querySelector(".stage-empty"), viewBtns = $$(".views button");
-  const noPicture = () => { img.hidden = true; img.removeAttribute("src"); art.hidden = false; proj.querySelector(".pthumb").style.backgroundImage = ""; proj.classList.remove("has-pic"); };
-  img.addEventListener("error", noPicture);
+  const artText = art.querySelector("p").textContent;
+  const noPicture = (why) => { img.hidden = true; img.removeAttribute("src"); art.hidden = false; art.querySelector("p").textContent = why || artText; proj.querySelector(".pthumb").style.backgroundImage = ""; proj.classList.remove("has-pic"); };
+  img.addEventListener("error", () => noPicture());
   // asks the engine for a picture of the model; any failure leaves what is shown
   const shoot = async (view, floor) => {
     if (view) { snap.view = view; snap.floor = floor || null; }
     viewBtns.forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === snap.view ? "true" : "false"));
     const seq = ++snap.seq, args = { view: snap.view };
     if (snap.floor) args.floor = snap.floor;
+    if (!view) args.auto = true; // not a click: a heavy model is not drawn again (it froze SketchUp for seconds)
     const r = await call("model_snapshot", args);
     const d = r && r.ok && r.data;
     if (seq !== snap.seq || !d) return;
@@ -1916,11 +1918,12 @@ function sunDay(date, lat, lon, off) {
     if (typeof d.project === "string" && d.project.trim()) projectName = d.project.trim();
     if (picture(d.image)) {
       img.src = d.image;
+      img.title = d.kept ? "A large model: press a view button to draw this picture again" : "";
       img.hidden = false;
       art.hidden = true;
       proj.querySelector(".pthumb").style.backgroundImage = `url("${d.image.replace(/["\\\n]/g, "")}")`;
       proj.classList.add("has-pic");
-    } else noPicture();
+    } else noPicture(d.kept ? "A large model: press Current view to draw its picture" : "");
     const floors = Array.isArray(d.floors) ? d.floors.map(String) : [];
     floorsBox.hidden = !(snap.view === "exploded" && floors.length);
     floorsBox.innerHTML = "";

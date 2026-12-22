@@ -1,5 +1,5 @@
 require 'json'
-require 'csv'
+autoload :CSV, 'csv' # read on first use, not at every SketchUp start
 require 'fileutils'
 require 'tmpdir'
 

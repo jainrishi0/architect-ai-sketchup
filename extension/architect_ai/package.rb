@@ -1,5 +1,5 @@
 require 'json'
-require 'csv'
+autoload :CSV, 'csv' # read on first use, not at every SketchUp start
 
 module ArchitectAI
   # Q10: the presentation package of a built house, generated in one call, into a folder next to the saved model:

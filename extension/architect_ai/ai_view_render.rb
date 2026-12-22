@@ -299,6 +299,31 @@ module ArchitectAI
     end
 
     # ---------- GPU guard ----------
+    # [use %, memory used MB, memory total MB] from nvidia-smi, [] when it cannot be read, nil while no answer under 30 s old
+    # is held (the first call, or the first after a pause: an old answer says nothing about the card now).
+    # nvidia-smi writes to a file that a later call reads: SketchUp's own thread never waits for it (it took up to 10 s
+    # on a loaded PC, and the window froze for as long). An external app's use changes slowly: asked at most every 15 s.
+    def self.gpu_reading
+      now = Time.now.to_f
+      file = File.join(Dir.tmpdir, "ai_gpu_#{Process.pid}.csv")
+      if @gpu_pid && !HiddenSpawn.alive?(@gpu_pid)
+        @gpu_seen = [@gpu_asked, (File.read(file).split(',').map(&:to_i) rescue [])] # as old as the question, not as its reading
+        @gpu_pid = nil
+      elsif @gpu_pid && now - @gpu_asked > 20 # it hangs: ended, and counted as unreadable
+        HiddenSpawn.kill(@gpu_pid) # no tree: taskkill would make SketchUp wait
+        HiddenSpawn.detach(@gpu_pid) # its handle is released when it has ended
+        @gpu_seen = [now, []]
+        @gpu_pid = nil
+      end
+      if @gpu_pid.nil? && !(@gpu_seen && now - @gpu_seen[0] < 15)
+        @gpu_asked = now
+        @gpu_pid = (HiddenSpawn.spawn('nvidia-smi', '--query-gpu=utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits',
+                                      in: File::NULL, out: file, err: File::NULL) rescue nil)
+        @gpu_seen = [now, []] unless @gpu_pid # no nvidia-smi on this PC: a failure is cached too
+      end
+      @gpu_seen && now - @gpu_seen[0] < 30 ? @gpu_seen[1] : nil
+    end
+
     def self.gpu_state
       jobs.each_value { |j| refresh(j) rescue nil } # a job finishes only when read: one nobody polls would hold the GPU queue forever
       busy_jobs = jobs.values.count { |j| j['status'] == 'running' && !CPU_KINDS.include?(j['kind']) }
@@ -312,11 +337,9 @@ module ArchitectAI
         @lock_seen = [Time.now.to_f, key, (pid.positive? ? alive?(pid) : true)] unless @lock_seen && @lock_seen[1] == key && Time.now.to_f - @lock_seen[0] < 15
         locked = @lock_seen[2]
       end
-      unless @gpu_seen && Time.now.to_f - @gpu_seen[0] < 15 # an external app's use changes slowly: nvidia-smi at most every 15 s
-        @gpu_seen = [Time.now.to_f, ((HiddenSpawn.capture('nvidia-smi', '--query-gpu=utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits',
-                                                         timeout: 10, merge_err: false).first.to_s.split(',').map(&:to_i)) rescue [])] # window-less; a failure is cached too
-      end
-      q = @gpu_seen[1]
+      q = gpu_reading
+      return { 'busy' => true, 'lock' => locked, 'reading' => true } unless q # the first answer is on its way: asked again by the next call (the pump, 5 s)
+
       { 'util_pct' => q[0], 'mem_used_mb' => q[1], 'mem_total_mb' => q[2], 'lock' => locked, 'busy' => (q[0].to_i >= 30) || locked }
     rescue StandardError # nvidia-smi / tasklist unreadable: still busy while our own job runs or a lock file is fresh
       lock = File.join(ENV['LOCALAPPDATA'].to_s, 'ArchitectAI', 'gpu.lock')
@@ -367,7 +390,7 @@ module ArchitectAI
       j.delete('after') unless j['after']
       gpu = j['after'] || !queue.empty? ? { 'busy' => true } : gpu_state
       if gpu['busy']
-        j['message'] = j['after'] ? 'Waiting for the step before it' : "Queued: the graphics card is busy (#{gpu['util_pct'] && !gpu['lock'] ? "#{gpu['util_pct']} % in use" : 'another AI job is running'}); it starts by itself when it is free"
+        j['message'] = j['after'] ? 'Waiting for the step before it' : gpu['reading'] ? 'Checking the graphics card: it starts in a few seconds if it is free' : "Queued: the graphics card is busy (#{gpu['util_pct'] && !gpu['lock'] ? "#{gpu['util_pct']} % in use" : 'another AI job is running'}); it starts by itself when it is free"
         queue << id
         pump_later
       else

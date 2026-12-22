@@ -44,6 +44,7 @@ module ArchitectAI
     # Page loaded (also after a reopen): send version, engine state and any jobs still running.
     def self.on_ready
       @ready = true
+      $architect_ai_mark&.call('panel ready')
       js("App.init(#{JSON.generate(version: VERSION)})")
       engine_status(Engine.status)
       project_changed
@@ -89,12 +90,21 @@ module ArchitectAI
       return reply(id, false, "Unknown action #{msg['action']}") unless action
 
       Sketchup.status_text = "ARCHITECT AI: #{msg['action'].tr('_', ' ')}…"
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       action.call(msg['args'] || {}) do |ok, text, data = nil|
         Sketchup.status_text = ''
         reply(id, ok, text, data)
       end
+      held(msg['action'], t0)
     rescue StandardError => e
       reply(id, false, "#{e.class}: #{e.message}")
+    end
+
+    SLOW_S = ENV['AAI_PROFILE'] ? 0.05 : 1.0
+    # SketchUp's own thread was held this long by one step: written to startup.log, so a freeze can be traced.
+    def self.held(what, t0)
+      s = Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0
+      $architect_ai_mark&.call('slow', format('%s held SketchUp for %.2f s', what, s)) if s >= SLOW_S
     end
 
     def self.reply(id, ok, text, data = nil)

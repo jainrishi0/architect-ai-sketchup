@@ -754,9 +754,9 @@ module ArchitectAI
       tool = Sketchup.active_model.tools.active_tool_name.to_s rescue 'SelectionTool'
       return unless tool.empty? || tool == 'SelectionTool'
 
-      batch = @auto.first(3)
+      batch = @auto.first(1) # one picture a tick: SketchUp is held for one model's load, not three in a row
       @auto_busy = true
-      thumbs_build('ids' => batch, 'limit' => 3, 'budget_s' => 2.0) do |_ok, _text, d|
+      thumbs_build('ids' => batch, 'limit' => 1, 'budget_s' => 2.0) do |_ok, _text, d|
         @auto_busy = false
         d['failed'].each { |f| @auto_failed[f['id']] = f['reason'] }
         @auto = @auto - batch + (Array(d['left_ids']) & batch)

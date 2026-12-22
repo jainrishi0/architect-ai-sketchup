@@ -71,8 +71,9 @@ module ArchitectAI
             'started' => Time.now.to_f, '_py' => py, '_sc' => sc }
       j['after'] = after if after
       AIViewRender.jobs[id] = j
-      if after || (!cpu && (!AIViewRender.queue.empty? || AIViewRender.gpu_state['busy'])) # never ahead of a job waiting for the GPU
-        j['message'] = after ? 'Waiting for the step before it' : 'Queued: the graphics card is busy; it starts by itself when it is free'
+      gpu = after || cpu || !AIViewRender.queue.empty? ? nil : AIViewRender.gpu_state
+      if after || (!cpu && (gpu.nil? || gpu['busy'])) # never ahead of a job waiting for the GPU
+        j['message'] = after ? 'Waiting for the step before it' : gpu && gpu['reading'] ? 'Checking the graphics card: it starts in a few seconds if it is free' : 'Queued: the graphics card is busy; it starts by itself when it is free'
         AIViewRender.queue << id
         AIViewRender.pump_later
       else

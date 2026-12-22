@@ -26,8 +26,33 @@ module ArchitectAI
       FileUtils.mkdir_p(DIR)
       Dir.glob(File.join(DIR, '*.png')).sort_by { |f| File.mtime(f) }[0...-6].each { |f| File.delete(f) rescue nil } # keep the last few
       path = File.join(DIR, "#{name}_#{(Time.now.to_f * 1000).to_i}.png")
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       model.active_view.write_image(filename: path, width: SIZE[0], height: SIZE[1], antialias: true, transparent: false)
-      File.file?(path) ? path : nil
+      return nil unless File.file?(path)
+
+      @shot = { key: model_key, s: Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0, path: path }
+      path
+    end
+
+    # SketchUp draws the whole model again for a picture and answers nothing meanwhile: 4 to 6 s on a 67 MB room, at any
+    # picture size. A picture the page takes by itself (panel opened, an action finished) is therefore not drawn for a
+    # heavy model: the last one stays, or none is shown (SketchUp's stored thumbnail is small and often blank). A click on a
+    # view button always draws.
+    AUTO_S = 1.0          # the last picture of this model took longer: no automatic one
+    AUTO_ENTITIES = 60_000 # no picture taken yet: judged by the model's size (the 67 MB room has about 5 times this)
+
+    def self.model_key = model.path.empty? ? model.guid : model.path
+
+    def self.forget_shot = @shot = nil # another model was opened or started (main.rb): two unsaved models can share a guid
+
+    def self.weight = model.entities.size + model.definitions.sum { |d| d.entities.size }
+
+    # false: draw the picture; else [the last picture of this model, or nil when none was drawn yet]
+    def self.instead_of_auto
+      mine = @shot && @shot[:key] == model_key
+      return false if mine ? @shot[:s] <= AUTO_S : weight <= AUTO_ENTITIES
+
+      [mine && File.file?(@shot[:path]) ? @shot[:path] : nil]
     end
 
     def self.camera(kind)
@@ -58,6 +83,9 @@ module ArchitectAI
       data = { 'floors' => names, 'has_house' => !house.nil?, 'view' => kind, 'project' => title }
       return done.call(true, 'The model is empty', data.merge('image' => nil)) if model.bounds.empty?
 
+      if args['auto'] == true && (kept = instead_of_auto)
+        return done.call(true, 'A large model: its picture is drawn when you press a view button', data.merge('image' => kept[0] && url(kept[0]), 'kept' => true))
+      end
       path = nil
       if kind == 'exploded' && house && names.size > 1
         want = names.include?(args['floor'].to_s) ? args['floor'].to_s : names.first

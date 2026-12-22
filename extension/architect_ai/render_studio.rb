@@ -1,6 +1,6 @@
 require 'json'
 require 'fileutils'
-require 'open3'
+autoload :Open3, 'open3' # read on first use, not at every SketchUp start
 require 'securerandom'
 require 'timeout'
 
