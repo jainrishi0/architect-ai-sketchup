@@ -96,6 +96,46 @@ def include_hull(alpha, boxes):
     return out, used
 
 
+def sam_parts(rgb, boxes):
+    """SAM 2.1's mask of the part inside each box (fractions x0 y0 x1 y1): its true outline, where the bounding rectangle of
+    include_hull also takes what lies between (the carpet seen past a leg). One bool array per box, None for a box SAM found
+    nothing in; None when SAM is not installed or fails (the rectangles then take over)."""
+    import subprocess
+
+    from PIL import Image
+
+    import furnimaker_mesh as fm
+
+    script = fm.sam_script()
+    if not script:
+        return None
+    w, h = rgb.size
+    px = [[b[0] * w, b[1] * h, b[2] * w, b[3] * h] for b in boxes]
+    with tempfile.TemporaryDirectory(prefix='fm_part_') as d:
+        src, pj = os.path.join(d, 'in.png'), os.path.join(d, 'p.json')
+        rgb.save(src)
+        with open(pj, 'w', encoding='utf-8') as f:
+            json.dump({'prompts': [{'name': f'part{i}', 'box': b} for i, b in enumerate(px)]}, f)
+        py = os.path.join(os.path.dirname(sys.executable), 'python.exe')  # pythonw has no stdout for the tool's JSON answer
+        try:
+            r = subprocess.run([py if os.path.isfile(py) else sys.executable, script, '--in', src, '--prompts', pj, '--out-dir', d], capture_output=True,
+                               text=True, timeout=300, creationflags=0x08000000 if os.name == 'nt' else 0)
+            res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
+            if not res.get('ok'):
+                raise RuntimeError(res.get('error') or f'exit {r.returncode}')
+            out = []
+            for b, m in zip(px, res['masks']):
+                a = np.asarray(Image.open(m['mask']).convert('L')) > 127
+                clip = np.zeros_like(a)  # the part is what lies in the drawn box, never what SAM joined to it outside
+                x0, y0, x1, y1 = (max(0, int(b[0]) - 2), max(0, int(b[1]) - 2), int(b[2]) + 3, int(b[3]) + 3)
+                clip[y0:y1, x0:x1] = a[y0:y1, x0:x1]
+                out.append(clip if clip.sum() >= 12 else None)
+            return out
+        except Exception as e:
+            print(f'SAM parts unavailable ({type(e).__name__}: {e})')
+            return None
+
+
 def add_polygons(alpha, polys):
     """Parts no pixel of the cut-out kept (a thin rail, a mesh tray): each polygon the owner drew (flat fractions x1 y1 x2 y2 ...
     of the whole picture, 3 or more points) is added to the subject."""
@@ -225,7 +265,15 @@ def remove_background(photo, out_dir, crop=None, include=None, add=None):
         for b in include:
             if not (len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1):
                 raise ValueError(f'include {b}: fractions 0-1 as x0 y0 x1 y1, left < right, top < bottom')
-        new, used = include_hull(np.asarray(cut.getchannel('A')), include)
+        new, used = np.asarray(cut.getchannel('A')).copy(), 0
+        parts = sam_parts(rgb, include) or [None] * len(include)
+        for b, part in zip(include, parts):
+            if part is not None:  # the part's own outline
+                new[part] = 255
+                used += 1
+            else:  # SAM found nothing there, or is not installed: the bounding rectangle of what was kept inside the box
+                new, n = include_hull(new, [b])
+                used += n
         cut = cut.copy()
         cut.putalpha(Image.fromarray(new, 'L'))
         if not used:
