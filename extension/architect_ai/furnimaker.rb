@@ -49,8 +49,7 @@ module ArchitectAI
     # the mesh script uses it when it is all there and falls back to TripoSR otherwise (FURNIMAKER_BACKEND=triposr forces TripoSR).
     def self.trellis_ready?
       root = ENV['TRELLIS2_ROOT'] || 'A:/AI_MODELS/trellis2'
-      tools = [ENV['ARCHITECT_AI_TOOLS'], File.expand_path('../../tools/ai_models', __dir__)].compact
-      ENV['FURNIMAKER_BACKEND'] != 'triposr' && tools.any? { |d| File.file?(File.join(d, 'trellis2_run.py')) } &&
+      ENV['FURNIMAKER_BACKEND'] != 'triposr' && TOOLS_DIR && File.file?(File.join(TOOLS_DIR, 'trellis2_run.py')) &&
         [File.join('.venv', 'Scripts', 'python.exe'), File.join('weights', 'trellis2-4b'),
          File.join('weights', 'dinov3', 'dinov3-vitl16-pretrain-lvd1689m', 'model.safetensors')].all? { |f| File.exist?(File.join(root, f)) }
     end
@@ -122,7 +121,20 @@ module ArchitectAI
       [job, File.join(job, file)]
     end
 
-    ENV_VARS = { 'HF_HOME' => File.join(HOME, 'hf'), 'U2NET_HOME' => File.join(HOME, 'u2net'), 'PYTHONIOENCODING' => 'utf-8' }.freeze
+    # tools/ai_models (BiRefNet, TRELLIS.2 runners): beside the extension in the repo; from the installed copy, beside the engine
+    # the install wrote into config.json. Without it the installed copy fell back to the plain cut-outs and to TripoSR.
+    TOOLS_DIR = begin
+      cands = [ENV['ARCHITECT_AI_TOOLS'], File.expand_path('../../tools/ai_models', __dir__)]
+      begin
+        cfg = JSON.parse(File.read(File.join(ENV['LOCALAPPDATA'].to_s, 'ArchitectAI', 'config.json')))
+        cands << File.join(File.dirname(cfg['engine_dir'].to_s), 'tools', 'ai_models') if cfg['engine_dir']
+      rescue StandardError
+        nil
+      end
+      cands.compact.find { |c| File.file?(File.join(c, 'birefnet_run.py')) }
+    end
+    ENV_VARS = { 'HF_HOME' => File.join(HOME, 'hf'), 'U2NET_HOME' => File.join(HOME, 'u2net'), 'PYTHONIOENCODING' => 'utf-8' }
+               .merge(TOOLS_DIR ? { 'ARCHITECT_AI_TOOLS' => File.expand_path(TOOLS_DIR) } : {}).freeze
 
     # The mesh process for a photo: [command, env, job folder, out path].
     # Things the owner marked as standing in front of the piece (up to 8 boxes, fractions x0 y0 x1 y1 of the photo): painted
