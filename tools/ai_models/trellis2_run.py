@@ -75,6 +75,98 @@ def load_input(inp, mask):
     return im
 
 
+SIDES = ("front", "back", "left", "right")
+
+
+def view_weights(x_t, names, temp=2.0, resolution=None):
+    """How much each named photo (front, back, left, right) steers each point of the model being sampled. One weight tensor
+    per name, summing to 1. x_t is the dense structure grid (B, C, D, H, W): a soft split by the side of the object the point
+    lies on. Or a sparse latent with .coords (N, 4), where the object's cells are known: a split by which photo sees the cell
+    first, so the two faces of a thin part (a back rest: cushion in front, panel behind) each follow their own photo, which a
+    split by position cannot do (the whole back rest lies in the back half)."""
+    import torch
+    if hasattr(x_t, "coords"):
+        c = x_t.coords.long()
+        r = int(c[:, 1:].max()) + 1
+
+        def order(along, a, b):  # -1 (first cell met from the low side of the axis) .. +1 (first met from the high side), per cell
+            line = (c[:, 0] * r + c[:, a]) * r + c[:, b]  # the cells on one line through the object, per batch item
+            idx = torch.argsort(line * r + c[:, along])
+            ls = line[idx]
+            start = torch.ones_like(ls, dtype=torch.bool)
+            start[1:] = ls[1:] != ls[:-1]
+            first = torch.cummax(torch.where(start, torch.arange(len(ls), device=ls.device), torch.zeros_like(ls)), 0).values
+            rank = torch.arange(len(ls), device=ls.device) - first
+            size = torch.zeros_like(ls).scatter_add_(0, torch.cumsum(start.long(), 0) - 1, torch.ones_like(ls))[torch.cumsum(start.long(), 0) - 1]
+            out = torch.empty(len(ls), device=ls.device)
+            out[idx] = (2 * rank - size + 1).float() / size.float()
+            return out
+
+        z, x = order(1, 2, 3), order(3, 1, 2)
+        temp, shape = temp * 2, (-1, 1)  # sharper: a cell is in front or it is not
+    else:
+        z = torch.linspace(-1, 1, x_t.shape[2], device=x_t.device).view(1, 1, -1, 1, 1).expand(1, 1, x_t.shape[2], 1, x_t.shape[4])
+        x = torch.linspace(-1, 1, x_t.shape[4], device=x_t.device).view(1, 1, 1, 1, -1).expand(1, 1, x_t.shape[2], 1, x_t.shape[4])
+        shape = (1, 1, x_t.shape[2], 1, x_t.shape[4])
+    side = {"front": z, "back": -z, "right": x, "left": -x}
+    w = torch.softmax(torch.stack([side[k].reshape(-1) for k in names], 0) * temp, 0)
+    return [w[i].reshape(shape).to(x_t.feats.dtype if hasattr(x_t, "feats") else x_t.dtype) for i in range(len(names))]
+
+
+class MultiView:
+    """A flow model that answers for several photos of one piece at once: asked with the front photo's features, it asks
+    the real model once per photo and blends the answers by side (view_weights). Any other features (the empty ones of
+    the guidance) pass straight through, so the samplers and their guidance work unchanged."""
+
+    def __init__(self, model, conds, names, calls, temp=2.0):
+        self.__dict__.update(model=model, conds=conds, names=names, calls=calls, temp=temp)
+
+    def __getattr__(self, k):
+        return getattr(self.__dict__["model"], k)
+
+    def __getitem__(self, i):  # the pipeline reads flow_model[0].in_channels from anything that is not an nn.Module
+        return self
+
+    def __call__(self, x_t, t, cond, *a, **k):
+        conds = self.conds.get(id(cond))
+        if conds is None:
+            return self.model(x_t, t, cond, *a, **k)
+        self.calls[0] += 1
+        acc = first = None
+        for c, w in zip(conds, view_weights(x_t, self.names, self.temp, getattr(self.model, "resolution", None))):
+            p = self.model(x_t, t, c, *a, **k)
+            first = p if first is None else first
+            f = (p.feats if hasattr(p, "feats") else p) * w
+            acc = f if acc is None else acc + f
+        return first.replace(feats=acc) if hasattr(first, "feats") else acc
+
+
+def run_multiview(pipe, images, seed, ptype):
+    """pipe.run for several photos of one piece: images = {'front': image, 'back'|'left'|'right': image, ...}, front first.
+    The pipeline runs as it is for the front photo; its flow models are wrapped (MultiView) for the run."""
+    names = list(images)
+    pre = {k: pipe.preprocess_image(im) for k, im in images.items()}
+    conds, keep, calls, get = {}, [], [0], pipe.get_cond
+
+    def get_cond(image, resolution, include_neg_cond=True):
+        out = get(image, resolution, include_neg_cond)
+        conds[id(out["cond"])] = [out["cond"]] + [get([pre[k]], resolution, False)["cond"] for k in names[1:]]
+        keep.append(out["cond"])  # alive for the run: its id is the key
+        return out
+
+    flows = {k: m for k, m in pipe.models.items() if "flow_model" in k}
+    try:
+        pipe.get_cond = get_cond
+        pipe.models.update({k: MultiView(m, conds, names, calls) for k, m in flows.items()})
+        mesh = pipe.run(pre["front"], seed=seed, pipeline_type=ptype, preprocess_image=False)[0]
+    finally:
+        pipe.models.update(flows)
+        del pipe.get_cond
+    if not calls[0]:
+        raise RuntimeError("the extra photos were not used: the flow models never saw the front photo's features")
+    return mesh
+
+
 def generate(a, im):
     import torch
     from trellis2.pipelines import Trellis2ImageTo3DPipeline
@@ -89,7 +181,8 @@ def generate(a, im):
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     ptype = a.pipeline_type or ("512" if a.low_vram else "1024_cascade")
-    mesh = pipe.run(im, seed=a.seed, pipeline_type=ptype)[0]
+    views = getattr(a, "views", None)
+    mesh = run_multiview(pipe, {"front": im, **views}, a.seed, ptype) if views else pipe.run(im, seed=a.seed, pipeline_type=ptype)[0]
     torch.cuda.synchronize()
     T["generate_s"] = round(time.time() - t0, 1)
     peak_gen = torch.cuda.max_memory_allocated() / 2**20
@@ -102,7 +195,7 @@ def generate(a, im):
     torch.cuda.synchronize()
     T["bake_s"] = round(time.time() - t0, 1)
     T["peak_vram_mb"] = round(max(peak_gen, torch.cuda.max_memory_allocated() / 2**20))
-    T["pipeline_type"], T["texture_size"] = ptype, tex
+    T["pipeline_type"], T["texture_size"], T["views"] = ptype, tex, ["front", *(views or {})]
     return glb, T
 
 
@@ -147,6 +240,22 @@ def selftest(no_gpu_run):
         if not os.path.isfile(p) or os.path.getsize(p) != f["bytes"] or (os.environ.get("TRELLIS2_FULL_HASH") and sha256(p) != f["sha256"]):
             bad.append(f["path"])
     r["checks"]["manifest_files_bad"] = bad
+    # several photos of one piece: the weights of the sides sum to 1 and favour their own side; the wrapped model blends
+    # by them and lets other features through untouched
+    grid = torch.zeros(1, 2, 4, 4, 4)
+    wf, wb = view_weights(grid, ["front", "back"])
+    assert torch.allclose(wf + wb, torch.ones_like(wf)) and wf[0, 0, -1, 0, 0] > 0.9 and wb[0, 0, 0, 0, 0] > 0.9
+    wl, wr = view_weights(grid, ["left", "right"])
+    assert wr[0, 0, 0, 0, -1] > 0.9 and wl[0, 0, 0, 0, 0] > 0.9
+    # a thin panel in the back half, 3 cells thick: its front layer follows the front photo, its back layer the back photo
+    panel = argparse.Namespace(coords=torch.tensor([[0, zz, yy, xx] for zz in (2, 3, 4) for yy in range(4) for xx in range(4)]), feats=torch.zeros(48, 1))
+    pf, pb = view_weights(panel, ["front", "back"])
+    assert pf[32:].min() > 0.9 and pb[:16].min() > 0.9 and abs(float(pf[16:32].mean()) - 0.5) < 0.01
+    fc, bc, other, calls = torch.ones(1), torch.ones(1) * 3, torch.ones(1) * 9, [0]
+    mv = MultiView(lambda x, t, c, **k: torch.ones_like(x) * c, {id(fc): [fc, bc]}, ["front", "back"], calls)
+    got = mv(grid, 0, fc)
+    assert calls[0] == 1 and abs(float(got[0, 0, -1, 0, 0]) - 1) < 0.2 and abs(float(got[0, 0, 0, 0, 0]) - 3) < 0.2 and float(mv(grid, 0, other).mean()) == 9
+    r["checks"]["multiview"] = "weights and blending ok"
     miss = dino_missing()
     r["checks"]["dinov3_missing"] = miss
     if bad:
@@ -169,6 +278,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp")
     ap.add_argument("--mask")
+    ap.add_argument("--view", nargs="+", action="append", metavar="SIDE IMAGE [MASK]",
+                    help="another photo of the same piece: back, left or right, its picture and (optional) its mask; --in is the front")
     ap.add_argument("--out-dir")
     ap.add_argument("--name", default="model")
     ap.add_argument("--format", default="glb", choices=["glb", "obj", "both"])
@@ -191,6 +302,11 @@ def main():
         if miss:
             emit({"ok": False, "tool": "trellis2", "error": f"DINOv3 missing {miss} in {DINO}; accept terms at {DINO_URL} and download them"}, 2)
         setup_paths()
+        a.views = {}
+        for v in a.view or []:
+            if len(v) not in (2, 3) or v[0] not in SIDES[1:] or v[0] in a.views:
+                raise ValueError(f"--view {' '.join(v)}: one of back, left, right (each once), a picture and an optional mask")
+            a.views[v[0]] = load_input(v[1], v[2] if len(v) == 3 else None)
         glb, T = generate(a, load_input(a.inp, a.mask))
         files = export(glb, a.out_dir, a.name, a.format)
         emit({"ok": True, "tool": "trellis2", "files": files, "vertices": int(len(glb.vertices)), "faces": int(len(glb.faces)), **T})

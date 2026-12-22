@@ -162,11 +162,22 @@ module ArchitectAI
       boxes.flat_map { |b| ['--occluder-box', *b.map { |v| v.to_f.round(4).to_s }] }
     end
 
-    def self.mesh_command(photo, size, faces, crop = nil, occluders = nil)
+    # More photos of the same piece, by the side they show ({'back' | 'left' | 'right' => path}), as --view flags: TRELLIS.2
+    # then builds those sides from the photos, not from a guess.
+    def self.view_args(views)
+      return [] if views.nil? || views == {}
+
+      ok = views.is_a?(Hash) && views.all? { |side, path| %w[back left right].include?(side.to_s) && File.file?(path.to_s) && path.to_s =~ PHOTO }
+      raise ArgumentError, 'views: photos of the back, left or right of the same piece (JPG, PNG, WebP, BMP)' unless ok
+
+      views.flat_map { |side, path| ['--view', side.to_s, File.expand_path(path.to_s)] }
+    end
+
+    def self.mesh_command(photo, size, faces, crop = nil, occluders = nil, views = nil)
       raise ArgumentError, 'the mesh route is not installed (A:/SKETCHUP/FurniMaker)' unless mesh_ready?
 
       photo, size = checked(photo, size)
-      args = crop_args(crop) + occluder_args(occluders)
+      args = crop_args(crop) + occluder_args(occluders) + view_args(views)
       job, out = new_job('mesh.json')
       [[python, SCRIPT, photo, out, '--size', *size.map { |v| v.round(1).to_s }, '--faces', faces.to_i.clamp(1000, 200_000).to_s] + args, ENV_VARS, job, out]
     end
@@ -182,13 +193,15 @@ module ArchitectAI
       [[python, DESIGN_SCRIPT, photo, kind, out] + args, ENV_VARS, job, out]
     end
 
-    def self.start_mesh(photo, size, faces, crop = nil, occluders = nil, &on_done) = start_job(*mesh_command(photo, size, faces, crop, occluders), &on_done)
+    def self.start_mesh(photo, size, faces, crop = nil, occluders = nil, views = nil, &on_done)
+      start_job(*mesh_command(photo, size, faces, crop, occluders, views), limit: 1200 + 600 * (views || {}).size, &on_done) # each photo more is more sampling
+    end
 
     def self.start_design(photo, kind, crop = nil, &on_done) = start_job(*design_command(photo, kind, crop), &on_done)
 
     # Start a route's process (SketchUp never waits on it); polls for the result file once a second and calls
-    # on_done(result, job) on SketchUp's thread. Gives up after 20 minutes.
-    def self.start_job(cmd, env, job, out, &on_done)
+    # on_done(result, job) on SketchUp's thread. Gives up after 20 minutes (limit, in seconds).
+    def self.start_job(cmd, env, job, out, limit: 1200, &on_done)
       log = File.join(job, 'log.txt')
       pid = HiddenSpawn.spawn(env, *cmd, out: log, err: %i[child out])
       waiter = HiddenSpawn.detach(pid)
@@ -196,7 +209,7 @@ module ArchitectAI
       timer = UI.start_timer(1.0, true) do
         result = if File.file?(out) then (JSON.parse(File.read(out)) rescue { 'ok' => false, 'error' => 'unreadable result' })
                  elsif !waiter.alive? && !File.file?(out) then { 'ok' => false, 'error' => "the process stopped without a result; see #{log}" }
-                 elsif Time.now - started > 1200 then { 'ok' => false, 'error' => "no result after 20 minutes; see #{log}" }
+                 elsif Time.now - started > limit then { 'ok' => false, 'error' => "no result after #{limit / 60} minutes; see #{log}" }
                  end
         if result
           UI.stop_timer(timer)
@@ -634,7 +647,7 @@ module ArchitectAI
         end
         reply(id, true, 'Reading the product page…', { 'done' => false })
       when 'make'
-        @busy = nil if @busy && Time.now - @busy_at > 1500 # a job that never answered (the 20-minute limit has passed)
+        @busy = nil if @busy && Time.now - @busy_at > 3300 # a job that never answered (the longest limit, 20 + 3 x 10 minutes, has passed)
         return reply(id, false, 'Already making a model: wait for it to finish', { 'done' => true }) if @busy
 
         @busy, @busy_at = id, Time.now # one GPU job at a time; cleared by that make's final reply
@@ -739,7 +752,7 @@ module ArchitectAI
         end
       end
       model = Sketchup.active_model
-      start_mesh(photo, size, DETAIL.fetch(a['detail'].to_s, DETAIL['standard']), a['crop'], a['occluders']) do |res, job|
+      start_mesh(photo, size, DETAIL.fetch(a['detail'].to_s, DETAIL['standard']), a['crop'], a['occluders'], a['views']) do |res, job|
         next reply(id, false, "Mesh: #{res['error']} (log: #{job})", { 'done' => true }) unless res['ok']
         next reply(id, false, 'The model changed while it was working: make it again in this one', { 'done' => true }) unless Sketchup.active_model.equal?(model)
 

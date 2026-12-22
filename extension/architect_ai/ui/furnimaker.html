@@ -34,6 +34,12 @@
       <button id="cut-add" aria-pressed="false" disabled title="A thin part nothing was kept of (a rail, a mesh tray): click its corners, then press this button again">Add a part…</button>
       <button id="cut-erase" aria-pressed="false" disabled title="Something kept that is not the piece (a leg's side face in a front view, a shadow): drag a box over it and it is cut away">Erase an area…</button>
       <button id="cut-clear" disabled>Clear parts</button></div>
+    <div class="actions" style="margin-top:8px" id="views" role="group" aria-label="More photos of the same piece"><span class="muted">Same piece from another side:</span>
+      <button data-side="back" disabled title="A photo of its back: the model's back is then built from it, not guessed (mesh route, TRELLIS.2)">Back…</button>
+      <button data-side="left" disabled title="A photo of its left side">Left…</button>
+      <button data-side="right" disabled title="A photo of its right side">Right…</button>
+      <button id="views-clear" disabled>Clear</button></div>
+    <p class="muted" id="views-state" role="status"></p>
     <p class="muted" id="cut-state" role="status"></p>
     <div id="cut-pic"></div>
     <p class="hint">Best: one piece, front or front three-quarter, even light.</p>
@@ -149,7 +155,7 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const FM = {
-  seq: Date.now(), handlers: {}, timers: {}, photo: null, sizes: {}, crop: null, front: [], marking: false, keepb: [], addp: [], eraseb: [], poly: [], mode: null, working: false, // ids unique across reopens
+  seq: Date.now(), handlers: {}, timers: {}, photo: null, sizes: {}, crop: null, front: [], marking: false, keepb: [], addp: [], eraseb: [], poly: [], mode: null, views: {}, working: false, // ids unique across reopens
   call(action, args, onReply) {
     const id = ++this.seq;
     this.handlers[id] = onReply || (() => {});
@@ -292,6 +298,12 @@ function cutState(text) { // parts for the background remover: kept boxes (the p
   });
   box.append(svg);
 }
+function viewsState() { // more photos of the same piece, by the side each shows
+  const sides = Object.keys(FM.views);
+  $("#views-clear").disabled = !sides.length;
+  document.querySelectorAll("#views [data-side]").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.side in FM.views)); });
+  $("#views-state").textContent = sides.length ? `${sides.map((s) => `${s}: ${FM.views[s].split(/[\\/]/).pop()}`).join(" · ")}. Each one adds about 3 to 4 minutes (mesh route).` : "";
+}
 function cropBox(box) { // drag a box on the photo: kept as fractions of the image
   const el = document.createElement("div");
   el.id = "crop";
@@ -356,6 +368,9 @@ function usePhoto(r) { // r = {text, data: {path, url}}
   $("#cut-go").disabled = FM.cutting || FM.working; // one job at a time
   $("#cut-pic").replaceChildren();
   cutState();
+  FM.views = {};
+  document.querySelectorAll("#views [data-side]").forEach((b) => { b.disabled = false; });
+  viewsState();
   $("#front-mark").disabled = false;
   frontState();
   $("#make").disabled = FM.working || FM.cutting; // a new photo during a make waits for it: one GPU job at a time
@@ -433,7 +448,7 @@ $("#make").addEventListener("click", () => {
   FM.working = true;
   ["#rebuild", "#resize", "#match"].forEach((s) => ($(s).disabled = true));
   const args = { photo: FM.photo, kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value,
-                 size: sizeOf(["#w", "#d", "#h"]), crop: FM.crop, occluders: FM.front };
+                 size: sizeOf(["#w", "#d", "#h"]), crop: FM.crop, occluders: FM.front, views: FM.views };
   FM.making = args.kind; // saved under the kind it was made as, even if the select changes meanwhile
   keep.set();
   $("#design-card").hidden = true;
@@ -488,6 +503,12 @@ $("#resize").addEventListener("click", () => {
 });
 $("#crop-clear").addEventListener("click", () => setCrop(null));
 $("#front-mark").addEventListener("click", () => { FM.marking = !FM.marking; if (FM.marking) { FM.mode = null; FM.poly = []; cutState(); } frontState(); });
+document.querySelectorAll("#views [data-side]").forEach((b) => b.addEventListener("click", () => FM.call("photo", {}, (r) => {
+  if (!r.ok) return log(false, r.text);
+  FM.views[b.dataset.side] = r.data.path;
+  viewsState();
+})));
+$("#views-clear").addEventListener("click", () => { FM.views = {}; viewsState(); });
 $("#cut-keep").addEventListener("click", () => { FM.mode = FM.mode === "keep" ? null : "keep"; FM.poly = []; FM.marking = false; frontState(); cutState(); });
 $("#cut-add").addEventListener("click", () => {
   if (FM.mode === "poly") { // finish: 3 corners or more make a part

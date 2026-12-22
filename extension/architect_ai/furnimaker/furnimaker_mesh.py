@@ -281,9 +281,10 @@ def trellis_script():
     return None
 
 
-def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42):
+def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42, views=None):
     """TRELLIS.2 (local, own venv on A:; about 6 to 7 minutes): the cut-out piece as a textured mesh. The cut-out is the
-    mask. Returns (trimesh mesh with UVs, texture PNG path, the tool's answer)."""
+    mask. views: more photos of the same piece, cut out, by side ({'back'|'left'|'right': RGBA}); the front photo alone
+    leaves the generator to guess the other sides. Returns (trimesh mesh with UVs, texture PNG path, the tool's answer)."""
     import subprocess
     import trimesh
     script = trellis_script()
@@ -301,7 +302,12 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
         cmd.append('--low-vram')
     if pipeline:
         cmd += ['--pipeline-type', pipeline]
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=3000,
+    for side, im in (views or {}).items():
+        vs, vm = os.path.join(d, f'view_{side}.png'), os.path.join(d, f'view_{side}_mask.png')
+        im.convert('RGB').save(vs)
+        im.getchannel('A').save(vm)
+        cmd += ['--view', side, vs, vm]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=3000 * (1 + len(views or {})),
                        creationflags=0x08000000 if os.name == 'nt' else 0)  # utf-8: the tool's progress bars are not cp1252
     try:
         res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
@@ -604,6 +610,8 @@ def main(argv=None):
     ap.add_argument('--occluder-box', type=float, nargs=4, action='append', metavar=('X0', 'Y0', 'X1', 'Y1'),
                     help='something in front of the piece, as a box in fractions of the whole photo; painted out first (repeatable)')
     ap.add_argument('--occluder', help='mask PNG (white = remove) of something crossing the piece; LaMa paints it out first (optional)')
+    ap.add_argument('--view', nargs=2, action='append', metavar=('SIDE', 'PHOTO'),
+                    help='another photo of the same piece, seen from its back, left or right (the main photo is its front)')
     ap.add_argument('--backend', choices=['auto', 'trellis', 'triposr'], default=os.environ.get('FURNIMAKER_BACKEND', 'auto'))
     ap.add_argument('--pipeline', choices=['512', '1024', '1024_cascade'], help='TRELLIS.2 pipeline (default 512 in low-VRAM mode)')
     ap.add_argument('--tsr', default=os.environ.get('FURNIMAKER_TSR', 'A:/SKETCHUP/FurniMaker/TripoSR'))
@@ -615,16 +623,22 @@ def main(argv=None):
         if not 1000 <= a.faces <= 200000:
             raise ValueError('faces must be 1000-200000')
         img, how = prepare_image(a.photo, a.crop, {'boxes': a.occluder_box, 'mask': a.occluder})
+        views = {}
+        for side, photo in a.view or []:  # more photos of the same piece: each cut out the same way, whole picture
+            if side not in ('back', 'left', 'right') or side in views:
+                raise ValueError(f'--view {side}: back, left or right, each once')
+            views[side] = prepare_image(photo)[0]
         job = os.path.dirname(os.path.abspath(a.out))
         out = None
         if a.backend in ('auto', 'trellis') and trellis_script():
             try:
-                print(f'TRELLIS.2: about 6 to 7 minutes ({a.pipeline or "512, low VRAM"})', flush=True)
-                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
+                print(f'TRELLIS.2: about {"6 to 7" if not views else f"{7 + 3 * len(views)} to {9 + 4 * len(views)}"} minutes ({a.pipeline or "512, low VRAM"}'
+                      f'{", " + str(1 + len(views)) + " photos" if views else ""})', flush=True)
+                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed, views=views)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
                        'face_mat': [0] * len(f), 'mats': [],
-                       'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2', fit=res.get('fit'),
+                       'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2', fit=res.get('fit'), views=['front', *views],
                                      trellis={k: res[k] for k in res if k.endswith('_s') or k in ('peak_vram_mb', 'pipeline_type', 'texture_size')},
                                      seconds=round(time.time() - t0, 1))}
             except Exception as e:
@@ -632,6 +646,8 @@ def main(argv=None):
                     raise
                 print(f'TRELLIS.2 failed ({type(e).__name__}: {e}); using TripoSR', flush=True)
         if out is None:
+            if views:
+                print('The extra photos are used by TRELLIS.2 only: this model is from the front photo alone', flush=True)
             mesh, device = photo_to_mesh(img, a.tsr, a.resolution)
             raw = len(mesh.faces)
             v, f, lab, mats, st = to_sketchup(mesh, a.size, a.faces, a.colours)
