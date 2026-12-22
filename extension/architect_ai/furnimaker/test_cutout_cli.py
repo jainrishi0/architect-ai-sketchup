@@ -131,6 +131,9 @@ ell = np.zeros((100, 100), bool)
 ell[10:90, 10:30] = True
 ell[70:90, 10:90] = True
 assert fc.straight_part(ell)[1] == 'kept'
+tri = np.fromfunction(lambda y, x: (y >= 20) & (y <= 80) & (x >= 10) & (x - 10 <= (y - 20) * 1.3), (100, 100))  # three-sided: its own outline
+q, how = fc.straight_part(tri)
+assert how == 'hull' and abs(int(q.sum()) - int(tri.sum())) <= 0.06 * tri.sum(), (how, int(q.sum()), int(tri.sum()))
 
 # 6 the command line always leaves its answer file, success or failure
 out = os.path.join(tmp, 'ans.json')

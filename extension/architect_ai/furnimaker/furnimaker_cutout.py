@@ -158,7 +158,10 @@ def _envelope(t, v, sign):
         if n > best:
             best, line = n, (a, b)
     if best < 0.5 * len(t):  # no straight run holds half the side (a corner rounded off in shadow): level or plumb, at its outer extent
-        line = (0.0, float(np.percentile(v, 97)))
+        ext = float(np.percentile(v, 97))
+        if (v >= ext - 3).mean() < 0.2:  # nor does it sit at its extent: the part has no side here (a three-sided part)
+            return None
+        line = (0.0, ext)
     return line[0] * sign, line[1] * sign
 
 
@@ -180,12 +183,18 @@ def straight_part(m):
             return None
         y = (a2 * b1 + b2) / d
         return (a1 * y + b1, y)
-    pts = [meet(L, T), meet(R, T), meet(R, B), meet(L, B)]
-    if any(p is None for p in pts):
-        return m, 'kept'
     from PIL import Image, ImageDraw
 
     h, w = m.shape
+    pts = None if None in (L, R, T, B) else [meet(L, T), meet(R, T), meet(R, B), meet(L, B)]
+    if pts is None or None in pts:  # not four-sided: its convex outline when it is convex (a triangle), else as it came
+        from scipy.spatial import ConvexHull
+
+        p = np.column_stack([xs, ys])
+        im = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(im).polygon([(float(x) + 0.5, float(y) + 0.5) for x, y in p[ConvexHull(p).vertices]], fill=255)
+        q = np.asarray(im) > 127
+        return (q, 'hull') if q.sum() <= 1.15 * m.sum() else (m, 'kept')
     im = Image.new('L', (w, h), 0)
     ImageDraw.Draw(im).polygon([(p[0] + 0.5, p[1] + 0.5) for p in pts], fill=255)
     q = np.asarray(im) > 127
