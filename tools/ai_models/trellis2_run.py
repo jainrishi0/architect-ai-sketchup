@@ -102,13 +102,19 @@ def view_weights(x_t, names, temp=2.0, resolution=None):
             out[idx] = (2 * rank - size + 1).float() / size.float()
             return out
 
-        z, x = order(1, 2, 3), order(3, 1, 2)
+        x, y = order(1, 2, 3), order(2, 1, 3)
         temp, shape = temp * 2, (-1, 1)  # sharper: a cell is in front or it is not
     else:
-        z = torch.linspace(-1, 1, x_t.shape[2], device=x_t.device).view(1, 1, -1, 1, 1).expand(1, 1, x_t.shape[2], 1, x_t.shape[4])
-        x = torch.linspace(-1, 1, x_t.shape[4], device=x_t.device).view(1, 1, 1, 1, -1).expand(1, 1, x_t.shape[2], 1, x_t.shape[4])
-        shape = (1, 1, x_t.shape[2], 1, x_t.shape[4])
-    side = {"front": z, "back": -z, "right": x, "left": -x}
+        d, h = x_t.shape[2], x_t.shape[3]
+        x = torch.linspace(-1, 1, d, device=x_t.device).view(1, 1, d, 1, 1).expand(1, 1, d, h, 1)
+        y = torch.linspace(-1, 1, h, device=x_t.device).view(1, 1, 1, h, 1).expand(1, 1, d, h, 1)
+        shape = (1, 1, d, h, 1)
+    # TRELLIS.2's own frame (cells are x, y, z; the grid's dims the same): x across, y deep with the front at its low end,
+    # z up. Seen from the front, the piece's right-hand side is at high x
+    # Measured on real furniture (a wood and leather armchair, 2026-12-22): with these sides the back of a two-photo model
+    # matches the real back (wood panel 0.87 against 0.65 from the front photo alone) and the model faces as a one-photo
+    # model does. A toy chair built from boxes came out broken with them: it is not what the generator was trained on.
+    side = {"front": -y, "back": y, "right": x, "left": -x}
     w = torch.softmax(torch.stack([side[k].reshape(-1) for k in names], 0) * temp, 0)
     return [w[i].reshape(shape).to(x_t.feats.dtype if hasattr(x_t, "feats") else x_t.dtype) for i in range(len(names))]
 
@@ -244,17 +250,17 @@ def selftest(no_gpu_run):
     # by them and lets other features through untouched
     grid = torch.zeros(1, 2, 4, 4, 4)
     wf, wb = view_weights(grid, ["front", "back"])
-    assert torch.allclose(wf + wb, torch.ones_like(wf)) and wf[0, 0, -1, 0, 0] > 0.9 and wb[0, 0, 0, 0, 0] > 0.9
+    assert torch.allclose(wf + wb, torch.ones_like(wf)) and wf[0, 0, 0, 0, 0] > 0.9 and wb[0, 0, 0, -1, 0] > 0.9  # front: low y
     wl, wr = view_weights(grid, ["left", "right"])
-    assert wr[0, 0, 0, 0, -1] > 0.9 and wl[0, 0, 0, 0, 0] > 0.9
+    assert wr[0, 0, -1, 0, 0] > 0.9 and wl[0, 0, 0, 0, 0] > 0.9  # right: high x
     # a thin panel in the back half, 3 cells thick: its front layer follows the front photo, its back layer the back photo
-    panel = argparse.Namespace(coords=torch.tensor([[0, zz, yy, xx] for zz in (2, 3, 4) for yy in range(4) for xx in range(4)]), feats=torch.zeros(48, 1))
+    panel = argparse.Namespace(coords=torch.tensor([[0, xx, yy, zz] for yy in (2, 3, 4) for xx in range(4) for zz in range(4)]), feats=torch.zeros(48, 1))
     pf, pb = view_weights(panel, ["front", "back"])
-    assert pf[32:].min() > 0.9 and pb[:16].min() > 0.9 and abs(float(pf[16:32].mean()) - 0.5) < 0.01
+    assert pf[:16].min() > 0.9 and pb[32:].min() > 0.9 and abs(float(pf[16:32].mean()) - 0.5) < 0.01
     fc, bc, other, calls = torch.ones(1), torch.ones(1) * 3, torch.ones(1) * 9, [0]
     mv = MultiView(lambda x, t, c, **k: torch.ones_like(x) * c, {id(fc): [fc, bc]}, ["front", "back"], calls)
     got = mv(grid, 0, fc)
-    assert calls[0] == 1 and abs(float(got[0, 0, -1, 0, 0]) - 1) < 0.2 and abs(float(got[0, 0, 0, 0, 0]) - 3) < 0.2 and float(mv(grid, 0, other).mean()) == 9
+    assert calls[0] == 1 and abs(float(got[0, 0, 0, 0, 0]) - 1) < 0.2 and abs(float(got[0, 0, 0, -1, 0]) - 3) < 0.2 and float(mv(grid, 0, other).mean()) == 9
     r["checks"]["multiview"] = "weights and blending ok"
     miss = dino_missing()
     r["checks"]["dinov3_missing"] = miss

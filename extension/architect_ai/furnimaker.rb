@@ -209,7 +209,9 @@ module ArchitectAI
       timer = UI.start_timer(1.0, true) do
         result = if File.file?(out) then (JSON.parse(File.read(out)) rescue { 'ok' => false, 'error' => 'unreadable result' })
                  elsif !waiter.alive? && !File.file?(out) then { 'ok' => false, 'error' => "the process stopped without a result; see #{log}" }
-                 elsif Time.now - started > limit then { 'ok' => false, 'error' => "no result after #{limit / 60} minutes; see #{log}" }
+                 elsif Time.now - started > limit
+                   HiddenSpawn.kill(pid, tree: true) # with every process under it: left alive, it holds the GPU against the next job
+                   { 'ok' => false, 'error' => "no result after #{limit / 60} minutes; see #{log}" }
                  end
         if result
           UI.stop_timer(timer)
@@ -765,8 +767,10 @@ module ArchitectAI
           next reply(id, false, "Building it in SketchUp failed: #{e.class}: #{e.message}", { 'done' => true })
         end
         s = res['stats']
+        lost = Array(s['ignored_views'])
+        lost = lost.empty? ? '' : " The #{lost.join(', ')} photo#{lost.size > 1 ? 's were' : ' was'} not used: TRELLIS.2 did not run, so this model is from the front photo alone."
         reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['texture'] ? 'textured (TRELLIS.2)' : "#{res['mats'].size} colours"}, #{size_text(size).join(' x ')}, " \
-                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])} Click to place it; change its size below, then save it to the library.",
+                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost} Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
       wait = trellis_ready? ? 'TRELLIS.2 is making a textured model on the GPU from the photo: this takes about 6 to 7 minutes. SketchUp stays usable, and the model appears here when it is done…' :

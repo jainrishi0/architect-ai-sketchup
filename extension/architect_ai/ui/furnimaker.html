@@ -36,8 +36,8 @@
       <button id="cut-clear" disabled>Clear parts</button></div>
     <div class="actions" style="margin-top:8px" id="views" role="group" aria-label="More photos of the same piece"><span class="muted">Same piece from another side:</span>
       <button data-side="back" disabled title="A photo of its back: the model's back is then built from it, not guessed (mesh route, TRELLIS.2)">Back…</button>
-      <button data-side="left" disabled title="A photo of its left side">Left…</button>
-      <button data-side="right" disabled title="A photo of its right side">Right…</button>
+      <button data-side="left" disabled title="A photo of the side that is on your left in the front photo">Left…</button>
+      <button data-side="right" disabled title="A photo of the side that is on your right in the front photo">Right…</button>
       <button id="views-clear" disabled>Clear</button></div>
     <p class="muted" id="views-state" role="status"></p>
     <p class="muted" id="cut-state" role="status"></p>
@@ -449,6 +449,7 @@ $("#make").addEventListener("click", () => {
   ["#rebuild", "#resize", "#match"].forEach((s) => ($(s).disabled = true));
   const args = { photo: FM.photo, kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value,
                  size: sizeOf(["#w", "#d", "#h"]), crop: FM.crop, occluders: FM.front, views: FM.views };
+  if (Object.keys(FM.views).length && ["design", "parametric"].includes(args.route)) log(true, "The other-side photos are used by the mesh route only: this route reads the front photo.");
   FM.making = args.kind; // saved under the kind it was made as, even if the select changes meanwhile
   keep.set();
   $("#design-card").hidden = true;

@@ -307,14 +307,32 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
         im.convert('RGB').save(vs)
         im.getchannel('A').save(vm)
         cmd += ['--view', side, vs, vm]
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=3000 * (1 + len(views or {})),
-                       creationflags=0x08000000 if os.name == 'nt' else 0)  # utf-8: the tool's progress bars are not cp1252
-    try:
-        res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
-    except ValueError:
-        res = {}
+    flags = 0x08000000 if os.name == 'nt' else 0
+    limit = 1100 + 550 * len(views or {})  # under the extension's own wait (1200 s + 600 a photo), so this one answers first
+    t_end = time.time() + limit
+    for attempt in (1, 2):
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+                             creationflags=flags)  # utf-8: the tool's progress bars are not cp1252
+        try:
+            so, se = p.communicate(timeout=max(60, t_end - time.time()))
+        except subprocess.TimeoutExpired:
+            # the tool restarts itself in its own environment: the whole tree goes, or the model stays on the GPU
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True, creationflags=flags)
+            else:
+                p.kill()
+            p.communicate()
+            raise RuntimeError(f'TRELLIS.2 gave no result in {limit // 60} minutes')
+        try:
+            res = json.loads((so.strip().splitlines() or ['{}'])[-1])
+        except ValueError:
+            res = {}
+        if res or attempt == 2:
+            break
+        # no answer at all: its model loading died (seen about one start in three on this computer); once more
+        print(f'TRELLIS.2 stopped without an answer (exit {p.returncode}); starting it once more', flush=True)
     if not res.get('ok'):
-        raise RuntimeError(res.get('error') or f'TRELLIS.2 failed (exit {r.returncode}): {(r.stderr or r.stdout)[-300:]}')
+        raise RuntimeError(res.get('error') or f'TRELLIS.2 failed (exit {p.returncode}): {(se or so)[-300:]}')
     mesh, tex = load_textured(res['files'][0])
     if mesh is None:
         raise RuntimeError('TRELLIS.2 gave no texture')
@@ -652,7 +670,8 @@ def main(argv=None):
             raw = len(mesh.faces)
             v, f, lab, mats, st = to_sketchup(mesh, a.size, a.faces, a.colours)
             out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'face_mat': lab, 'mats': mats,
-                   'stats': dict(st, raw_faces=raw, faces=len(f), verts=len(v), device=device, cut_out=how, backend='triposr', seconds=round(time.time() - t0, 1))}
+                   'stats': dict(st, raw_faces=raw, faces=len(f), verts=len(v), device=device, cut_out=how, backend='triposr', views=['front'], ignored_views=list(views),
+                                 seconds=round(time.time() - t0, 1))}
     except Exception as e: # the extension shows the reason
         out = {'ok': False, 'error': f'{type(e).__name__}: {e}', 'stats': {'seconds': round(time.time() - t0, 1)}}
     tmp = a.out + '.part'
