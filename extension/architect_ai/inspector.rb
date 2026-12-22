@@ -200,21 +200,23 @@ module ArchitectAI
       nil
     end
 
-    THUMB_FACES = 150_000 # above this SketchUp's redraw of the thumbnail takes seconds: its stored one is shown
+    THUMB_FACES = 150_000 # above this SketchUp's redraw of the thumbnail takes seconds: redraw leaves the picture as it is
     @thumbs = {}
 
-    # The redraw cost 1 s on a 67,000-face bed, at every click. The picture is kept until the model changes
-    # (ModelWatch), so clicking between objects redraws nothing.
     def self.face_count(defn, memo = {})
       memo[defn] ||= defn.entities.sum { |e| e.is_a?(Sketchup::Face) ? 1 : instance?(e) ? face_count(e.definition, memo) : 0 }
     end
 
+    # SketchUp's stored picture of the object, written once and kept until the model changes (ModelWatch). It is never
+    # redrawn here: refresh_thumbnail records an undo step of its own and empties the redo list (measured: after a
+    # build the first Ctrl+Z did nothing, and Ctrl+Y after an undo was lost), and took 1 s on a 67,000-face bed.
+    # So the picture does not follow a change made by hand in SketchUp, nor other objects repainted by a model-wide
+    # material replace: only redraw (below) updates it.
     def self.object_thumb(inst)
       FileUtils.mkdir_p(DIR)
       d = inst.definition
       file = File.join(DIR, "obj_#{Process.pid}_#{d.entityID}.png") # this SketchUp's own: a second one open has the same ids
       unless @thumbs[file] && File.file?(file)
-        d.refresh_thumbnail if face_count(d) < THUMB_FACES
         d.save_thumbnail(file)
         @thumbs[file] = (Time.now.to_f * 1000).to_i
       end
@@ -225,6 +227,20 @@ module ArchitectAI
     end
 
     def self.thumbs_stale = @thumbs.clear
+
+    # After our own change to an object's look (its materials): its picture is redrawn, merged into that change's undo step.
+    def self.redraw(inst)
+      return unless inst.valid? && face_count(inst.definition) < THUMB_FACES
+
+      model.start_operation('Object picture', true, false, true) # transparent: one Ctrl+Z still takes the change back
+      begin
+        inst.definition.refresh_thumbnail
+      ensure
+        model.commit_operation # never aborted: an abort would take the merged material change back with it
+      end
+    rescue StandardError => e
+      warn "ARCHITECT AI object picture: #{e.class}: #{e.message}"
+    end
 
     def self.data(inst)
       m = measure(inst)
@@ -475,6 +491,7 @@ module ArchitectAI
             elsif to.nil? || to == from
               done.call(false, to ? "#{from.display_name} is already that material" : "The library material #{args['to']} could not be made", data(inst))
             else
+              redraw(inst)
               where = scope == 'object' ? "on #{label(inst)}" : "everywhere in the model except structure and locked objects (#{outside} outside #{label(inst)}, #{skipped} object(s) left as they are)"
               done.call(true, "#{from.display_name} replaced by #{to.display_name} #{where} (#{n} painted part(s))",
                         data(inst).merge('replaced' => n, 'scope' => scope, 'material' => to.name, 'outside_selection' => outside, 'skipped' => skipped))
@@ -563,6 +580,7 @@ module ArchitectAI
         state.delete(mat.name) if new == UV_DEFAULT
         state.empty? ? inst.delete_attribute(DICT, UV_KEY) : inst.set_attribute(DICT, UV_KEY, JSON.generate(state))
       end
+      redraw(inst)
       note = skipped.zero? ? '' : "; #{skipped} face(s) with a distorted texture left as they were"
       done.call(true, "#{mat.display_name} on #{label(inst)}: turned #{new['angle_deg'].round(1)} deg, moved #{new['offset_u_pct'].round(1)} / #{new['offset_v_pct'].round(1)} %, " \
                       "scaled #{new['scale_u_pct'].round(1)} / #{new['scale_v_pct'].round(1)} % on #{moved} face(s)#{note}",

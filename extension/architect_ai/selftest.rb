@@ -326,7 +326,7 @@ module ArchitectAI
           want = %w[initialize model_info_ok status_ok eval_refused file_arg_refused unlisted_refused wrong_token no_token oversize garbage]
           failed = want.reject { |k| r[k] == true }
           tools = r['tools'] || []
-          ok = started && addr == '127.0.0.1' && failed.empty? && tools.sort == MCP::TOOLS.keys.sort && gone && !r['crash']
+          ok = started && addr == '127.0.0.1' && failed.empty? && tools.sort == MCP.tools.keys.sort && tools.any? { |t| t.start_with?('proc_') } && gone && !r['crash']
           check('mcp_bridge', ok, "bound #{addr}:#{MCP::PORT}; #{tools.size} tools over MCP; security checks failed: #{failed}; " \
                                   "token file removed on stop #{gone}#{r['crash'] ? "; client crash #{r['crash']} #{r['stderr']}" : ''}")
           nxt.call
@@ -398,7 +398,7 @@ module ArchitectAI
             end
           end
           detail = "motion: #{tested} families, #{parts} moving parts, failures #{bad.first(4)}; "                    "#{units.size} families built (#{units.map { |u| u.name.sub(/\A(Door|Window) - /, '') }.join(', ')}); #{leaves.size} parts, "                    "not solid: #{open.map { |gr| gr.name.empty? ? gr.definition.name : gr.name }.first(6)}; close-ups in #{dir}"
-          ok = units.size == 16 && open.empty? && tested == 14 && bad.empty?
+          ok = units.size >= 18 && open.empty? && tested >= 16 && bad.empty? # at least today's counts: the library grows
           model.start_operation('remove gallery', true)
           root.erase!
           model.commit_operation
@@ -417,8 +417,8 @@ module ArchitectAI
           info = Panel.ui_info || {}
           tabs = info['tabs'] || []
           off = tabs.zip(info['available'] || []).reject { |_, a| a }.map(&:first)
-          ok = Panel.visible? && tabs.size == 10 && off.empty? && # AI13: + Dashboard # AI1: the AI Design tab has the house workspace (no model needed)
-               info['swatches'].to_i == 78 && # 60 + 14 ambientCG finishes (2026-11-09) + the sheer curtain (2026-11-10) + fluted, frosted glass, EPDM seal (AI7-M3)
+          ok = Panel.visible? && tabs.size >= 18 && off.empty? && # AI13: + Dashboard # AI1: the AI Design tab has the house workspace (no model needed)
+               info['swatches'].to_i >= 90 && # at least the 90 of 2026-12-23
                info['room_types'].to_i == 5 && info['items'].to_i == 10 && info['units_dialog'] == true
           [ok, "auto-opened=#{Panel.visible?}, modules=#{tabs.size} (#{tabs.join(', ')}), unavailable=#{off}, " \
                "materials=#{info['swatches']}, room types=#{info['room_types']}, furniture=#{info['items']}, " \
@@ -435,7 +435,7 @@ module ArchitectAI
         sync('installed_and_loaded') do
           ext = Sketchup.extensions['ARCHITECT AI']
           tb = TOOLBAR
-          [ext&.loaded? && tb.count == 5 && tb.visible?, "extension loaded=#{ext&.loaded?}, toolbar buttons=#{tb.count}, visible=#{tb.visible?}"]
+          [ext&.loaded? && tb.count >= 9 && tb.visible?, "extension loaded=#{ext&.loaded?}, toolbar buttons=#{tb.count}, visible=#{tb.visible?}"]
         end,
         # --- Project units: mandatory for new projects, existing projects untouched ---
         ->(nxt) do
@@ -688,7 +688,7 @@ module ArchitectAI
               long = grain.reject { |_, r| r == :end }
               model.abort_operation
               grain_good = long.size == 4 && long.all? { |_, r| r }
-              check('pbr_materials', bad.empty? && textured == 51 && again,
+              check('pbr_materials', bad.empty? && textured >= 54 && again,
                     "#{lib.size} materials, #{textured} textured (Poly Haven + ambientCG, CC0), problems: #{bad.first(6)}")
               check('wood_grain', grain_good, "long faces with grain along the length at true scale: #{long.inspect}")
               nxt.call
@@ -1092,7 +1092,7 @@ module ArchitectAI
       [
         sync('studio_panel') do
           info = Panel.ui_info || {}
-          [info['studio_templates'].to_i == 17 && info['studio_fields'].to_i.positive?, # 12 F0-F3 + desk, office chair, bookcase, coffee table, curved sofa (AI5)
+          [info['studio_templates'].to_i >= 87 && info['studio_fields'].to_i.positive?, # at least the 87 types of 2026-12-23
            "Furniture Studio lists #{info['studio_templates']} furniture types; form fields #{info['studio_fields']}"]
         end,
         ->(nxt) do
@@ -1155,7 +1155,7 @@ module ArchitectAI
             path = File.join(OUT_DIR, 'selftest_furniture_schedule.csv')
             Actions::PUBLIC['furniture_schedule_export'].call('path' => path) do |ok2, _t|
               check('studio_furniture_schedule', ok && ok2 && (%w[Board Material Hardware Upholstery] - sections).empty? &&
-                                                 bases.sort == %w[estimate fabrication] && File.size?(path),
+                                                 (%w[estimate fabrication] - bases).empty? && (bases - %w[estimate fabrication calculated]).empty? && File.size?(path),
                     "#{text}; sections #{sections.join(', ')}; bases #{bases.join(', ')}; CSV #{File.size?(path)} bytes")
               nxt.call
             end

@@ -62,7 +62,7 @@
             <option value="drawings">Drawings (plans, elevations, views)</option><option value="render">A render</option>
           </select>
           <div id="cmd-form-chips" class="row wrap"></div>
-          <textarea id="cmd-form-text" rows="3" maxlength="4000" placeholder="Say what, how and what to follow, e.g. 3 BHK on 30 x 50 ft, east facing, 230 mm outer walls, Vastu, Japandi"></textarea>
+          <textarea id="cmd-form-text" aria-label="What to design" rows="3" maxlength="4000" placeholder="Say what, how and what to follow, e.g. 3 BHK on 30 x 50 ft, east facing, 230 mm outer walls, Vastu, Japandi"></textarea>
           <div class="row"><button class="primary" id="cmd-form-go">Plan it</button></div>
         </div>
         <div id="cmd-question" class="cmd-question" hidden>
@@ -108,7 +108,7 @@
         <h2>Dashboard</h2>
         <p class="hint">Health of the engine and the local AI, your recent projects, this project's progress, recent activity,
           warnings and backups. Nothing is installed or changed from here.</p>
-        <div class="row"><input id="dash-search" placeholder="Search projects"><button class="primary" id="dash-refresh">Refresh</button></div>
+        <div class="row"><input id="dash-search" aria-label="Search projects" placeholder="Search projects"><button class="primary" id="dash-refresh">Refresh</button></div>
         <div id="dash-health"></div>
         <div id="dash-current"></div>
         <div id="dash-projects"></div>
