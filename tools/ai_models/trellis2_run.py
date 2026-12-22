@@ -78,7 +78,7 @@ def load_input(inp, mask):
 SIDES = ("front", "back", "left", "right")
 
 
-def view_weights(x_t, names, temp=2.0, resolution=None):
+def view_weights(x_t, names, temp=2.0):
     """How much each named photo (front, back, left, right) steers each point of the model being sampled. One weight tensor
     per name, summing to 1. x_t is the dense structure grid (B, C, D, H, W): a soft split by the side of the object the point
     lies on. Or a sparse latent with .coords (N, 4), where the object's cells are known: a split by which photo sees the cell
@@ -139,7 +139,7 @@ class MultiView:
             return self.model(x_t, t, cond, *a, **k)
         self.calls[0] += 1
         acc = first = None
-        for c, w in zip(conds, view_weights(x_t, self.names, self.temp, getattr(self.model, "resolution", None))):
+        for c, w in zip(conds, view_weights(x_t, self.names, self.temp)):
             p = self.model(x_t, t, c, *a, **k)
             first = p if first is None else first
             f = (p.feats if hasattr(p, "feats") else p) * w
@@ -257,6 +257,9 @@ def selftest(no_gpu_run):
     panel = argparse.Namespace(coords=torch.tensor([[0, xx, yy, zz] for yy in (2, 3, 4) for xx in range(4) for zz in range(4)]), feats=torch.zeros(48, 1))
     pf, pb = view_weights(panel, ["front", "back"])
     assert pf[:16].min() > 0.9 and pb[32:].min() > 0.9 and abs(float(pf[16:32].mean()) - 0.5) < 0.01
+    arm = argparse.Namespace(coords=torch.tensor([[0, xx, yy, zz] for xx in (2, 3, 4) for yy in range(4) for zz in range(4)]), feats=torch.zeros(48, 1))
+    pl, pr = view_weights(arm, ["left", "right"])  # the same panel turned: its low-x layer is the left side, its high-x layer the right
+    assert pl[:16].min() > 0.9 and pr[32:].min() > 0.9
     fc, bc, other, calls = torch.ones(1), torch.ones(1) * 3, torch.ones(1) * 9, [0]
     mv = MultiView(lambda x, t, c, **k: torch.ones_like(x) * c, {id(fc): [fc, bc]}, ["front", "back"], calls)
     got = mv(grid, 0, fc)

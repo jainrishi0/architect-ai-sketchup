@@ -449,7 +449,6 @@ $("#make").addEventListener("click", () => {
   ["#rebuild", "#resize", "#match"].forEach((s) => ($(s).disabled = true));
   const args = { photo: FM.photo, kind: $("#kind").value, route: $("#route").value, detail: $("#detail").value,
                  size: sizeOf(["#w", "#d", "#h"]), crop: FM.crop, occluders: FM.front, views: FM.views };
-  if (Object.keys(FM.views).length && ["design", "parametric"].includes(args.route)) log(true, "The other-side photos are used by the mesh route only: this route reads the front photo.");
   FM.making = args.kind; // saved under the kind it was made as, even if the select changes meanwhile
   keep.set();
   $("#design-card").hidden = true;

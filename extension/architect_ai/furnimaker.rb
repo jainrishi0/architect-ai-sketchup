@@ -735,6 +735,9 @@ module ArchitectAI
 
       photo, size = checked(a['photo'], a['size'])
       route = route_for(kind, a['route'].to_s)
+      views = a['views'].is_a?(Hash) ? a['views'] : {}
+      # said here, where the route is known: "Automatic" picks design or parametric for some kinds
+      reply(id, true, 'The other-side photos are used by the mesh route only: this route reads the front photo.', { 'done' => false }) if !views.empty? && route != 'mesh'
       if route == 'design'
         fits!(kind, { 'arms' => 'none' }, size) # the general minimum; arms, once read, need 420 high (the build says so)
         model = Sketchup.active_model
@@ -773,7 +776,8 @@ module ArchitectAI
                         "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost} Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
-      wait = trellis_ready? ? 'TRELLIS.2 is making a textured model on the GPU from the photo: this takes about 6 to 7 minutes. SketchUp stays usable, and the model appears here when it is done…' :
+      mins = views.empty? ? '6 to 7' : "#{7 + 3 * views.size} to #{9 + 4 * views.size}"
+      wait = trellis_ready? ? "TRELLIS.2 is making a textured model on the GPU from #{views.empty? ? 'the photo' : "#{views.size + 1} photos"}: this takes about #{mins} minutes. SketchUp stays usable, and the model appears here when it is done…" :
                               'Working on the GPU: background off, shape from the photo, then a light SketchUp model (about a minute)…'
       reply(id, true, wait, { 'route' => 'mesh', 'done' => false })
     end

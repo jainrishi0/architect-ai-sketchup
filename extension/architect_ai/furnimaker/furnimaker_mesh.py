@@ -281,10 +281,12 @@ def trellis_script():
     return None
 
 
-def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42, views=None):
+def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42, views=None, t_end=None):
     """TRELLIS.2 (local, own venv on A:; about 6 to 7 minutes): the cut-out piece as a textured mesh. The cut-out is the
     mask. views: more photos of the same piece, cut out, by side ({'back'|'left'|'right': RGBA}); the front photo alone
-    leaves the generator to guess the other sides. Returns (trimesh mesh with UVs, texture PNG path, the tool's answer)."""
+    leaves the generator to guess the other sides. t_end: the clock time by which the whole script must have answered (the
+    extension stops waiting then); the generator and the fit share what is left. Returns (trimesh mesh with UVs, texture PNG
+    path, the tool's answer)."""
     import subprocess
     import trimesh
     script = trellis_script()
@@ -309,12 +311,12 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
         cmd += ['--view', side, vs, vm]
     flags = 0x08000000 if os.name == 'nt' else 0
     limit = 1100 + 550 * len(views or {})  # under the extension's own wait (1200 s + 600 a photo), so this one answers first
-    t_end = time.time() + limit
+    t_stop = t_end - 200 if t_end else time.time() + limit  # 200 s kept for the fit, or for TripoSR when this fails
     for attempt in (1, 2):
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
                              creationflags=flags)  # utf-8: the tool's progress bars are not cp1252
         try:
-            so, se = p.communicate(timeout=max(60, t_end - time.time()))
+            so, se = p.communicate(timeout=max(60, t_stop - time.time()))
         except subprocess.TimeoutExpired:
             # the tool restarts itself in its own environment: the whole tree goes, or the model stays on the GPU
             if os.name == 'nt':
@@ -327,7 +329,7 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
             res = json.loads((so.strip().splitlines() or ['{}'])[-1])
         except ValueError:
             res = {}
-        if res or attempt == 2:
+        if res or attempt == 2 or t_stop - time.time() < 0.6 * limit:  # a second try only with time for a whole run
             break
         # no answer at all: its model loading died (seen about one start in three on this computer); once more
         print(f'TRELLIS.2 stopped without an answer (exit {p.returncode}); starting it once more', flush=True)
@@ -340,7 +342,7 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
     # does not show, colours off from the photo's. Kept as the generator made it when that cannot run, and said so.
     res['fit'] = {'done': False}
     try:
-        fitted, note = studio3d_fit(res['files'][0], src, mask, d)
+        fitted, note = studio3d_fit(res['files'][0], src, mask, d, timeout=max(30, min(900, t_end - time.time() - 20)) if t_end else 900)
         if fitted:
             m2, t2 = load_textured(fitted)
             if m2 is not None and len(m2.faces) >= 0.3 * len(mesh.faces):
@@ -369,7 +371,7 @@ def load_textured(path):
     return mesh, tex
 
 
-def studio3d_fit(glb, photo, mask, d):
+def studio3d_fit(glb, photo, mask, d, timeout=900):
     """studio3d.py (beside trellis2_run.py) in a background Blender: parts split, ground plate off, fitted to the photo,
     joined again, written as piece_fit.glb. Returns (path, what it did) or (None, why not)."""
     import glob
@@ -388,7 +390,7 @@ def studio3d_fit(glb, photo, mask, d):
     with open(ops_file, 'w', encoding='utf-8') as fh:
         json.dump(ops, fh)
     subprocess.run([blender, '-b', '--factory-startup', '-P', script, '--', glb, out, '--ops', ops_file, '--report', report],
-                   capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=900, creationflags=0x08000000 if os.name == 'nt' else 0)
+                   capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, creationflags=0x08000000 if os.name == 'nt' else 0)
     if not os.path.isfile(report):
         return None, 'Blender wrote no report'
     with open(report, encoding='utf-8') as fh:
@@ -652,7 +654,7 @@ def main(argv=None):
             try:
                 print(f'TRELLIS.2: about {"6 to 7" if not views else f"{7 + 3 * len(views)} to {9 + 4 * len(views)}"} minutes ({a.pipeline or "512, low VRAM"}'
                       f'{", " + str(1 + len(views)) + " photos" if views else ""})', flush=True)
-                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed, views=views)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
+                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed, views=views, t_end=t0 + 1150 + 600 * len(views))  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
                        'face_mat': [0] * len(f), 'mats': [],
