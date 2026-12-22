@@ -165,12 +165,25 @@ def _envelope(t, v, sign):
     return line[0] * sign, line[1] * sign
 
 
-def straight_part(m):
+def _fill(polys, w, h, k=4):
+    """Polygons (each a list of pixel points) as one soft 0-255 mask: drawn k times larger and reduced, so a slanted edge is
+    smooth, not stepped. Drawn together, so two that share an edge leave no half-transparent seam between them."""
+    from PIL import Image, ImageDraw
+
+    im = Image.new('L', (w * k, h * k), 0)
+    for pts in polys:
+        ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in pts], fill=255)
+    return np.asarray(im.resize((w, h), Image.BOX))
+
+
+def straight_part(m, soft=False):
     """A part's mask with straight sides: the four-sided shape through its outer edges when the part is one (a leg, a panel),
-    else the mask as it is. Returns (mask, how)."""
+    else the mask as it is. Returns (mask, how); soft: the mask as 0-255 with smooth edges, for the cut-out's alpha."""
+    out = (lambda q, s: s) if soft else (lambda q, s: q)
+    as_is = m.astype(np.uint8) * 255 if soft else m
     ys, xs = np.nonzero(m)
     if len(ys) < 30:
-        return m, 'small'
+        return as_is, 'small'
     rows, cols = np.unique(ys), np.unique(xs)
     lo_x = np.array([xs[ys == r].min() for r in rows]); hi_x = np.array([xs[ys == r].max() for r in rows])
     lo_y = np.array([ys[xs == c].min() for c in cols]); hi_y = np.array([ys[xs == c].max() for c in cols])
@@ -183,40 +196,33 @@ def straight_part(m):
             return None
         y = (a2 * b1 + b2) / d
         return (a1 * y + b1, y)
-    from PIL import Image, ImageDraw
-
     h, w = m.shape
     pts = None if None in (L, R, T, B) else [meet(L, T), meet(R, T), meet(R, B), meet(L, B)]
     if pts is None or None in pts:  # not four-sided: its convex outline when it is convex (a triangle), else as it came
         from scipy.spatial import ConvexHull
 
         p = np.column_stack([xs, ys])
-        im = Image.new('L', (w, h), 0)
-        ImageDraw.Draw(im).polygon([(float(x) + 0.5, float(y) + 0.5) for x, y in p[ConvexHull(p).vertices]], fill=255)
-        q = np.asarray(im) > 127
-        return (q, 'hull') if q.sum() <= 1.15 * m.sum() else (m, 'kept')
-    im = Image.new('L', (w, h), 0)
-    ImageDraw.Draw(im).polygon([(p[0] + 0.5, p[1] + 0.5) for p in pts], fill=255)
-    q = np.asarray(im) > 127
-    box = np.zeros_like(q)  # never past the part's own extents: two nearly parallel sides meet far away
+        s = _fill([[(float(x) + 0.5, float(y) + 0.5) for x, y in p[ConvexHull(p).vertices]]], w, h)
+        q = s > 127
+        return (out(q, s), 'hull') if q.sum() <= 1.15 * m.sum() else (as_is, 'kept')
+    s = _fill([[(p[0] + 0.5, p[1] + 0.5) for p in pts]], w, h).copy()
+    box = np.zeros((h, w), bool)  # never past the part's own extents: two nearly parallel sides meet far away
     box[max(0, ys.min() - 2):ys.max() + 3, max(0, xs.min() - 2):xs.max() + 3] = True
-    q &= box
+    s[~box] = 0
+    q = s > 127
     inter, union = (q & m).sum(), (q | m).sum()
-    return (q, 'quad') if union and inter / union >= 0.72 and q.sum() <= 1.5 * m.sum() else (m, 'kept')
+    return (out(q, s), 'quad') if union and inter / union >= 0.72 and q.sum() <= 1.5 * m.sum() else (as_is, 'kept')
 
 
 def add_polygons(alpha, polys):
     """Parts no pixel of the cut-out kept (a thin rail, a mesh tray): each polygon the owner drew (flat fractions x1 y1 x2 y2 ...
     of the whole picture, 3 or more points) is added to the subject."""
-    from PIL import Image, ImageDraw
-
     h, w = alpha.shape
-    m = Image.new('L', (w, h), 0)
     for p in polys:
         if len(p) < 6 or len(p) % 2 or not all(0 <= v <= 1 for v in p):
             raise ValueError(f'add {p}: 3 or more points as fractions 0-1: x1 y1 x2 y2 x3 y3 ...')
-        ImageDraw.Draw(m).polygon([(p[i] * (w - 1), p[i + 1] * (h - 1)) for i in range(0, len(p), 2)], fill=255)
-    return np.maximum(alpha, np.asarray(m))
+    # pixel centres: a point at fraction 0 or 1 is the first or last pixel's middle
+    return np.maximum(alpha, _fill([[(p[i] * (w - 1) + 0.5, p[i + 1] * (h - 1) + 0.5) for i in range(0, len(p), 2)] for p in polys], w, h))
 
 
 def tidy_alpha(alpha):
@@ -347,7 +353,7 @@ def remove_background(photo, out_dir, crop=None, include=None, add=None, erase=N
         parts = sam_parts(rgb, include) or [None] * len(include)
         for b, part in zip(include, parts):
             if part is not None:  # the part's own outline
-                new[straight_part(part)[0]] = 255  # its sides straightened when it is a four-sided part
+                new = np.maximum(new, straight_part(part, soft=True)[0])  # its sides straightened when it is a four-sided part
                 used += 1
             else:  # SAM found nothing there, or is not installed: the bounding rectangle of what was kept inside the box
                 new, n = include_hull(new, [b])
