@@ -360,7 +360,7 @@ module ArchitectAI
         FurniMaker.start_job(cmd, FurniMaker::ENV_VARS, job, out) do |res, j|
           next done.call(false, "Background remover: #{res['error'] || 'failed'} (log: #{j})") unless res['ok']
 
-          text = "Background removed (#{res['how']}): #{(res['share'] * 100).round}% of the picture kept. #{res['warning']} #{res['png']}".squeeze(' ')
+          text = "Background removed (#{res['how']}): #{(res['share'].to_f * 100).round}% of the picture kept. #{res['warning']} #{res['png']}".squeeze(' ')
           begin
             done.call(true, text, res.merge('files' => { 'png' => res['png'], 'mask' => res['mask'] }))
           rescue StandardError => e # the caller's own fault: said once, never answered twice
