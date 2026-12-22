@@ -136,6 +136,66 @@ def sam_parts(rgb, boxes):
             return None
 
 
+def _envelope(t, v, sign):
+    """Line v = a*t + b along the outer side of the points (sign +1: larger v is outside): the edge of their convex hull on
+    that side that the most points lie on. A shadow or a soft model edge only ever eats a part inward, so the longest straight
+    outer run is the part's real edge, and a rounded-off corner does not tilt it."""
+    t, v = np.asarray(t, float), np.asarray(v, float) * sign
+    order = np.argsort(t)
+    t, v = t[order], v[order]
+    hull = []  # upper hull, monotone chain
+    for p in zip(t, v):
+        while len(hull) >= 2 and (hull[-1][0] - hull[-2][0]) * (p[1] - hull[-2][1]) - (hull[-1][1] - hull[-2][1]) * (p[0] - hull[-2][0]) >= 0:
+            hull.pop()
+        hull.append(p)
+    best, line = -1, (0.0, float(v.max()))
+    for (t0, v0), (t1, v1) in zip(hull, hull[1:]):
+        if t1 - t0 < 1e-9:
+            continue
+        a = (v1 - v0) / (t1 - t0)
+        b = v0 - a * t0
+        n = int((np.abs(v - (a * t + b)) <= 1.2).sum())
+        if n > best:
+            best, line = n, (a, b)
+    if best < 0.5 * len(t):  # no straight run holds half the side (a corner rounded off in shadow): level or plumb, at its outer extent
+        line = (0.0, float(np.percentile(v, 97)))
+    return line[0] * sign, line[1] * sign
+
+
+def straight_part(m):
+    """A part's mask with straight sides: the four-sided shape through its outer edges when the part is one (a leg, a panel),
+    else the mask as it is. Returns (mask, how)."""
+    ys, xs = np.nonzero(m)
+    if len(ys) < 30:
+        return m, 'small'
+    rows, cols = np.unique(ys), np.unique(xs)
+    lo_x = np.array([xs[ys == r].min() for r in rows]); hi_x = np.array([xs[ys == r].max() for r in rows])
+    lo_y = np.array([ys[xs == c].min() for c in cols]); hi_y = np.array([ys[xs == c].max() for c in cols])
+    L = _envelope(rows, lo_x, -1); R = _envelope(rows, hi_x, +1)   # x = a*y + b
+    T = _envelope(cols, lo_y, -1); B = _envelope(cols, hi_y, +1)   # y = a*x + b
+    def meet(side, cap):  # x = a1*y + b1 with y = a2*x + b2
+        a1, b1 = side; a2, b2 = cap
+        d = 1 - a1 * a2
+        if abs(d) < 1e-6:
+            return None
+        y = (a2 * b1 + b2) / d
+        return (a1 * y + b1, y)
+    pts = [meet(L, T), meet(R, T), meet(R, B), meet(L, B)]
+    if any(p is None for p in pts):
+        return m, 'kept'
+    from PIL import Image, ImageDraw
+
+    h, w = m.shape
+    im = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(im).polygon([(p[0] + 0.5, p[1] + 0.5) for p in pts], fill=255)
+    q = np.asarray(im) > 127
+    box = np.zeros_like(q)  # never past the part's own extents: two nearly parallel sides meet far away
+    box[max(0, ys.min() - 2):ys.max() + 3, max(0, xs.min() - 2):xs.max() + 3] = True
+    q &= box
+    inter, union = (q & m).sum(), (q | m).sum()
+    return (q, 'quad') if union and inter / union >= 0.72 and q.sum() <= 1.5 * m.sum() else (m, 'kept')
+
+
 def add_polygons(alpha, polys):
     """Parts no pixel of the cut-out kept (a thin rail, a mesh tray): each polygon the owner drew (flat fractions x1 y1 x2 y2 ...
     of the whole picture, 3 or more points) is added to the subject."""
@@ -269,7 +329,7 @@ def remove_background(photo, out_dir, crop=None, include=None, add=None):
         parts = sam_parts(rgb, include) or [None] * len(include)
         for b, part in zip(include, parts):
             if part is not None:  # the part's own outline
-                new[part] = 255
+                new[straight_part(part)[0]] = 255  # its sides straightened when it is a four-sided part
                 used += 1
             else:  # SAM found nothing there, or is not installed: the bounding rectangle of what was kept inside the box
                 new, n = include_hull(new, [b])

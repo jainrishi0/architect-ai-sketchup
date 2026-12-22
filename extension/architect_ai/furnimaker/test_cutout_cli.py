@@ -119,6 +119,19 @@ for name, word in (('e.png', 'background'), ('f.png', 'not a readable')):
     except ValueError as e:
         assert word in str(e), str(e)
 
+# 5b a kept part's sides are straightened: a slab with one corner rounded off (lost in shadow) comes back a rectangle;
+# an L-shaped part is not four-sided and stays as it came
+slab = np.zeros((120, 100), bool)
+slab[20:100, 30:70] = True
+yy, xx = np.mgrid[84:100, 54:70]
+slab[84:100, 54:70] = (yy - 84) ** 2 + (xx - 54) ** 2 <= 15 ** 2  # the bottom right corner rounded off
+q, how = fc.straight_part(slab)
+assert how == 'quad' and q[20:100, 30:70].mean() > 0.97 and q.sum() <= 1.05 * 80 * 40, (how, int(q.sum()))
+ell = np.zeros((100, 100), bool)
+ell[10:90, 10:30] = True
+ell[70:90, 10:90] = True
+assert fc.straight_part(ell)[1] == 'kept'
+
 # 6 the command line always leaves its answer file, success or failure
 out = os.path.join(tmp, 'ans.json')
 py = os.path.join(os.path.dirname(sys.executable), 'python.exe')
