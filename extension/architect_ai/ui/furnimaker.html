@@ -32,6 +32,7 @@
     <div class="actions" style="margin-top:8px"><button id="cut-go" disabled title="The piece without its background: a transparent PNG and a mask, made on this computer">Remove background</button>
       <button id="cut-keep" aria-pressed="false" disabled title="A part the cut-out dropped (a mirror or metal panel, a leg): drag a box over it, touching what was kept">Keep a part…</button>
       <button id="cut-add" aria-pressed="false" disabled title="A thin part nothing was kept of (a rail, a mesh tray): click its corners, then press this button again">Add a part…</button>
+      <button id="cut-erase" aria-pressed="false" disabled title="Something kept that is not the piece (a leg's side face in a front view, a shadow): drag a box over it and it is cut away">Erase an area…</button>
       <button id="cut-clear" disabled>Clear parts</button></div>
     <p class="muted" id="cut-state" role="status"></p>
     <div id="cut-pic"></div>
@@ -148,7 +149,7 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const FM = {
-  seq: Date.now(), handlers: {}, timers: {}, photo: null, sizes: {}, crop: null, front: [], marking: false, keepb: [], addp: [], poly: [], mode: null, working: false, // ids unique across reopens
+  seq: Date.now(), handlers: {}, timers: {}, photo: null, sizes: {}, crop: null, front: [], marking: false, keepb: [], addp: [], eraseb: [], poly: [], mode: null, working: false, // ids unique across reopens
   call(action, args, onReply) {
     const id = ++this.seq;
     this.handlers[id] = onReply || (() => {});
@@ -256,20 +257,21 @@ function frontState() { // the things marked as standing in front of the piece (
   });
 }
 function cutState(text) { // parts for the background remover: kept boxes (the piece's pixels inside are joined), added polygons (as drawn)
-  const n = FM.keepb.length + FM.addp.length;
+  const n = FM.keepb.length + FM.addp.length + FM.eraseb.length;
   $("#cut-clear").disabled = !n && !FM.poly.length;
   $("#cut-keep").setAttribute("aria-pressed", String(FM.mode === "keep"));
+  $("#cut-erase").setAttribute("aria-pressed", String(FM.mode === "erase"));
   $("#cut-add").setAttribute("aria-pressed", String(FM.mode === "poly"));
   $("#cut-add").textContent = FM.mode === "poly" ? "Finish the part" : "Add a part…";
-  $("#cut-state").textContent = text || (FM.mode === "keep" ? "Drag a box over the part to keep." : FM.mode === "poly" ? `Click the part's corners (${FM.poly.length} so far, 3 to 16), then Finish the part.`
-    : n ? `${FM.keepb.length} kept, ${FM.addp.length} added: press Remove background.` : "");
+  $("#cut-state").textContent = text || (FM.mode === "keep" ? "Drag a box over the part to keep." : FM.mode === "erase" ? "Drag a box over the area to erase." : FM.mode === "poly" ? `Click the part's corners (${FM.poly.length} so far, 3 to 16), then Finish the part.`
+    : n ? `${FM.keepb.length} kept, ${FM.addp.length} added, ${FM.eraseb.length} erased: press Remove background.` : "");
   const box = $("#photo-box");
   if (!box) return;
   box.querySelectorAll(".cut-mark").forEach((e) => e.remove());
-  FM.keepb.forEach((c) => {
+  FM.keepb.map((c) => [c, "76,195,138"]).concat(FM.eraseb.map((c) => [c, "235,80,80"])).forEach(([c, rgb]) => {
     const d = document.createElement("div");
     d.className = "cut-mark";
-    Object.assign(d.style, { position: "absolute", pointerEvents: "none", border: "2px dashed #4cc38a", background: "rgba(76,195,138,.18)",
+    Object.assign(d.style, { position: "absolute", pointerEvents: "none", border: `2px dashed rgb(${rgb})`, background: `rgba(${rgb},.18)`,
       left: `${c[0] * 100}%`, top: `${c[1] * 100}%`, width: `${(c[2] - c[0]) * 100}%`, height: `${(c[3] - c[1]) * 100}%` });
     box.append(d);
   });
@@ -311,6 +313,9 @@ function cropBox(box) { // drag a box on the photo: kept as fractions of the ima
       if (FM.mode === "keep") {
         if (c[2] - c[0] >= 0.02 && c[3] - c[1] >= 0.02 && FM.keepb.length < 8) FM.keepb.push(c);
         FM.mode = null;
+      } else if (FM.mode === "erase") {
+        if (c[2] - c[0] >= 0.005 && c[3] - c[1] >= 0.005 && FM.eraseb.length < 8) FM.eraseb.push(c);
+        FM.mode = null;
       } else if (FM.poly.length < 16) FM.poly.push(at(e).map((v) => Math.round(v * 10000) / 10000));
       if (FM.crop) draw([FM.crop[0], FM.crop[1]], [FM.crop[2], FM.crop[3]]); else el.style.display = "none";
       return cutState();
@@ -346,8 +351,8 @@ function usePhoto(r) { // r = {text, data: {path, url}}
   cropBox(box);
   setCrop(null);
   FM.front = []; FM.marking = false;
-  FM.keepb = []; FM.addp = []; FM.poly = []; FM.mode = null;
-  ["#cut-keep", "#cut-add"].forEach((s) => { $(s).disabled = false; });
+  FM.keepb = []; FM.addp = []; FM.eraseb = []; FM.poly = []; FM.mode = null;
+  ["#cut-keep", "#cut-add", "#cut-erase"].forEach((s) => { $(s).disabled = false; });
   $("#cut-go").disabled = FM.cutting || FM.working; // one job at a time
   $("#cut-pic").replaceChildren();
   cutState();
@@ -494,7 +499,8 @@ $("#cut-add").addEventListener("click", () => {
   }
   FM.mode = "poly"; FM.poly = []; FM.marking = false; frontState(); cutState();
 });
-$("#cut-clear").addEventListener("click", () => { FM.keepb = []; FM.addp = []; FM.poly = []; FM.mode = null; cutState(); });
+$("#cut-erase").addEventListener("click", () => { FM.mode = FM.mode === "erase" ? null : "erase"; FM.poly = []; FM.marking = false; frontState(); cutState(); });
+$("#cut-clear").addEventListener("click", () => { FM.keepb = []; FM.addp = []; FM.eraseb = []; FM.poly = []; FM.mode = null; cutState(); });
 $("#cut-go").addEventListener("click", () => {
   if (!FM.photo || FM.cutting) return;
   if (FM.working) return cutState("A model is being made: remove the background when it is done.");
@@ -503,7 +509,7 @@ $("#cut-go").addEventListener("click", () => {
   $("#cut-go").disabled = true;
   $("#make").disabled = true; // one GPU job at a time
   cutState("Removing the background…");
-  FM.call("cutout", { photo, crop: FM.crop, include: FM.keepb, add: FM.addp }, (r) => {
+  FM.call("cutout", { photo, crop: FM.crop, include: FM.keepb, add: FM.addp, erase: FM.eraseb }, (r) => {
     if (r.data && r.data.done === false) return;
     FM.cutting = false;
     $("#cut-go").disabled = false;

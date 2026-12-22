@@ -264,7 +264,7 @@ def _normalised(src):
     return rgba, own
 
 
-def remove_background(photo, out_dir, crop=None, include=None, add=None):
+def remove_background(photo, out_dir, crop=None, include=None, add=None, erase=None):
     """Writes <name>_cutout.png (RGBA) and <name>_mask.png (white = subject) in out_dir; returns the answer dict."""
     from PIL import Image, ImageOps
 
@@ -330,6 +330,15 @@ def remove_background(photo, out_dir, crop=None, include=None, add=None):
         full = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         full.paste(cut, box[:2])
         cut = full
+    for b in erase or []:  # areas the owner marked as not the piece (a leg's side face in a front view, a shadow kept by mistake)
+        if not (len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1):
+            raise ValueError(f'erase {b}: fractions 0-1 as x0 y0 x1 y1, left < right, top < bottom')
+    if erase:  # before the kept and added parts: a part marked inside an erased area stays
+        al = np.asarray(cut.getchannel('A')).copy()
+        for b in erase:
+            al[round(b[1] * H):round(b[3] * H), round(b[0] * W):round(b[2] * W)] = 0
+        cut = cut.copy()
+        cut.putalpha(Image.fromarray(al, 'L'))
     if include and how != 'photo':
         for b in include:
             if not (len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1):
@@ -381,10 +390,11 @@ def main(argv=None):
     ap.add_argument('--out-dir')
     ap.add_argument('--crop', type=float, nargs=4)
     ap.add_argument('--add', type=float, nargs='+', action='append', help='a polygon (x1 y1 x2 y2 x3 y3 ... fractions) round a part nothing kept: a thin rail, a mesh tray')
+    ap.add_argument('--erase', type=float, nargs=4, action='append', help='a box round an area that is not the piece: made transparent')
     ap.add_argument('--include', type=float, nargs=4, action='append', help='a box round a part the cut-out missed (a mirror or glossy panel)')
     a = ap.parse_args(argv)
     try:
-        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop, a.include, a.add)
+        res = remove_background(a.photo, a.out_dir or os.path.dirname(os.path.abspath(a.out)), a.crop, a.include, a.add, a.erase)
     except Exception as e:  # always an answer file: the extension waits on it
         res = {'ok': False, 'error': str(e) if isinstance(e, ValueError) else f'{type(e).__name__}: {e}'}
     _write_answer(a.out, res)

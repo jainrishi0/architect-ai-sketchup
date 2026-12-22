@@ -119,6 +119,18 @@ for name, word in (('e.png', 'background'), ('f.png', 'not a readable')):
     except ValueError as e:
         assert word in str(e), str(e)
 
+# 5a an erased area is transparent, the rest as it was; a box outside 0-1 is refused
+r0 = fc.remove_background(os.path.join(tmp, 'a.png'), os.path.join(tmp, 'o5a'))
+r1 = fc.remove_background(os.path.join(tmp, 'a.png'), os.path.join(tmp, 'o5b'), erase=[[0.5, 0.0, 1.0, 1.0]])
+m0, m1 = (np.asarray(Image.open(r['mask']).convert('L')) > 127 for r in (r0, r1))
+half = m0.shape[1] // 2
+assert not m1[:, half + 1:].any() and (m1[:, :half - 1] == m0[:, :half - 1]).all() and m0[:, half + 1:].any()
+try:
+    fc.remove_background(os.path.join(tmp, 'a.png'), os.path.join(tmp, 'o5c'), erase=[[0.5, 0.0, 1.2, 1.0]])
+    raise AssertionError('an erase box outside the picture was accepted')
+except ValueError:
+    pass
+
 # 5b a kept part's sides are straightened: a slab with one corner rounded off (lost in shadow) comes back a rectangle;
 # an L-shaped part is not four-sided and stays as it came
 slab = np.zeros((120, 100), bool)

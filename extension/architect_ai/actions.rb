@@ -346,6 +346,7 @@ module ArchitectAI
     # [x0, y0, x1, y1] of the picture: the cut-out is made inside it, everything outside is transparent. include = boxes round
     # parts it missed (a metal or mirror panel reflects the room, so it looks like background): the subject's pixels inside are joined.
     # add = polygons round parts nothing was kept of (a thin rail, a mesh tray): added to the subject as drawn.
+    # erase = boxes round areas that are not the piece: made transparent before the kept and added parts go in.
     def self.image_remove_background(args, &done)
       guard(done) do
         path = args['image'] || UI.openpanel('Picture to remove the background from', '', 'Pictures|*.png;*.jpg;*.jpeg;*.webp;*.bmp||')
@@ -356,7 +357,7 @@ module ArchitectAI
         photo, = FurniMaker.checked(path, [1000, 1000, 1000])
         dir = File.expand_path(args['dir'].to_s.strip.empty? ? File.join(File.dirname(photo), "#{File.basename(photo, '.*')}_cutout") : args['dir'].to_s)
         job, out = FurniMaker.new_job('cutout.json')
-        cmd = [FurniMaker.python, FurniMaker::CUTOUT_SCRIPT, photo, out, '--out-dir', dir] + FurniMaker.crop_args(args['box']) + FurniMaker.include_args(args['include']) + FurniMaker.add_args(args['add'])
+        cmd = [FurniMaker.python, FurniMaker::CUTOUT_SCRIPT, photo, out, '--out-dir', dir] + FurniMaker.crop_args(args['box']) + FurniMaker.include_args(args['include']) + FurniMaker.add_args(args['add']) + FurniMaker.erase_args(args['erase'])
         FurniMaker.start_job(cmd, FurniMaker::ENV_VARS, job, out) do |res, j|
           next done.call(false, "Background remover: #{res['error'] || 'failed'} (log: #{j})") unless res['ok']
 

@@ -103,6 +103,18 @@ module ArchitectAI
       boxes.flat_map { |b| ['--include', *b.map { |v| v.to_f.round(4).to_s }] }
     end
 
+    # Boxes round areas that are not the piece (a leg's side face in a front view, a shadow): up to 8, as --erase flags.
+    def self.erase_args(boxes)
+      return [] if boxes.nil? || boxes == []
+
+      ok = boxes.is_a?(Array) && boxes.size <= 8 && boxes.all? do |b|
+        b.is_a?(Array) && b.size == 4 && b.all?(Numeric) && b.all? { |v| v.to_f.finite? && v.between?(0, 1) } && b[2] - b[0] >= 0.005 && b[3] - b[1] >= 0.005
+      end
+      raise ArgumentError, 'erase: up to 8 boxes, each as fractions x0 y0 x1 y1 (0-1)' unless ok
+
+      boxes.flat_map { |b| ['--erase', *b.map { |v| v.to_f.round(4).to_s }] }
+    end
+
     # Polygons round parts nothing was kept of (a thin rail, a mesh tray): up to 8, each 3-16 points as flat fractions x1 y1 x2 y2 ... (0-1), as --add flags.
     def self.add_args(polys)
       return [] if polys.nil? || polys == []
@@ -521,7 +533,7 @@ module ArchitectAI
         PhotoMatch.run(Sketchup.active_model, a['photo'], renderer: a['renderer'].to_s, crop: crop) { |ok, text, data| reply(id, ok, text, data) }
       when 'cutout' # the photo without its background, with the parts kept and added on the photo in this window
         reply(id, true, 'Removing the background…', { 'done' => false })
-        Actions::PUBLIC.fetch('image_remove_background').call('image' => a['photo'].to_s, 'box' => a['crop'], 'include' => a['include'], 'add' => a['add']) do |ok, text, data = nil|
+        Actions::PUBLIC.fetch('image_remove_background').call('image' => a['photo'].to_s, 'box' => a['crop'], 'include' => a['include'], 'add' => a['add'], 'erase' => a['erase']) do |ok, text, data = nil|
           png = data.is_a?(Hash) && data['png']
           url = png && "file:///#{URI::DEFAULT_PARSER.escape(png.tr('\\', '/'), %r{[^A-Za-z0-9\-._~/:]})}"
           reply(id, ok, text, { 'url' => url, 'png' => png, 'done' => true })
