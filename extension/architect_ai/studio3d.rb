@@ -99,7 +99,8 @@ module ArchitectAI
 
       job, out = FurniMaker.new_job('report.json')
       ops = [{ 'op' => 'segment', 'by' => 'loose', 'min_faces' => 50, 'drop_ground' => drop_ground }, { 'op' => 'normalize', 'size_mm' => nil },
-             { 'op' => 'match', 'photo' => File.expand_path(photo), 'mask' => mask && File.expand_path(mask), 'crop' => crop }]
+             # front: the photo the model was made from shows its front (a plain back, brightly lit, can pass for it)
+             { 'op' => 'match', 'photo' => File.expand_path(photo), 'mask' => mask && File.expand_path(mask), 'crop' => crop, 'front' => true }]
       File.write(File.join(job, 'ops.json'), JSON.generate(ops), encoding: 'utf-8')
       cmd = [blender, '-b', '--factory-startup', '-P', script, '--', File.expand_path(source), job, '--ops', File.join(job, 'ops.json'), '--report', out]
       FurniMaker.start_job(cmd, {}, job, out, &on_done)

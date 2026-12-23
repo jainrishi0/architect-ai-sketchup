@@ -695,7 +695,8 @@ module ArchitectAI
       did << "#{fit['parts_not_in_photo_removed']} part(s) the photo does not show removed" if fit['parts_not_in_photo_removed'].to_i.positive?
       did << 'colours corrected to the photo' if fit['colour_gain']
       m = fit['match'] || {}
-      " Fitted to the photo#{did.empty? ? '' : ": #{did.join(', ')}"}. Photo check: #{m['verdict']} (outline #{m['outline_percent']} %)."
+      sides = (fit['sides'] || {}).map { |k, v| "; #{k} photo: #{v['verdict']}#{v['outline_percent'] ? " (#{v['outline_percent']} %)" : ''}" }.join
+      " Fitted to the photo#{did.empty? ? '' : ": #{did.join(', ')}"}. Photo check: #{m['verdict']} (outline #{m['outline_percent']} %)#{sides}."
     end
 
     def self.start_s3d(id, src, a, size)

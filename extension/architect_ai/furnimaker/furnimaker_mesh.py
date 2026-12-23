@@ -325,14 +325,15 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
         cmd.append('--low-vram')
     if pipeline:
         cmd += ['--pipeline-type', pipeline]
+    sides = {}
     for side, im in (views or {}).items():
-        vs, vm = os.path.join(d, f'view_{side}.png'), os.path.join(d, f'view_{side}_mask.png')
+        vs, vm = sides[side] = os.path.join(d, f'view_{side}.png'), os.path.join(d, f'view_{side}_mask.png')
         im.convert('RGB').save(vs)
         im.getchannel('A').save(vm)
         cmd += ['--view', side, vs, vm]
     flags = 0x08000000 if os.name == 'nt' else 0
     limit = 1100 + 550 * len(views or {})  # under the extension's own wait (1200 s + 600 a photo), so this one answers first
-    t_stop = t_end - 200 if t_end else time.time() + limit  # 200 s kept for the fit, or for TripoSR when this fails
+    t_stop = t_end - 200 - 40 * len(sides) if t_end else time.time() + limit  # 200 s kept for the fit (40 more a photo checked), or for TripoSR when this fails
     t_run = time.time()
     for attempt in (1, 2):
         left = memory_left_gb()
@@ -374,7 +375,7 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
     # does not show, colours off from the photo's. Kept as the generator made it when that cannot run, and said so.
     res['fit'] = {'done': False}
     try:
-        fitted, note = studio3d_fit(res['files'][0], src, mask, d, timeout=max(30, min(900, t_end - time.time() - 20)) if t_end else 900)
+        fitted, note = studio3d_fit(res['files'][0], src, mask, d, timeout=max(30, min(900, t_end - time.time() - 20)) if t_end else 900, sides=sides)
         if fitted:
             m2, t2 = load_textured(fitted)
             if m2 is not None and len(m2.faces) >= 0.3 * len(mesh.faces):
@@ -403,9 +404,10 @@ def load_textured(path):
     return mesh, tex
 
 
-def studio3d_fit(glb, photo, mask, d, timeout=900):
+def studio3d_fit(glb, photo, mask, d, timeout=900, sides=None):
     """studio3d.py (beside trellis2_run.py) in a background Blender: parts split, ground plate off, fitted to the photo,
-    joined again, written as piece_fit.glb. Returns (path, what it did) or (None, why not)."""
+    joined again, written as piece_fit.glb. sides: the other photos the model was made from ({side: (photo, mask)}), each
+    checked against the fitted model as well. Returns (path, what it did) or (None, why not)."""
     import glob
     import subprocess
     script = os.path.join(os.path.dirname(trellis_script() or ''), 'studio3d.py')
@@ -418,7 +420,9 @@ def studio3d_fit(glb, photo, mask, d, timeout=900):
            # front: the model was made from this photo, so the photo shows its front (a chair fits as well from behind)
            {'op': 'match', 'photo': photo, 'mask': mask, 'front': True, 'png_name': 'match_before.png'},
            {'op': 'fit_photo', 'photo': photo, 'mask': mask, 'front': True}, {'op': 'match', 'photo': photo, 'mask': mask, 'front': True},
-           {'op': 'join'}, {'op': 'export', 'formats': ['glb'], 'name': 'piece_fit'}]
+           {'op': 'join'}, {'op': 'export', 'formats': ['glb'], 'name': 'piece_fit'},
+           # the other photos last, each from its own side: a check only, after the model is written, so it cannot cost the fit
+           *[{'op': 'match', 'photo': p_, 'mask': m_, 'side': k, 'png_name': f'match_{k}.png'} for k, (p_, m_) in (sides or {}).items()]]
     ops_file, report = os.path.join(out, 'ops.json'), os.path.join(out, 'report.json')
     with open(ops_file, 'w', encoding='utf-8') as fh:
         json.dump(ops, fh)
@@ -428,16 +432,18 @@ def studio3d_fit(glb, photo, mask, d, timeout=900):
         return None, 'Blender wrote no report'
     with open(report, encoding='utf-8') as fh:
         rep = json.load(fh)
-    if not rep.get('ok'):
-        return None, rep.get('error') or 'failed'
     st = {}
     for s_ in rep['steps']:
-        st.setdefault(s_['op'], []).append(s_)
+        if s_.get('ok'):
+            st.setdefault(s_['op'], []).append(s_)
+    if not st.get('export') or len(st.get('match', [])) < 2:  # a side photo's check that failed is left out, the fit stands
+        return None, rep.get('error') or 'failed'
     fit, seg, m = st['fit_photo'][0], st['segment'][0], st['match']
     path = st['export'][0]['files']['glb']['path']
     return path, {'ground_removed': seg.get('ground_plates_removed', 0), 'parts_not_in_photo_removed': len(fit.get('removed', [])),
                   'colour_gain': fit.get('gain'), 'match_before': {k: m[0].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent')},
-                  'match': {k: m[-1].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent', 'differences', 'solid')}, 'match_png': m[-1].get('png')}
+                  'match': {k: m[1].get(k) for k in ('verdict', 'outline_percent', 'colour_off_percent', 'differences', 'solid', 'view', 'light')}, 'match_png': m[1].get('png'),
+                  'sides': {k: {x: s_.get(x) for x in ('verdict', 'outline_percent', 'colour_off_percent', 'view')} for k in (sides or {}) for s_ in m[2:] if str(s_.get('png')).endswith(f'match_{k}.png')}}
 
 
 TRELLIS_TURN = 0.0  # radians about z that puts TRELLIS.2's camera side at -y (measured on a test GLB)
