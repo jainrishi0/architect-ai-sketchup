@@ -298,6 +298,9 @@ module ArchitectAI
     end
 
     SOFT_ROOM = 'ARCHITECT AI soft room'
+    # Measured in the Photoreal face style: a matte grey 128 reads 125, white 240 reads 230 (it clips from 1.5) and polished
+    # bronze stays below its own colour. At 0.45 the grey read 80 and oak came out a dark brown.
+    SOFT_ROOM_EXPOSURE = 1.2
 
     # Something for a glossy piece to reflect: SketchUp shows a sheen only by an environment. When the model has none in
     # use, the extension's picture of a soft-lit room is set, for reflections alone (never as the sky). An environment
@@ -309,7 +312,7 @@ module ArchitectAI
       env = model.environments.find { |e| e.name == SOFT_ROOM } || model.environments.add(SOFT_ROOM, hdr) # (name, path): the other way round fails
       env.use_as_skydome = false
       env.use_for_reflections = true
-      env.reflection_exposure = 0.45
+      env.reflection_exposure = SOFT_ROOM_EXPOSURE
       model.environments.current = env
       true
     rescue StandardError => e
