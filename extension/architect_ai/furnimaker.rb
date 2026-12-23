@@ -277,20 +277,58 @@ module ArchitectAI
 
     # A textured material's sheen: the generator's roughness map, and its metal map when it has one, on the colour
     # texture's UVs (SketchUp 2025+; shown where the model has a reflection environment, and by V-Ray). Left as it was
-    # on an older SketchUp or when a map does not load: the sheen never costs the piece.
+    # on an older SketchUp or when a map does not load: the sheen never costs the piece. True when the material has it.
     def self.sheen(mat, gloss)
-      return unless gloss.is_a?(Hash) && File.file?(gloss['roughness'].to_s) && mat.respond_to?(:roughness_texture=)
+      return false unless gloss.is_a?(Hash) && File.file?(gloss['roughness'].to_s) && mat.respond_to?(:roughness_texture=)
 
+      done = false
       mat.roughness_enabled = true
       mat.roughness_factor = (gloss['roughness_factor'] || 1.0).to_f
       mat.roughness_texture = gloss['roughness']
-      return unless File.file?(gloss['metallic'].to_s) && mat.respond_to?(:metallic_texture=)
+      done = true # the roughness map is on: a metal map that fails after this leaves the sheen
+      return true unless File.file?(gloss['metallic'].to_s) && mat.respond_to?(:metallic_texture=)
 
       mat.metalness_enabled = true
       mat.metallic_factor = (gloss['metallic_factor'] || 1.0).to_f
       mat.metallic_texture = gloss['metallic']
+      true
     rescue StandardError => e
       Procedural.log(:warn, "FurniMaker sheen: #{e.message}") if defined?(Procedural) && Procedural.respond_to?(:log)
+      done
+    end
+
+    SOFT_ROOM = 'ARCHITECT AI soft room'
+
+    # Something for a glossy piece to reflect: SketchUp shows a sheen only by an environment. When the model has none in
+    # use, the extension's picture of a soft-lit room is set, for reflections alone (never as the sky). An environment
+    # the model already uses is the owner's choice and is left alone. True when this call set one.
+    def self.reflections(model)
+      hdr = File.join(__dir__, 'textures', 'soft_room.hdr')
+      return false unless model.respond_to?(:environments) && model.environments.current.nil? && File.file?(hdr)
+
+      env = model.environments.find { |e| e.name == SOFT_ROOM } || model.environments.add(SOFT_ROOM, hdr) # (name, path): the other way round fails
+      env.use_as_skydome = false
+      env.use_for_reflections = true
+      env.reflection_exposure = 0.45
+      model.environments.current = env
+      true
+    rescue StandardError => e
+      Procedural.log(:warn, "FurniMaker reflections: #{e.message}") if defined?(Procedural) && Procedural.respond_to?(:log)
+      false
+    end
+
+    # What to tell the owner about a glossy piece's sheen: '' unless this SketchUp cannot draw it. Its classic graphics
+    # engine draws no roughness and no reflections, whatever the material and the model hold.
+    def self.sheen_note(model, data)
+      return '' unless data.is_a?(Hash) && data['texture'] && data['gloss'].is_a?(Hash) && File.file?(data['gloss']['roughness'].to_s)
+
+      view = model.active_view
+      return '' unless view.respond_to?(:graphics_engine) && view.graphics_engine == :graphics_engine_classic
+
+      ' Its sheen is set, but this SketchUp is drawing with its classic graphics engine, which shows none: switch to the new graphics engine ' \
+        'in Window > Preferences > Graphics and restart SketchUp to see it.'
+    rescue StandardError
+      '' # a note only: it never costs the reply
     end
 
     # The TRELLIS.2 result: one material carrying its texture image, each triangle placed on it by its own UVs (a seam
@@ -298,7 +336,7 @@ module ArchitectAI
     def self.build_textured(model, defn, data, name, verts)
       mat = model.materials.add("#{name} textured")
       mat.texture = data['texture']
-      sheen(mat, data['gloss'])
+      reflections(model) if sheen(mat, data['gloss'])
       uv = data['uv']
       skipped = 0
       data['faces'].each do |tri|
@@ -798,7 +836,7 @@ module ArchitectAI
                end
         lost += " #{why}" unless why.empty?
         reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['texture'] ? 'textured (TRELLIS.2)' : "#{res['mats'].size} colours"}, #{size_text(size).join(' x ')}, " \
-                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost} Click to place it; change its size below, then save it to the library.",
+                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost}#{sheen_note(model, res)} Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
       mins = views.empty? ? '6 to 7' : "#{7 + 3 * views.size} to #{9 + 4 * views.size}"
