@@ -389,7 +389,28 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
     print(f"fit to photo: {res['fit']}", flush=True)
     tpath = os.path.join(d, 'texture.png')
     tex.convert('RGB').save(tpath)
+    res['gloss'] = gloss(mesh, d)
     return mesh, tpath, res
+
+
+def gloss(mesh, d):
+    """The generator's own roughness and metal as grey images in d, for the SketchUp material's sheen:
+    {'roughness': path, 'roughness_factor': 0..1, 'metallic': path or None, 'metallic_factor': 0..1}, or {} when the mesh
+    has none. glTF keeps roughness in the green channel of one texture and metallic in the blue, on the colour texture's
+    UVs, each times its factor. Without it a leather cushion is as dull as the wood beside it. The metal map goes only
+    when something in it is metal, and as a map: one share for the whole piece would tint its wood with its steel."""
+    mat = getattr(mesh.visual, 'material', None)
+    mr = getattr(mat, 'metallicRoughnessTexture', None)
+    if mr is None:
+        return {}
+    g, b = mr.convert('RGB').split()[1:]
+    factor = lambda k: float(v) if (v := getattr(mat, k, None)) is not None else 1.0
+    out = {'roughness': os.path.join(d, 'roughness.png'), 'roughness_factor': factor('roughnessFactor'), 'metallic': None, 'metallic_factor': factor('metallicFactor')}
+    g.save(out['roughness'])
+    if out['metallic_factor'] > 0 and np.asarray(b).max() > 12:
+        out['metallic'] = os.path.join(d, 'metallic.png')
+        b.save(out['metallic'])
+    return out
 
 
 def load_textured(path):
@@ -697,6 +718,7 @@ def main(argv=None):
                 mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed, views=views, t_end=t0 + 1150 + 600 * len(views))  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
+                       'gloss': res.get('gloss') or {},
                        'face_mat': [0] * len(f), 'mats': [],
                        'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2', fit=res.get('fit'), views=['front', *views],
                                      trellis={k: res[k] for k in res if k.endswith('_s') or k in ('peak_vram_mb', 'pipeline_type', 'texture_size')},

@@ -275,11 +275,30 @@ module ArchitectAI
       raise
     end
 
+    # A textured material's sheen: the generator's roughness map, and its metal map when it has one, on the colour
+    # texture's UVs (SketchUp 2025+; shown where the model has a reflection environment, and by V-Ray). Left as it was
+    # on an older SketchUp or when a map does not load: the sheen never costs the piece.
+    def self.sheen(mat, gloss)
+      return unless gloss.is_a?(Hash) && File.file?(gloss['roughness'].to_s) && mat.respond_to?(:roughness_texture=)
+
+      mat.roughness_enabled = true
+      mat.roughness_factor = (gloss['roughness_factor'] || 1.0).to_f
+      mat.roughness_texture = gloss['roughness']
+      return unless File.file?(gloss['metallic'].to_s) && mat.respond_to?(:metallic_texture=)
+
+      mat.metalness_enabled = true
+      mat.metallic_factor = (gloss['metallic_factor'] || 1.0).to_f
+      mat.metallic_texture = gloss['metallic']
+    rescue StandardError => e
+      Procedural.log(:warn, "FurniMaker sheen: #{e.message}") if defined?(Procedural) && Procedural.respond_to?(:log)
+    end
+
     # The TRELLIS.2 result: one material carrying its texture image, each triangle placed on it by its own UVs (a seam
     # splits a vertex's UV, so the faces are made one by one), then every edge soft and smooth.
     def self.build_textured(model, defn, data, name, verts)
       mat = model.materials.add("#{name} textured")
       mat.texture = data['texture']
+      sheen(mat, data['gloss'])
       uv = data['uv']
       skipped = 0
       data['faces'].each do |tri|
