@@ -13,6 +13,7 @@ SketchUp axes: z up, the piece's front toward -y (the photo's camera side), stan
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import types
@@ -281,6 +282,26 @@ def trellis_script():
     return None
 
 
+TRELLIS_GB = 18  # memory TRELLIS.2 takes at its peak: 18.3 GB measured on a two-photo 512 make; the cascade types take more
+
+
+class Plain(RuntimeError):
+    """A reason TRELLIS.2 gave no model, worded for the panel. Any other error stays in the job's log."""
+
+
+def memory_left_gb():
+    """What Windows can still hand out (RAM plus page file), in GB; None where that cannot be read."""
+    if os.name != 'nt':
+        return None
+    import ctypes
+
+    class MS(ctypes.Structure):
+        _fields_ = [('n', ctypes.c_ulong), ('load', ctypes.c_ulong)] + [(k, ctypes.c_ulonglong) for k in ('tp', 'ap', 'tpf', 'apf', 'tv', 'av', 'aev')]
+    m = MS()
+    m.n = ctypes.sizeof(MS)
+    return m.apf / 2**30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+
+
 def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42, views=None, t_end=None):
     """TRELLIS.2 (local, own venv on A:; about 6 to 7 minutes): the cut-out piece as a textured mesh. The cut-out is the
     mask. views: more photos of the same piece, cut out, by side ({'back'|'left'|'right': RGBA}); the front photo alone
@@ -312,7 +333,9 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
     flags = 0x08000000 if os.name == 'nt' else 0
     limit = 1100 + 550 * len(views or {})  # under the extension's own wait (1200 s + 600 a photo), so this one answers first
     t_stop = t_end - 200 if t_end else time.time() + limit  # 200 s kept for the fit, or for TripoSR when this fails
+    t_run = time.time()
     for attempt in (1, 2):
+        left = memory_left_gb()
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
                              creationflags=flags)  # utf-8: the tool's progress bars are not cp1252
         try:
@@ -324,7 +347,7 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
             else:
                 p.kill()
             p.communicate()
-            raise RuntimeError(f'TRELLIS.2 gave no result in {limit // 60} minutes')
+            raise Plain(f'It gave no result in {round((time.time() - t_run) / 60)} minutes.')
         try:
             res = json.loads((so.strip().splitlines() or ['{}'])[-1])
         except ValueError:
@@ -333,6 +356,15 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
             break
         # no answer at all: its model loading died (seen about one start in three on this computer); once more
         print(f'TRELLIS.2 stopped without an answer (exit {p.returncode}); starting it once more', flush=True)
+    # no answer and little memory (Windows ends the load with an access violation in torch_cpu.dll and no error text), or
+    # the tool's own memory error
+    died = not res and 'Traceback' not in (se or '') and left is not None and left < TRELLIS_GB
+    if 'CUDA out of memory' in str(res.get('error')):
+        raise Plain('The graphics card ran out of memory. Close other programs that use it (renders, other AI tools), then make it again.')
+    if died or re.search('not enough memory|paging file|MemoryError|Unable to allocate|bad allocation', str(res.get('error')), re.I):
+        print(f'TRELLIS.2 ran out of memory (exit {p.returncode}, {left} GB left before it started): {res.get("error") or (se or "")[-300:]}', flush=True)
+        raise Plain(f'The PC was short of memory: {int(left or 0)} GB was left and TRELLIS.2 needs at least {TRELLIS_GB} GB. Close other programs, then make it again.'
+                    if died else 'The PC ran out of memory. Close other programs, then make it again.')
     if not res.get('ok'):
         raise RuntimeError(res.get('error') or f'TRELLIS.2 failed (exit {p.returncode}): {(se or so)[-300:]}')
     mesh, tex = load_textured(res['files'][0])
@@ -383,8 +415,9 @@ def studio3d_fit(glb, photo, mask, d, timeout=900):
     out = os.path.join(d, 'fit')
     os.makedirs(out, exist_ok=True)
     ops = [{'op': 'repair'}, {'op': 'segment', 'by': 'loose', 'min_faces': 200}, {'op': 'normalize', 'size_mm': None},
-           {'op': 'match', 'photo': photo, 'mask': mask, 'png_name': 'match_before.png'},
-           {'op': 'fit_photo', 'photo': photo, 'mask': mask}, {'op': 'match', 'photo': photo, 'mask': mask},
+           # front: the model was made from this photo, so the photo shows its front (a chair fits as well from behind)
+           {'op': 'match', 'photo': photo, 'mask': mask, 'front': True, 'png_name': 'match_before.png'},
+           {'op': 'fit_photo', 'photo': photo, 'mask': mask, 'front': True}, {'op': 'match', 'photo': photo, 'mask': mask, 'front': True},
            {'op': 'join'}, {'op': 'export', 'formats': ['glb'], 'name': 'piece_fit'}]
     ops_file, report = os.path.join(out, 'ops.json'), os.path.join(out, 'report.json')
     with open(ops_file, 'w', encoding='utf-8') as fh:
@@ -637,6 +670,7 @@ def main(argv=None):
     ap.add_argument('--tsr', default=os.environ.get('FURNIMAKER_TSR', 'A:/SKETCHUP/FurniMaker/TripoSR'))
     a = ap.parse_args(argv)
     t0 = time.time()
+    why = None
     try:
         if not all(50 <= x <= 4000 for x in a.size): # a furniture or decor piece, in mm
             raise ValueError(f'size {a.size} mm is not a furniture size (50-4000 each way)')
@@ -664,6 +698,7 @@ def main(argv=None):
             except Exception as e:
                 if a.backend == 'trellis':
                     raise
+                why = str(e) if isinstance(e, Plain) else "It stopped with an error, kept in the job's log."
                 print(f'TRELLIS.2 failed ({type(e).__name__}: {e}); using TripoSR', flush=True)
         if out is None:
             if views:
@@ -672,10 +707,10 @@ def main(argv=None):
             raw = len(mesh.faces)
             v, f, lab, mats, st = to_sketchup(mesh, a.size, a.faces, a.colours)
             out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'face_mat': lab, 'mats': mats,
-                   'stats': dict(st, raw_faces=raw, faces=len(f), verts=len(v), device=device, cut_out=how, backend='triposr', views=['front'], ignored_views=list(views),
+                   'stats': dict(st, raw_faces=raw, faces=len(f), verts=len(v), device=device, cut_out=how, backend='triposr', views=['front'], ignored_views=list(views), **({'trellis_why': why} if why else {}),
                                  seconds=round(time.time() - t0, 1))}
     except Exception as e: # the extension shows the reason
-        out = {'ok': False, 'error': f'{type(e).__name__}: {e}', 'stats': {'seconds': round(time.time() - t0, 1)}}
+        out = {'ok': False, 'error': f'{type(e).__name__}: {e}' + (f' TRELLIS.2 did not finish either. {why}' if why else ''), 'stats': {'seconds': round(time.time() - t0, 1)}}
     tmp = a.out + '.part'
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(out, fh)

@@ -771,7 +771,12 @@ module ArchitectAI
         end
         s = res['stats']
         lost = Array(s['ignored_views'])
-        lost = lost.empty? ? '' : " The #{lost.join(', ')} photo#{lost.size > 1 ? 's were' : ' was'} not used: TRELLIS.2 did not run, so this model is from the front photo alone."
+        why = s['trellis_why'].to_s
+        lost = if !lost.empty? then " The #{lost.join(', ')} photo#{lost.size > 1 ? 's were' : ' was'} not used: TRELLIS.2 did not #{why.empty? ? 'run' : 'finish'}, so this model is from the front photo alone."
+               elsif !why.empty? then ' TRELLIS.2 did not finish, so this is the simpler model in flat colours.'
+               else ''
+               end
+        lost += " #{why}" unless why.empty?
         reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['texture'] ? 'textured (TRELLIS.2)' : "#{res['mats'].size} colours"}, #{size_text(size).join(' x ')}, " \
                         "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost} Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })

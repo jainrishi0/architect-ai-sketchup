@@ -147,6 +147,38 @@ class MultiView:
         return first.replace(feats=acc) if hasattr(first, "feats") else acc
 
 
+class LazyModels(dict):
+    """pipe.models that reads each model from disk when a stage first asks for it and lets go of it when another is asked
+    for. The pipeline loads all eight up front and keeps them in float32 on the CPU between stages: about 23 to 29 GB of
+    memory, and with the PC's memory nearly full Windows ends that load (access violation in torch_cpu.dll, no error text).
+    A cascade type still holds three at once (both shape flow models, then the shape decoder).
+    wrap(name, model): what the stage gets in place of the model (run_multiview). device: where a loaded model goes when
+    the pipeline does not move it itself (not low_vram)."""
+
+    def __init__(self, paths, root):
+        super().__init__()
+        self.paths, self.root, self.wrap, self.device = paths, root, None, None
+
+    def __contains__(self, k):
+        return k in self.paths
+
+    def __getitem__(self, k):
+        if not dict.__contains__(self, k):
+            import gc
+            import torch
+            from trellis2 import models
+            dict.clear(self)  # a stage still running keeps its own model alive; the rest goes
+            gc.collect()
+            local = f"{self.root}/{self.paths[k]}"
+            # building a model draws its starting weights from the random generator pipe.run has just seeded: kept apart,
+            # so a seed gives the same noise as when the models were built before the run
+            with torch.random.fork_rng(devices=[]):
+                m = models.from_pretrained(local if os.path.isfile(local + ".safetensors") else self.paths[k])
+            dict.__setitem__(self, k, m.eval().to(self.device) if self.device else m.eval())
+        m = dict.__getitem__(self, k)
+        return self.wrap(k, m) if self.wrap else m
+
+
 def run_multiview(pipe, images, seed, ptype):
     """pipe.run for several photos of one piece: images = {'front': image, 'back'|'left'|'right': image, ...}, front first.
     The pipeline runs as it is for the front photo; its flow models are wrapped (MultiView) for the run."""
@@ -160,13 +192,12 @@ def run_multiview(pipe, images, seed, ptype):
         keep.append(out["cond"])  # alive for the run: its id is the key
         return out
 
-    flows = {k: m for k, m in pipe.models.items() if "flow_model" in k}
     try:
         pipe.get_cond = get_cond
-        pipe.models.update({k: MultiView(m, conds, names, calls) for k, m in flows.items()})
+        pipe.models.wrap = lambda k, m: MultiView(m, conds, names, calls) if "flow_model" in k else m
         mesh = pipe.run(pre["front"], seed=seed, pipeline_type=ptype, preprocess_image=False)[0]
     finally:
-        pipe.models.update(flows)
+        pipe.models.wrap = None
         del pipe.get_cond
     if not calls[0]:
         raise RuntimeError("the extra photos were not used: the flow models never saw the front photo's features")
@@ -180,13 +211,19 @@ def generate(a, im):
     T = {}
     t0 = time.time()
     write_local_config()
-    pipe = Trellis2ImageTo3DPipeline.from_pretrained(MODEL, CFG)
+    ptype = a.pipeline_type or ("512" if a.low_vram else "1024_cascade")
+    names, Trellis2ImageTo3DPipeline.model_names_to_load = Trellis2ImageTo3DPipeline.model_names_to_load, []  # none up front: LazyModels
+    try:
+        pipe = Trellis2ImageTo3DPipeline.from_pretrained(MODEL, CFG)
+    finally:
+        Trellis2ImageTo3DPipeline.model_names_to_load = names
     pipe.low_vram = bool(a.low_vram) or pipe.low_vram
+    pipe.models = LazyModels({k: v for k, v in pipe._pretrained_args["models"].items() if k in names}, MODEL)
     pipe.cuda()
+    pipe.models.device = None if pipe.low_vram else pipe.device
     T["load_s"] = round(time.time() - t0, 1)
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
-    ptype = a.pipeline_type or ("512" if a.low_vram else "1024_cascade")
     views = getattr(a, "views", None)
     mesh = run_multiview(pipe, {"front": im, **views}, a.seed, ptype) if views else pipe.run(im, seed=a.seed, pipeline_type=ptype)[0]
     torch.cuda.synchronize()

@@ -18,10 +18,10 @@ IN: .glb .gltf .fbx .obj .stl .ply. OPS: a JSON list run in order, each {"op": .
         open: each part that moves, as {"part": name-or-regex, "hinge": {"axis": [x,y,z], "pivot": [x,y,z] mm, "deg": 100}}
         or {"part": ..., "slide": {"dir": [x,y,z], "mm": 400}}; without "motion", parts named door/leaf/lid hinge and drawer slides
   {"op": "export", "formats": ["glb", "fbx", "obj", "stl", "usdz", "3mf"], "name": "model"}
-  {"op": "match", "photo": path, "mask": path | null, "crop": [x0, y0, x1, y1] | null}
+  {"op": "match", "photo": path, "mask": path | null, "crop": [x0, y0, x1, y1] | null, "front": false}
         the model against its photo: outline and colour from the best-fitting view, every difference in words, match.png
         (photo | model | where they differ). A verdict only: matches, close, does not match, or not measured (and why)
-  {"op": "fit_photo", "photo": path, "mask": path | null, "prune": true, "tint": true}
+  {"op": "fit_photo", "photo": path, "mask": path | null, "prune": true, "tint": true, "front": false}
         toward the photo by what it shows: parts the photo does not show are removed, colours corrected to the photo's
   {"op": "segment", "by": "colour"}                                    a one-skin textured model split by finish, read from its texture
   {"op": "join", "name": "Piece"}                                      the parts back into one mesh
@@ -933,9 +933,11 @@ def photo_cutout(a):
     return rgb, mask, how
 
 
-def align(rgb, mask, out_dir, top_views=1):
+def align(rgb, mask, out_dir, top_views=1, front=False):
     """Where the model sits in the photo: the view (yaw, elevation) and the placement in the frame that fit its outline best,
-    colour deciding between views with the same outline. A piece the photo's edge cuts is fitted on what the photo shows."""
+    colour deciding between views with the same outline. A piece the photo's edge cuts is fitted on what the photo shows.
+    front: the photo is known to show the model's front (a model made from that photo), so only views from the front half
+    are tried. A chair's outline is nearly the same from behind, and its back was chosen (yaw 195) on a front photo."""
     import numpy as np
     L = 72
     H, W = (L, max(int(round(L * mask.shape[1] / mask.shape[0])), 8)) if mask.shape[0] >= mask.shape[1] else (max(int(round(L * mask.shape[0] / mask.shape[1])), 8), L)
@@ -965,6 +967,8 @@ def align(rgb, mask, out_dir, top_views=1):
     best, cands = None, []
     for elev in (0, 15, 30):
         for yaw in range(0, 360, 15):
+            if front and 90 < yaw < 270:
+                continue
             t = tight(render_view(yaw, elev, 160, out_dir))
             if t is None:
                 continue
@@ -984,8 +988,8 @@ def align(rgb, mask, out_dir, top_views=1):
             if best is None or score > best["score"]:
                 best = dict(cands[-1])
     # the best view from each quarter turn as well (a piece hidden from one side shows from another), unless far worse
-    best["others"] = [] if top_views <= 1 else [c for c in (max((c for c in cands if c["yaw"] // 90 == q), key=lambda c: c["score"]) for q in range(4))
-                                                if c["score"] > best["score"] - 0.25 and (c["yaw"], c["elev"]) != (best["yaw"], best["elev"])]  # a finer search round the best placement, at the size the verdict is measured at
+    best["others"] = [] if top_views <= 1 else [c for c in (max((c for c in cands if c["yaw"] // 90 == q), key=lambda c: c["score"], default=None) for q in range(4))
+                                                if c and c["score"] > best["score"] - 0.25 and (c["yaw"], c["elev"]) != (best["yaw"], best["elev"])]  # a finer search round the best placement, at the size the verdict is measured at
     N = 256
     Hh, Wh = (N, max(int(round(N * W / H)), 8)) if H >= W else (max(int(round(N * H / W)), 8), N)
     pmh = resize_nn(mask, Hh, Wh)
@@ -1056,7 +1060,7 @@ def op_match_many(a, out_dir):
     order = ["matches", "close", "does not match", "not measured"]
     rs = []
     for i, ph in enumerate(a["photos"]):
-        one = ph if isinstance(ph, dict) else {"photo": ph}
+        one = {"front": a.get("front"), **(ph if isinstance(ph, dict) else {"photo": ph})}
         rs.append(dict(op_match({**one, "png_name": f"match_{i + 1}.png"}, out_dir), photo=one.get("photo")))
     worst = max(rs, key=lambda r: order.index(r["verdict"]))
     sides = {(r["view"]["yaw"] // 45) for r in rs if r.get("view")}
@@ -1071,7 +1075,7 @@ def op_match(a, out_dir):
     rgb, mask, how = photo_cutout(a)
     if rgb is None:
         return {"verdict": "not measured", "matches": False, "differences": [], "why": how}
-    fit = align(rgb, mask, out_dir)
+    fit = align(rgb, mask, out_dir, front=bool(a.get("front")))
     P, PM, V, VM = frame_pair(rgb, mask, fit, out_dir)
     H, W = PM.shape
     both = PM & VM
@@ -1153,20 +1157,20 @@ def op_fit_photo(a, out_dir):
         return g
 
     # colours first (a rough correction), so the view is then chosen on true colours; then the parts; then colours again
-    fit = align(rgb, mask, out_dir)
+    fit = align(rgb, mask, out_dir, front=bool(a.get("front")))
     gain = np.ones(3)
     if a.get("tint", True):
         g = tint(fit)
         if g is not None:
             gain = gain * g
-            fit = align(rgb, mask, out_dir)
+            fit = align(rgb, mask, out_dir, front=bool(a.get("front")))
     removed, kept_note = [], None
     if a.get("prune", True) and len(meshes()) > 1:
         total = faces()
         inside = float(a.get("inside", 0.3))
         # an added piece can hide behind the model from some views, where the outline then looks fine: each of the best
         # few views is judged with its stray parts taken away, and the view that then fits best says which parts go
-        fit = align(rgb, mask, out_dir, top_views=5)
+        fit = align(rgb, mask, out_dir, top_views=5, front=bool(a.get("front")))
         # the photo's own colours (coarse bins holding at least 1 % of the cut-out), to judge a part the frame does not show
         px = rgb[mask]
         bins, counts = np.unique((px * 7.999).astype(int), axis=0, return_counts=True)
@@ -1211,7 +1215,7 @@ def op_fit_photo(a, out_dir):
                 removed.append({"part": o.name, "faces": len(o.data.polygons), "inside_photo_percent": pct})
                 bpy.data.objects.remove(o)
             if drop:
-                fit = align(rgb, mask, out_dir)
+                fit = align(rgb, mask, out_dir, front=bool(a.get("front")))
                 if a.get("tint", True):
                     g = tint(fit)
                     gain = gain * g if g is not None else gain
@@ -1598,6 +1602,14 @@ def selftest(out_dir):
           r["ok"] and m["matches"] and [p["view"]["yaw"] for p in m["photos"]] == [30, 120] and m["sides_seen"] == 2
           and all(os.path.isfile(p["png"]) for p in m["photos"]) and m["photos"][0]["png"] != m["photos"][1]["png"],
           [(p["verdict"], p["view"], p["outline_percent"]) for p in m.get("photos", [])] if r["ok"] else m)
+    refb = os.path.join(out_dir, "ref_photo_back.png"); write_image(refb, render_view(195, 15, 400, out_dir))
+    r = run(None, out_dir, [{"op": "match", "photo": refb}, {"op": "match", "photo": refb, "front": True}])
+    check("match, front only: a view from behind is found (195 degrees), and never tried when the photo is said to show the front",
+          r["ok"] and r["steps"][0]["view"]["yaw"] == 195 and not 90 < r["steps"][1]["view"]["yaw"] < 270, [s_.get("view") for s_ in r["steps"]])
+    r = run(None, out_dir, [{"op": "fit_photo", "photo": ref, "front": True}])  # two parts: the best view of each quarter turn is looked for
+    check("fit_photo, front only: runs on a model of several parts (the quarter turns behind it have no view to offer)",
+          r["ok"] and r["steps"][0]["view"] == {"yaw": 30, "elevation": 15} and r["steps"][0]["removed"] == [], r["steps"][0] if r["ok"] else r)
+    build_cabinet()
     bpy.data.objects.remove(bpy.data.objects["Drawer"]); bpy.data.objects["Body"].scale = (1, 1, 0.6); apply_transforms([bpy.data.objects["Body"]])
     r = run(None, out_dir, [{"op": "match", "photos": [ref, ref2]}])
     m = r["steps"][0]
