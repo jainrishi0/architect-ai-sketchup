@@ -1,6 +1,7 @@
 """TRELLIS.2 (Microsoft, MIT) image [+ mask] -> textured GLB/OBJ, headless, local GPU. usage:
   trellis2_run.py --in photo.png [--mask mask.png] --out-dir DIR [--name item] [--format glb|obj|both]
                   [--low-vram] [--pipeline-type 512|1024|1024_cascade] [--texture-size 2048] [--decimate 300000] [--seed 42]
+                  [--size W D H]   the piece's real size: its rough model is drawn again until it has these proportions (nearest_draft)
   trellis2_run.py --selftest [--no-gpu-run]   (shim + imports + file-size check, TRELLIS2_FULL_HASH=1 adds sha256; runs one example if DINOv3 is in place)
 Writes DIR/<name>.glb (PBR: base colour, metallic-roughness, PNG textures) and/or DIR/<name>.obj+.mtl+.png; prints one JSON
 object as the last stdout line: ok, files, vertices, faces, seconds per stage, peak_vram_mb. Exit 2 = DINOv3 file missing.
@@ -158,6 +159,7 @@ class LazyModels(dict):
     def __init__(self, paths, root):
         super().__init__()
         self.paths, self.root, self.wrap, self.device = paths, root, None, None
+        self.keep = False  # True: a model asked for next joins the ones in memory (nearest_draft uses two in turn)
 
     def __contains__(self, k):
         return k in self.paths
@@ -167,7 +169,8 @@ class LazyModels(dict):
             import gc
             import torch
             from trellis2 import models
-            dict.clear(self)  # a stage still running keeps its own model alive; the rest goes
+            if not self.keep:
+                dict.clear(self)  # a stage still running keeps its own model alive; the rest goes
             gc.collect()
             local = f"{self.root}/{self.paths[k]}"
             # building a model draws its starting weights from the random generator pipe.run has just seeded: kept apart,
@@ -177,6 +180,52 @@ class LazyModels(dict):
             dict.__setitem__(self, k, m.eval().to(self.device) if self.device else m.eval())
         m = dict.__getitem__(self, k)
         return self.wrap(k, m) if self.wrap else m
+
+
+DRAFTS, DRAFT_S = 6, 150  # rough models drawn at most, and no new one this many seconds after the first
+
+
+def off_size(coords, size):
+    """How far a rough model (its occupied cells: x width, y depth, z height, 64 a side) is from the proportions of the
+    size asked (W, D, H): (width error, depth error, the width error that is near enough), each against the height, in
+    cells of the shorter of the two sides. That side reads about a cell too wide (its border cells are partly filled)."""
+    if not len(coords):
+        return 99.0, 99.0, 0.0  # an empty draft: never the nearest
+    w, d, h = (float(v) for v in coords[:, 1:].max(0).values - coords[:, 1:].min(0).values + 1)
+
+    def off(a, ratio):
+        short, want = (a, h * ratio) if ratio <= 1 else (h, a / ratio)
+        return abs(short - 1 - want), min(2.5, max(1.0, 0.05 * want))
+    wide, near = off(w, size[0] / size[2])
+    return wide, off(d, size[1] / size[2])[0], near
+
+
+def nearest_draft(pipe, size, T):
+    """pipe.sample_sparse_structure for a piece whose real size is known: the rough model is drawn again until its width
+    against its height is the one asked for (at most DRAFTS times), and the nearest goes on to the detail stages. The piece
+    is stretched to its real size in the end, and an armchair drawn 11 % too narrow came out with its seat 70 mm and its
+    arms 93 mm too low. Measured on eight drafts of it against photos of its four sides: the width error goes with the fit
+    (-0.93), the depth error does not, so depth only decides between equals. The first draft is the one drawn without
+    this: a piece that comes out right is the same as before, in the same time."""
+    import torch
+    plain = pipe.sample_sparse_structure
+
+    def sample(cond, resolution, *a, **k):
+        tried, t0, first = [], time.time(), None
+        pipe.models.keep = True
+        try:
+            while not tried or (tried[-1][0] > tried[-1][2] and len(tried) < DRAFTS and time.time() - first < DRAFT_S):
+                c = plain(cond, 64, *a, **k)
+                tried.append((*off_size(c, size), c))
+                first = first or time.time()  # loading the model belongs to the first draft, not to the time for more
+        finally:
+            pipe.models.keep = False
+        best = len(tried) - 1 if tried[-1][0] <= tried[-1][2] else min(range(len(tried)), key=lambda i: tried[i][0] + tried[i][1] / 4)
+        T["drafts"] = {"drawn": len(tried), "used": best + 1, "cells_off": [round(x[0], 1) for x in tried], "seconds": round(time.time() - t0, 1)}
+        c = tried[best][3]
+        return torch.unique(torch.cat([c[:, :1], c[:, 1:] // (64 // resolution)], 1), dim=0)  # the pipeline's own pooling, on cells
+
+    return sample
 
 
 def run_multiview(pipe, images, seed, ptype):
@@ -225,6 +274,8 @@ def generate(a, im):
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     views = getattr(a, "views", None)
+    if getattr(a, "size", None):
+        pipe.sample_sparse_structure = nearest_draft(pipe, a.size, T)
     mesh = run_multiview(pipe, {"front": im, **views}, a.seed, ptype) if views else pipe.run(im, seed=a.seed, pipeline_type=ptype)[0]
     torch.cuda.synchronize()
     T["generate_s"] = round(time.time() - t0, 1)
@@ -297,6 +348,20 @@ def selftest(no_gpu_run):
     arm = argparse.Namespace(coords=torch.tensor([[0, xx, yy, zz] for xx in (2, 3, 4) for yy in range(4) for zz in range(4)]), feats=torch.zeros(48, 1))
     pl, pr = view_weights(arm, ["left", "right"])  # the same panel turned: its low-x layer is the left side, its high-x layer the right
     assert pl[:16].min() > 0.9 and pr[32:].min() > 0.9
+    # the rough model nearest the size asked: boxes of known width, 64 cells high, in place of the generator; 51.3 cells wide is right
+    def box(w):
+        occ = torch.zeros(1, 1, 64, 64, 64, dtype=torch.bool)
+        occ[0, 0, 5:5 + w, 2:63, :] = True
+        return occ
+    for widths, used, drawn in (([50, 9, 9], 1, 1), ([46, 48, 48, 50, 9], 4, 4), ([46, 48, 44, 40, 30, 20, 50], 2, 6)):  # right at once, on the 4th, never
+        turn, T = iter(widths), {}
+        pipe = type("Pipe", (), {"models": type("Models", (), {"keep": False})(), "sample_sparse_structure": lambda self, cond, res, *a: torch.argwhere(box(next(turn)))[:, [0, 2, 3, 4]].int()})()
+        got = nearest_draft(pipe, (802, 965, 1000), T)({}, 32)
+        want = torch.argwhere(torch.nn.functional.max_pool3d(box(widths[used - 1]).float(), 2, 2, 0) > 0.5)[:, [0, 2, 3, 4]].int()  # as the pipeline pools it
+        assert (T["drafts"]["used"], T["drafts"]["drawn"], pipe.models.keep) == (used, drawn, False) and got.dtype == want.dtype and torch.equal(got, want), T
+    wide = torch.argwhere(torch.ones(1, 1, 64, 27, 25))[:, [0, 2, 3, 4]].int()  # a sofa: longer than high, measured on its height
+    assert [round(v, 1) for v in off_size(wide, (2100, 900, 820))] == [1.0, 0.6, 1.2], off_size(wide, (2100, 900, 820))
+    assert off_size(wide[:0], (1, 1, 1))[0] == 99.0  # an empty draft is refused, not an error
     fc, bc, other, calls = torch.ones(1), torch.ones(1) * 3, torch.ones(1) * 9, [0]
     mv = MultiView(lambda x, t, c, **k: torch.ones_like(x) * c, {id(fc): [fc, bc]}, ["front", "back"], calls)
     got = mv(grid, 0, fc)
@@ -334,6 +399,7 @@ def main():
     ap.add_argument("--texture-size", type=int)
     ap.add_argument("--decimate", type=int, default=300000)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--size", type=float, nargs=3, metavar=("W", "D", "H"), help="the piece's real width, depth and height, any unit")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--no-gpu-run", action="store_true")
     a = ap.parse_args()
@@ -342,6 +408,8 @@ def main():
         return
     if not a.inp or not a.out_dir:
         ap.error("--in and --out-dir are required")
+    if a.size and min(a.size) <= 0:
+        ap.error("--size: width, depth and height above 0")
     reexec_in_venv()
     try:
         miss = dino_missing()

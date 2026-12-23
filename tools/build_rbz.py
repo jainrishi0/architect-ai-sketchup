@@ -62,6 +62,8 @@ def check_load(rbz, minutes=4):
         z.extractall(stage)
     out = stage / "check.txt"
     env = dict(os.environ, ARCHITECT_AI_CHECK_DIR=str(stage / "architect_ai").replace("\\", "/"), ARCHITECT_AI_CHECK_OUT=str(out))
+    # its own engine port: on the hidden desktop the check hung without one, and was then run in a window on the owner's screen
+    env.setdefault("ARCHITECT_AI_PORT", "8775")
     for k in ("ARCHITECT_AI_PROCEDURAL_TEST", "ARCHITECT_AI_PROCEDURAL_QUIT", "ARCHITECT_AI_PROCEDURAL_ONLY", "ARCHITECT_AI_FLOW"):
         env.pop(k, None)  # a check, not a test run
     model = Path(os.environ.get("LOCALAPPDATA", "")) / "ArchitectAI" / "starter.skp"

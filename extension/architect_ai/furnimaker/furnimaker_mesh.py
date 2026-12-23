@@ -302,11 +302,12 @@ def memory_left_gb():
     return m.apf / 2**30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
 
 
-def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42, views=None, t_end=None):
+def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, seed=42, views=None, t_end=None, size=None):
     """TRELLIS.2 (local, own venv on A:; about 6 to 7 minutes): the cut-out piece as a textured mesh. The cut-out is the
     mask. views: more photos of the same piece, cut out, by side ({'back'|'left'|'right': RGBA}); the front photo alone
     leaves the generator to guess the other sides. t_end: the clock time by which the whole script must have answered (the
-    extension stops waiting then); the generator and the fit share what is left. Returns (trimesh mesh with UVs, texture PNG
+    extension stops waiting then); the generator and the fit share what is left. size: the piece's real W x D x H, whose
+    proportions the generator then aims at. Returns (trimesh mesh with UVs, texture PNG
     path, the tool's answer)."""
     import subprocess
     import trimesh
@@ -325,6 +326,8 @@ def trellis_mesh(img, job, faces, pipeline=None, low_vram=True, texture=2048, se
         cmd.append('--low-vram')
     if pipeline:
         cmd += ['--pipeline-type', pipeline]
+    if size:
+        cmd += ['--size', *(str(float(x)) for x in size)]
     sides = {}
     for side, im in (views or {}).items():
         vs, vm = sides[side] = os.path.join(d, f'view_{side}.png'), os.path.join(d, f'view_{side}_mask.png')
@@ -715,13 +718,13 @@ def main(argv=None):
             try:
                 print(f'TRELLIS.2: about {"6 to 7" if not views else f"{7 + 3 * len(views)} to {9 + 4 * len(views)}"} minutes ({a.pipeline or "512, low VRAM"}'
                       f'{", " + str(1 + len(views)) + " photos" if views else ""})', flush=True)
-                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed, views=views, t_end=t0 + 1150 + 600 * len(views))  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
+                mesh, tex, res = trellis_mesh(img, job, a.faces, a.pipeline, low_vram=True, seed=a.seed, views=views, t_end=t0 + 1150 + 600 * len(views), size=a.size)  # always: without it the 1024 settings want over 21 GB and fail on a 16 GB card
                 v, f, uv, st = trellis_to_sketchup(mesh, a.size)
                 out = {'ok': True, 'verts': np.round(v, 2).tolist(), 'faces': f.tolist(), 'uv': np.round(uv, 5).tolist(), 'texture': tex,
                        'gloss': res.get('gloss') or {},
                        'face_mat': [0] * len(f), 'mats': [],
                        'stats': dict(st, raw_faces=len(f), faces=len(f), verts=len(v), device='cuda', cut_out=how, backend='trellis2', fit=res.get('fit'), views=['front', *views],
-                                     trellis={k: res[k] for k in res if k.endswith('_s') or k in ('peak_vram_mb', 'pipeline_type', 'texture_size')},
+                                     trellis={k: res[k] for k in res if k.endswith('_s') or k in ('peak_vram_mb', 'pipeline_type', 'texture_size', 'drafts')},
                                      seconds=round(time.time() - t0, 1))}
             except Exception as e:
                 if a.backend == 'trellis':

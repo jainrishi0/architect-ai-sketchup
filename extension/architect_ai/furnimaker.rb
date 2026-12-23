@@ -355,7 +355,8 @@ module ArchitectAI
     end
 
     # The TRELLIS.2 result: one material carrying its texture image, each triangle placed on it by its own UVs (a seam
-    # splits a vertex's UV, so the faces are made one by one), then every edge soft and smooth.
+    # splits a vertex's UV, and a PolygonMesh would keep only one of the two), then every edge soft and smooth. Through
+    # Entities#build (SketchUp 2022+): 23,453 faces in 1.5 s, the same to the pixel; added one by one they froze SketchUp for 117 s.
     def self.build_textured(model, defn, data, name, verts)
       mat = model.materials.add("#{name} textured")
       mat.texture = data['texture']
@@ -365,18 +366,23 @@ module ArchitectAI
       end
       uv = data['uv']
       skipped = 0
-      data['faces'].each do |tri|
-        pts = tri.map { |i| verts[i] }
-        next if tri.uniq.size < 3
+      add = lambda do |into|
+        data['faces'].each do |tri|
+          pts = tri.map { |i| verts[i] }
+          next if tri.uniq.size < 3
 
-        begin
-          face = defn.entities.add_face(*pts)
-          face.position_material(mat, tri.each_with_index.flat_map { |vi, k| [pts[k], Geom::Point3d.new(uv[vi][0], uv[vi][1], 0)] }, true)
-          face.back_material = mat
-        rescue ArgumentError, TypeError, RuntimeError # a degenerate triangle is left out, never the whole model
-          skipped += 1
+          begin
+            face = into.add_face(pts)
+            next(skipped += 1) unless face
+
+            face.position_material(mat, tri.each_with_index.flat_map { |vi, k| [pts[k], Geom::Point3d.new(uv[vi][0], uv[vi][1], 0)] }, true)
+            face.back_material = mat
+          rescue ArgumentError, TypeError, RuntimeError # a degenerate triangle is left out, never the whole model
+            skipped += 1
+          end
         end
       end
+      defn.entities.respond_to?(:build) ? defn.entities.build(&add) : add.call(defn.entities)
       warn "FurniMaker: #{skipped} degenerate triangles left out" if skipped.positive?
       defn.entities.grep(Sketchup::Edge).each { |e| e.soft = e.smooth = true if e.faces.size == 2 }
       defn.set_attribute('architect_ai', 'furnimaker', JSON.generate(data['stats'] || {}))
@@ -612,6 +618,19 @@ module ArchitectAI
     def self.reply(id, ok, text, data = {})
       @busy = nil if @busy && @busy == id && (!ok || (data.is_a?(Hash) && data['done'] == true)) # the make's final answer
       @dialog&.execute_script("FM.reply(#{JSON.generate(id: id, ok: ok, text: text.to_s, data: data)})")
+    end
+
+    # How far a generated piece had to be stretched in width to the size asked (stats['scale'], mm per unit on each axis).
+    # Past 5 % the heights inside it (a seat, arms) end up wrong, and the photo check cannot tell: it looks for the camera
+    # that suits the piece best. '' below that. views: the photos it was made from.
+    def self.stretch_words(scale, views = nil)
+      return '' unless scale.is_a?(Array) && scale.size == 3 && scale.all? { |x| x.to_f.positive? }
+
+      pct = (((scale[2].to_f / scale[0]) - 1) * 100).round # its own width against the width asked
+      return '' if pct.abs < 5
+
+      " It came out #{pct.abs} % too #{pct.negative? ? 'narrow' : 'wide'} for the size you gave and was stretched to it, so heights inside it, " \
+        "such as a seat or arms, may be off. Check the size#{'; if it is right, a left and a right photo help most' unless (%w[left right] - Array(views)).empty?}."
     end
 
     def self.handle(msg)
@@ -862,7 +881,7 @@ module ArchitectAI
                end
         lost += " #{why}" unless why.empty?
         reply(id, true, "Made a #{kind.tr('_', ' ')}: #{s['faces']} faces, #{res['texture'] ? 'textured (TRELLIS.2)' : "#{res['mats'].size} colours"}, #{size_text(size).join(' x ')}, " \
-                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost}#{sheen_note(model, res)} Click to place it; change its size below, then save it to the library.",
+                        "#{s['seconds']} s on the #{s['device'] == 'cuda' ? 'GPU' : 'CPU'}.#{fit_words(s['fit'])}#{lost}#{stretch_words(s['scale'], s['views']) if s['backend'] == 'trellis2'}#{sheen_note(model, res)} Click to place it; change its size below, then save it to the library.",
               { 'route' => 'mesh', 'done' => true, 'stats' => s, 'size_text' => size_text(size) })
       end
       mins = views.empty? ? '6 to 7' : "#{7 + 3 * views.size} to #{9 + 4 * views.size}"
