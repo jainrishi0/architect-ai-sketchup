@@ -20,9 +20,11 @@ module ArchitectAI
     CUTS = %w[door drawer lid].freeze
     RIGS = %w[idle wave walk].freeze # a two-legged figure: bones, skin weights and this clip
 
+    # where FurniMaker finds the AI tools: a path beside the extension exists in the repo only, and the installed copy said
+    # 'needs Blender and tools/ai_models/studio3d.py' to every export and every photo check
     def self.script
-      [ENV['ARCHITECT_AI_TOOLS'], File.expand_path('../../tools/ai_models', __dir__)].compact
-        .map { |d| File.join(d, 'studio3d.py') }.find { |f| File.file?(f) }
+      f = FurniMaker::TOOLS_DIR && File.join(FurniMaker::TOOLS_DIR, 'studio3d.py')
+      f if f && File.file?(f)
     end
 
     def self.blender = ENV['ARCHITECT_AI_BLENDER'] || Dir['C:/Program Files/Blender Foundation/Blender */blender.exe'].max
