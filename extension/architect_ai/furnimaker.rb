@@ -317,16 +317,36 @@ module ArchitectAI
       false
     end
 
-    # What to tell the owner about a glossy piece's sheen: '' unless this SketchUp cannot draw it. Its classic graphics
-    # engine draws no roughness and no reflections, whatever the material and the model hold.
+    PHOTOREAL = 6 # rendering_options['RenderMode'] of the Photoreal face style (2 is Shaded with Textures); found by trying each value
+    def self.classic_engine?(model) = model.active_view.respond_to?(:graphics_engine) && model.active_view.graphics_engine == :graphics_engine_classic
+
+    # A sheen is drawn only in the Photoreal face style, and only by SketchUp's new graphics engine. A view that is in
+    # Shaded with Textures goes to Photoreal (the same textures, with their gloss); any other face style is the owner's
+    # choice and is left alone. True when this call changed it.
+    def self.photoreal_view(model)
+      ro = model.rendering_options
+      return false if classic_engine?(model) || ro['RenderMode'] != 2 || !ro['Texture']
+
+      ro['RenderMode'] = PHOTOREAL
+      true
+    rescue StandardError => e
+      Procedural.log(:warn, "FurniMaker photoreal view: #{e.message}") if defined?(Procedural) && Procedural.respond_to?(:log)
+      false
+    end
+
+    # What to tell the owner about a glossy piece's sheen: where it shows, or why this SketchUp cannot draw it (its
+    # classic graphics engine draws no roughness and no reflections, whatever the material and the model hold).
     def self.sheen_note(model, data)
       return '' unless data.is_a?(Hash) && data['texture'] && data['gloss'].is_a?(Hash) && File.file?(data['gloss']['roughness'].to_s)
 
-      view = model.active_view
-      return '' unless view.respond_to?(:graphics_engine) && view.graphics_engine == :graphics_engine_classic
-
-      ' Its sheen is set, but this SketchUp is drawing with its classic graphics engine, which shows none: switch to the new graphics engine ' \
-        'in Window > Preferences > Graphics and restart SketchUp to see it.'
+      if classic_engine?(model)
+        ' Its sheen is set, but this SketchUp is drawing with its classic graphics engine, which shows none: switch to the new graphics engine ' \
+          'in Window > Preferences > Graphics and restart SketchUp to see it.'
+      elsif model.rendering_options['RenderMode'] == PHOTOREAL
+        ' Its sheen shows in the Photoreal face style, which the view is in (View > Face Style changes it).'
+      else
+        ' Its sheen shows only in the Photoreal face style (View > Face Style).'
+      end
     rescue StandardError
       '' # a note only: it never costs the reply
     end
@@ -336,7 +356,10 @@ module ArchitectAI
     def self.build_textured(model, defn, data, name, verts)
       mat = model.materials.add("#{name} textured")
       mat.texture = data['texture']
-      reflections(model) if sheen(mat, data['gloss'])
+      if sheen(mat, data['gloss'])
+        reflections(model)
+        photoreal_view(model)
+      end
       uv = data['uv']
       skipped = 0
       data['faces'].each do |tri|
